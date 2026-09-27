@@ -59,7 +59,15 @@ The [Cloudflare Container Cron example](https://developers.cloudflare.com/contai
 | October 25 | Run the bounded search and processing job in Cloudflare. | An on-demand run can find and assess a region without manual data editing; a failed run preserves the prior catalog. |
 | October 31 | Publish and test the prototype. | The two-minute user test passes, source links work, and measured processing usage fits the monthly cap. |
 
-The three teammates can work in parallel on the scientific pipeline, viewer, and Cloudflare integration/testing, then review each other's outputs. AI-assisted coding does not replace the recorded data checks. If a milestone slips, keep the one-region comparison and provenance complete before adding more regions or candidate ranking.
+## Team Ownership
+
+| Owner | Deliverable | Exit Check |
+| --- | --- | --- |
+| Jian Wei — data pipeline | Find and assess IRSA observations; fetch cutouts; check wavelength, flags, variance, and alignment; produce previews and the manifest. | One real pair produces repeatable outputs with recorded quality results. |
+| Aryan — viewer | Build the sky overview, blink and step controls, evidence panel, responsive layout, and shareable marked views. | A new visitor can compare the real frames and open their sources in two minutes. |
+| Dennise — platform and integration | Run processing in a Cloudflare Container; store and publish versioned R2 assets; add the on-demand trigger, failure alerts, deployment, and cost measurement. | A valid run updates the public catalog, while a failed run leaves the previous comparison live. |
+
+Jian Wei provides a sample manifest and previews early so Aryan and Dennise build against the same data contract. Dennise helps verify the first image pair before focusing on Cloudflare integration. All three review the end-to-end flow at each milestone. If a milestone slips, keep the one-region comparison and provenance complete before adding more regions or candidate ranking.
 
 ## Acceptance Checks
 
