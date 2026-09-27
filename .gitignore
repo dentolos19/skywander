@@ -2,9 +2,22 @@
 .vs/
 .idea/
 
+# Build files
+.tanstack/
+.wrangler/
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
 # User files
 .env*
 !.env*.template
+
+# Project-specific files
+/src/routeTree.gen.ts
 
 # Miscellaneous files
 .tmp/

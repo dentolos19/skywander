@@ -1,3 +1,0 @@
-# Tekong
-
-Hello, world!
