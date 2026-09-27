@@ -1,18 +1,31 @@
 set dotenv-load
 
-setup: install
+setup mode="": install
+    just compose
+    just migrate
+    if [ "{{ mode }}" != "prerun" ]; then just decompose; fi
 
 install:
     bun install --frozen-lockfile
 
-start:
-    bun run dev
+start: compose
+    bun run dev && \
+    wait
+
+compose:
+    docker compose up --detach --wait
+
+decompose:
+    docker compose down
 
 build:
     bun run build
 
-deploy: install build
-    bun wrangler deploy
-
 check:
     bun run check
+
+migrate:
+    bun run db:migrate
+
+deploy: install build
+    bun wrangler deploy

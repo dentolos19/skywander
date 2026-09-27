@@ -11,7 +11,9 @@
     "build": "vite build",
     "deploy": "wrangler deploy",
     "types": "wrangler types && tsr generate",
-    "check": "oxlint --fix && oxfmt --write && tsc --noEmit"
+    "check": "oxlint --fix && oxfmt --write && tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",
@@ -21,7 +23,9 @@
     "@tanstack/router-plugin": "latest",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.2.6",
+    "drizzle-orm": "^1.0.0-rc.5-ab785fc",
     "lucide-react": "^1.48.0",
+    "postgres": "^3.4.9",
     "radix-ui": "^1.6.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -36,6 +40,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "drizzle-kit": "^1.0.0-rc.5-ab785fc",
     "oxfmt": "latest",
     "oxlint": "latest",
     "typescript": "^6.0.3",

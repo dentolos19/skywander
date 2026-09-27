@@ -8,6 +8,14 @@
       "presentation": {
         "close": true
       }
+    },
+    {
+      "label": "Decompose",
+      "type": "shell",
+      "command": "just decompose",
+      "presentation": {
+        "close": true
+      }
     }
   ]
 }
