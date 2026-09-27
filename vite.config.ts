@@ -5,8 +5,28 @@ import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const config = defineConfig({
-  resolve: { tsconfigPaths: true },
-  plugins: [cloudflare({ viteEnvironment: { name: "ssr" } }), tailwindcss(), tanstackStart(), viteReact()],
+  server: {
+    port: 3000,
+    strictPort: true,
+    allowedHosts: true,
+  },
+  resolve: {
+    tsconfigPaths: true,
+  },
+  plugins: [
+    cloudflare({
+      viteEnvironment: {
+        name: "ssr",
+      },
+      tunnel: {
+        autoStart: false,
+        name: "Local",
+      },
+    }),
+    tanstackStart(),
+    viteReact(),
+    tailwindcss(),
+  ],
 });
 
 export default config;
