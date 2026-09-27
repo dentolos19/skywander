@@ -28,7 +28,7 @@ IRSA SIA metadata → bounded sky-area search → matching observations
 ```
 
 1. **Discover**: Query [IRSA SIA](https://irsa.ipac.caltech.edu/ibe/sia.html) by small sky area, collection, time, and wavelength. Cycle through a bounded set of sky areas so each run stays within the processing budget. Record observation IDs and processing-release versions; a reprocessed exposure is not a new observation date. Avoid unconstrained archive queries, which IRSA says can time out.
-2. **Pair**: Group observations by overlapping sky coverage and distinct observation times. The SIA `BAND` filter is only a first pass: SPHEREx wavelength changes across a detector, so check the wavelength and bandwidth at the *same sky position* in both files.
+2. **Pair**: Group observations by overlapping sky coverage and distinct observation times. The SIA `BAND` filter is only a first pass: SPHEREx wavelength changes across a detector, so check the wavelength and bandwidth at the _same sky position_ in both files.
 3. **Fetch**: Use [IRSA's cutout service](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-products/#cutouts-of-spectral-image-mefs) to request only the area being compared. Preserve the FITS `IMAGE`, `FLAGS`, `VARIANCE`, `ZODI`, `PSF`, and `WCS-WAVE` data. Use the detailed spectral calibration products when a visualization-grade wavelength lookup is insufficient for a scientific claim.
 4. **Validate**: Reject missing coverage, incompatible wavelengths, bad pixels, excessive noise, and unsuitable backgrounds. Resample passing images onto one sky grid, then check registration against stationary sources. Set numerical thresholds from inspected examples rather than guessing them in advance. [IRSA documents](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/SPHEREx_Expsupp_QR_v2.0.pdf) artifacts that can mimic change.
 5. **Render and rank**: Produce browser-sized previews with the same brightness scale and an explicit missing-data mask. Measure changes to rank regions and possible motion for investigation. Two images can support a visual comparison or candidate flag, not a confirmed discovery.
@@ -38,12 +38,12 @@ The first data fixture is a promising QR2 D1 pair near **RA 270°, Dec +66.5607�
 
 ## System Shape
 
-| Part | Responsibility |
-| --- | --- |
-| Existing TanStack Start app on Cloudflare Workers | Serve the sky overview, comparison viewer, manifest, and shareable URLs. |
-| One Python Cloudflare Container | Run FITS parsing, wavelength and quality checks, image alignment, rendering, and bounded search. |
-| Cloudflare R2 | Store immutable cutouts, previews, and manifests plus one small public catalog. |
-| On-demand Worker trigger | Start the complete processing run for the October prototype. Add a Cron trigger after repeat runs are reliable. |
+| Part                                              | Responsibility                                                                                                  |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Existing TanStack Start app on Cloudflare Workers | Serve the sky overview, comparison viewer, manifest, and shareable URLs.                                        |
+| One Python Cloudflare Container                   | Run FITS parsing, wavelength and quality checks, image alignment, rendering, and bounded search.                |
+| Cloudflare R2                                     | Store immutable cutouts, previews, and manifests plus one small public catalog.                                 |
+| On-demand Worker trigger                          | Start the complete processing run for the October prototype. Add a Cron trigger after repeat runs are reliable. |
 
 Use the existing Bun, React, TypeScript, and Cloudflare setup. Keep the public manifest small: region coordinates and name; frame IDs, times, wavelengths, and release versions; preview and source URLs; comparison status and warnings; and candidate positions with their evidence. Shared URLs reference immutable frame IDs, so later updates cannot silently change a visitor's evidence.
 
@@ -51,20 +51,20 @@ The [Cloudflare Container Cron example](https://developers.cloudflare.com/contai
 
 ## Build Sequence
 
-| Target | Deliverable | Exit Check |
-| --- | --- | --- |
-| October 4 | Inspect the candidate pair and choose the first region. | Source files, date, wavelength, coverage, flags, and registration are recorded; unsuitable pairs are rejected. |
-| October 11 | Build the processing command and manifest. | One command turns source observation IDs into aligned previews, evidence, and a repeatable manifest. |
-| October 18 | Build the guided viewer. | A visitor can blink, pause, step, inspect evidence, and share the exact view on desktop and phone. |
+| Target     | Deliverable                                              | Exit Check                                                                                                           |
+| ---------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| October 4  | Inspect the candidate pair and choose the first region.  | Source files, date, wavelength, coverage, flags, and registration are recorded; unsuitable pairs are rejected.       |
+| October 11 | Build the processing command and manifest.               | One command turns source observation IDs into aligned previews, evidence, and a repeatable manifest.                 |
+| October 18 | Build the guided viewer.                                 | A visitor can blink, pause, step, inspect evidence, and share the exact view on desktop and phone.                   |
 | October 25 | Run the bounded search and processing job in Cloudflare. | An on-demand run can find and assess a region without manual data editing; a failed run preserves the prior catalog. |
-| October 31 | Publish and test the prototype. | The two-minute user test passes, source links work, and measured processing usage fits the monthly cap. |
+| October 31 | Publish and test the prototype.                          | The two-minute user test passes, source links work, and measured processing usage fits the monthly cap.              |
 
 ## Team Ownership
 
-| Owner | Deliverable | Exit Check |
-| --- | --- | --- |
-| Jian Wei — data pipeline | Find and assess IRSA observations; fetch cutouts; check wavelength, flags, variance, and alignment; produce previews and the manifest. | One real pair produces repeatable outputs with recorded quality results. |
-| Aryan — viewer | Build the sky overview, blink and step controls, evidence panel, responsive layout, and shareable marked views. | A new visitor can compare the real frames and open their sources in two minutes. |
+| Owner                              | Deliverable                                                                                                                                                   | Exit Check                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Jian Wei — data pipeline           | Find and assess IRSA observations; fetch cutouts; check wavelength, flags, variance, and alignment; produce previews and the manifest.                        | One real pair produces repeatable outputs with recorded quality results.                        |
+| Aryan — viewer                     | Build the sky overview, blink and step controls, evidence panel, responsive layout, and shareable marked views.                                               | A new visitor can compare the real frames and open their sources in two minutes.                |
 | Dennise — platform and integration | Run processing in a Cloudflare Container; store and publish versioned R2 assets; add the on-demand trigger, failure alerts, deployment, and cost measurement. | A valid run updates the public catalog, while a failed run leaves the previous comparison live. |
 
 Jian Wei provides a sample manifest and previews early so Aryan and Dennise build against the same data contract. Dennise helps verify the first image pair before focusing on Cloudflare integration. All three review the end-to-end flow at each milestone. If a milestone slips, keep the one-region comparison and provenance complete before adding more regions or candidate ranking.

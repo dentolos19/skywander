@@ -1,3 +1,5 @@
+set dotenv-load
+
 setup: install
 
 install:
@@ -9,8 +11,8 @@ start:
 build:
     bun run build
 
-check:
-    bun run check
-
 deploy: install build
     bun wrangler deploy
+
+check:
+    bun run check

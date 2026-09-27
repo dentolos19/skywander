@@ -11,6 +11,7 @@ build/
 out/
 coverage/
 *.tsbuildinfo
+*.d.ts
 
 # User files
 .env*
