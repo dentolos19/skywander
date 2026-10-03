@@ -125,6 +125,33 @@ Each SIA query covers a small sky tile (~0.5° × 0.5°). The pipeline cycles th
 
 The code change is: `SEED_PAIRS` (currently a hardcoded dict) becomes the output of a `discover_pairs(ra, dec, size_deg)` function that queries SIA and returns candidate frame URLs. Everything downstream stays the same.
 
+## Cost breakdown
+
+> **Note:** numbers marked TBD must be measured from the first real Cloudflare Container run (Oct 25 milestone). Until then these are estimates only.
+
+| Item | Unit cost | Per run estimate | Notes |
+|---|---|---|---|
+| Cloudflare Container CPU | $0.000025 / vCPU-second | TBD | Measure with `time just pipeline` inside Container |
+| Cloudflare Container memory | $0.0000025 / GB-second | TBD | Pipeline peaks ~500 MB (numpy + reproject) |
+| R2 storage | $0.015 / GB / month | ~$0.0001 | ~5 MB per run (2 PNGs + manifest) |
+| R2 write operations | $4.50 / million | ~$0.00001 | 3 puts per run |
+| IRSA cutout fetch | Free | $0 | IRSA is a public archive |
+
+**Local benchmark (Oct 4 run, not in Container):**
+
+| Step | Wall time |
+|---|---|
+| Fetch 2 cutouts (5.7 MB each) | ~18 s (network) |
+| Validate + wavelength check | <1 s |
+| WCS alignment (reproject_interp) | ~1 s |
+| Render 3 PNGs | <1 s |
+| S3 upload | TBD (Docker not tested yet) |
+| **Total CPU time (excl. network)** | **~3 s** |
+
+At $0.000025/vCPU-second, 3 CPU-seconds = **$0.000075 per run** in Container compute — essentially free per run. The $20 cap is a guard against accidentally running hundreds of tiles in one go, not a concern for the October prototype with one fixed region.
+
+Fill in the TBD values after the first Container run and update this table.
+
 ## ADRs
 
 Design decisions are recorded in `docs/adr/`:
