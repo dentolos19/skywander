@@ -1,9 +1,12 @@
 """
 Space Tekong — full pipeline run.
-Fetch → validate → render previews → write manifest.json.
+Fetch → validate → render previews → publish to S3 → write manifest.json.
 
 Usage: python pipeline/run.py
 Just:  just pipeline
+
+Requires Docker (just start) for local S3Mock, or set S3_ENDPOINT/S3_BUCKET/
+AWS_* env vars to point at a real Cloudflare R2 bucket.
 """
 import os
 import sys
@@ -20,6 +23,7 @@ from scripts.inspect_fits import (
 from scripts.align import align_frames
 from scripts.render_preview import render_previews
 from scripts.wavelength import check_wavelength_compatibility
+from scripts.publish import publish_run, public_url
 
 logger = get_logger("run")
 
@@ -32,8 +36,6 @@ NAN_THRESHOLD = 10.0
 WAVELENGTH_MISMATCH_WARN_UM = 0.005  # frames at incompatible wavelengths if gap exceeds this
 
 OUT_DIR = Path(__file__).parent / "data"
-# Placeholder until Dennise configures the R2 public bucket
-R2_BASE = "https://pub-PLACEHOLDER.r2.dev"
 
 
 def _build_frame_id(label: str) -> str:
@@ -115,11 +117,23 @@ def main() -> None:
         aligned_arrays=alignment["arrays"],
     )
 
-    # --- 4. Build and write manifest ---
+    # --- 5. Publish to S3 (local S3Mock or Cloudflare R2) ---
+    frame_ids = {label: _build_frame_id(label) for label in ("2025", "2026")}
+    out_path = str(OUT_DIR / "manifest.json")
+    try:
+        published = publish_run(preview_paths, out_path, frame_ids)
+        preview_urls = {label: published[label] for label in ("2025", "2026")}
+    except Exception as e:
+        logger.warning(f"S3 publish failed ({e}); using local paths as preview_url fallback")
+        preview_urls = {
+            label: f"file://{preview_paths[label]}" for label in ("2025", "2026")
+        }
+
+    # --- 6. Build and write manifest with real URLs ---
     frames: list[Frame] = []
     for label in ("2025", "2026"):
         res = results[label]
-        frame_id = _build_frame_id(label)
+        frame_id = frame_ids[label]
         quality_flags: list[str] = []
         qbp = res["flag_summary"]["quality_bad_pct"]
         if qbp > 0:
@@ -133,7 +147,7 @@ def main() -> None:
             wavelength_um=wav_info[label]["wavelength_um"],
             bandwidth_um=wav_info[label]["bandwidth_um"],
             release_version=label,
-            preview_url=f"{R2_BASE}/{frame_id}/preview.png",
+            preview_url=preview_urls[label],
             source_url=SEED_PAIRS[label],
             quality_flags=quality_flags,
             ra_range=tuple(res["ra_range"]),
@@ -157,7 +171,6 @@ def main() -> None:
         ),
     )
 
-    out_path = str(OUT_DIR / "manifest.json")
     manifest.save(out_path)
     logger.info(f"Manifest written: {out_path}")
     logger.info("Run complete.")

@@ -4,3 +4,4 @@ matplotlib>=3.9
 requests>=2.32
 reproject>=0.13
 scipy>=1.13
+boto3>=1.35
