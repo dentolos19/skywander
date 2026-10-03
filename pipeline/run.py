@@ -15,7 +15,7 @@ from logger import get_logger
 from manifest import Manifest, Region, Frame, Comparison
 from scripts.inspect_fits import (
     fetch_fits, inspect,
-    SEED_PAIRS, SEED_PAIR_CACHE,
+    SEED_PAIRS, SEED_PAIR_CACHE, SEED_PAIR_CUTOUT_CACHE,
 )
 from scripts.align import align_frames
 from scripts.render_preview import render_previews
@@ -26,6 +26,7 @@ logger = get_logger("run")
 TARGET_RA = 270.0
 TARGET_DEC = 66.5607
 REGION_NAME = "North Ecliptic Pole"
+CUTOUT_SIZE_DEG = 0.35       # slightly larger than preview (0.3deg) to give alignment margin
 QUALITY_BAD_THRESHOLD = 10.0
 NAN_THRESHOLD = 10.0
 WAVELENGTH_MISMATCH_WARN_UM = 0.005  # frames at incompatible wavelengths if gap exceeds this
@@ -48,9 +49,13 @@ def main() -> None:
     # --- 1. Fetch + inspect both frames ---
     results: dict = {}
     for label, url in SEED_PAIRS.items():
-        cache_path = SEED_PAIR_CACHE[label]
+        cache_path = SEED_PAIR_CUTOUT_CACHE[label]
         try:
-            hdul = fetch_fits(url, cache_path)
+            hdul = fetch_fits(
+                url, cache_path,
+                cutout_ra=TARGET_RA, cutout_dec=TARGET_DEC,
+                cutout_size_deg=CUTOUT_SIZE_DEG,
+            )
             results[label] = inspect(hdul, label)
         except Exception as e:
             logger.error(f"Fetch/inspect failed for {label}: {e}", exc_info=True)
@@ -85,7 +90,7 @@ def main() -> None:
         logger.error("Pipeline aborted — no manifest written, previous catalog unchanged.")
         sys.exit(1)
 
-    fits_paths = {label: SEED_PAIR_CACHE[label] for label in ("2025", "2026")}
+    fits_paths = {label: SEED_PAIR_CUTOUT_CACHE[label] for label in ("2025", "2026")}
 
     # --- wavelength compatibility check ---
     wav_info = check_wavelength_compatibility(fits_paths, TARGET_RA, TARGET_DEC)

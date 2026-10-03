@@ -54,10 +54,16 @@ SEED_PAIRS = {
     "2026": "https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2026W16_1A/l2b-v24-2026-110/1/level2_2026W16_1A_0482_1D1_spx_l2b-v24-2026-110.fits",
 }
 
-# Local cache filenames matching the URL basenames
+# Local cache filenames for full FITS files (used by inspect_fits standalone)
 SEED_PAIR_CACHE = {
     "2025": "pipeline/data/level2_2025W33_2C_0253_1D1_spx_l2b-v20-2025-267.fits",
     "2026": "pipeline/data/level2_2026W16_1A_0482_1D1_spx_l2b-v24-2026-110.fits",
+}
+
+# Cutout cache paths — ~5 MB each vs 68 MB full files; used by run.py
+SEED_PAIR_CUTOUT_CACHE = {
+    "2025": "pipeline/data/cutout_2025_ra270.0_dec66.5607.fits",
+    "2026": "pipeline/data/cutout_2026_ra270.0_dec66.5607.fits",
 }
 
 MAX_FITS_BYTES = 200 * 1024 * 1024  # 200 MB
@@ -73,13 +79,67 @@ def _validate_fits_url(url: str) -> None:
         raise ValueError(f"Disallowed host: {parsed.hostname!r}. Allowed: {_ALLOWED_HOSTS}")
 
 
-def fetch_fits(url: str, cache_path: str = None) -> fits.HDUList:
+def build_cutout_url(url: str, ra: float, dec: float, size_deg: float) -> str:
+    """
+    Append IRSA IBE cutout parameters to a full FITS URL.
+    Returns a URL that the IBE serves as a spatially subsetted FITS file.
+    Size is expressed in degrees; IBE also accepts arcmin and pix.
+    """
+    return f"{url}?center={ra},{dec}&size={size_deg}deg"
+
+
+def _fetch_fullframe_crpix(url: str) -> tuple[float, float] | None:
+    """
+    Fetch only the first 80 KB of the full FITS file via HTTP Range to extract
+    CRPIX1/CRPIX2 from the IMAGE header.  Returns (crpix1, crpix2) or None.
+    """
     _validate_fits_url(url)
+    try:
+        r = requests.get(url, headers={"Range": "bytes=0-81919"}, timeout=30)
+        if r.status_code not in (200, 206):
+            return None
+        import io as _io
+        with fits.open(_io.BytesIO(r.content), ignore_missing_simple=True) as hdul:
+            for hdu in hdul:
+                h = hdu.header
+                if "CRPIX1" in h and "CRPIX2" in h and hdu.name == "IMAGE":
+                    return float(h["CRPIX1"]), float(h["CRPIX2"])
+        return None
+    except Exception as e:
+        logger.debug(f"Range request for full-frame CRPIX failed (non-fatal): {e}")
+        return None
+
+
+def fetch_fits(
+    url: str,
+    cache_path: str = None,
+    cutout_ra: float = None,
+    cutout_dec: float = None,
+    cutout_size_deg: float = None,
+) -> fits.HDUList:
+    """
+    Fetch a FITS file from IRSA (optionally as a spatial cutout).
+
+    If cutout_ra/dec/size_deg are given, requests only the specified region
+    from IRSA's IBE cutout service (~5-6 MB vs 68 MB full file).
+    All extensions (IMAGE, FLAGS, VARIANCE, ZODI, PSF, WCS-WAVE) are preserved.
+
+    When fetching a cutout, the full-frame CRPIX1/CRPIX2 are stored as
+    CRPIX1FF/CRPIX2FF in the IMAGE header of the cached file.  This lets
+    wavelength.py convert cutout-local pixel coordinates to full-frame
+    detector coordinates before looking up the WCS-WAVE table.
+    """
+    use_cutout = cutout_ra is not None and cutout_dec is not None and cutout_size_deg is not None
+    fetch_url = build_cutout_url(url, cutout_ra, cutout_dec, cutout_size_deg) if use_cutout else url
+    _validate_fits_url(fetch_url)
+
     if cache_path and os.path.exists(cache_path):
         logger.info(f"Loading from cache: {cache_path}")
         return fits.open(cache_path)
-    logger.info(f"Fetching {url} ...")
-    r = requests.get(url, stream=True, timeout=120)
+
+    mode = f"cutout {cutout_size_deg}deg" if use_cutout else "full file"
+    logger.info(f"Fetching {mode}: {fetch_url} ...")
+    r = requests.get(fetch_url, stream=True, timeout=120)
     r.raise_for_status()
     chunks = []
     total = 0
@@ -90,6 +150,27 @@ def fetch_fits(url: str, cache_path: str = None) -> fits.HDUList:
         chunks.append(chunk)
     data = b"".join(chunks)
     logger.info(f"  Downloaded {len(data) / 1e6:.1f} MB")
+
+    if use_cutout:
+        # Embed full-frame CRPIX into the cutout so wavelength extraction can
+        # convert cutout-local pixel coordinates to full-frame detector coordinates.
+        ff_crpix = _fetch_fullframe_crpix(url)
+        if ff_crpix is not None:
+            crpix1_ff, crpix2_ff = ff_crpix
+            logger.info(f"  Full-frame FFRAME_X={crpix1_ff}  FFRAME_Y={crpix2_ff} (embedded in cutout header)")
+            hdul_patch = fits.open(io.BytesIO(data))
+            try:
+                img_hdr = hdul_patch["IMAGE"].header
+                img_hdr["FFRAME_X"] = (crpix1_ff, "Full-frame CRPIX1 for WCS-WAVE lookup")
+                img_hdr["FFRAME_Y"] = (crpix2_ff, "Full-frame CRPIX2 for WCS-WAVE lookup")
+                patched_buf = io.BytesIO()
+                hdul_patch.writeto(patched_buf)
+                data = patched_buf.getvalue()
+            finally:
+                hdul_patch.close()
+        else:
+            logger.warning("  Could not retrieve full-frame CRPIX; wavelength from cutout will use WCS-WAVE clamp")
+
     if cache_path:
         os.makedirs(os.path.dirname(cache_path), exist_ok=True)
         with open(cache_path, "wb") as f:

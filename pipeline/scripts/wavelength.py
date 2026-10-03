@@ -23,6 +23,12 @@ def wavelength_at_position(fits_path: str, ra: float, dec: float) -> tuple[float
     Return (wavelength_um, bandwidth_um) at sky position (ra, dec)
     by reading the WCS-WAVE control-point table and interpolating.
 
+    WCS-WAVE control points are in full-frame detector pixel coordinates (1-2040).
+    When the FITS file is a spatial cutout, the IMAGE WCS returns cutout-local
+    pixel coordinates.  The fix: if CRPIX1FF/CRPIX2FF are present in the IMAGE
+    header (embedded by fetch_fits at download time), use them to compute the
+    full-frame pixel offset and shift the lookup coordinates accordingly.
+
     Raises ValueError if WCS-WAVE is missing or malformed.
     """
     with fits.open(fits_path) as hdul:
@@ -31,15 +37,27 @@ def wavelength_at_position(fits_path: str, ra: float, dec: float) -> tuple[float
         except (KeyError, IndexError) as e:
             raise ValueError(f"WCS-WAVE not found or empty in {fits_path}: {e}")
 
-        xs = rec["X"].astype(float)   # (9,) control point x pixels
-        ys = rec["Y"].astype(float)   # (9,) control point y pixels
+        xs = rec["X"].astype(float)   # (9,) control point x pixels — full-frame
+        ys = rec["Y"].astype(float)   # (9,) control point y pixels — full-frame
         vals = rec["VALUES"]          # (9, 9, 2): wavelength and bandwidth grids
 
         wav_grid = vals[:, :, 0].astype(float)
         bw_grid  = vals[:, :, 1].astype(float)
 
-        img_wcs = WCS(hdul["IMAGE"].header, naxis=2)
+        img_hdr = hdul["IMAGE"].header
+        img_wcs = WCS(img_hdr, naxis=2)
         px, py = img_wcs.all_world2pix(ra, dec, 0)
+
+        # Detect cutout: IMAGE smaller than full detector (2040×2040)
+        # and full-frame CRPIX embedded by fetch_fits
+        is_cutout = img_hdr.get("NAXIS1", 2040) < 2040
+        if is_cutout and "FFRAME_X" in img_hdr and "FFRAME_Y" in img_hdr:
+            # full_px = cutout_px + (CRPIX_full - CRPIX_cutout)
+            # because both WCS share the same CD matrix and CRVAL
+            offset_x = float(img_hdr["FFRAME_X"]) - float(img_hdr["CRPIX1"])
+            offset_y = float(img_hdr["FFRAME_Y"]) - float(img_hdr["CRPIX2"])
+            px = px + offset_x
+            py = py + offset_y
 
     interp_wav = RegularGridInterpolator(
         (ys, xs), wav_grid, method="linear", bounds_error=False, fill_value=None
