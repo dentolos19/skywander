@@ -214,7 +214,65 @@ def save_comparison(imgs: dict, out_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Main
+# Importable entry point (used by run.py)
+# ---------------------------------------------------------------------------
+
+def render_previews(
+    fits_paths: dict[str, "str | Path"],
+    ra: float,
+    dec: float,
+    out_dir: "str | Path",
+    cutout_deg: float = CUTOUT_DEG,
+) -> dict[str, Path]:
+    """
+    Render individual + comparison previews for a labelled dict of FITS paths.
+
+    Args:
+        fits_paths: {"2025": path_to_fits, "2026": path_to_fits, ...}
+        ra, dec: target sky position (degrees)
+        out_dir: directory to write PNGs into
+        cutout_deg: side length of the square cutout in degrees
+
+    Returns:
+        {"2025": Path(...), "2026": Path(...), "comparison": Path(...)}
+    """
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    cutouts = {}
+    for yr, path in fits_paths.items():
+        print(f"\n[{yr}] Opening IMAGE extension …")
+        data, wcs = open_image_extension(Path(path))
+        print(f"[{yr}] Extracting {cutout_deg}°×{cutout_deg}° cutout …")
+        cut, _ = extract_cutout(data, wcs, ra, dec, cutout_deg)
+        cutouts[yr] = cut
+
+    all_valid = np.concatenate([
+        c[np.isfinite(c)].ravel() for c in cutouts.values()
+    ])
+    vmin = float(np.percentile(all_valid, 1))
+    vmax = float(np.percentile(all_valid, 99))
+    print(f"\nShared stretch  vmin={vmin:.4g}  vmax={vmax:.4g}")
+
+    out_paths: dict[str, Path] = {}
+    normed = {}
+    for yr, cut in cutouts.items():
+        nm = stretch(cut, vmin, vmax)
+        normed[yr] = nm
+        out_path = out_dir / f"preview_{yr}.png"
+        title = f"SPHEREx {yr} — RA={ra}° Dec={dec}°"
+        save_single(nm, title, out_path, f"FOV {cutout_deg}°×{cutout_deg}°")
+        out_paths[yr] = out_path
+
+    comparison_path = out_dir / "preview_comparison.png"
+    save_comparison(normed, comparison_path)
+    out_paths["comparison"] = comparison_path
+
+    return out_paths
+
+
+# ---------------------------------------------------------------------------
+# Main (standalone CLI)
 # ---------------------------------------------------------------------------
 
 def main():
@@ -222,7 +280,6 @@ def main():
     print("Space Tekong — SPHEREx cutout preview renderer")
     print("=" * 60)
 
-    # 1. Download FITS files (skip if present)
     for yr, meta in FILES.items():
         path: Path = meta["path"]
         if path.exists():
@@ -231,38 +288,8 @@ def main():
             print(f"\n[{yr}] Fetching from IRSA …")
             download(meta["url"], path)
 
-    # 2–4. Open, find target pixel, extract cutouts
-    cutouts = {}
-    for yr, meta in FILES.items():
-        print(f"\n[{yr}] Opening IMAGE extension …")
-        data, wcs = open_image_extension(meta["path"])
-        print(f"[{yr}] Extracting {CUTOUT_DEG}°×{CUTOUT_DEG}° cutout …")
-        cut, ps = extract_cutout(data, wcs, TARGET_RA, TARGET_DEC, CUTOUT_DEG)
-        cutouts[yr] = {"cutout": cut, "ps": ps}
-
-    # 5. Compute SHARED stretch limits (1st–99th percentile across both)
-    all_valid = np.concatenate([
-        c["cutout"][np.isfinite(c["cutout"])].ravel()
-        for c in cutouts.values()
-    ])
-    vmin = float(np.percentile(all_valid, 1))
-    vmax = float(np.percentile(all_valid, 99))
-    print(f"\nShared stretch  vmin={vmin:.4g}  vmax={vmax:.4g}")
-
-    # 6. Stretch and save individual PNGs
-    normed = {}
-    for yr, meta in FILES.items():
-        cut = cutouts[yr]["cutout"]
-        nm  = stretch(cut, vmin, vmax)
-        normed[yr] = nm
-        title = f"SPHEREx {yr} — RA={TARGET_RA}° Dec={TARGET_DEC}°"
-        label = f"FOV {CUTOUT_DEG}°×{CUTOUT_DEG}°"
-        save_single(nm, title, meta["out"], label)
-
-    # 7. Side-by-side comparison
-    print("\nSaving comparison image …")
-    save_comparison(normed, COMPARISON_OUT)
-
+    fits_paths = {yr: meta["path"] for yr, meta in FILES.items()}
+    render_previews(fits_paths, TARGET_RA, TARGET_DEC, DATA_DIR)
     print("\nAll done.")
 
 

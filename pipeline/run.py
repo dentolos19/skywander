@@ -1,0 +1,141 @@
+"""
+Space Tekong — full pipeline run.
+Fetch → validate → render previews → write manifest.json.
+
+Usage: python pipeline/run.py
+Just:  just pipeline
+"""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(__file__))
+
+from logger import get_logger
+from manifest import Manifest, Region, Frame, Comparison
+from scripts.inspect_fits import (
+    fetch_fits, inspect,
+    SEED_PAIRS, SEED_PAIR_CACHE,
+)
+from scripts.render_preview import render_previews
+
+logger = get_logger("run")
+
+TARGET_RA = 270.0
+TARGET_DEC = 66.5607
+REGION_NAME = "North Ecliptic Pole"
+QUALITY_BAD_THRESHOLD = 10.0
+NAN_THRESHOLD = 10.0
+WAVELENGTH_UM = 0.910   # approximate; WCS-WAVE extraction not yet implemented
+BANDWIDTH_UM = 0.020
+
+OUT_DIR = Path(__file__).parent / "data"
+# Placeholder until Dennise configures the R2 public bucket
+R2_BASE = "https://pub-PLACEHOLDER.r2.dev"
+
+
+def _build_frame_id(label: str) -> str:
+    return f"spherex-{label}-ra{TARGET_RA:.1f}-dec{TARGET_DEC:.4f}"
+
+
+def main() -> None:
+    logger.info("=" * 60)
+    logger.info("Space Tekong pipeline run")
+    logger.info(f"Region: {REGION_NAME}  RA={TARGET_RA}  Dec={TARGET_DEC}")
+    logger.info("=" * 60)
+
+    # --- 1. Fetch + inspect both frames ---
+    results: dict = {}
+    for label, url in SEED_PAIRS.items():
+        cache_path = SEED_PAIR_CACHE[label]
+        try:
+            hdul = fetch_fits(url, cache_path)
+            results[label] = inspect(hdul, label)
+        except Exception as e:
+            logger.error(f"Fetch/inspect failed for {label}: {e}", exc_info=True)
+            sys.exit(1)
+
+    # --- 2. Validate ---
+    reasons: list[str] = []
+    for label, res in results.items():
+        ra_lo, ra_hi = res["ra_range"]
+        dec_lo, dec_hi = res["dec_range"]
+        inside = (
+            ra_lo is not None and ra_hi is not None
+            and dec_lo is not None and dec_hi is not None
+            and ra_lo <= TARGET_RA <= ra_hi
+            and dec_lo <= TARGET_DEC <= dec_hi
+        )
+        if not inside:
+            reasons.append(f"{label}: target RA/Dec not inside frame")
+        nan_pct = res.get("nan_pct") or 0.0
+        quality_bad_pct = res["flag_summary"]["quality_bad_pct"]
+        if nan_pct > NAN_THRESHOLD:
+            reasons.append(f"{label} nan_pct={nan_pct:.1f}% > {NAN_THRESHOLD}%")
+        if quality_bad_pct > QUALITY_BAD_THRESHOLD:
+            reasons.append(f"{label} quality_bad_pct={quality_bad_pct:.1f}% > {QUALITY_BAD_THRESHOLD}%")
+
+    wcs_overlap_ok = not any("not inside frame" in r for r in reasons)
+    suitable = len(reasons) == 0
+    rejection_reason = "; ".join(reasons) if reasons else None
+
+    if not suitable:
+        logger.error(f"Pair not suitable: {rejection_reason}")
+        logger.error("Pipeline aborted — no manifest written, previous catalog unchanged.")
+        sys.exit(1)
+
+    logger.info("Validation passed.")
+
+    # --- 3. Render previews ---
+    fits_paths = {label: SEED_PAIR_CACHE[label] for label in ("2025", "2026")}
+    preview_paths = render_previews(fits_paths, TARGET_RA, TARGET_DEC, OUT_DIR)
+
+    # --- 4. Build and write manifest ---
+    frames: list[Frame] = []
+    for label in ("2025", "2026"):
+        res = results[label]
+        frame_id = _build_frame_id(label)
+        quality_flags: list[str] = []
+        qbp = res["flag_summary"]["quality_bad_pct"]
+        if qbp > 0:
+            quality_flags.append(f"quality_bad_pct={qbp:.1f}%")
+        if label == "2025":
+            # 2025 frame is pipeline l2b-v20; BLOOM/SNOWBALL/HALO added in 6.5.3 (2025-12-15)
+            quality_flags.append("pipeline<6.5.3: BLOOM/SNOWBALL/HALO not flagged at source")
+        frames.append(Frame(
+            id=frame_id,
+            obs_date=res.get("date_obs") or label,
+            wavelength_um=WAVELENGTH_UM,
+            bandwidth_um=BANDWIDTH_UM,
+            release_version=label,
+            preview_url=f"{R2_BASE}/{frame_id}/preview.png",
+            source_url=SEED_PAIRS[label],
+            quality_flags=quality_flags,
+            ra_range=tuple(res["ra_range"]),
+            dec_range=tuple(res["dec_range"]),
+        ))
+
+    manifest = Manifest(
+        region=Region(name=REGION_NAME, ra=TARGET_RA, dec=TARGET_DEC),
+        frames=frames,
+        comparison=Comparison(
+            status="no_visible_motion",
+            warnings=[
+                "8-month gap between frames",
+                "frames use different processing versions: l2b-v20 vs l2b-v24",
+            ],
+            candidates=[],
+            wcs_overlap_ok=wcs_overlap_ok,
+            suitable=suitable,
+            rejection_reason=rejection_reason,
+        ),
+    )
+
+    out_path = str(OUT_DIR / "manifest.json")
+    manifest.save(out_path)
+    logger.info(f"Manifest written: {out_path}")
+    logger.info("Run complete.")
+
+
+if __name__ == "__main__":
+    main()

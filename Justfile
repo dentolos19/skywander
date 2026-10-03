@@ -1,5 +1,7 @@
 set dotenv-load
 
+# ── Web app ──────────────────────────────────────────────────────────────────
+
 setup mode="": install
     just compose
     just migrate
@@ -29,3 +31,21 @@ migrate:
 
 deploy: install build
     bun wrangler deploy
+
+# ── Python pipeline ──────────────────────────────────────────────────────────
+
+# Install Python pipeline dependencies
+pipeline-setup:
+    pip install -r pipeline/requirements.txt
+
+# Full pipeline run: fetch → validate → render → manifest.json
+pipeline:
+    python pipeline/run.py
+
+# Inspect seed pair only (no render, no manifest)
+pipeline-inspect:
+    python pipeline/scripts/inspect_fits.py
+
+# Render previews only (requires cached FITS files)
+pipeline-render:
+    python pipeline/scripts/render_preview.py
