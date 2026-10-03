@@ -10,7 +10,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "deploy": "wrangler deploy",
-    "types": "wrangler types && tsr generate",
+    "types": "wrangler types --env-file .env.template && tsr generate",
     "check": "oxlint --fix && oxfmt --write && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate"
