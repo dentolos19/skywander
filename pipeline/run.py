@@ -17,6 +17,7 @@ from scripts.inspect_fits import (
     fetch_fits, inspect,
     SEED_PAIRS, SEED_PAIR_CACHE,
 )
+from scripts.align import align_frames
 from scripts.render_preview import render_previews
 
 logger = get_logger("run")
@@ -86,9 +87,16 @@ def main() -> None:
 
     logger.info("Validation passed.")
 
-    # --- 3. Render previews ---
+    # --- 3. Align frames onto a common WCS grid ---
     fits_paths = {label: SEED_PAIR_CACHE[label] for label in ("2025", "2026")}
-    preview_paths = render_previews(fits_paths, TARGET_RA, TARGET_DEC, OUT_DIR)
+    alignment = align_frames(fits_paths, TARGET_RA, TARGET_DEC)
+    registration_offset_arcsec = alignment["registration_offset_arcsec"]
+
+    # --- 4. Render previews from aligned arrays ---
+    preview_paths = render_previews(
+        fits_paths, TARGET_RA, TARGET_DEC, OUT_DIR,
+        aligned_arrays=alignment["arrays"],
+    )
 
     # --- 4. Build and write manifest ---
     frames: list[Frame] = []
@@ -127,6 +135,7 @@ def main() -> None:
             candidates=[],
             wcs_overlap_ok=wcs_overlap_ok,
             suitable=suitable,
+            registration_offset_arcsec=registration_offset_arcsec,
             rejection_reason=rejection_reason,
         ),
     )

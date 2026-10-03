@@ -223,15 +223,18 @@ def render_previews(
     dec: float,
     out_dir: "str | Path",
     cutout_deg: float = CUTOUT_DEG,
+    aligned_arrays: "dict[str, np.ndarray] | None" = None,
 ) -> dict[str, Path]:
     """
-    Render individual + comparison previews for a labelled dict of FITS paths.
+    Render individual + comparison previews.
 
     Args:
-        fits_paths: {"2025": path_to_fits, "2026": path_to_fits, ...}
+        fits_paths: {"2025": path_to_fits, ...} — used when aligned_arrays is None
         ra, dec: target sky position (degrees)
         out_dir: directory to write PNGs into
         cutout_deg: side length of the square cutout in degrees
+        aligned_arrays: pre-aligned arrays from align.align_frames(); if provided,
+                        fits_paths is ignored and these arrays are rendered directly
 
     Returns:
         {"2025": Path(...), "2026": Path(...), "comparison": Path(...)}
@@ -239,13 +242,16 @@ def render_previews(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    cutouts = {}
-    for yr, path in fits_paths.items():
-        print(f"\n[{yr}] Opening IMAGE extension …")
-        data, wcs = open_image_extension(Path(path))
-        print(f"[{yr}] Extracting {cutout_deg}°×{cutout_deg}° cutout …")
-        cut, _ = extract_cutout(data, wcs, ra, dec, cutout_deg)
-        cutouts[yr] = cut
+    if aligned_arrays is not None:
+        cutouts = aligned_arrays
+    else:
+        cutouts = {}
+        for yr, path in fits_paths.items():
+            print(f"\n[{yr}] Opening IMAGE extension …")
+            data, wcs = open_image_extension(Path(path))
+            print(f"[{yr}] Extracting {cutout_deg}°×{cutout_deg}° cutout …")
+            cut, _ = extract_cutout(data, wcs, ra, dec, cutout_deg)
+            cutouts[yr] = cut
 
     all_valid = np.concatenate([
         c[np.isfinite(c)].ravel() for c in cutouts.values()
