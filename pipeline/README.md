@@ -87,6 +87,68 @@ spherex/catalog/manifest.json          ← catalog pointer (viewer fetches this)
 spherex/<frame-id>/preview.png         ← per-frame preview image
 ```
 
+## For the viewer (Aryan)
+
+The viewer only needs two things: the manifest and the preview images. Both come from S3.
+
+**1. Fetch the manifest**
+
+```ts
+import type { Manifest } from "@/lib/manifest";
+
+const MANIFEST_URL = `${import.meta.env.VITE_S3_ENDPOINT}/main/spherex/catalog/manifest.json`;
+
+const res = await fetch(MANIFEST_URL);
+const manifest: Manifest = await res.json();
+```
+
+For local dev, `VITE_S3_ENDPOINT=http://127.0.0.1:9090` (requires `just start` running).
+
+**2. Display the two frames**
+
+```ts
+const [frame2025, frame2026] = manifest.frames; // always sorted oldest → newest
+
+// Show in an <img> tag
+<img src={frame2025.preview_url} alt={`SPHEREx ${frame2025.obs_date}`} />
+<img src={frame2026.preview_url} alt={`SPHEREx ${frame2026.obs_date}`} />
+```
+
+The two preview images are already:
+- **spatially aligned** — same pixel grid, same orientation, same scale
+- **brightness-matched** — same arcsinh stretch applied to both
+- **174 × 174 px** at 6.2 arcsec/px (covers 0.30° × 0.30°)
+
+You can blink between them by toggling which `src` is displayed — no reprojection needed in the browser.
+
+**3. Show the evidence panel**
+
+```ts
+// Observation metadata
+frame.obs_date         // "2025-08-15T12:22:39.946" — real FITS timestamp
+frame.wavelength_um    // 0.9100 — near-infrared, show as "0.910 µm"
+frame.bandwidth_um     // 0.0236 — bandwidth of the channel
+frame.quality_flags    // ["quality_bad_pct=7.1%", "pipeline<6.5.3: ..."]
+frame.source_url       // link back to the raw FITS on IRSA
+
+// Comparison metadata
+manifest.comparison.status                   // "no_visible_motion"
+manifest.comparison.warnings                 // show these as caveats
+manifest.comparison.registration_offset_arcsec  // 0.0 = sub-pixel alignment
+manifest.comparison.candidates               // [] for now; future: [{ra, dec, evidence}]
+```
+
+**4. Handle unsuitable pairs**
+
+```ts
+if (!manifest.comparison.suitable) {
+  // Show rejection_reason instead of frames
+  console.warn(manifest.comparison.rejection_reason);
+}
+```
+
+This never happens in the current catalog (both frames are suitable), but the viewer should handle it gracefully for when the pipeline adds more regions.
+
 ## Environment variables
 
 Defaults match Dennise's local `docker-compose` setup. Override for production:
