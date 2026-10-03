@@ -40,3 +40,6 @@ pipeline/scripts/__pycache__/
 
 # SPHEREx PDF docs (large, not source code)
 *.pdf
+
+# Branch summaries and other scratch docs — generated for team communication, not source
+docs/branch-summary.md
