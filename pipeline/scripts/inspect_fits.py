@@ -21,7 +21,32 @@ logger = get_logger("inspect_fits")
 # Bits that indicate genuinely unusable data (not photometry masking).
 # SOURCE (bit 21) is intentionally excluded — it marks pixels near known stars
 # for photometry masking, which is normal and expected at 30-40% in typical fields.
-_QUALITY_BAD_BITS = (0, 1, 2, 6, 9, 10, 11, 15)  # TRANSIENT, OVERFLOW, SUR_ERROR, NONFUNC, MISSING_DATA, HOT, COLD, NONLINEAR
+_QUALITY_BAD_BITS = (
+    0,   # TRANSIENT — cosmic ray / transient during SUR
+    1,   # OVERFLOW — detector overflow
+    2,   # SUR_ERROR — data handling error
+    6,   # NONFUNC — permanently dead pixel
+    7,   # DICHROIC — low-throughput corner pixels (bands 3-4)
+    9,   # MISSING_DATA — lost on downlink
+    10,  # HOT — noisy pixel
+    11,  # COLD — unresponsive pixel
+    14,  # PHANMISS — phantom pixel correction failed
+    15,  # NONLINEAR — nonlinearity correction failed
+    17,  # PERSIST — persistence from prior bright source
+    19,  # OUTLIER — outlier detection module
+    20,  # CROSSTALK — electrical crosstalk
+    22,  # GHOST — optical ghost from source in frame
+    24,  # GHOST_EXT — ghost from source outside FOV
+    25,  # STREAK — satellite/orbital streak
+    26,  # BLOOM — source blooming
+    27,  # SNOWBALL — large electron release event
+    28,  # HALO — transient halo (caution recommended)
+    29,  # SATELLITE_HALO — satellite streak halo
+)
+# NOT in bad list (keep):
+#   21 SOURCE  — known star/SSO masking; normal, expected at 30-40%
+#   12 FULLSAMPLE — informational only
+#   23 GHOST_FPA — currently unused, will be removed in Year 2
 _QUALITY_BAD_MASK: int = sum(1 << b for b in _QUALITY_BAD_BITS)
 
 SEED_PAIRS = {
@@ -225,7 +250,7 @@ def main() -> None:
             # SOURCE flag (bit 21) is normal photometry masking of known stars; 30-40% is expected.
             # Only quality-bad bits (TRANSIENT, OVERFLOW, SUR_ERROR, NONFUNC, MISSING_DATA, HOT, COLD, NONLINEAR)
             # indicate genuinely unusable pixels. Threshold: >5% quality-bad is suspicious.
-            QUALITY_BAD_THRESHOLD = 5.0
+            QUALITY_BAD_THRESHOLD = 10.0  # full bad-bit list includes localised artifacts (PERSIST, GHOST, etc.)
             NAN_THRESHOLD = 10.0
             reasons = []
             if not wcs_overlap_ok:

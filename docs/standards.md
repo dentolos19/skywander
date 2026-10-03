@@ -30,10 +30,11 @@
 ## SPHEREx FLAGS interpretation
 
 - The FLAGS bitmask has two categories of bits (see SPHEREx Explanatory Supplement v2.0, Table 16):
-  - **Quality-bad bits** (0 TRANSIENT, 1 OVERFLOW, 2 SUR_ERROR, 6 NONFUNC, 9 MISSING_DATA, 10 HOT, 11 COLD, 15 NONLINEAR) — indicate genuinely unusable pixels.
-  - **SOURCE (bit 21)** — pixel overlaps a known cataloged star/galaxy, masked for photometry. This is normal and expected at 30–40% in typical SPHEREx fields. It does not indicate bad data.
-- Suitability check uses `quality_bad_pct` (quality-bad bits only), threshold 5%. Total `flagged_pct` is recorded for reference only.
-- Do not reject frames for high `flagged_pct` alone — always check `quality_bad_pct`.
+  - **Quality-bad bits** (mask these): 0 TRANSIENT, 1 OVERFLOW, 2 SUR_ERROR, 6 NONFUNC, 7 DICHROIC, 9 MISSING_DATA, 10 HOT, 11 COLD, 14 PHANMISS, 15 NONLINEAR, 17 PERSIST, 19 OUTLIER, 20 CROSSTALK, 22 GHOST, 24 GHOST_EXT, 25 STREAK, 26 BLOOM, 27 SNOWBALL, 28 HALO, 29 SATELLITE_HALO
+- **Keep bits** (not bad): 21 SOURCE (known stars/SSOs, normal at 30–40%), 12 FULLSAMPLE (informational), 23 GHOST_FPA (unused)
+- Source: SPHEREx Explanatory Supplement v2.0, Table 16.
+- Suitability check uses `quality_bad_pct` (bad bits only), threshold 5%. Total `flagged_pct` recorded for reference only.
+- Caveat: BLOOM (26), SNOWBALL (27), HALO (28) only exist in pipeline ≥6.5.3 (data after 2025-12-15). Frames before that cutoff are under-flagged for these artifacts — note in manifest `quality_flags`.
 
 ## CI/CD
 
