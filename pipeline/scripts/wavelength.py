@@ -1,0 +1,83 @@
+"""
+wavelength.py — extract wavelength at a sky position from SPHEREx WCS-WAVE.
+
+WCS-WAVE is a structured FITS table with one record containing:
+  X: (9,) pixel x positions of control points
+  Y: (9,) pixel y positions of control points
+  VALUES: (9, 9, 2) wavelength and bandwidth at each control point (um)
+
+Wavelength at an arbitrary pixel is obtained by bilinear interpolation.
+"""
+from __future__ import annotations
+
+import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+from scipy.interpolate import RegularGridInterpolator
+
+WAVELENGTH_MISMATCH_WARN_UM = 0.005  # warn if frames differ by more than half a band
+
+
+def wavelength_at_position(fits_path: str, ra: float, dec: float) -> tuple[float, float]:
+    """
+    Return (wavelength_um, bandwidth_um) at sky position (ra, dec)
+    by reading the WCS-WAVE control-point table and interpolating.
+
+    Raises ValueError if WCS-WAVE is missing or malformed.
+    """
+    with fits.open(fits_path) as hdul:
+        try:
+            rec = hdul["WCS-WAVE"].data[0]
+        except (KeyError, IndexError) as e:
+            raise ValueError(f"WCS-WAVE not found or empty in {fits_path}: {e}")
+
+        xs = rec["X"].astype(float)   # (9,) control point x pixels
+        ys = rec["Y"].astype(float)   # (9,) control point y pixels
+        vals = rec["VALUES"]          # (9, 9, 2): wavelength and bandwidth grids
+
+        wav_grid = vals[:, :, 0].astype(float)
+        bw_grid  = vals[:, :, 1].astype(float)
+
+        img_wcs = WCS(hdul["IMAGE"].header, naxis=2)
+        px, py = img_wcs.all_world2pix(ra, dec, 0)
+
+    interp_wav = RegularGridInterpolator(
+        (ys, xs), wav_grid, method="linear", bounds_error=False, fill_value=None
+    )
+    interp_bw = RegularGridInterpolator(
+        (ys, xs), bw_grid, method="linear", bounds_error=False, fill_value=None
+    )
+
+    wav = float(interp_wav([[float(py), float(px)]])[0])
+    bw  = float(interp_bw([[float(py), float(px)]])[0])
+    return wav, bw
+
+
+def check_wavelength_compatibility(
+    fits_paths: dict[str, str],
+    ra: float,
+    dec: float,
+) -> dict[str, dict]:
+    """
+    Extract wavelength at (ra, dec) for each frame and check compatibility.
+
+    Returns:
+        {
+            "2025": {"wavelength_um": float, "bandwidth_um": float},
+            "2026": {...},
+            "compatible": bool,
+            "max_separation_um": float,
+        }
+    """
+    results = {}
+    for label, path in fits_paths.items():
+        wav, bw = wavelength_at_position(path, ra, dec)
+        results[label] = {"wavelength_um": wav, "bandwidth_um": bw}
+
+    wavs = [v["wavelength_um"] for v in results.values()]
+    max_sep = max(wavs) - min(wavs) if len(wavs) > 1 else 0.0
+    compatible = max_sep < WAVELENGTH_MISMATCH_WARN_UM
+
+    results["compatible"] = compatible
+    results["max_separation_um"] = max_sep
+    return results

@@ -19,6 +19,7 @@ from scripts.inspect_fits import (
 )
 from scripts.align import align_frames
 from scripts.render_preview import render_previews
+from scripts.wavelength import check_wavelength_compatibility
 
 logger = get_logger("run")
 
@@ -27,8 +28,7 @@ TARGET_DEC = 66.5607
 REGION_NAME = "North Ecliptic Pole"
 QUALITY_BAD_THRESHOLD = 10.0
 NAN_THRESHOLD = 10.0
-WAVELENGTH_UM = 0.910   # approximate; WCS-WAVE extraction not yet implemented
-BANDWIDTH_UM = 0.020
+WAVELENGTH_MISMATCH_WARN_UM = 0.005  # frames at incompatible wavelengths if gap exceeds this
 
 OUT_DIR = Path(__file__).parent / "data"
 # Placeholder until Dennise configures the R2 public bucket
@@ -85,10 +85,22 @@ def main() -> None:
         logger.error("Pipeline aborted — no manifest written, previous catalog unchanged.")
         sys.exit(1)
 
+    fits_paths = {label: SEED_PAIR_CACHE[label] for label in ("2025", "2026")}
+
+    # --- wavelength compatibility check ---
+    wav_info = check_wavelength_compatibility(fits_paths, TARGET_RA, TARGET_DEC)
+    for label in ("2025", "2026"):
+        w = wav_info[label]
+        logger.info(f"{label} wavelength at target: {w['wavelength_um']:.4f} um  bw={w['bandwidth_um']:.4f} um")
+    if not wav_info["compatible"]:
+        logger.warning(
+            f"Wavelength mismatch: {wav_info['max_separation_um']:.4f} um between frames "
+            f"(threshold {WAVELENGTH_MISMATCH_WARN_UM} um) — comparison may show spectral artefacts"
+        )
+
     logger.info("Validation passed.")
 
     # --- 3. Align frames onto a common WCS grid ---
-    fits_paths = {label: SEED_PAIR_CACHE[label] for label in ("2025", "2026")}
     alignment = align_frames(fits_paths, TARGET_RA, TARGET_DEC)
     registration_offset_arcsec = alignment["registration_offset_arcsec"]
 
@@ -113,8 +125,8 @@ def main() -> None:
         frames.append(Frame(
             id=frame_id,
             obs_date=res.get("date_obs") or label,
-            wavelength_um=WAVELENGTH_UM,
-            bandwidth_um=BANDWIDTH_UM,
+            wavelength_um=wav_info[label]["wavelength_um"],
+            bandwidth_um=wav_info[label]["bandwidth_um"],
             release_version=label,
             preview_url=f"{R2_BASE}/{frame_id}/preview.png",
             source_url=SEED_PAIRS[label],
