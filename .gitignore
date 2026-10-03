@@ -26,3 +26,6 @@ coverage/
 Desktop.ini
 Thumbs.db
 !.gitkeep
+
+# Pipeline logs
+pipeline/logs/

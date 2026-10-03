@@ -1,0 +1,53 @@
+{
+  "seed_pair": {
+    "2025": {
+      "obsid": "2025W33_2C_0253_1",
+      "date_obs": "2025-08-15T12:22:39.946",
+      "ra_range": [
+        263.0973649985013,
+        275.46019619903325
+      ],
+      "dec_range": [
+        64.44223161030878,
+        69.13829072412216
+      ],
+      "flag_summary": {
+        "total_pixels": 4161600,
+        "flagged_pixels": 1426579,
+        "flagged_pct": 34.2795799692426,
+        "quality_bad_pixels": 146015,
+        "quality_bad_pct": 3.508626489811611,
+        "source_pixels": 1213222,
+        "source_pct": 29.15277777777778
+      },
+      "pixel_median": 0.13817492127418518,
+      "nan_pct": 0.0021866589773211764
+    },
+    "2026": {
+      "obsid": "2026W16_1A_0482_1",
+      "date_obs": "2026-04-15T12:57:46.508",
+      "ra_range": [
+        265.31330254222905,
+        275.6314436835344
+      ],
+      "dec_range": [
+        64.54947467719771,
+        68.77787410701558
+      ],
+      "flag_summary": {
+        "total_pixels": 4161600,
+        "flagged_pixels": 1670503,
+        "flagged_pct": 40.140883314109956,
+        "quality_bad_pixels": 63003,
+        "quality_bad_pct": 1.5139129181084199,
+        "source_pixels": 1480701,
+        "source_pct": 35.580089388696656
+      },
+      "pixel_median": 0.1579175367951393,
+      "nan_pct": 0.0022106881968464442
+    }
+  },
+  "wcs_overlap_ok": true,
+  "suitable": true,
+  "rejection_reason": null
+}

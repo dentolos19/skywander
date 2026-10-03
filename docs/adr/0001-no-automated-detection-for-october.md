@@ -1,0 +1,3 @@
+# No automated change detection for the October prototype
+
+The October prototype ships `candidates: []` (an empty list) and labels comparisons as `"no_visible_motion"` when nothing is visually obvious. We chose this over building a sigma-based detection algorithm because the challenge explicitly allows a comparison without visible motion when labeled honestly, the team lacks the domain expertise to calibrate a detection threshold responsibly before the prototype deadline, and a false positive labeled as a "candidate for investigation" is worse than no candidate at all. Detection can be added after the core comparison infrastructure is validated.
