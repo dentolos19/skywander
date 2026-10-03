@@ -23,7 +23,7 @@ from scripts.inspect_fits import (
 from scripts.align import align_frames
 from scripts.render_preview import render_previews
 from scripts.wavelength import check_wavelength_compatibility
-from scripts.publish import publish_run, public_url
+from scripts.publish import publish_run, public_url, preview_key
 
 logger = get_logger("run")
 
@@ -50,6 +50,7 @@ def main() -> None:
 
     # --- 1. Fetch + inspect both frames ---
     results: dict = {}
+    fetch_errors: list[str] = []
     for label, url in SEED_PAIRS.items():
         cache_path = SEED_PAIR_CUTOUT_CACHE[label]
         try:
@@ -61,7 +62,11 @@ def main() -> None:
             results[label] = inspect(hdul, label)
         except Exception as e:
             logger.error(f"Fetch/inspect failed for {label}: {e}", exc_info=True)
-            sys.exit(1)
+            fetch_errors.append(label)
+
+    if fetch_errors:
+        logger.error(f"Pipeline aborted — failed to fetch frames: {', '.join(fetch_errors)}")
+        sys.exit(1)
 
     # --- 2. Validate ---
     reasons: list[str] = []
@@ -98,7 +103,10 @@ def main() -> None:
     wav_info = check_wavelength_compatibility(fits_paths, TARGET_RA, TARGET_DEC)
     for label in ("2025", "2026"):
         w = wav_info[label]
-        logger.info(f"{label} wavelength at target: {w['wavelength_um']:.4f} um  bw={w['bandwidth_um']:.4f} um")
+        if w["wavelength_um"] is not None:
+            logger.info(f"{label} wavelength at target: {w['wavelength_um']:.4f} um  bw={w['bandwidth_um']:.4f} um")
+        else:
+            logger.warning(f"{label} wavelength extraction failed — frame may have incomplete WCS-WAVE data")
     if not wav_info["compatible"]:
         logger.warning(
             f"Wavelength mismatch: {wav_info['max_separation_um']:.4f} um between frames "
@@ -117,42 +125,39 @@ def main() -> None:
         aligned_arrays=alignment["arrays"],
     )
 
-    # --- 5. Publish to S3 (local S3Mock or Cloudflare R2) ---
+    # --- 5. Build manifest with placeholder preview URLs, then publish ---
+    # Publish order matters: save manifest to disk FIRST, then upload everything
+    # to S3. This ensures the manifest upload always reads the current run's data,
+    # never a stale file from a prior run.
     frame_ids = {label: _build_frame_id(label) for label in ("2025", "2026")}
     out_path = str(OUT_DIR / "manifest.json")
-    try:
-        published = publish_run(preview_paths, out_path, frame_ids)
-        preview_urls = {label: published[label] for label in ("2025", "2026")}
-    except Exception as e:
-        logger.warning(f"S3 publish failed ({e}); using local paths as preview_url fallback")
-        preview_urls = {
-            label: f"file://{preview_paths[label]}" for label in ("2025", "2026")
-        }
 
-    # --- 6. Build and write manifest with real URLs ---
     frames: list[Frame] = []
     for label in ("2025", "2026"):
-        res = results[label]
-        frame_id = frame_ids[label]
-        quality_flags: list[str] = []
-        qbp = res["flag_summary"]["quality_bad_pct"]
-        if qbp > 0:
-            quality_flags.append(f"quality_bad_pct={qbp:.1f}%")
-        if label == "2025":
-            # 2025 frame is pipeline l2b-v20; BLOOM/SNOWBALL/HALO added in 6.5.3 (2025-12-15)
-            quality_flags.append("pipeline<6.5.3: BLOOM/SNOWBALL/HALO not flagged at source")
-        frames.append(Frame(
-            id=frame_id,
-            obs_date=res.get("date_obs") or label,
-            wavelength_um=wav_info[label]["wavelength_um"],
-            bandwidth_um=wav_info[label]["bandwidth_um"],
-            release_version=label,
-            preview_url=preview_urls[label],
-            source_url=SEED_PAIRS[label],
-            quality_flags=quality_flags,
-            ra_range=tuple(res["ra_range"]),
-            dec_range=tuple(res["dec_range"]),
-        ))
+        try:
+            res = results[label]
+            frame_id = frame_ids[label]
+            quality_flags: list[str] = []
+            qbp = res["flag_summary"]["quality_bad_pct"]
+            if qbp > 0:
+                quality_flags.append(f"quality_bad_pct={qbp:.1f}%")
+            if label == "2025":
+                # 2025 frame is pipeline l2b-v20; BLOOM/SNOWBALL/HALO added in 6.5.3 (2025-12-15)
+                quality_flags.append("pipeline<6.5.3: BLOOM/SNOWBALL/HALO not flagged at source")
+            frames.append(Frame(
+                id=frame_id,
+                obs_date=res.get("date_obs") or label,
+                wavelength_um=wav_info[label]["wavelength_um"],
+                bandwidth_um=wav_info[label]["bandwidth_um"],
+                release_version=label,
+                preview_url=public_url(preview_key(frame_id)),
+                source_url=SEED_PAIRS[label],
+                quality_flags=quality_flags,
+                ra_range=tuple(res["ra_range"]),
+                dec_range=tuple(res["dec_range"]),
+            ))
+        except Exception as e:
+            logger.error(f"Failed to build manifest frame for {label}: {e}", exc_info=True)
 
     manifest = Manifest(
         region=Region(name=REGION_NAME, ra=TARGET_RA, dec=TARGET_DEC),
@@ -173,6 +178,16 @@ def main() -> None:
 
     manifest.save(out_path)
     logger.info(f"Manifest written: {out_path}")
+
+    # --- 6. Upload to S3 (PNGs first, then manifest as catalog pointer) ---
+    try:
+        publish_run(preview_paths, out_path, frame_ids)
+    except Exception as e:
+        logger.warning(
+            f"S3 publish failed ({e}); manifest saved locally but catalog not updated. "
+            "Run `just pipeline` again once S3 is available."
+        )
+
     logger.info("Run complete.")
 
 

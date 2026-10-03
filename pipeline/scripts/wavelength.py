@@ -10,10 +10,13 @@ Wavelength at an arbitrary pixel is obtained by bilinear interpolation.
 """
 from __future__ import annotations
 
+import logging
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 from scipy.interpolate import RegularGridInterpolator
+
+logger = logging.getLogger("wavelength")
 
 WAVELENGTH_MISMATCH_WARN_UM = 0.005  # warn if frames differ by more than half a band
 
@@ -48,16 +51,23 @@ def wavelength_at_position(fits_path: str, ra: float, dec: float) -> tuple[float
         img_wcs = WCS(img_hdr, naxis=2)
         px, py = img_wcs.all_world2pix(ra, dec, 0)
 
-        # Detect cutout: IMAGE smaller than full detector (2040×2040)
-        # and full-frame CRPIX embedded by fetch_fits
-        is_cutout = img_hdr.get("NAXIS1", 2040) < 2040
-        if is_cutout and "FFRAME_X" in img_hdr and "FFRAME_Y" in img_hdr:
-            # full_px = cutout_px + (CRPIX_full - CRPIX_cutout)
-            # because both WCS share the same CD matrix and CRVAL
+        # If FFRAME_X/Y are present the file is a patched cutout; apply the
+        # full-frame pixel offset so WCS-WAVE lookup uses detector coordinates.
+        # full_px = cutout_px + (CRPIX_full - CRPIX_cutout) — valid because both
+        # WCS share the same CD matrix and CRVAL; the difference is purely a shift.
+        if "FFRAME_X" in img_hdr and "FFRAME_Y" in img_hdr:
             offset_x = float(img_hdr["FFRAME_X"]) - float(img_hdr["CRPIX1"])
             offset_y = float(img_hdr["FFRAME_Y"]) - float(img_hdr["CRPIX2"])
             px = px + offset_x
             py = py + offset_y
+        elif img_hdr.get("NAXIS1", 2040) < 2040:
+            # Cutout detected but FFRAME_X/Y missing — cached before the fix.
+            # Wavelength will be wrong (uses cutout-local pixel coords).
+            # Delete the cached cutout and re-run to regenerate with the patch.
+            logger.warning(
+                f"Cutout {fits_path!r} has no FFRAME_X/FFRAME_Y headers — "
+                "wavelength will be incorrect. Delete the cache file and re-run."
+            )
 
     interp_wav = RegularGridInterpolator(
         (ys, xs), wav_grid, method="linear", bounds_error=False, fill_value=None
@@ -89,10 +99,14 @@ def check_wavelength_compatibility(
     """
     results = {}
     for label, path in fits_paths.items():
-        wav, bw = wavelength_at_position(path, ra, dec)
-        results[label] = {"wavelength_um": wav, "bandwidth_um": bw}
+        try:
+            wav, bw = wavelength_at_position(path, ra, dec)
+            results[label] = {"wavelength_um": wav, "bandwidth_um": bw}
+        except Exception as e:
+            logger.warning(f"Wavelength extraction failed for {label}: {e}")
+            results[label] = {"wavelength_um": None, "bandwidth_um": None}
 
-    wavs = [v["wavelength_um"] for v in results.values()]
+    wavs = [v["wavelength_um"] for v in results.values() if v["wavelength_um"] is not None]
     max_sep = max(wavs) - min(wavs) if len(wavs) > 1 else 0.0
     compatible = max_sep < WAVELENGTH_MISMATCH_WARN_UM
 

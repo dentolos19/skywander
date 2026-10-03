@@ -5,6 +5,7 @@ Usage: python inspect_fits.py <url_or_path>
 import sys
 import os
 import json
+import functools
 import requests
 import io
 from urllib.parse import urlparse
@@ -88,18 +89,22 @@ def build_cutout_url(url: str, ra: float, dec: float, size_deg: float) -> str:
     return f"{url}?center={ra},{dec}&size={size_deg}deg"
 
 
+@functools.lru_cache(maxsize=None)
 def _fetch_fullframe_crpix(url: str) -> tuple[float, float] | None:
     """
     Fetch only the first 80 KB of the full FITS file via HTTP Range to extract
     CRPIX1/CRPIX2 from the IMAGE header.  Returns (crpix1, crpix2) or None.
+    Result is memoised so repeated calls for the same URL (e.g. many tiles from
+    one source file at Oct 25 scale) make only one network request.
     """
     _validate_fits_url(url)
     try:
-        r = requests.get(url, headers={"Range": "bytes=0-81919"}, timeout=30)
+        r = requests.get(url, headers={"Range": "bytes=0-81919"}, timeout=30, allow_redirects=False)
         if r.status_code not in (200, 206):
             return None
-        import io as _io
-        with fits.open(_io.BytesIO(r.content), ignore_missing_simple=True) as hdul:
+        if len(r.content) > 1 << 20:  # server ignored Range header and sent full file
+            return None
+        with fits.open(io.BytesIO(r.content), ignore_missing_simple=True) as hdul:
             for hdu in hdul:
                 h = hdu.header
                 if "CRPIX1" in h and "CRPIX2" in h and hdu.name == "IMAGE":
@@ -139,7 +144,7 @@ def fetch_fits(
 
     mode = f"cutout {cutout_size_deg}deg" if use_cutout else "full file"
     logger.info(f"Fetching {mode}: {fetch_url} ...")
-    r = requests.get(fetch_url, stream=True, timeout=120)
+    r = requests.get(fetch_url, stream=True, timeout=120, allow_redirects=False)
     r.raise_for_status()
     chunks = []
     total = 0
