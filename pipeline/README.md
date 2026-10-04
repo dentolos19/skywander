@@ -4,6 +4,10 @@ Fetches SPHEREx observations from IRSA, validates them, aligns the frames, rende
 
 ## Quick start
 
+Requires uv and Python 3.13 or newer. Dependencies are declared in the root `pyproject.toml`.
+
+The pipeline and standalone inspector use the operating system's certificate trust store through `truststore` for HTTPS downloads. Certificate verification remains enabled.
+
 ```sh
 # 1. Install Python dependencies (once)
 just pipeline-setup

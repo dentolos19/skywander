@@ -129,8 +129,9 @@ def publish_run(
     logger.info("Publishing to S3 ...")
 
     failed_previews: list[str] = []
-    for label, path in preview_paths.items():
-        key = preview_key(frame_ids[label])
+    for label, frame_id in frame_ids.items():
+        path = preview_paths[label]
+        key = preview_key(frame_id)
         try:
             upload_file(path, key)
         except Exception as e:

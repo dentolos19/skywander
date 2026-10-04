@@ -12,6 +12,12 @@ import os
 import sys
 from pathlib import Path
 
+import truststore
+
+if __name__ == "__main__":
+    # Configure TLS before HTTP libraries cache SSLContext references.
+    truststore.inject_into_ssl()
+
 sys.path.insert(0, os.path.dirname(__file__))
 
 from logger import get_logger

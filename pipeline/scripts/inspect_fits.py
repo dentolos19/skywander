@@ -6,6 +6,12 @@ import sys
 import os
 import json
 import functools
+import truststore
+
+if __name__ == "__main__":
+    # Configure TLS before HTTP libraries cache SSLContext references.
+    truststore.inject_into_ssl()
+
 import requests
 import io
 from urllib.parse import urlparse

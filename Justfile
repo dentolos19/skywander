@@ -36,16 +36,16 @@ deploy: install build
 
 # Install Python pipeline dependencies
 pipeline-setup:
-    pip install -r pipeline/requirements.txt
+    uv sync
 
 # Full pipeline run: fetch → validate → render → manifest.json
 pipeline:
-    python pipeline/run.py
+    uv run python pipeline/run.py
 
 # Inspect seed pair only (no render, no manifest)
 pipeline-inspect:
-    python pipeline/scripts/inspect_fits.py
+    uv run python pipeline/scripts/inspect_fits.py
 
 # Render previews only (requires cached FITS files)
 pipeline-render:
-    python pipeline/scripts/render_preview.py
+    uv run python pipeline/scripts/render_preview.py

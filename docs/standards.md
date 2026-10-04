@@ -3,7 +3,7 @@
 ## Python (pipeline/)
 
 - Type hints on all function signatures.
-- `ruff` for linting and formatting (add to `requirements.txt` for dev).
+- `ruff` for linting and formatting, included in the `dev` dependency group in `pyproject.toml`.
 - All pipeline scripts use `pipeline/logger.py` — no bare `print()` for diagnostic output.
 - Every script that writes files must create its output directory; never assume it exists.
 - Thresholds (flagged_pct limit, NaN limit, wavelength tolerance) are named constants at the top of the file, not inline magic numbers.
