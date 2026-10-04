@@ -2,16 +2,16 @@
 publish.py — upload pipeline outputs to S3-compatible storage (local S3Mock or Cloudflare R2).
 
 Environment variables (defaults match Dennise's local docker-compose setup):
-  S3_ENDPOINT          http://127.0.0.1:9090   — S3 API endpoint (boto3 only)
-  S3_PUBLIC_BASE_URL   http://127.0.0.1:9090/main  — public CDN base URL written into manifest
-  S3_BUCKET            main
+  AWS_ENDPOINT_URL_S3          http://127.0.0.1:9090   — S3 API endpoint (boto3 only)
+  AWS_PUBLIC_BASE_URL   http://127.0.0.1:9090/main  — public CDN base URL written into manifest
+  AWS_BUCKET            main
   AWS_ACCESS_KEY_ID    tekong
   AWS_SECRET_ACCESS_KEY tekong
   AWS_REGION           us-east-1
 
-For Cloudflare R2 in prod, S3_ENDPOINT and S3_PUBLIC_BASE_URL are DIFFERENT:
-  S3_ENDPOINT        = https://<account-id>.r2.cloudflarestorage.com  (API, not public)
-  S3_PUBLIC_BASE_URL = https://pub-xxxx.r2.dev  (public CDN, written into preview_url)
+For Cloudflare R2 in prod, AWS_ENDPOINT_URL_S3 and AWS_PUBLIC_BASE_URL are DIFFERENT:
+  AWS_ENDPOINT_URL_S3        = https://<account-id>.r2.cloudflarestorage.com  (API, not public)
+  AWS_PUBLIC_BASE_URL = https://pub-xxxx.r2.dev  (public CDN, written into preview_url)
 
 Key layout in bucket:
   spherex/<frame-id>/preview.png   — per-frame preview image
@@ -52,7 +52,7 @@ def _is_local_endpoint(endpoint: str) -> bool:
 
 
 def _client():
-    endpoint = os.environ.get("S3_ENDPOINT", "http://127.0.0.1:9090")
+    endpoint = os.environ.get("AWS_ENDPOINT_URL_S3", "http://127.0.0.1:9090")
     key_id = os.environ.get("AWS_ACCESS_KEY_ID", "tekong")
     secret = os.environ.get("AWS_SECRET_ACCESS_KEY", "tekong")
 
@@ -60,7 +60,7 @@ def _client():
     if not _is_local_endpoint(endpoint):
         if key_id == "tekong" or secret == "tekong":
             raise EnvironmentError(
-                f"S3_ENDPOINT is set to a non-local endpoint ({endpoint}) but "
+                f"AWS_ENDPOINT_URL_S3 is set to a non-local endpoint ({endpoint}) but "
                 "AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY still use the local dev defaults. "
                 "Set real R2 credentials in your environment before publishing to prod."
             )
@@ -84,13 +84,13 @@ def public_url(key: str) -> str:
     """
     Return the public-facing URL for a bucket key.
 
-    Uses S3_PUBLIC_BASE_URL (the CDN/public domain), NOT S3_ENDPOINT
+    Uses AWS_PUBLIC_BASE_URL (the CDN/public domain), NOT AWS_ENDPOINT_URL_S3
     (the S3 API endpoint which may require authentication).
     For local dev both are the same. For prod R2 they differ.
     """
     base = os.environ.get(
-        "S3_PUBLIC_BASE_URL",
-        f"{os.environ.get('S3_ENDPOINT', 'http://127.0.0.1:9090')}/{os.environ.get('S3_BUCKET', 'main')}",
+        "AWS_PUBLIC_BASE_URL",
+        f"{os.environ.get('AWS_ENDPOINT_URL_S3', 'http://127.0.0.1:9090')}/{os.environ.get('AWS_BUCKET', 'main')}",
     )
     return f"{base.rstrip('/')}/{key}"
 
@@ -98,7 +98,7 @@ def public_url(key: str) -> str:
 def upload_file(local_path: str | Path, key: str) -> str:
     """Upload a file to S3 and return its public URL."""
     local_path = Path(local_path)
-    bucket = os.environ.get("S3_BUCKET", "main")
+    bucket = os.environ.get("AWS_BUCKET", "main")
     content_type = _CONTENT_TYPES.get(local_path.suffix, "application/octet-stream")
 
     s3 = _client()
@@ -139,7 +139,7 @@ def publish_run(
             failed_previews.append(label)
 
     if failed_previews:
-        logger.warning(f"Some preview uploads failed: {', '.join(failed_previews)}; continuing to manifest upload")
+        raise RuntimeError(f"Preview uploads failed: {', '.join(failed_previews)}; catalog not updated")
 
     manifest_key = "spherex/catalog/manifest.json"
     manifest_url = upload_file(manifest_path, manifest_key)

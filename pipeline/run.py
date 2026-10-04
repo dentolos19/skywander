@@ -5,7 +5,7 @@ Fetch → validate → render previews → publish to S3 → write manifest.json
 Usage: python pipeline/run.py
 Just:  just pipeline
 
-Requires Docker (just start) for local S3Mock, or set S3_ENDPOINT/S3_BUCKET/
+Requires Docker (just start) for local S3Mock, or set AWS_ENDPOINT_URL_S3/AWS_BUCKET/
 AWS_* env vars to point at a real Cloudflare R2 bucket.
 """
 import os
@@ -21,7 +21,7 @@ if __name__ == "__main__":
 sys.path.insert(0, os.path.dirname(__file__))
 
 from logger import get_logger
-from manifest import Manifest, Region, Frame, Comparison
+from manifest import Manifest, Region, Frame, Comparison, ImageGrid
 from scripts.inspect_fits import (
     fetch_fits, inspect,
     SEED_PAIRS, SEED_PAIR_CACHE, SEED_PAIR_CUTOUT_CACHE,
@@ -168,6 +168,13 @@ def main() -> None:
     manifest = Manifest(
         region=Region(name=REGION_NAME, ra=TARGET_RA, dec=TARGET_DEC),
         frames=frames,
+        image=ImageGrid(
+            width=alignment["shape"][1],
+            height=alignment["shape"][0],
+            crpix=tuple(float(v) for v in alignment["wcs"].wcs.crpix),
+            crval=tuple(float(v) for v in alignment["wcs"].wcs.crval),
+            cdelt=tuple(float(v) for v in alignment["wcs"].wcs.cdelt),
+        ),
         comparison=Comparison(
             status="no_visible_motion",
             warnings=[

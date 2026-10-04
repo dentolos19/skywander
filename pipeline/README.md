@@ -53,14 +53,14 @@ This is the sole data contract between the pipeline and the viewer. Schema is mi
     {
       "id": "spherex-2025-ra270.0-dec66.5607",
       "obs_date": "2025-08-15T12:22:39.946",
-      "wavelength_um": 0.9100,
+      "wavelength_um": 0.91,
       "bandwidth_um": 0.0236,
       "release_version": "2025",
       "preview_url": "http://127.0.0.1:9090/main/spherex/spherex-2025-.../preview.png",
       "source_url": "https://irsa.ipac.caltech.edu/...",
       "quality_flags": ["quality_bad_pct=7.1%"],
       "ra_range": [269.38, 270.61],
-      "dec_range": [66.32, 66.80]
+      "dec_range": [66.32, 66.8]
     },
     { "...": "same shape for 2026 frame" }
   ],
@@ -77,6 +77,7 @@ This is the sole data contract between the pipeline and the viewer. Schema is mi
 ```
 
 **Key fields for the viewer:**
+
 - `frames[n].preview_url` — fetch this to display the image
 - `frames[n].obs_date` — real observation timestamp from the FITS header
 - `frames[n].wavelength_um` — actual wavelength at the target position (not just a band label)
@@ -86,84 +87,50 @@ This is the sole data contract between the pipeline and the viewer. Schema is mi
 - `comparison.registration_offset_arcsec` — how well the frames align; 0.0 means sub-pixel
 
 **Manifest location in S3:**
+
 ```
 spherex/catalog/manifest.json          ← catalog pointer (viewer fetches this)
 spherex/<frame-id>/preview.png         ← per-frame preview image
 ```
 
-## For the viewer (Aryan)
+## App Viewer Integration
 
-The viewer only needs two things: the manifest and the preview images. Both come from S3.
+The TanStack app serves the catalog and sky images through its own origin. The browser does not access S3 directly and does not need `VITE_MANIFEST_URL` or storage credentials.
 
-**1. Fetch the manifest**
+| App Endpoint                 | Behavior                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/api/sky/manifest`          | Reads and validates `spherex/catalog/manifest.json`, sorts observations by date, and replaces preview URLs with app-local paths. |
+| `/api/sky/frames/<frame-id>` | Checks that the frame belongs to the catalog, then streams its PNG from S3.                                                      |
 
-```ts
-import type { Manifest } from "@/lib/manifest";
+The home route loads the catalog through a TanStack server function, using the same server-side reader as the API. The viewer keeps the original full-screen canvas, centered crosshair, top-left menu, and top-right grid and reset controls. It preloads both images. An observation-details toggle sits to the left of the grid button, and zoom buttons sit at the bottom right; drag, scroll, and keyboard navigation operate directly on the canvas. A compact bottom timeline also provides date switching and blink controls. The grid divides the image into cells; it is not a celestial coordinate grid. The comparison status is not a motion-detection result.
 
-const MANIFEST_URL = `${import.meta.env.VITE_S3_ENDPOINT}/main/spherex/catalog/manifest.json`;
+Run locally:
 
-const res = await fetch(MANIFEST_URL);
-const manifest: Manifest = await res.json();
+```sh
+just compose
+just pipeline
+bun run dev
 ```
 
-For local dev, `VITE_S3_ENDPOINT=http://127.0.0.1:9090` (requires `just start` running).
+Open `http://localhost:3000`. The app reads the existing `AWS_ENDPOINT_URL_S3`, `AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` values from `.env` on the server. Keep storage and the app running; the Python process exits after publishing.
 
-**2. Display the two frames**
+For production, configure those values as Worker variables and secrets to access the pipeline's R2 bucket through its S3 API. `AWS_BUCKET` defaults to `main` when omitted. The bucket can remain private. CORS and a public bucket domain are not required for this viewer. `AWS_PUBLIC_BASE_URL` is optional for other consumers of the raw catalog; the app replaces its preview URLs.
 
-```ts
-const [frame2025, frame2026] = manifest.frames; // always sorted oldest → newest
+Per-frame previews contain only aligned sky pixels, with north up and east left. Both use the same brightness stretch and pixel grid, so the browser can switch them without reprojection. The `image` field records the aligned output width, height, TAN projection, `crpix`, `crval`, `cdelt`, and FITS `lower` origin. PNG row order is flipped during export to display north up. Re-run `just pipeline` after upgrading to regenerate any older annotated previews. The combined comparison image remains an annotated local diagnostic and is not uploaded.
 
-// Show in an <img> tag
-<img src={frame2025.preview_url} alt={`SPHEREx ${frame2025.obs_date}`} />
-<img src={frame2026.preview_url} alt={`SPHEREx ${frame2026.obs_date}`} />
-```
-
-The two preview images are already:
-- **spatially aligned** — same pixel grid, same orientation, same scale
-- **brightness-matched** — same arcsinh stretch applied to both
-- **174 × 174 px** at 6.2 arcsec/px (covers 0.30° × 0.30°)
-
-You can blink between them by toggling which `src` is displayed — no reprojection needed in the browser.
-
-**3. Show the evidence panel**
-
-```ts
-// Observation metadata
-frame.obs_date         // "2025-08-15T12:22:39.946" — real FITS timestamp
-frame.wavelength_um    // 0.9100 — near-infrared, show as "0.910 µm"
-frame.bandwidth_um     // 0.0236 — bandwidth of the channel
-frame.quality_flags    // ["quality_bad_pct=7.1%", "pipeline<6.5.3: ..."]
-frame.source_url       // link back to the raw FITS on IRSA
-
-// Comparison metadata
-manifest.comparison.status                   // "no_visible_motion"
-manifest.comparison.warnings                 // show these as caveats
-manifest.comparison.registration_offset_arcsec  // 0.0 = sub-pixel alignment
-manifest.comparison.candidates               // [] for now; future: [{ra, dec, evidence}]
-```
-
-**4. Handle unsuitable pairs**
-
-```ts
-if (!manifest.comparison.suitable) {
-  // Show rejection_reason instead of frames
-  console.warn(manifest.comparison.rejection_reason);
-}
-```
-
-This never happens in the current catalog (both frames are suitable), but the viewer should handle it gracefully for when the pipeline adds more regions.
+If either frame upload fails, the pipeline does not replace the catalog. Existing frame keys are reused, so preview responses require cache revalidation rather than immutable caching.
 
 ## Environment variables
 
 Defaults match Dennise's local `docker-compose` setup. Override for production:
 
-| Variable | Default | Description |
-|---|---|---|
-| `S3_ENDPOINT` | `http://127.0.0.1:9090` | S3Mock locally; Cloudflare R2 endpoint in prod |
-| `S3_BUCKET` | `main` | Bucket name |
-| `AWS_ACCESS_KEY_ID` | `tekong` | R2 access key in prod |
-| `AWS_SECRET_ACCESS_KEY` | `tekong` | R2 secret in prod |
-| `AWS_REGION` | `us-east-1` | Required by boto3; R2 ignores it |
+| Variable                | Default                 | Description                                    |
+| ----------------------- | ----------------------- | ---------------------------------------------- |
+| `AWS_ENDPOINT_URL_S3`   | `http://127.0.0.1:9090` | S3Mock locally; Cloudflare R2 endpoint in prod |
+| `AWS_BUCKET`            | `main`                  | Bucket name                                    |
+| `AWS_ACCESS_KEY_ID`     | `tekong`                | R2 access key in prod                          |
+| `AWS_SECRET_ACCESS_KEY` | `tekong`                | R2 secret in prod                              |
+| `AWS_REGION`            | `us-east-1`             | Required by boto3; R2 ignores it               |
 
 ## Current limitations
 
@@ -195,24 +162,24 @@ The code change is: `SEED_PAIRS` (currently a hardcoded dict) becomes the output
 
 > **Note:** numbers marked TBD must be measured from the first real Cloudflare Container run (Oct 25 milestone). Until then these are estimates only.
 
-| Item | Unit cost | Per run estimate | Notes |
-|---|---|---|---|
-| Cloudflare Container CPU | $0.000025 / vCPU-second | TBD | Measure with `time just pipeline` inside Container |
-| Cloudflare Container memory | $0.0000025 / GB-second | TBD | Pipeline peaks ~500 MB (numpy + reproject) |
-| R2 storage | $0.015 / GB / month | ~$0.0001 | ~5 MB per run (2 PNGs + manifest) |
-| R2 write operations | $4.50 / million | ~$0.00001 | 3 puts per run |
-| IRSA cutout fetch | Free | $0 | IRSA is a public archive |
+| Item                        | Unit cost               | Per run estimate | Notes                                              |
+| --------------------------- | ----------------------- | ---------------- | -------------------------------------------------- |
+| Cloudflare Container CPU    | $0.000025 / vCPU-second | TBD              | Measure with `time just pipeline` inside Container |
+| Cloudflare Container memory | $0.0000025 / GB-second  | TBD              | Pipeline peaks ~500 MB (numpy + reproject)         |
+| R2 storage                  | $0.015 / GB / month     | ~$0.0001         | ~5 MB per run (2 PNGs + manifest)                  |
+| R2 write operations         | $4.50 / million         | ~$0.00001        | 3 puts per run                                     |
+| IRSA cutout fetch           | Free                    | $0               | IRSA is a public archive                           |
 
 **Local benchmark (Oct 4 run, not in Container):**
 
-| Step | Wall time |
-|---|---|
-| Fetch 2 cutouts (5.7 MB each) | ~18 s (network) |
-| Validate + wavelength check | <1 s |
-| WCS alignment (reproject_interp) | ~1 s |
-| Render 3 PNGs | <1 s |
-| S3 upload | TBD (Docker not tested yet) |
-| **Total CPU time (excl. network)** | **~3 s** |
+| Step                               | Wall time                   |
+| ---------------------------------- | --------------------------- |
+| Fetch 2 cutouts (5.7 MB each)      | ~18 s (network)             |
+| Validate + wavelength check        | <1 s                        |
+| WCS alignment (reproject_interp)   | ~1 s                        |
+| Render 3 PNGs                      | <1 s                        |
+| S3 upload                          | TBD (Docker not tested yet) |
+| **Total CPU time (excl. network)** | **~3 s**                    |
 
 At $0.000025/vCPU-second, 3 CPU-seconds = **$0.000075 per run** in Container compute — essentially free per run. The $20 cap is a guard against accidentally running hundreds of tiles in one go, not a concern for the October prototype with one fixed region.
 
@@ -222,11 +189,11 @@ Fill in the TBD values after the first Container run and update this table.
 
 Design decisions are recorded in `docs/adr/`:
 
-| ADR | Decision |
-|---|---|
-| 0001 | No automated moving-object detection for October |
-| 0002 | FITS fetched on demand from IRSA; not stored in git |
-| 0003 | Python pipeline separate from TypeScript web app |
-| 0004 | Cloudflare R2 for pipeline outputs; boto3 for S3 upload |
+| ADR  | Decision                                                  |
+| ---- | --------------------------------------------------------- |
+| 0001 | No automated moving-object detection for October          |
+| 0002 | FITS fetched on demand from IRSA; not stored in git       |
+| 0003 | Python pipeline separate from TypeScript web app          |
+| 0004 | Cloudflare R2 for pipeline outputs; boto3 for S3 upload   |
 | 0005 | WCS-WAVE bilinear interpolation for wavelength extraction |
-| 0006 | WCS reprojection (reproject_interp) for frame alignment |
+| 0006 | WCS reprojection (reproject_interp) for frame alignment   |

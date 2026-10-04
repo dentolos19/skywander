@@ -16,8 +16,8 @@ spherex/catalog/manifest.json      — current public catalog pointer (mutable)
 Environment variables (defaults match local docker-compose):
 
 ```
-S3_ENDPOINT            http://127.0.0.1:9090   # swap to R2 endpoint in prod
-S3_BUCKET              main
+AWS_ENDPOINT_URL_S3            http://127.0.0.1:9090   # swap to R2 endpoint in prod
+AWS_BUCKET              main
 AWS_ACCESS_KEY_ID      tekong
 AWS_SECRET_ACCESS_KEY  tekong
 AWS_REGION             us-east-1

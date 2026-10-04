@@ -59,5 +59,23 @@
     "registration_offset_arcsec": 0.0,
     "rejection_reason": null
   },
-  "version": "1"
+  "version": "1",
+  "image": {
+    "width": 174,
+    "height": 174,
+    "crpix": [
+      87.0,
+      87.0
+    ],
+    "crval": [
+      270.0,
+      66.5607
+    ],
+    "cdelt": [
+      -0.0017222222222222222,
+      0.0017222222222222222
+    ],
+    "projection": "TAN",
+    "origin": "lower"
+  }
 }

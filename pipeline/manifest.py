@@ -16,8 +16,8 @@ class Region:
 class Frame:
     id: str
     obs_date: str
-    wavelength_um: float
-    bandwidth_um: float
+    wavelength_um: float | None
+    bandwidth_um: float | None
     release_version: str
     preview_url: str
     source_url: str
@@ -45,11 +45,23 @@ class Comparison:
 
 
 @dataclass
+class ImageGrid:
+    width: int
+    height: int
+    crpix: tuple[float, float]
+    crval: tuple[float, float]
+    cdelt: tuple[float, float]
+    projection: str = "TAN"
+    origin: str = "lower"
+
+
+@dataclass
 class Manifest:
     region: Region
     frames: list[Frame]
     comparison: Comparison
     version: str = "1"
+    image: ImageGrid | None = None
 
     def __post_init__(self) -> None:
         if len(self.frames) < 2:
@@ -69,8 +81,7 @@ class Manifest:
         region = Region(**data["region"])
         frames = [Frame(**fr) for fr in data["frames"]]
         comparison = Comparison(
-            status=data["comparison"]["status"],
-            warnings=data["comparison"]["warnings"],
+            **{key: value for key, value in data["comparison"].items() if key != "candidates"},
             candidates=[Candidate(**c) for c in data["comparison"]["candidates"]],
         )
         return cls(
@@ -78,4 +89,5 @@ class Manifest:
             region=region,
             frames=frames,
             comparison=comparison,
+            image=ImageGrid(**data["image"]) if data.get("image") else None,
         )

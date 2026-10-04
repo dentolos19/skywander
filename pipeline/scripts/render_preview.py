@@ -167,25 +167,10 @@ def stretch(data: np.ndarray, vmin: float, vmax: float) -> np.ndarray:
     return np.clip(out, 0, 1)
 
 
-def save_single(img_norm: np.ndarray, title: str, out_path: Path,
-                label: str) -> None:
-    """Save a single normalised cutout as a grey-scale PNG."""
-    fig, ax = plt.subplots(figsize=(6, 6), facecolor="black")
-    ax.imshow(img_norm, origin="lower", cmap="gray", vmin=0, vmax=1,
-              interpolation="nearest")
-    ax.set_title(title, color="white", fontsize=13, pad=6)
-    ax.set_xlabel(f"RA ≈ {TARGET_RA}°  Dec ≈ {TARGET_DEC}°", color="silver",
-                  fontsize=8)
-    ax.tick_params(colors="silver")
-    for spine in ax.spines.values():
-        spine.set_edgecolor("silver")
-    ax.text(0.02, 0.97, label, transform=ax.transAxes, color="yellow",
-            fontsize=9, va="top", ha="left",
-            bbox=dict(facecolor="black", alpha=0.5, edgecolor="none"))
-    plt.tight_layout()
-    fig.savefig(out_path, dpi=150, bbox_inches="tight",
-                facecolor=fig.get_facecolor())
-    plt.close(fig)
+def save_single(img_norm: np.ndarray, out_path: Path) -> None:
+    """Save only the aligned sky pixels, with north up and east left."""
+    pixels = np.nan_to_num(img_norm, nan=0.0)
+    plt.imsave(out_path, pixels, origin="lower", cmap="gray", vmin=0, vmax=1)
     print(f"  Saved: {out_path}")
 
 
@@ -266,8 +251,7 @@ def render_previews(
         nm = stretch(cut, vmin, vmax)
         normed[yr] = nm
         out_path = out_dir / f"preview_{yr}.png"
-        title = f"SPHEREx {yr} — RA={ra}° Dec={dec}°"
-        save_single(nm, title, out_path, f"FOV {cutout_deg}°×{cutout_deg}°")
+        save_single(nm, out_path)
         out_paths[yr] = out_path
 
     comparison_path = out_dir / "preview_comparison.png"

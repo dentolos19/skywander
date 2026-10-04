@@ -15,7 +15,7 @@
     },
   },
   "route": {
-    "custom_domain": true,
     "pattern": "tekong.dennise.me",
+    "custom_domain": true,
   },
 }

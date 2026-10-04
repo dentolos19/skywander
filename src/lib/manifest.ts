@@ -7,8 +7,8 @@ export type Region = {
 export type Frame = {
   id: string;
   obs_date: string;
-  wavelength_um: number;
-  bandwidth_um: number;
+  wavelength_um: number | null;
+  bandwidth_um: number | null;
   release_version: string;
   preview_url: string;
   source_url: string;
@@ -38,4 +38,13 @@ export type Manifest = {
   region: Region;
   frames: Frame[];
   comparison: Comparison;
+  image?: {
+    width: number;
+    height: number;
+    crpix: [number, number];
+    crval: [number, number];
+    cdelt: [number, number];
+    projection: "TAN";
+    origin: "lower";
+  } | null;
 };
