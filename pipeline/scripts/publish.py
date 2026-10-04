@@ -4,7 +4,6 @@ publish.py — upload pipeline outputs to S3-compatible storage (local S3Mock or
 Environment variables (defaults match Dennise's local docker-compose setup):
   AWS_ENDPOINT_URL_S3          http://127.0.0.1:9090   — S3 API endpoint (boto3 only)
   AWS_PUBLIC_BASE_URL   http://127.0.0.1:9090/main  — public CDN base URL written into manifest
-  AWS_BUCKET            main
   AWS_ACCESS_KEY_ID    tekong
   AWS_SECRET_ACCESS_KEY tekong
   AWS_REGION           us-east-1
@@ -90,7 +89,7 @@ def public_url(key: str) -> str:
     """
     base = os.environ.get(
         "AWS_PUBLIC_BASE_URL",
-        f"{os.environ.get('AWS_ENDPOINT_URL_S3', 'http://127.0.0.1:9090')}/{os.environ.get('AWS_BUCKET', 'main')}",
+        f"{os.environ.get('AWS_ENDPOINT_URL_S3', 'http://127.0.0.1:9090')}/main",
     )
     return f"{base.rstrip('/')}/{key}"
 
@@ -98,7 +97,7 @@ def public_url(key: str) -> str:
 def upload_file(local_path: str | Path, key: str) -> str:
     """Upload a file to S3 and return its public URL."""
     local_path = Path(local_path)
-    bucket = os.environ.get("AWS_BUCKET", "main")
+    bucket = "main"
     content_type = _CONTENT_TYPES.get(local_path.suffix, "application/octet-stream")
 
     s3 = _client()

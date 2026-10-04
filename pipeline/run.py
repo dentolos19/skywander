@@ -5,7 +5,7 @@ Fetch → validate → render previews → publish to S3 → write manifest.json
 Usage: python pipeline/run.py
 Just:  just pipeline
 
-Requires Docker (just start) for local S3Mock, or set AWS_ENDPOINT_URL_S3/AWS_BUCKET/
+Requires Docker (just start) for local S3Mock, or set AWS_ENDPOINT_URL_S3/
 AWS_* env vars to point at a real Cloudflare R2 bucket.
 """
 import os

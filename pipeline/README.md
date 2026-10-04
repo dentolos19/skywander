@@ -112,13 +112,25 @@ just pipeline
 bun run dev
 ```
 
-Open `http://localhost:3000`. The app reads the existing `AWS_ENDPOINT_URL_S3`, `AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` values from `.env` on the server. Keep storage and the app running; the Python process exits after publishing.
+Open `http://localhost:3000`. The app reads the existing `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION` values from `.env` on the server. Keep storage and the app running; the Python process exits after publishing.
 
-For production, configure those values as Worker variables and secrets to access the pipeline's R2 bucket through its S3 API. `AWS_BUCKET` defaults to `main` when omitted. The bucket can remain private. CORS and a public bucket domain are not required for this viewer. `AWS_PUBLIC_BASE_URL` is optional for other consumers of the raw catalog; the app replaces its preview URLs.
+For production, configure those values as Worker variables and secrets to access the pipeline's R2 bucket through its S3 API. The bucket name is `main`. The bucket can remain private. CORS and a public bucket domain are not required for this viewer. `AWS_PUBLIC_BASE_URL` is optional for other consumers of the raw catalog; the app replaces its preview URLs.
 
 Per-frame previews contain only aligned sky pixels, with north up and east left. Both use the same brightness stretch and pixel grid, so the browser can switch them without reprojection. The `image` field records the aligned output width, height, TAN projection, `crpix`, `crval`, `cdelt`, and FITS `lower` origin. PNG row order is flipped during export to display north up. Re-run `just pipeline` after upgrading to regenerate any older annotated previews. The combined comparison image remains an annotated local diagnostic and is not uploaded.
 
 If either frame upload fails, the pipeline does not replace the catalog. Existing frame keys are reused, so preview responses require cache revalidation rather than immutable caching.
+
+## Production deployment
+
+The GitHub Actions deployment uses the `Production` environment. Store `AWS_ACCESS_KEY_ID`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_SECRET_ACCESS_KEY`, and `DATABASE_URL` as GitHub environment secrets. The deployment uploads all five settings as Cloudflare Worker secrets. The bucket name is `main`.
+
+Push to `main` or run the Cloudflare Deployment workflow manually to deploy. The recipe validates the settings and uploads the secrets before deploying the Worker. Existing repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` authenticate deployment. Publish the pipeline outputs to the production bucket before using the viewer.
+
+To deploy locally using your ignored production environment file:
+
+```bash
+just --dotenv-path .env.production deploy
+```
 
 ## Environment variables
 
@@ -127,7 +139,6 @@ Defaults match Dennise's local `docker-compose` setup. Override for production:
 | Variable                | Default                 | Description                                    |
 | ----------------------- | ----------------------- | ---------------------------------------------- |
 | `AWS_ENDPOINT_URL_S3`   | `http://127.0.0.1:9090` | S3Mock locally; Cloudflare R2 endpoint in prod |
-| `AWS_BUCKET`            | `main`                  | Bucket name                                    |
 | `AWS_ACCESS_KEY_ID`     | `tekong`                | R2 access key in prod                          |
 | `AWS_SECRET_ACCESS_KEY` | `tekong`                | R2 secret in prod                              |
 | `AWS_REGION`            | `us-east-1`             | Required by boto3; R2 ignores it               |

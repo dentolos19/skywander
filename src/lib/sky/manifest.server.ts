@@ -14,7 +14,7 @@ export class SkyDataError extends Error {
 
 export async function readSkyObject(key: string) {
   const endpoint = env.AWS_ENDPOINT_URL_S3;
-  const bucket = env.AWS_BUCKET || "main";
+  const bucket = "main";
   if (!endpoint || !env.AWS_ACCESS_KEY_ID || !env.AWS_SECRET_ACCESS_KEY) {
     throw new SkyDataError("Observation storage is not configured.");
   }

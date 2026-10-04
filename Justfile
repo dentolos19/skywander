@@ -1,7 +1,5 @@
 set dotenv-load
 
-# ── Web app ──────────────────────────────────────────────────────────────────
-
 setup mode="": install
     just compose
     just migrate
@@ -11,8 +9,8 @@ install:
     bun install --frozen-lockfile
 
 start: compose
-    bun run dev && \
-    wait
+    bun run dev && wait
+    just decompose
 
 compose:
     docker compose up --detach --wait
@@ -30,6 +28,17 @@ migrate:
     bun run db:migrate
 
 deploy: install build
+    #!/usr/bin/env bash
+    set -euo pipefail
+    names=(
+        AWS_ACCESS_KEY_ID
+        AWS_ENDPOINT_URL_S3
+        AWS_REGION
+        AWS_SECRET_ACCESS_KEY
+        DATABASE_URL
+    )
+    for name in "${names[@]}"; do if [[ -z "${!name:-}" ]]; then echo "Missing production setting: $name" >&2; exit 1; fi; done
+    bun -e 'process.stdout.write(JSON.stringify(Object.fromEntries(process.argv.slice(1).map((name) => [name, process.env[name]]))))' "${names[@]}" | bun wrangler secret bulk
     bun wrangler deploy
 
 # ── Python pipeline ──────────────────────────────────────────────────────────
