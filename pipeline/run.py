@@ -196,10 +196,11 @@ def main() -> None:
     try:
         publish_run(preview_paths, out_path, frame_ids)
     except Exception as e:
-        logger.warning(
+        logger.error(
             f"S3 publish failed ({e}); manifest saved locally but catalog not updated. "
             "Run `just pipeline` again once S3 is available."
         )
+        sys.exit(1)
 
     logger.info("Run complete.")
 

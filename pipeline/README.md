@@ -124,7 +124,7 @@ If either frame upload fails, the pipeline does not replace the catalog. Existin
 
 The GitHub Actions deployment uses the `Production` environment. Store `AWS_ACCESS_KEY_ID`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_SECRET_ACCESS_KEY`, and `DATABASE_URL` as GitHub environment secrets. The deployment uploads all five settings as Cloudflare Worker secrets. The bucket name is `main`.
 
-Push to `main` or run the Cloudflare Deployment workflow manually to deploy. The recipe validates the settings and uploads the secrets before deploying the Worker. Existing repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` authenticate deployment. Publish the pipeline outputs to the production bucket before using the viewer.
+Push to `main` or run the Cloudflare Deployment workflow manually to deploy. Enable `Run Sky Pipeline` when starting the workflow manually to run the pipeline after deployment. This option defaults to off; pushes to `main` only deploy the Worker. The pipeline job uses Python 3.13 and publishes its outputs to production storage. Publishing failures fail the job. The recipe validates the settings and uploads the secrets before deploying the Worker. Existing repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` authenticate deployment. Publish the pipeline outputs to the production bucket before using the viewer.
 
 To deploy locally using your ignored production environment file:
 
