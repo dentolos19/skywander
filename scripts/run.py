@@ -13,17 +13,17 @@ import truststore
 
 truststore.inject_into_ssl()
 
+from align import Rejected, registration_offset
 from astropy.io import fits
 from cache import fetch_cached_fits
 from config import dataset_id, load_config
 from database import connect, existing_ids, group_lock, reference_row, save_row
 from discover import discover
+from inspect_fits import fetch_fits
 from logger import get_logger
 from process import prepare, save_aligned
-from scripts.align import Rejected, registration_offset
-from scripts.inspect_fits import fetch_fits
-from scripts.publish import download_reference, publish_products, storage_client
-from scripts.render_preview import brightness_scale, render_preview
+from publish import download_reference, publish_products, storage_client
+from render_preview import brightness_scale, render_preview
 
 logger = get_logger("run")
 for name in ("botocore", "boto3", "s3transfer"):
@@ -173,6 +173,7 @@ def run(config, connection, storage, directory, cache_directory=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.toml"))
+    parser.add_argument("--observations", action="store_true", help="Run the retained individual-observation pipeline")
     args = parser.parse_args()
     config = load_config(args.config)
     storage = storage_client()
@@ -182,7 +183,12 @@ def main():
         connect(os.environ["DATABASE_URL"]) as connection,
         tempfile.TemporaryDirectory(prefix="sky-", dir=scratch) as work,
     ):
-        counts = run(config, connection, storage, Path(work), scratch / "sky-cache")
+        if "atlas" in config and not args.observations:
+            from atlas_run import run_atlas
+
+            counts = run_atlas(config, connection, storage, Path(work), scratch / "sky-cache")
+        else:
+            counts = run(config, connection, storage, Path(work), scratch / "sky-cache")
     return 1 if counts["failed"] else 0
 
 

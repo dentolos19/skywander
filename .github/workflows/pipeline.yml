@@ -1,15 +1,14 @@
 name: Sky Pipeline
 on:
-  # Enable the Monday 01:00 UTC schedule after a real QR3 comparison passes rollout checks.
-  # schedule:
-  #   - cron: "0 1 * * 1"
+  schedule:
+    - cron: 0 0 * * 1
   workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  pipeline:
-    name: Sky Pipeline
+  generate:
+    name: Generate Sky
     environment: Production
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -19,8 +18,6 @@ jobs:
       AWS_REGION: ${{ secrets.AWS_REGION }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      MPLBACKEND: Agg
-      UV_LOCKED: "true"
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
@@ -40,7 +37,7 @@ jobs:
       - name: Setup Dependencies
         run: just install
 
-      - name: Restore Source Cutouts
+      - name: Restore Cutouts
         id: source-cache
         uses: actions/cache/restore@v4
         with:
@@ -51,9 +48,9 @@ jobs:
           restore-keys: sky-cutouts-v1-${{ runner.os }}-
 
       - name: Run Pipeline
-        run: uv run python pipeline/run.py
+        run: uv run --locked python scripts/run.py
 
-      - name: Save Source Cutouts
+      - name: Save Cutouts
         if: always() && !cancelled() && steps.source-cache.outcome == 'success'
         uses: actions/cache/save@v4
         with:

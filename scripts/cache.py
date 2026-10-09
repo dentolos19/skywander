@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 from config import PIPELINE_VERSION
-from scripts.inspect_fits import MAX_FITS_BYTES, cloud_location
+from inspect_fits import MAX_FITS_BYTES, cloud_location
 
 MAX_CACHE_BYTES = 2 * 1024**3
 

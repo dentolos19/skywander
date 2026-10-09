@@ -4,15 +4,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
+from align import make_output_wcs
 from astropy.io import fits
 from config import fingerprint, load_config
-from scripts.align import make_output_wcs
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def configuration():
-    config = load_config(ROOT / "pipeline/config.toml", now=datetime(2026, 10, 8, tzinfo=UTC))
+    config = load_config(ROOT / "scripts/config.toml", now=datetime(2026, 10, 8, tzinfo=UTC))
+    config.pop("atlas", None)
     region = config["regions"][0]
     config["regions"] = [region]
     region.update(id="synthetic-qa", name="Synthetic QA Field", size_deg=0.1, pixel_scale_arcsec=6)

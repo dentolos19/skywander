@@ -15,9 +15,9 @@ from botocore.exceptions import (
     ReadTimeoutError,
     ResponseStreamingError,
 )
-from scripts.inspect_fits import MAX_FITS_BYTES
+from inspect_fits import MAX_FITS_BYTES
 
-CONTENT_TYPES = {".fits": "application/fits", ".png": "image/png"}
+CONTENT_TYPES = {".fits": "application/fits", ".png": "image/png", ".json": "application/json", "": "text/plain"}
 
 
 def storage_client():

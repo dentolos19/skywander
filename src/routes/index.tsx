@@ -1,16 +1,21 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 
-import { SkySelectionControls } from "#/components/sky/sky-selection";
-import { SkyViewer } from "#/components/sky/sky-viewer";
+import { SkyMap } from "#/components/sky-map";
+import { SkySelectionControls } from "#/components/sky-selection";
+import { SkyViewer } from "#/components/sky-viewer";
 import { Button } from "#/components/ui/button";
 import { loadSkyManifest } from "#/lib/sky/manifest";
-import { parseSelection } from "#/lib/sky/selection";
+import { INITIAL_CAMERA, parseMapSearch } from "#/lib/sky/map";
 import type { SkySelection } from "#/lib/sky/types";
 
 export const Route = createFileRoute("/")({
-  validateSearch: parseSelection,
-  loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadSkyManifest({ data: deps }),
+  validateSearch: parseMapSearch,
+  loaderDeps: ({ search }) =>
+    search.frameA
+      ? { region: search.region, freq: search.freq, grid: search.grid, frameA: search.frameA, frameB: search.frameB }
+      : {},
+  loader: ({ deps }) => (deps.frameA ? loadSkyManifest({ data: deps }) : null),
   component: App,
   pendingComponent: () => (
     <main className="sky-empty" aria-live="polite">
@@ -20,21 +25,49 @@ export const Route = createFileRoute("/")({
 });
 
 function App() {
-  const { manifest, error, groups, group, page } = Route.useLoaderData();
+  const search = Route.useSearch();
+  return search.frameA ? <LegacyViewer /> : <SkyMap initial={search} />;
+}
+
+function LegacyViewer() {
+  const result = Route.useLoaderData();
   const navigate = Route.useNavigate();
   const router = useRouter();
-  const select = (selection: SkySelection) => {
-    void navigate({ search: selection });
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  if (!result) return null;
+  const { manifest, error, groups, group, page } = result;
+  const select = async (selection: SkySelection) => {
+    setSelectionError(null);
+    try {
+      if (!selection.frameA) {
+        const next = await loadSkyManifest({ data: selection });
+        if (!next.manifest) {
+          setSelectionError(next.error || "This observation group is unavailable.");
+          return;
+        }
+        selection = { ...selection, frameA: next.manifest.frames[0].id, frameB: next.manifest.frames[1].id };
+      }
+      await navigate({ search: { ...INITIAL_CAMERA, comparison: undefined, mode: "spherex", ...selection } });
+    } catch {
+      setSelectionError("Could not load this observation group. Please try again.");
+    }
   };
   const controls = (
-    <SkySelectionControls
-      key={group?.grid || "empty"}
-      groups={groups}
-      group={group}
-      page={page}
-      manifest={manifest}
-      onSelect={select}
-    />
+    <>
+      <SkySelectionControls
+        key={group?.grid || "empty"}
+        groups={groups}
+        group={group}
+        page={page}
+        manifest={manifest}
+        onSelect={select}
+      />
+      {selectionError && (
+        <p className="text-xs text-red-300" role="status">
+          {selectionError}
+        </p>
+      )}
+    </>
   );
   if (!manifest || !manifest.comparison.suitable)
     return (

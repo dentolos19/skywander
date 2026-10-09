@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import truststore
 
@@ -16,6 +16,7 @@ truststore.inject_into_ssl()
 
 import numpy as np
 import requests
+from align import Rejected, align_image, make_output_wcs, registration_offset
 from astropy import log
 from astropy.io import fits
 from astropy.io.votable import from_table, writeto
@@ -27,16 +28,15 @@ from config import dataset_id, fingerprint, load_config
 from database import connect, existing_ids, group_lock, save_row
 from discover import discover, query_window
 from fixtures import configuration, make_fits, observation
+from inspect_fits import cloud_location, crop_fits, fetch_fits, request_bytes, validate_url
 from process import prepare, save_aligned
 from psycopg.errors import CheckViolation
+from publish import download_reference, publish_products, retry_storage, storage_client
+from render_preview import brightness_scale, render_preview
 from reproject import reproject_interp
 from run import process_group, run
 from scipy.ndimage import fourier_shift
-from scripts.align import Rejected, align_image, make_output_wcs, registration_offset
-from scripts.inspect_fits import cloud_location, crop_fits, fetch_fits, request_bytes, validate_url
-from scripts.publish import download_reference, publish_products, retry_storage, storage_client
-from scripts.render_preview import brightness_scale, render_preview
-from scripts.wavelength import spectral_wcs, wavelength_at_position
+from wavelength import spectral_wcs, wavelength_at_position
 
 
 class PipelineCase(unittest.TestCase):
@@ -54,7 +54,7 @@ class PipelineCase(unittest.TestCase):
 
 class PipelineTests(PipelineCase):
     def test_config_validation_and_stable_identity(self):
-        template = Path("pipeline/config.toml").read_text()
+        template = Path("scripts/config.toml").read_text()
         for before, after in [
             ("ra = 270.0", "ra = 360.0"),
             ("max_products = 100", "max_products = 101"),
@@ -246,14 +246,12 @@ class PipelineTests(PipelineCase):
         response.status_code = 200
         response.iter_content.return_value = [b"fits"]
         with (
-            patch(
-                "scripts.inspect_fits.requests.get", side_effect=[requests.Timeout(), requests.Timeout(), response]
-            ) as fetch,
-            patch("scripts.inspect_fits.time.sleep"),
+            patch("inspect_fits.requests.get", side_effect=[requests.Timeout(), requests.Timeout(), response]) as fetch,
+            patch("inspect_fits.time.sleep"),
         ):
             self.assertEqual(request_bytes(observation()["source_url"]), b"fits")
             self.assertEqual(fetch.call_count, 3)
-        with patch("scripts.inspect_fits.requests.get", return_value=response), self.assertRaises(ValueError):
+        with patch("inspect_fits.requests.get", return_value=response), self.assertRaises(ValueError):
             request_bytes(observation()["source_url"], limit=2)
 
     def test_cloud_location_requires_anonymous_archive_bucket_and_matching_product(self):
@@ -318,8 +316,8 @@ class PipelineTests(PipelineCase):
         filesystem.open.side_effect = [OSError("temporary network failure"), remote()]
         output = self.directory / "source.fits"
         with (
-            patch("scripts.inspect_fits.s3fs.S3FileSystem", return_value=filesystem) as factory,
-            patch("scripts.inspect_fits.time.sleep"),
+            patch("inspect_fits.s3fs.S3FileSystem", return_value=filesystem) as factory,
+            patch("inspect_fits.time.sleep"),
         ):
             fetch_fits(observation(), output, self.region)
         self.assertEqual(filesystem.open.call_count, 2)
@@ -331,8 +329,8 @@ class PipelineTests(PipelineCase):
         filesystem.open.reset_mock()
         filesystem.open.side_effect = OSError("S3 unavailable")
         with (
-            patch("scripts.inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
-            patch("scripts.inspect_fits.time.sleep"),
+            patch("inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
+            patch("inspect_fits.time.sleep"),
             self.assertRaises(OSError),
         ):
             fetch_fits(observation(), output, self.region)
@@ -340,15 +338,15 @@ class PipelineTests(PipelineCase):
         self.assertEqual(output.read_bytes(), previous)
         filesystem.open.side_effect = lambda *args: remote()
         with (
-            patch("scripts.inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
-            patch("scripts.inspect_fits.MAX_FITS_BYTES", 10),
+            patch("inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
+            patch("inspect_fits.MAX_FITS_BYTES", 10),
             self.assertRaisesRegex(ValueError, "size limit"),
         ):
             fetch_fits(observation(), self.directory / "oversized.fits", self.region)
         other_band = {**self.region, "wavelengths": [{"min_um": 1.0, "max_um": 1.005}]}
         with (
-            patch("scripts.inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
-            patch("scripts.inspect_fits.crop_fits") as crop,
+            patch("inspect_fits.s3fs.S3FileSystem", return_value=filesystem),
+            patch("inspect_fits.crop_fits") as crop,
         ):
             with self.assertRaisesRegex(Rejected, "outside the configured groups"):
                 fetch_fits(observation(), self.directory / "wrong-band.fits", other_band)
@@ -391,7 +389,7 @@ class PipelineTests(PipelineCase):
 
     def test_storage_retries_and_reference_bound(self):
         operation = MagicMock(side_effect=[EndpointConnectionError(endpoint_url="test"), None])
-        with patch("scripts.publish.time.sleep"):
+        with patch("publish.time.sleep"):
             retry_storage(operation)
         self.assertEqual(operation.call_count, 2)
         body = MagicMock()
@@ -399,7 +397,7 @@ class PipelineTests(PipelineCase):
         body.iter_chunks.return_value = [b"too large"]
         client = MagicMock()
         client.get_object.return_value = {"Body": body}
-        with patch("scripts.publish.MAX_FITS_BYTES", 2), self.assertRaisesRegex(ValueError, "size limit"):
+        with patch("publish.MAX_FITS_BYTES", 2), self.assertRaisesRegex(ValueError, "size limit"):
             download_reference(client, "aligned.fits", self.directory / "reference.fits")
 
     def test_rerun_idempotency_and_budget(self):

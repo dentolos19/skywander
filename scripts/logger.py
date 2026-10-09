@@ -1,6 +1,6 @@
 """
 Simple logging utility for Space Tekong pipeline scripts.
-Writes to both console and a timestamped log file under pipeline/logs/.
+Writes to both console and a timestamped log file under .tmp/pipeline-logs/.
 """
 
 import logging
@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Returns a logger that writes to both console and pipeline/logs/<name>_<date>.log"""
+    """Returns a logger that writes to both console and .tmp/pipeline-logs/<name>_<date>.log"""
     logs_dir = os.path.join(os.getcwd(), ".tmp", "pipeline-logs")
     os.makedirs(logs_dir, exist_ok=True)
 

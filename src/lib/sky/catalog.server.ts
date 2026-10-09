@@ -19,7 +19,7 @@ type CatalogRow = {
 };
 
 // Worker sockets belong to one request and must close before its context ends.
-async function query<T extends Record<string, unknown>>(statement: SQL): Promise<T[]> {
+export async function query<T extends Record<string, unknown>>(statement: SQL): Promise<T[]> {
   const database = getDatabase();
   try {
     return Array.from(await database.execute<T>(statement)) as T[];

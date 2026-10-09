@@ -1,10 +1,43 @@
 # Automated Sky Dataset Pipeline
 
-The Python pipeline discovers SPHEREx QR3 products for developer-configured sky regions, validates and aligns each observation, uploads its source FITS, aligned FITS, and preview PNG to private S3-compatible storage, and publishes metadata to Postgres `sky`. Sky Viewer queries that catalog and loads two selected previews through the app.
+The Python pipeline discovers SPHEREx QR3 products, builds calibrated weekly mosaics, and publishes matching comparison layers for a persistent sky map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
+
+Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just pipeline-test` to discover the Python suites.
+
+## Weekly Sky Atlas
+
+The default run publishes weekly comparison layers for one navigable sky map. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
+
+```text
+Complete SIA Discovery → Deduplicated Source Revisions → Public S3 FITS And Verified Cache
+    → Native Pixel Wavelength/Quality Masks → Inverse-Variance Weekly Mosaics
+    → Shared Registered Patches → Matching HiPS Pyramids → Private Assets → Ready Comparison Rows
+```
+
+Weeks run Monday 00:00 UTC through the next Monday. Incomplete weeks and weeks with deferred or transiently failed source assessments remain unpublished. The source cap is shared across wavelength groups. Late releases produce immutable new weekly and comparison revisions; previous shared links remain valid. Patches with unsuitable coverage or registration are excluded instead of filled. The first accepted pair establishes a persistent brightness scale for its atlas version and wavelength.
+
+New objects use separate versioned prefixes:
+
+```text
+atlas/<version>/sources/<assessment-id>/source.fits
+atlas/<version>/sources/<assessment-id>/<wavelength>/fragment.fits
+atlas/<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/properties
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3–6/Dir<directory>/Npix<pixel>.png
+```
+
+`atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks` retain assessments, exact exposure timestamps, separate week boundaries, calibrated arrays, coverage, and evidence. All required uploads precede catalog publication. The map keeps DSS2 Color available while weekly coverage is missing. App-owned resource endpoints expose immutable HiPS assets without storage URLs or credentials.
+
+Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.py --observations` for the retained observation pipeline. Configurations without an atlas still run the observation pipeline. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
+
+See [One Sky Map With Weekly Comparisons](../docs/adr/0008-weekly-sky-map.md) for product semantics, interfaces, visualization limits, library attribution, and rollout. The following sections describe the retained individual-observation pipeline.
 
 ## Configuration
 
-Edit `pipeline/config.toml`. Three fields are configured in the northern deep survey, each with a 0.3° square field, 6.2 arcseconds per output pixel, collection `spherex_qr3_deep`, and observations from August 1, 2025. The two additional fields are separate patches near the North Ecliptic Pole.
+Edit `scripts/config.toml`. Three fields are configured in the northern deep survey, each with a 0.3° square field, 6.2 arcseconds per output pixel, collection `spherex_qr3_deep`, and observations from August 1, 2025. The two additional fields are separate patches near the North Ecliptic Pole.
 
 | Region                   | ICRS RA | ICRS Dec | Wavelength Group | Accepted Center Wavelengths |
 | ------------------------ | ------- | -------- | ---------------- | --------------------------- |
@@ -16,7 +49,7 @@ The east field uses a different band because native spectral calibration changes
 
 Each region defines a unique path-safe ID, name, coordinates, field size, pixel scale, QR3 collection, dates, and wavelength groups. Dates are unquoted TOML dates. An explicit end date includes that entire UTC day; an omitted end date uses the run time. Groups may span at most 0.005 µm. Output dimensions must be between 8 and 2048 pixels per side. `max_products` limits each run to at most 100 new source products, oldest first.
 
-Geometry, collection, wavelength settings, quality/registration thresholds, and the pipeline version define a compatible grid fingerprint. Dates and display names do not change that identity. Increment `PIPELINE_VERSION` in `pipeline/config.py` when changing processing algorithms; existing published versions remain available.
+Geometry, collection, wavelength settings, quality/registration thresholds, and the pipeline version define a compatible grid fingerprint. Dates and display names do not change that identity. Increment `PIPELINE_VERSION` in `scripts/config.py` when changing processing algorithms; existing published versions remain available.
 
 ## Processing And Publication
 
@@ -80,8 +113,8 @@ Required server/pipeline settings are `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AW
 ```sh
 just pipeline-test
 SKY_INTEGRATION=1 just pipeline-test
-uv run ruff check pipeline
-uv run ty check pipeline
+uv run ruff check scripts tests
+uv run ty check scripts tests
 bun test tests/sky.test.js
 bunx oxlint
 bunx tsc --noEmit
@@ -105,21 +138,18 @@ The default group is the first configured group with two accepted observation ti
 
 ## Automation And Rollout
 
-`.github/workflows/pipeline.yml` is a dedicated manual pipeline workflow using the `Production` environment, Python 3.13, locked uv dependencies, a 60-minute timeout, and existing storage plus database secrets. Deployment and ingestion are separate workflows; deployment applies Drizzle migrations before updating the Worker.
+`.github/workflows/pipeline.yml` supports manual runs and an enabled Monday schedule at 00:00 UTC, or 08:00 Singapore time. It uses the `Production` environment, Python 3.13, locked uv dependencies, a 60-minute timeout, and existing storage plus database secrets. Runs are serialized without canceling active publication. Deployment and ingestion are separate workflows; deployment does not automatically apply database migrations.
 
-The prepared weekly schedule is Mondays at 01:00 UTC, or 09:00 Singapore time. It remains commented out until rollout completes:
+Complete these steps before the first production atlas run:
 
-1. Apply the generated `sky` migration to the target database.
-2. Run the pipeline manually against production settings and publish at least two accepted observation times.
-3. Deploy the database-backed viewer and verify selection, previews, evidence, and failure behavior.
-4. Uncomment `schedule` in the pipeline workflow after a real comparison passes those checks.
+1. Apply the additive atlas migration to the production database separately from deployment.
+2. Deploy the map and manually publish two completed weeks with shared coverage.
+3. Verify navigation, both comparison layers, blinking, evidence, and failure recovery in production before the next scheduled run.
 
-As of October 9, 2026, local and production migrations, synthetic FITS checks, S3Mock/Postgres integration, and database-backed browser checks passed. All synthetic viewer fixtures were removed after testing. Public S3 reads bypassed the IRSA cutout HTTP 503 failures: a live section read transferred 17.9 MB from a 66.1 MB source, retained every extension, and reproduced its native wavelength/bandwidth exactly.
+As of October 9, 2026, the atlas migration has been applied locally. Complete discovery for July 20 through August 3, 2026 found 419 distinct QR3 source revisions. All were assessed, producing four weekly mosaics and ready July 20/July 27 comparisons for both wavelengths. Shared coverage is 27.3% for `0.910um` and 25.9% for `0.931um`. Repeating the run skipped all 419 assessments and published no duplicate mosaics or comparisons. The 13 existing published observations and their 39 assets remain available.
 
-Version 3 incorrectly expanded masked holes during interpolation and rejected the matching July observations. Version 4 uses normalized interpolation and the projected validity mask without changing the 90% coverage or 0.5-pixel registration requirements. A local smoke run covering July 20–28, 2026 assessed 84 real QR3 products, published three observations with about 95% usable coverage, and had zero transient failures. Eighty products failed the center-wavelength check; one failed common valid coverage. All nine published assets, transparent previews, database-derived comparison, timeline switching, blink controls, and evidence details were verified locally. A rerun skipped all 84 assessments without duplicate rows.
+All 33 Python tests, including S3Mock/Postgres integration, and 14 viewer/API tests passed, along with lint, type checks, and the production build. Browser checks covered real weekly layers, shared URLs, bookmark navigation, automatic blink, image failure recovery, mobile layout, polar navigation, and retained observation links. Synthetic catalog fixtures were removed after testing. Physical touch gestures have not been tested on a real device.
 
-A subsequent July 23–26 smoke run discovered 146 region/product assignments, skipped 49 existing assessments, rejected 90 unsuitable assignments, and published seven observations with zero failures: four in Northern Deep Field West and three in Northern Deep Field East. Both new default pairs passed the database-derived manifest and transparent-preview checks, and all 39 assets across the 13 locally published observations were verified. Eight real cutouts were retained in the persistent cache and verified again with network downloading disabled. A rerun skipped all 146 assessments without duplicate rows or downloads. The 25 Python tests, 7 viewer tests, lint/type checks, and production build passed.
+The atlas migration, assets, and map deployment have not been applied to production. The enabled schedule requires the production schema to be ready. Other date ranges still need real-data assessment. Existing `spherex/` and `sky/` objects are retained during rollout.
 
-The corrected version has not been run against production. The database-backed Worker has not been deployed, and weekly scheduling remains disabled pending production publication and viewing checks. Other date ranges still need real-data assessment. Existing `spherex/` objects are retained during rollout.
-
-The current architecture is recorded in [ADR 0007](../docs/adr/0007-automated-sky-catalog.md).
+The current architecture is recorded in [ADR 0008](../docs/adr/0008-weekly-sky-map.md). [ADR 0007](../docs/adr/0007-automated-sky-catalog.md) documents the retained observation catalog.

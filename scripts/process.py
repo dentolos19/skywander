@@ -3,15 +3,15 @@
 from datetime import UTC
 
 import numpy as np
+from align import Rejected, align_image, make_output_wcs
 from astropy import units as u
 from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
 from config import COVERAGE_MIN, PIPELINE_VERSION, QUALITY_LIMIT, REGISTRATION_LIMIT
 from discover import json_value
-from scripts.align import Rejected, align_image, make_output_wcs
-from scripts.inspect_fits import QUALITY_BAD_MASK
-from scripts.wavelength import wavelength_at_position, wavelength_maps
+from inspect_fits import QUALITY_BAD_MASK
+from wavelength import wavelength_at_position, wavelength_maps
 
 
 def prepare(path, region, wavelength):

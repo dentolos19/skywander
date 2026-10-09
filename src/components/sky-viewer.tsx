@@ -1,26 +1,9 @@
-import {
-  Grid2X2Icon,
-  InfoIcon,
-  LogInIcon,
-  MenuIcon,
-  MinusIcon,
-  PauseIcon,
-  PlayIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react";
+import { Grid2X2Icon, InfoIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
+import { SkyMenu } from "#/components/sky-menu";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import type { Manifest } from "#/lib/manifest";
 
@@ -110,80 +93,101 @@ export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls
     >
       <h1 className="sr-only">{manifest.region.name}</h1>
       <header className="absolute top-4 left-4 z-10">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button aria-label="Menu" size="icon-lg" variant="outline">
-              <MenuIcon />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="dark w-48">
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <LogInIcon /> Login
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <InfoIcon /> About
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <SkyMenu />
       </header>
       <div className="absolute top-18 left-4 z-10 max-w-[calc(100%-2rem)] sm:top-4 sm:left-18 sm:max-w-[calc(100%-17rem)]">
         {controls}
       </div>
       <TooltipProvider>
-        <ButtonGroup className="absolute top-4 right-4 z-10">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label="Observation details"
-                className="aria-pressed:bg-muted"
-                aria-pressed={showDetails}
-                aria-expanded={showDetails}
-                aria-controls="observation-details"
-                onClick={() => setShowDetails((current) => !current)}
-                size="icon-lg"
-                variant="outline"
-              >
-                <InfoIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="dark" side="bottom">
-              {showDetails ? "Hide observation details" : "Show observation details"}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label={showGrid ? "Hide grid" : "Show grid"}
-                aria-pressed={showGrid}
-                onClick={() => setShowGrid((current) => !current)}
-                size="icon-lg"
-                variant="outline"
-              >
-                <Grid2X2Icon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="dark" side="bottom">
-              {showGrid ? "Hide grid" : "Show grid"}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label="Reset view"
-                onClick={() => setView({ x: 0, y: 0, scale: 1 })}
-                size="icon-lg"
-                variant="outline"
-              >
-                <RotateCcwIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="dark" side="bottom">
-              Reset view
-            </TooltipContent>
-          </Tooltip>
-        </ButtonGroup>
+        <div className="absolute top-4 right-4 z-10 flex gap-2">
+          <ButtonGroup aria-label="Zoom Controls">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label="Reset view"
+                  onClick={() => setView({ x: 0, y: 0, scale: 1 })}
+                  size="icon-lg"
+                  variant="outline"
+                >
+                  <RotateCcwIcon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="dark" side="bottom">
+                Reset view
+              </TooltipContent>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label="Zoom in"
+                  size="icon-lg"
+                  variant="outline"
+                  disabled={view.scale >= 8}
+                  onClick={() => zoom(1.25)}
+                >
+                  <PlusIcon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="dark" side="left">
+                Zoom In
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label="Zoom out"
+                  size="icon-lg"
+                  variant="outline"
+                  disabled={view.scale <= 1}
+                  onClick={() => zoom(0.8)}
+                >
+                  <MinusIcon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="dark" side="left">
+                Zoom Out
+              </TooltipContent>
+            </Tooltip>
+          </ButtonGroup>
+          <ButtonGroup aria-label="Display Controls">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label={showGrid ? "Hide grid" : "Show grid"}
+                  aria-pressed={showGrid}
+                  onClick={() => setShowGrid((current) => !current)}
+                  size="icon-lg"
+                  variant="outline"
+                >
+                  <Grid2X2Icon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="dark" side="bottom">
+                {showGrid ? "Hide grid" : "Show grid"}
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label="Observation details"
+                  className="aria-pressed:bg-muted"
+                  aria-pressed={showDetails}
+                  aria-expanded={showDetails}
+                  aria-controls="observation-details"
+                  onClick={() => setShowDetails((current) => !current)}
+                  size="icon-lg"
+                  variant="outline"
+                >
+                  <InfoIcon />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="dark" side="bottom">
+                {showDetails ? "Hide observation details" : "Show observation details"}
+              </TooltipContent>
+            </Tooltip>
+          </ButtonGroup>
+        </div>
       </TooltipProvider>
 
       <div
@@ -351,43 +355,6 @@ export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls
             </TooltipTrigger>
             <TooltipContent className="dark" side="top">
               {blinking ? "Pause blink" : "Blink between observations"}
-            </TooltipContent>
-          </Tooltip>
-        </ButtonGroup>
-      </TooltipProvider>
-
-      <TooltipProvider>
-        <ButtonGroup className="absolute right-4 bottom-4 z-10" orientation="vertical" aria-label="Zoom Controls">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label="Zoom in"
-                size="icon-lg"
-                variant="outline"
-                disabled={view.scale >= 8}
-                onClick={() => zoom(1.25)}
-              >
-                <PlusIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="dark" side="left">
-              Zoom In
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                aria-label="Zoom out"
-                size="icon-lg"
-                variant="outline"
-                disabled={view.scale <= 1}
-                onClick={() => zoom(0.8)}
-              >
-                <MinusIcon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent className="dark" side="left">
-              Zoom Out
             </TooltipContent>
           </Tooltip>
         </ButtonGroup>

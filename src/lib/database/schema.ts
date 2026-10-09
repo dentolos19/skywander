@@ -36,3 +36,64 @@ export const sky = pgTable(
     ),
   ],
 );
+
+export const atlasSources = pgTable(
+  "atlas_sources",
+  {
+    id: uuid().primaryKey(),
+    atlasVersion: text("atlas_version").notNull(),
+    sourceId: text("source_id").notNull(),
+    processingVersion: text("processing_version").notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true, mode: "string" }).notNull(),
+    metadata: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("atlas_source_revision_idx").on(table.atlasVersion, table.sourceId, table.processingVersion)],
+);
+
+export const skyMosaics = pgTable(
+  "sky_mosaics",
+  {
+    id: uuid().primaryKey(),
+    atlasVersion: text("atlas_version").notNull(),
+    freq: text().notNull(),
+    weekStart: timestamp("week_start", { withTimezone: true, mode: "string" }).notNull(),
+    weekEnd: timestamp("week_end", { withTimezone: true, mode: "string" }).notNull(),
+    objectKey: text("object_key").notNull(),
+    metadata: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("sky_mosaic_week_idx").on(table.atlasVersion, table.freq, table.weekStart),
+    check("sky_mosaic_week_check", sql`${table.weekEnd} = ${table.weekStart} + interval '7 days'`),
+  ],
+);
+
+export const skyComparisons = pgTable(
+  "sky_comparisons",
+  {
+    id: uuid().primaryKey(),
+    atlasVersion: text("atlas_version").notNull(),
+    freq: text().notNull(),
+    mosaicA: uuid("mosaic_a")
+      .notNull()
+      .references(() => skyMosaics.id),
+    mosaicB: uuid("mosaic_b")
+      .notNull()
+      .references(() => skyMosaics.id),
+    objectPrefix: text("object_prefix").notNull(),
+    metadata: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("sky_comparison_catalog_idx").on(table.atlasVersion, table.freq),
+    check("sky_comparison_pair_check", sql`${table.mosaicA} <> ${table.mosaicB}`),
+  ],
+);
+
+export const skyBookmarks = pgTable("sky_bookmarks", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  position: jsonb().$type<{ ra: number; dec: number; fov: number }>().notNull(),
+  displayOrder: bigint("display_order", { mode: "number" }).notNull(),
+});

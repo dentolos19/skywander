@@ -9,10 +9,14 @@ from xml.etree import ElementTree
 import numpy as np
 from astropy.io.votable import parse_single_table
 from astropy.time import Time
-from scripts.inspect_fits import cloud_location, request_bytes
+from inspect_fits import cloud_location, request_bytes
 
 
 def json_value(value):
+    if isinstance(value, (list, tuple)):
+        return [json_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: json_value(item) for key, item in value.items()}
     if np.ma.is_masked(value):
         return None
     if isinstance(value, np.ndarray):

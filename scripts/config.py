@@ -39,13 +39,20 @@ def load_config(path=None, now=None):
     if not regions:
         raise ValueError("Configure at least one region")
     ids = set()
-    for order, region in enumerate(regions):
+    definitions = [*regions, *([config["atlas"]] if "atlas" in config else [])]
+    for order, region in enumerate(definitions):
         if not re.fullmatch(r"[\w.-]{1,64}", region.get("id", "")) or region["id"] in ids:
             raise ValueError("Region IDs must be unique path-safe names")
         ids.add(region["id"])
         if not isinstance(region.get("name"), str) or not region["name"]:
             raise ValueError("Each region requires a name")
-        for key, lower, upper in (("ra", 0, 360), ("dec", -90, 90), ("size_deg", 0, 1), ("pixel_scale_arcsec", 0, 60)):
+        size_limit = 3 if region is config.get("atlas") else 1
+        for key, lower, upper in (
+            ("ra", 0, 360),
+            ("dec", -90, 90),
+            ("size_deg", 0, size_limit),
+            ("pixel_scale_arcsec", 0, 60),
+        ):
             value = region.get(key)
             if type(value) not in (int, float) or not math.isfinite(value) or not lower <= value <= upper:
                 raise ValueError(f"Invalid {key} in {region['id']}")

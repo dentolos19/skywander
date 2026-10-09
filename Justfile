@@ -26,10 +26,13 @@ check:
     bun run check
     uv run ruff check --fix && uv run ruff format && uv run ty check
 
+test:
+    uv run python -m unittest discover -s tests -v
+
 migrate:
     bun run db:migrate
 
-deploy: install build migrate
+deploy: install build
     #!/usr/bin/env bash
     set -euo pipefail
     names=(
@@ -44,8 +47,5 @@ deploy: install build migrate
     bun wrangler deploy
 
 generate *args: compose
-    uv run python pipeline/run.py {{ args }}
+    uv run python scripts/run.py {{ args }}
     just decompose
-
-pipeline-test:
-    uv run python -m unittest discover -s pipeline/tests -v

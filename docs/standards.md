@@ -1,10 +1,10 @@
 # Project Standards
 
-## Python (pipeline/)
+## Python (scripts/)
 
 - Type hints on all function signatures.
 - `ruff` for linting and formatting, included in the `dev` dependency group in `pyproject.toml`.
-- All pipeline scripts use `pipeline/logger.py` — no bare `print()` for diagnostic output.
+- All pipeline scripts use `scripts/logger.py` — no bare `print()` for diagnostic output.
 - Every script that writes files must create its output directory; never assume it exists.
 - Thresholds (flagged_pct limit, NaN limit, wavelength tolerance) are named constants at the top of the file, not inline magic numbers.
 
@@ -24,8 +24,7 @@
 
 - Branch names: `feature/<thing>`, `fix/<thing>`, `chore/<thing>`.
 - Commit messages: imperative present tense ("Add FLAGS analysis", not "Added" or "Adding").
-- `.tmp/` and `pipeline/data/*.fits` are gitignored — never commit them.
-- `pipeline/data/inspection_result.json` is committed — it is the October 4 milestone record.
+- Downloads, generated products, and logs belong under the gitignored `.tmp/` directory.
 
 ## SPHEREx FLAGS interpretation
 

@@ -7,11 +7,12 @@ from urllib.parse import urlparse
 import numpy as np
 import requests
 import s3fs
+from align import Rejected, make_output_wcs
+from astropy import units as u
 from astropy.io import fits
 from astropy.wcs import WCS
 from botocore.exceptions import BotoCoreError
-from scripts.align import Rejected, make_output_wcs
-from scripts.wavelength import spectral_wcs, wavelength_at_position
+from wavelength import spectral_wcs, wavelength_at_position
 
 QUALITY_BAD_MASK = sum(1 << bit for bit in (0, 1, 2, 6, 7, 9, 10, 11, 14, 15, 17, 19, 20, 22, 24, 25, 26, 27, 28, 29))
 MAX_FITS_BYTES = 200 * 1024 * 1024
@@ -71,7 +72,7 @@ def cloud_location(value, url):
         raise ValueError("Missing or invalid SIA cloud_access metadata") from error
 
 
-def crop_fits(hdul, region, destination):
+def crop_fits(hdul, region, destination, *, atlas=False):
     image = hdul["IMAGE"]
     source_wcs = WCS(image.header, naxis=2)
     target_wcs, shape = make_output_wcs(region)
@@ -88,6 +89,19 @@ def crop_fits(hdul, region, destination):
     bottom, top = max(0, int(np.floor(y.min())) - 2), min(height, int(np.ceil(y.max())) + 3)
     if left >= right or bottom >= top:
         raise Rejected("Target region does not overlap the source image")
+    if atlas:
+        yy, xx = np.indices((top - bottom, right - left))
+        xx, yy = xx + left, yy + bottom
+        lon, lat = source_wcs.all_pix2world(xx, yy, 0)
+        tx, ty = target_wcs.all_world2pix(lon, lat, 0)
+        inside = (tx >= -0.5) & (tx < shape[1] - 0.5) & (ty >= -0.5) & (ty < shape[0] - 0.5)
+        wave, bandwidth = spectral_wcs(image.header, hdul).pixel_to_world(xx, yy)
+        wave, bandwidth = wave.to_value(u.um), bandwidth.to_value(u.um)
+        usable = inside & np.isfinite(wave) & np.isfinite(bandwidth) & (bandwidth > 0)
+        if not any(
+            (usable & (wave >= group["min_um"]) & (wave <= group["max_um"])).any() for group in region["wavelengths"]
+        ):
+            raise Rejected("No configured wavelength pixels overlap the atlas")
     section = (slice(bottom, top), slice(left, right))
     output = []
     for hdu in hdul:
@@ -106,14 +120,14 @@ def crop_fits(hdul, region, destination):
     fits.HDUList(output).writeto(destination, overwrite=True, checksum=True)
 
 
-def fetch_fits(product, destination, region):
+def fetch_fits(product, destination, region, *, atlas=False):
     uri = cloud_location(product["source_metadata"].get("cloud_access"), product["source_url"])
     filesystem = s3fs.S3FileSystem(
         anon=True,
         endpoint_url="https://s3.us-east-1.amazonaws.com",
         client_kwargs={"region_name": "us-east-1"},
         config_kwargs={"connect_timeout": 15, "read_timeout": 120, "retries": {"total_max_attempts": 1}},
-        default_block_size=1 << 20,
+        default_block_size=(8 if atlas else 1) << 20,
         default_cache_type="blockcache",
     )
     filesystem.retries = 1
@@ -125,13 +139,14 @@ def fetch_fits(product, destination, region):
                     raise ValueError("Source FITS exceeds the download size limit")
                 with fits.open(remote, memmap=False) as hdul:
                     try:
-                        center, bandwidth = wavelength_at_position(hdul, region["ra"], region["dec"])
-                        if not np.isfinite([center, bandwidth]).all() or bandwidth <= 0:
-                            raise Rejected("Invalid spectral WCS at the target")
-                        # Reject unrelated bands using headers/tables before fetching image pixels.
-                        if not any(wave["min_um"] <= center <= wave["max_um"] for wave in region["wavelengths"]):
-                            raise Rejected(f"Center wavelength {center:.6f} um is outside the configured groups")
-                        crop_fits(hdul, region, partial)
+                        if not atlas:
+                            center, bandwidth = wavelength_at_position(hdul, region["ra"], region["dec"])
+                            if not np.isfinite([center, bandwidth]).all() or bandwidth <= 0:
+                                raise Rejected("Invalid spectral WCS at the target")
+                            # Legacy cutouts select a center band; atlas fragments select individual pixels.
+                            if not any(wave["min_um"] <= center <= wave["max_um"] for wave in region["wavelengths"]):
+                                raise Rejected(f"Center wavelength {center:.6f} um is outside the configured groups")
+                        crop_fits(hdul, region, partial, atlas=atlas)
                     except (KeyError, TypeError, ValueError) as error:
                         if isinstance(error, Rejected):
                             raise

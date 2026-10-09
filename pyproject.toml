@@ -14,6 +14,8 @@ dependencies = [
   "psycopg[binary]>=3.2",
   "scikit-image>=0.25",
   "s3fs>=2025.12.0",
+  "astropy-healpix>=2.0.1",
+  "pillow>=12.3.0",
 ]
 
 [dependency-groups]
@@ -21,3 +23,6 @@ dev = ["fonttools", "ruff", "ty"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.ty.environment]
+extra-paths = ["./scripts"]

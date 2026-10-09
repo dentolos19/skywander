@@ -44,3 +44,23 @@ start_date = 2025-08-01
 id = "0.931um"
 min_um = 0.9285
 max_um = 0.9335
+
+[atlas]
+id = "northern-atlas"
+name = "Northern Sky Atlas"
+ra = 270.0
+dec = 66.5607
+size_deg = 3.0
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3_deep"
+start_date = 2025-08-01
+
+[[atlas.wavelengths]]
+id = "0.910um"
+min_um = 0.9075
+max_um = 0.9125
+
+[[atlas.wavelengths]]
+id = "0.931um"
+min_um = 0.9285
+max_um = 0.9335
