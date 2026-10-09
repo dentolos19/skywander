@@ -34,8 +34,11 @@ jobs:
       - name: Setup Just
         uses: extractions/setup-just@v4
 
-      - name: Setup Dependencies
+      - name: Install Dependencies
         run: just install
+
+      - name: Migrate Database
+        run: just migrate
 
       - name: Restore Cutouts
         id: source-cache

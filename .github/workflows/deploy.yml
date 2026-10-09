@@ -26,6 +26,11 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v4
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: latest
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
@@ -40,3 +45,6 @@ jobs:
 
       - name: Deploy Worker
         run: just deploy
+
+      - name: Migrate Database
+        run: just migrate
