@@ -1,5 +1,7 @@
 # Cloudflare R2 stores pipeline outputs; IRSA remains the source of raw data
 
+**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../pipeline/README.md).
+
 Processed previews (PNG) and manifests (JSON) are stored in Cloudflare R2. Raw FITS files from IRSA are fetched on demand and never persisted. We chose R2 because the web app already runs on Cloudflare Workers and R2 is zero-egress within the same account, keeping bandwidth cost near zero. The $20 monthly cap covers R2 storage plus Cloudflare Container CPU for the processing runs. An alternative was to use AWS S3, but that would add cross-provider egress charges every time the viewer loads a preview.
 
 ## Implementation

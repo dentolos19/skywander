@@ -1,145 +1,92 @@
-"""
-publish.py — upload pipeline outputs to S3-compatible storage (local S3Mock or Cloudflare R2).
+"""Private S3 assets; the database is updated only after all uploads."""
 
-Environment variables (defaults match Dennise's local docker-compose setup):
-  AWS_ENDPOINT_URL_S3          http://127.0.0.1:9090   — S3 API endpoint (boto3 only)
-  AWS_PUBLIC_BASE_URL   http://127.0.0.1:9090/main  — public CDN base URL written into manifest
-  AWS_ACCESS_KEY_ID    tekong
-  AWS_SECRET_ACCESS_KEY tekong
-  AWS_REGION           us-east-1
-
-For Cloudflare R2 in prod, AWS_ENDPOINT_URL_S3 and AWS_PUBLIC_BASE_URL are DIFFERENT:
-  AWS_ENDPOINT_URL_S3        = https://<account-id>.r2.cloudflarestorage.com  (API, not public)
-  AWS_PUBLIC_BASE_URL = https://pub-xxxx.r2.dev  (public CDN, written into preview_url)
-
-Key layout in bucket:
-  spherex/<frame-id>/preview.png   — per-frame preview image
-  spherex/catalog/manifest.json    — public catalog pointer
-"""
-from __future__ import annotations
-
-import functools
 import os
-from pathlib import Path
+import time
+from contextlib import closing
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import (
+    ClientError,
+    ConnectionClosedError,
+    ConnectTimeoutError,
+    EndpointConnectionError,
+    IncompleteReadError,
+    ReadTimeoutError,
+    ResponseStreamingError,
+)
+from scripts.inspect_fits import MAX_FITS_BYTES
 
-import logging
-import sys
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from logger import get_logger
-
-logger = get_logger("publish")
-
-# Botocore emits full HTTP headers (including Authorization with access key ID) at DEBUG.
-# Suppress to WARNING so dev log files never capture credentials.
-logging.getLogger("botocore").setLevel(logging.WARNING)
-logging.getLogger("boto3").setLevel(logging.WARNING)
-logging.getLogger("s3transfer").setLevel(logging.WARNING)
-
-_CONTENT_TYPES = {
-    ".png": "image/png",
-    ".json": "application/json",
-}
-
-_LOCAL_ENDPOINTS = {"http://127.", "http://localhost", "http://0.0.0.0"}
+CONTENT_TYPES = {".fits": "application/fits", ".png": "image/png"}
 
 
-def _is_local_endpoint(endpoint: str) -> bool:
-    return any(endpoint.startswith(p) for p in _LOCAL_ENDPOINTS)
-
-
-def _client():
-    endpoint = os.environ.get("AWS_ENDPOINT_URL_S3", "http://127.0.0.1:9090")
-    key_id = os.environ.get("AWS_ACCESS_KEY_ID", "tekong")
-    secret = os.environ.get("AWS_SECRET_ACCESS_KEY", "tekong")
-
-    # Guard against accidentally using local dev credentials against a real endpoint
-    if not _is_local_endpoint(endpoint):
-        if key_id == "tekong" or secret == "tekong":
-            raise EnvironmentError(
-                f"AWS_ENDPOINT_URL_S3 is set to a non-local endpoint ({endpoint}) but "
-                "AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY still use the local dev defaults. "
-                "Set real R2 credentials in your environment before publishing to prod."
-            )
-
+def storage_client():
+    endpoint = os.environ["AWS_ENDPOINT_URL_S3"]
+    key = os.environ["AWS_ACCESS_KEY_ID"]
+    secret = os.environ["AWS_SECRET_ACCESS_KEY"]
+    if not endpoint.startswith(("http://127.0.0.1:", "http://localhost:")) and (key == "tekong" or secret == "tekong"):
+        raise ValueError("Production storage requires real AWS credentials")
     return boto3.client(
         "s3",
         endpoint_url=endpoint,
-        aws_access_key_id=key_id,
+        aws_access_key_id=key,
         aws_secret_access_key=secret,
         region_name=os.environ.get("AWS_REGION", "us-east-1"),
-        config=Config(signature_version="s3v4"),
+        config=Config(
+            signature_version="s3v4",
+            connect_timeout=15,
+            read_timeout=120,
+            retries={"total_max_attempts": 1, "mode": "standard"},
+        ),
     )
 
 
-def preview_key(frame_id: str) -> str:
-    """Return the S3 key for a frame's preview image."""
-    return f"spherex/{frame_id}/preview.png"
-
-
-def public_url(key: str) -> str:
-    """
-    Return the public-facing URL for a bucket key.
-
-    Uses AWS_PUBLIC_BASE_URL (the CDN/public domain), NOT AWS_ENDPOINT_URL_S3
-    (the S3 API endpoint which may require authentication).
-    For local dev both are the same. For prod R2 they differ.
-    """
-    base = os.environ.get(
-        "AWS_PUBLIC_BASE_URL",
-        f"{os.environ.get('AWS_ENDPOINT_URL_S3', 'http://127.0.0.1:9090')}/main",
-    )
-    return f"{base.rstrip('/')}/{key}"
-
-
-def upload_file(local_path: str | Path, key: str) -> str:
-    """Upload a file to S3 and return its public URL."""
-    local_path = Path(local_path)
-    bucket = "main"
-    content_type = _CONTENT_TYPES.get(local_path.suffix, "application/octet-stream")
-
-    s3 = _client()
-    with open(local_path, "rb") as f:
-        s3.put_object(
-            Bucket=bucket,
-            Key=key,
-            Body=f,
-            ContentType=content_type,
-        )
-    url = public_url(key)
-    logger.info(f"  Uploaded {local_path.name} → {url}")
-    return url
-
-
-def publish_run(
-    preview_paths: dict[str, Path],
-    manifest_path: str | Path,
-    frame_ids: dict[str, str],
-) -> None:
-    """
-    Upload preview PNGs then manifest.json to S3.
-
-    manifest_path must already exist on disk (written by manifest.save() before this call).
-    PNGs are uploaded first; manifest is uploaded last as the atomic catalog pointer update.
-    If any upload fails, the exception propagates — the caller decides how to handle it.
-    """
-    logger.info("Publishing to S3 ...")
-
-    failed_previews: list[str] = []
-    for label, frame_id in frame_ids.items():
-        path = preview_paths[label]
-        key = preview_key(frame_id)
+def retry_storage(operation):
+    for attempt in range(3):
         try:
-            upload_file(path, key)
-        except Exception as e:
-            logger.warning(f"  Preview upload failed for {label} ({key}): {e}")
-            failed_previews.append(label)
+            return operation()
+        except (
+            ClientError,
+            ConnectionClosedError,
+            EndpointConnectionError,
+            ReadTimeoutError,
+            ResponseStreamingError,
+            IncompleteReadError,
+            ConnectTimeoutError,
+        ) as error:
+            status = error.response["ResponseMetadata"]["HTTPStatusCode"] if isinstance(error, ClientError) else None
+            if attempt == 2 or (status is not None and status < 500 and status != 429):
+                raise
+            time.sleep(2**attempt)
 
-    if failed_previews:
-        raise RuntimeError(f"Preview uploads failed: {', '.join(failed_previews)}; catalog not updated")
 
-    manifest_key = "spherex/catalog/manifest.json"
-    manifest_url = upload_file(manifest_path, manifest_key)
-    logger.info(f"Publish complete. Catalog at: {manifest_url}")
+def upload_file(client, path, key):
+    def upload():
+        with open(path, "rb") as file:
+            client.put_object(Bucket="main", Key=key, Body=file, ContentType=CONTENT_TYPES[path.suffix])
+
+    retry_storage(upload)
+
+
+def download_reference(client, key, path):
+    def download():
+        response = client.get_object(Bucket="main", Key=key)
+        with closing(response["Body"]) as body, path.open("wb") as file:
+            total = 0
+            for chunk in body.iter_chunks(1 << 20):
+                total += len(chunk)
+                if total > MAX_FITS_BYTES:
+                    raise ValueError("Stored reference exceeds the FITS size limit")
+                file.write(chunk)
+
+    retry_storage(download)
+
+
+def publish_products(client, product, wavelength, paths):
+    prefix = f"sky/{product['observed_at'].date().isoformat()}/{product['id']}/{wavelength['id']}"
+    keys = {}
+    for kind, path in paths.items():
+        key = f"{prefix}/{path.name}"
+        upload_file(client, path, key)
+        keys[kind] = key
+    return keys

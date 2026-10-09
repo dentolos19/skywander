@@ -24,7 +24,7 @@ export type Candidate = {
 };
 
 export type Comparison = {
-  status: "valid" | "no_visible_motion" | "invalid";
+  status: "valid" | "invalid";
   warnings: string[];
   candidates: Candidate[];
   wcs_overlap_ok: boolean;

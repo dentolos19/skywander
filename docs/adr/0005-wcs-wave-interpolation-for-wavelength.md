@@ -1,5 +1,7 @@
 # Wavelength extracted via WCS-WAVE bilinear interpolation, not from IMAGE header
 
+**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../pipeline/README.md).
+
 SPHEREx wavelength varies continuously across the detector — the same sky position lands on a different pixel in each exposure, and wavelength is a function of pixel position. The IMAGE header carries no per-pixel wavelength key. The WCS-WAVE extension contains a 9×9 sparse control-point grid (pixel x, pixel y, wavelength, bandwidth) from which wavelength at any pixel can be obtained by bilinear interpolation.
 
 We chose this over using the SIA `BAND` metadata (a coarse band label) because SIA bands span a wide wavelength range, while two frames in the same band can still differ by several nm at a specific sky position. Recording the interpolated value gives Aryan's evidence panel an honest, position-specific number.

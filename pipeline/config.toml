@@ -1,0 +1,46 @@
+max_products = 100
+
+[[regions]]
+id = "north-ecliptic-pole"
+name = "North Ecliptic Pole"
+ra = 270.0
+dec = 66.5607
+size_deg = 0.3
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3_deep"
+start_date = 2025-08-01
+
+[[regions.wavelengths]]
+id = "0.910um"
+min_um = 0.9075
+max_um = 0.9125
+
+[[regions]]
+id = "northern-deep-west"
+name = "Northern Deep Field West"
+ra = 269.5
+dec = 66.7
+size_deg = 0.3
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3_deep"
+start_date = 2025-08-01
+
+[[regions.wavelengths]]
+id = "0.910um"
+min_um = 0.9075
+max_um = 0.9125
+
+[[regions]]
+id = "northern-deep-east"
+name = "Northern Deep Field East"
+ra = 270.5
+dec = 66.4
+size_deg = 0.3
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3_deep"
+start_date = 2025-08-01
+
+[[regions.wavelengths]]
+id = "0.931um"
+min_um = 0.9285
+max_um = 0.9335

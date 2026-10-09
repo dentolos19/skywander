@@ -1,5 +1,7 @@
 # WCS reprojection used for frame alignment, not feature matching
 
+**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../pipeline/README.md).
+
 Two SPHEREx exposures of the same sky region land on different pixel grids — the satellite's pointing shifts slightly between observations, so the same star hits a different pixel each time. Before comparing frames, both must share a common pixel grid.
 
 We chose WCS reprojection (`reproject_interp` from the `reproject` package) over feature-based alignment (detect stars, match centroids, fit affine transform) because:

@@ -1,19 +1,16 @@
 import {
-  EarthIcon,
-  GemIcon,
   Grid2X2Icon,
   InfoIcon,
   LogInIcon,
   MenuIcon,
   MinusIcon,
-  OrbitIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
@@ -22,7 +19,6 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
@@ -34,7 +30,7 @@ function observationDate(date: string) {
   );
 }
 
-export function SkyViewer({ manifest }: { manifest: Manifest }) {
+export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls?: ReactNode }) {
   const [selected, setSelected] = useState(0);
   const [blinking, setBlinking] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
@@ -123,18 +119,6 @@ export function SkyViewer({ manifest }: { manifest: Manifest }) {
           <DropdownMenuContent className="dark w-48">
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <EarthIcon /> Planets
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <OrbitIcon /> Galaxies
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <GemIcon /> Asteroids
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
                 <LogInIcon /> Login
               </DropdownMenuItem>
               <DropdownMenuItem>
@@ -144,6 +128,9 @@ export function SkyViewer({ manifest }: { manifest: Manifest }) {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+      <div className="absolute top-18 left-4 z-10 max-w-[calc(100%-2rem)] sm:top-4 sm:left-18 sm:max-w-[calc(100%-17rem)]">
+        {controls}
+      </div>
       <TooltipProvider>
         <ButtonGroup className="absolute top-4 right-4 z-10">
           <Tooltip>
@@ -274,7 +261,11 @@ export function SkyViewer({ manifest }: { manifest: Manifest }) {
             </div>
             <div>
               <dt>Observed</dt>
-              <dd>{observationDate(frame.obs_date)}</dd>
+              <dd>{new Date(frame.obs_date).toLocaleString("en-US", { timeZone: "UTC" })} UTC</dd>
+            </div>
+            <div>
+              <dt>Processing Revision</dt>
+              <dd>{frame.release_version}</dd>
             </div>
             <div>
               <dt>Wavelength</dt>
@@ -317,7 +308,7 @@ export function SkyViewer({ manifest }: { manifest: Manifest }) {
           </a>
           <h3>Quality And Comparison Notes</h3>
           <ul>
-            {[...frame.quality_flags, ...manifest.comparison.warnings].map((warning) => (
+            {[...new Set([...frame.quality_flags, ...manifest.comparison.warnings])].map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>
