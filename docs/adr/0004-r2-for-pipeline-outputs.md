@@ -1,5 +1,7 @@
 # Cloudflare R2 stores pipeline outputs; IRSA remains the source of raw data
 
+**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../scripts/README.md).
+
 Processed previews (PNG) and manifests (JSON) are stored in Cloudflare R2. Raw FITS files from IRSA are fetched on demand and never persisted. We chose R2 because the web app already runs on Cloudflare Workers and R2 is zero-egress within the same account, keeping bandwidth cost near zero. The $20 monthly cap covers R2 storage plus Cloudflare Container CPU for the processing runs. An alternative was to use AWS S3, but that would add cross-provider egress charges every time the viewer loads a preview.
 
 ## Implementation
@@ -22,7 +24,7 @@ AWS_SECRET_ACCESS_KEY  tekong
 AWS_REGION             us-east-1
 ```
 
-Upload happens in `pipeline/scripts/publish.py`, called from `run.py` after previews render. If S3 is unreachable (e.g. Docker not running), the pipeline falls back to `file://` paths and logs a warning — the manifest is still written locally so the run is not lost.
+Upload happens in `scripts/publish.py`, called from `run.py` after previews render. If S3 is unreachable (e.g. Docker not running), the pipeline falls back to `file://` paths and logs a warning — the manifest is still written locally so the run is not lost.
 
 ```python
 # publish_run returns real S3 URLs that are written into manifest preview_url fields

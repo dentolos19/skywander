@@ -7,6 +7,7 @@ setup mode="": install
 
 install:
     bun install --frozen-lockfile
+    uv sync --frozen
 
 start: compose
     bun run dev && wait
@@ -23,6 +24,10 @@ build:
 
 check:
     bun run check
+    uv run ruff check --fix && uv run ruff format && uv run ty check
+
+test:
+    uv run python -m unittest discover -s tests -v
 
 migrate:
     bun run db:migrate
@@ -41,20 +46,6 @@ deploy: install build
     bun -e 'process.stdout.write(JSON.stringify(Object.fromEntries(process.argv.slice(1).map((name) => [name, process.env[name]]))))' "${names[@]}" | bun wrangler secret bulk
     bun wrangler deploy
 
-# ── Python pipeline ──────────────────────────────────────────────────────────
-
-# Install Python pipeline dependencies
-pipeline-setup:
-    uv sync
-
-# Full pipeline run: fetch → validate → render → manifest.json
-pipeline:
-    uv run python pipeline/run.py
-
-# Inspect seed pair only (no render, no manifest)
-pipeline-inspect:
-    uv run python pipeline/scripts/inspect_fits.py
-
-# Render previews only (requires cached FITS files)
-pipeline-render:
-    uv run python pipeline/scripts/render_preview.py
+generate *args: compose
+    uv run python scripts/run.py {{ args }}
+    just decompose

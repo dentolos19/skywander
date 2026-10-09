@@ -20,6 +20,8 @@ A comparison without visible motion still qualifies as the October prototype whe
 
 ## Data Pipeline
 
+**Architecture Update**: The original proposal in this section and the System Shape section below is superseded by [ADR 0007](adr/0007-automated-sky-catalog.md). The implemented pipeline runs through GitHub Actions, discovers configured QR3 regions through IRSA SIA, reads source pixels directly from anonymous public S3, preserves locally cropped source and aligned FITS products, and publishes its catalog to Postgres `sky`. Sky Viewer selects a database-backed pair; R2 stores private image assets. See [the current pipeline documentation](../scripts/README.md) for configuration, validation thresholds, API details, and rollout status. Automated candidate ranking remains outside this revamp.
+
 ```text
 IRSA SIA metadata → bounded sky-area search → matching observations
              → IRSA FITS cutouts → quality and wavelength checks

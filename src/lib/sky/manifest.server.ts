@@ -90,7 +90,7 @@ export function parseSkyManifest(value: unknown): Manifest {
     !value.frames.every(isFrame) ||
     new Set(value.frames.map((frame) => frame.id)).size !== value.frames.length ||
     !isRecord(value.comparison) ||
-    !["valid", "no_visible_motion", "invalid"].includes(String(value.comparison.status)) ||
+    !["valid", "invalid"].includes(String(value.comparison.status)) ||
     typeof value.comparison.suitable !== "boolean" ||
     typeof value.comparison.wcs_overlap_ok !== "boolean" ||
     !isStrings(value.comparison.warnings) ||
@@ -119,28 +119,13 @@ export function parseSkyManifest(value: unknown): Manifest {
   return value as Manifest;
 }
 
-export async function getSkyManifest(): Promise<Manifest> {
-  const response = await readSkyObject("spherex/catalog/manifest.json");
-  let value: unknown;
-  try {
-    value = await response.json();
-  } catch {
-    throw new SkyDataError("The observation catalog could not be read.", 502);
-  }
-  const manifest = parseSkyManifest(value);
-  return {
-    ...manifest,
-    frames: [...manifest.frames]
-      .sort((a, b) => Date.parse(a.obs_date) - Date.parse(b.obs_date))
-      .map((frame) => ({
-        ...frame,
-        preview_url: `/api/sky/frames/${encodeURIComponent(frame.id)}`,
-      })),
-  };
-}
-
 export function skyErrorResponse(error: unknown) {
   const known = error instanceof SkyDataError;
+  if (!known)
+    console.error(
+      "Sky catalog request failed:",
+      error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : "Unknown error",
+    );
   return Response.json(
     { error: known ? error.message : "Observations are temporarily unavailable." },
     {
