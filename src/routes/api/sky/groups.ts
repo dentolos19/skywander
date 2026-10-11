@@ -1,18 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Effect } from "effect";
 
 import { getSkyGroups } from "#/lib/sky/catalog.server";
-import { skyErrorResponse } from "#/lib/sky/manifest.server";
+import { runResponse } from "#/lib/sky/runtime.server";
 
 export const Route = createFileRoute("/api/sky/groups")({
   server: {
     handlers: {
-      GET: async () => {
-        try {
-          return Response.json(await getSkyGroups(), { headers: { "Cache-Control": "no-cache" } });
-        } catch (error) {
-          return skyErrorResponse(error);
-        }
-      },
+      GET: ({ request }) =>
+        runResponse(
+          getSkyGroups().pipe(Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "no-cache" } }))),
+          request.signal,
+        ),
     },
   },
 });

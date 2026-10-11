@@ -1,12 +1,13 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { Effect } from "effect";
+import { useEffect, useRef, useState } from "react";
 
 import { SkyMap } from "#/components/sky-map";
 import { SkySelectionControls } from "#/components/sky-selection";
 import { SkyViewer } from "#/components/sky-viewer";
 import { Button } from "#/components/ui/button";
 import { loadSkyManifest } from "#/lib/sky/manifest";
-import { INITIAL_CAMERA, parseMapSearch } from "#/lib/sky/map";
+import { INITIAL_CAMERA, LABEL_KINDS, parseMapSearch } from "#/lib/sky/map";
 import type { SkySelection } from "#/lib/sky/types";
 
 export const Route = createFileRoute("/")({
@@ -34,23 +35,40 @@ function LegacyViewer() {
   const navigate = Route.useNavigate();
   const router = useRouter();
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const cancel = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancel.current?.(), []);
   if (!result) return null;
   const { manifest, error, groups, group, page } = result;
-  const select = async (selection: SkySelection) => {
+  const select = (selection: SkySelection) => {
+    cancel.current?.();
     setSelectionError(null);
-    try {
-      if (!selection.frameA) {
-        const next = await loadSkyManifest({ data: selection });
-        if (!next.manifest) {
-          setSelectionError(next.error || "This observation group is unavailable.");
-          return;
+    cancel.current = Effect.runCallback(
+      Effect.gen(function* () {
+        if (!selection.frameA) {
+          const next = yield* Effect.tryPromise(() => loadSkyManifest({ data: selection }));
+          if (!next.manifest) {
+            setSelectionError(next.error || "This observation group is unavailable.");
+            return;
+          }
+          selection = { ...selection, frameA: next.manifest.frames[0].id, frameB: next.manifest.frames[1].id };
         }
-        selection = { ...selection, frameA: next.manifest.frames[0].id, frameB: next.manifest.frames[1].id };
-      }
-      await navigate({ search: { ...INITIAL_CAMERA, comparison: undefined, mode: "spherex", ...selection } });
-    } catch {
-      setSelectionError("Could not load this observation group. Please try again.");
-    }
+        yield* Effect.tryPromise(() =>
+          navigate({
+            search: {
+              ...INITIAL_CAMERA,
+              comparison: undefined,
+              labels: [...LABEL_KINDS],
+              mode: "spherex",
+              ...selection,
+            },
+          }),
+        );
+      }).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => setSelectionError("Could not load this observation group. Please try again.")),
+        ),
+      ),
+    );
   };
   const controls = (
     <>

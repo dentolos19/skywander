@@ -27,6 +27,7 @@ check:
     uv run ruff check --fix && uv run ruff format && uv run ty check
 
 test:
+    bun run test
     uv run python -m unittest discover -s tests -v
 
 migrate:

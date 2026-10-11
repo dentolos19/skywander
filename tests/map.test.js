@@ -1,24 +1,52 @@
 import { afterEach, expect, mock, test } from "bun:test";
-const execute = mock(async () => []);
-const end = mock(async () => {});
-mock.module("cloudflare:workers", () => ({ env: {} }));
-mock.module("../src/lib/database/database.server", () => ({ getDatabase: () => ({ execute, $client: { end } }) }));
-const { BOOKMARKS, chooseComparison, coverageAt, parseMapSearch, resourcePath, worldAt } =
+
+import { execute, end, run } from "./database";
+const { BOOKMARKS, LABEL_KINDS, chooseComparison, coverageAt, parseMapSearch, resourcePath, worldAt } =
   await import("../src/lib/sky/map");
 const { getMapCatalog, getMapComparison, getMapResource } = await import("../src/lib/sky/map.server");
+const otherKinds = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
 const row = {
   id,
   atlas_version: "a".repeat(24),
   freq: "0.910um",
   object_prefix: `atlas/${"a".repeat(24)}/comparisons/${id}`,
+  created_at: "2026-08-04T00:00:00Z",
   metadata: {
     weeks: [
-      { start: "2026-07-20T00:00:00Z", end: "2026-07-27T00:00:00Z", observations: [] },
-      { start: "2026-07-27T00:00:00Z", end: "2026-08-03T00:00:00Z", observations: [] },
+      {
+        start: "2026-07-20T00:00:00Z",
+        end: "2026-07-27T00:00:00Z",
+        input_count: 1,
+        wavelength_range_um: [0.909, 0.911],
+        bandwidth_range_um: [0.02, 0.03],
+        observations: [],
+      },
+      {
+        start: "2026-07-27T00:00:00Z",
+        end: "2026-08-03T00:00:00Z",
+        input_count: 1,
+        wavelength_range_um: [0.909, 0.911],
+        bandwidth_range_um: [0.02, 0.03],
+        observations: [],
+      },
     ],
     assets: ["a/properties"],
-    coverage: { atlas_fraction: 0.3 },
+    coverage: {
+      atlas_fraction: 0.3,
+      polygons: [],
+      mask: "/////w==",
+      mask_size: 2,
+      shape: [20, 20],
+      crpix: [10.5, 10.5],
+      crval: [270, 66.56],
+      cdelt: [-0.01, 0.01],
+    },
+    brightness_scale: [0, 1],
+    registration: { accepted: [], rejected: [], native_pixel_limit: 0.5 },
+    warnings: [],
+    wavelength_limits_um: [0.9, 0.92],
+    tiles: { 3: [] },
   },
 };
 afterEach(() => {
@@ -32,10 +60,44 @@ test("map URLs wrap longitude and validate camera and immutable IDs", () => {
     expect(() => parseMapSearch(input)).toThrow();
   const legacy = parseMapSearch({ frameA: id, frameB: id.replace(/1$/, "2") });
   expect(legacy.frameA).toBe(id);
+  expect(legacy.labels).toEqual(LABEL_KINDS);
+});
+
+test("shareable labels default to all, accept selected kinds, and allow none", () => {
+  const defaults = parseMapSearch({}).labels;
+  expect(defaults).toEqual(LABEL_KINDS);
+  defaults.pop();
+  expect(parseMapSearch({}).labels).toEqual(LABEL_KINDS);
+  expect(parseMapSearch({ labels: "stars,constellations" }).labels).toEqual(["stars", "constellations"]);
+  expect(parseMapSearch({ labels: "" }).labels).toEqual([]);
+  expect(parseMapSearch({ labels: "stars,galaxies" }).labels).toEqual(["stars", "galaxies"]);
+  expect(() => parseMapSearch({ labels: "stars,planets" })).toThrow();
+});
+
+test("labels accept URL strings and decoded arrays, then deduplicate in canonical order", () => {
+  const fromUrl = Object.fromEntries(new URLSearchParams("labels=objects%2Cstars%2Cobjects"));
+  expect(parseMapSearch(fromUrl).labels).toEqual(["stars", "galaxies", ...otherKinds]);
+  expect(parseMapSearch({ labels: ["objects", "stars", "objects"] }).labels).toEqual([
+    "stars",
+    "galaxies",
+    ...otherKinds,
+  ]);
+  expect(parseMapSearch({ labels: "objects" }).labels).toEqual(["galaxies", ...otherKinds]);
+  expect(parseMapSearch({ labels: "other" }).labels).toEqual(otherKinds);
+  expect(parseMapSearch({ labels: "galaxies" }).labels).toEqual(["galaxies"]);
+  expect(parseMapSearch({ labels: "stars,stars,stars" }).labels).toEqual(["stars"]);
+  expect(parseMapSearch({ labels: ["other", "nebulae", "other"] }).labels).toEqual(otherKinds);
+  expect(parseMapSearch({ labels: "nebulae,clusters,nebulae" }).labels).toEqual(["nebulae", "clusters"]);
+  for (const kind of otherKinds) {
+    expect(parseMapSearch({ labels: kind }).labels).toEqual([kind]);
+    expect(parseMapSearch({ labels: [kind] }).labels).toEqual([kind]);
+  }
+  expect(() => parseMapSearch({ labels: ["stars", "planets"] })).toThrow();
 });
 
 test("map modes default to free exploration and validate explicit analysis links", () => {
   expect(parseMapSearch({}).mode).toBe("explore");
+  expect(parseMapSearch({ mode: null }).mode).toBe("explore");
   expect(parseMapSearch({ comparison: id }).mode).toBe("explore");
   expect(parseMapSearch({ mode: "spherex", comparison: id }).mode).toBe("spherex");
   const free = parseMapSearch({ mode: "explore", comparison: id, ra: 12, dec: -20, fov: 50 });
@@ -96,9 +158,9 @@ test("coverage follows TAN coordinates at wrapping longitudes and polar centers"
 
 test("empty catalog still returns bookmarks and public API responses omit storage prefixes", async () => {
   execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-  expect((await getMapCatalog()).bookmarks).toEqual(BOOKMARKS);
+  expect((await run(getMapCatalog())).bookmarks).toEqual(BOOKMARKS);
   execute.mockResolvedValueOnce([row]);
-  const pair = await getMapComparison(id);
+  const pair = await run(getMapComparison(id));
   expect(pair.layers).toEqual([`/api/sky/hips/${id}/a`, `/api/sky/hips/${id}/b`]);
   expect(pair.object_prefix).toBeUndefined();
   expect(pair.assets).toBeUndefined();
@@ -114,7 +176,8 @@ test("catalog queries start together instead of waiting for bookmarks", async ()
         }),
     )
     .mockResolvedValueOnce([]);
-  const pending = getMapCatalog();
+  const pending = run(getMapCatalog());
+  await Promise.resolve();
   expect(execute).toHaveBeenCalledTimes(2);
   release([]);
   expect((await pending).bookmarks).toEqual(BOOKMARKS);
@@ -122,13 +185,13 @@ test("catalog queries start together instead of waiting for bookmarks", async ()
 
 test("resources require a committed comparison and an uploaded asset", async () => {
   execute.mockResolvedValueOnce([]);
-  await expect(getMapResource(id, "a", "properties")).rejects.toThrow("not available");
+  await expect(run(getMapResource(id, "a", "properties"))).rejects.toThrow("not available");
   execute.mockResolvedValueOnce([row]);
-  expect(await getMapResource(id, "a", "properties")).toEndWith("/a/properties");
+  expect(await run(getMapResource(id, "a", "properties"))).toEndWith("/a/properties");
   execute.mockResolvedValueOnce([row]);
-  expect(await getMapResource(id, "a", "Norder6/Dir0/Npix1.png")).toBeNull();
+  expect(await run(getMapResource(id, "a", "Norder6/Dir0/Npix1.png"))).toBeNull();
   execute.mockResolvedValueOnce([row]);
-  await expect(getMapResource(id, "b", "properties")).rejects.toThrow("not published");
+  await expect(run(getMapResource(id, "b", "properties"))).rejects.toThrow("not published");
 });
 
 test("late weeks replace catalog bridges while immutable comparison links remain valid", async () => {
@@ -138,8 +201,8 @@ test("late weeks replace catalog bridges while immutable comparison links remain
     metadata: {
       ...row.metadata,
       weeks: [
-        { start: a, end: "end" },
-        { start: b, end: "end" },
+        { ...row.metadata.weeks[0], start: a, end: b },
+        { ...row.metadata.weeks[1], start: b, end: "2026-08-10" },
       ],
     },
   });
@@ -150,9 +213,9 @@ test("late weeks replace catalog bridges while immutable comparison links remain
     first = make(start, middle, "2"),
     second = make(middle, endDate, "3");
   execute.mockResolvedValueOnce([]).mockResolvedValueOnce([bridge, first, second]);
-  const catalog = await getMapCatalog();
+  const catalog = await run(getMapCatalog());
   expect(catalog.comparisons).toHaveLength(2);
   expect(catalog.comparisons.map((pair) => pair.id)).not.toContain(bridge.id);
   execute.mockResolvedValueOnce([bridge]);
-  expect((await getMapComparison(bridge.id)).id).toBe(bridge.id);
+  expect((await run(getMapComparison(bridge.id))).id).toBe(bridge.id);
 });

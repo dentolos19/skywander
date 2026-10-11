@@ -1,36 +1,59 @@
 import { sql } from "drizzle-orm";
+import { DateTime, Effect, Schema } from "effect";
 
-import { query } from "./catalog.server";
-import { SkyDataError } from "./manifest.server";
-import { BOOKMARKS, WAVELENGTHS, resourcePath, type MapCatalog, type MapComparison } from "./map";
-import { UUID_PATTERN } from "./selection";
+import { query } from "#/lib/database/database.server";
+import { Timestamp } from "#/lib/manifest";
 
-type PairRow = {
-  id: string;
-  atlas_version: string;
-  freq: string;
-  object_prefix: string;
-  metadata: MapComparison & { assets: string[] };
-  created_at: string;
-};
+import { SkyDataError } from "./errors";
+import {
+  BOOKMARKS,
+  WAVELENGTHS,
+  resourcePath,
+  Bookmark,
+  ComparisonMetadata,
+  type MapCatalog,
+  type MapComparison,
+} from "./map";
+import { Uuid } from "./selection";
 
-export async function getMapCatalog(): Promise<MapCatalog> {
-  const [bookmarks, pairs] = await Promise.all([
-    query<(typeof BOOKMARKS)[number]>(sql`SELECT id,name,position FROM sky_bookmarks ORDER BY display_order,id`),
-    query<PairRow>(sql`
-    SELECT DISTINCT ON (c.atlas_version,c.freq,a.week_start,b.week_start) c.*
+const PairRow = Schema.Struct({
+  id: Uuid,
+  freq: Schema.String,
+  object_prefix: Schema.String,
+  metadata: Schema.StructWithRest(
+    Schema.Struct({
+      ...ComparisonMetadata.schema.fields,
+      assets: Schema.mutable(Schema.Array(Schema.String)),
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+});
+const CatalogRow = Schema.Struct({ ...PairRow.fields, atlas_version: Schema.String, created_at: Timestamp });
+
+export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
+  const [bookmarks, pairs] = yield* Effect.all(
+    [
+      query(sql`SELECT id,name,position FROM sky_bookmarks ORDER BY display_order,id`, Bookmark),
+      query(
+        sql`
+    SELECT DISTINCT ON (c.atlas_version,c.freq,a.week_start,b.week_start) c.*, to_char(c.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at
     FROM sky_comparisons c JOIN sky_mosaics a ON a.id=c.mosaic_a JOIN sky_mosaics b ON b.id=c.mosaic_b
     WHERE NOT EXISTS (
       SELECT 1 FROM sky_mosaics middle WHERE middle.atlas_version=c.atlas_version AND middle.freq=c.freq
       AND middle.week_start>a.week_start AND middle.week_start<b.week_start
     )
     ORDER BY c.atlas_version,c.freq,a.week_start,b.week_start,c.created_at DESC,c.id DESC
-    `),
-  ]);
+    `,
+        CatalogRow,
+      ),
+    ],
+    { concurrency: "unbounded" },
+  );
   pairs.sort(
     (a, b) =>
       b.metadata.weeks[1].start.localeCompare(a.metadata.weeks[1].start) ||
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      DateTime.toEpochMillis(DateTime.makeUnsafe(b.created_at)) -
+        DateTime.toEpochMillis(DateTime.makeUnsafe(a.created_at)),
   );
   const neighboring = pairs.filter(
     (pair) =>
@@ -57,34 +80,42 @@ export async function getMapCatalog(): Promise<MapCatalog> {
       coverage: row.metadata.coverage.atlas_fraction,
     })),
   };
-}
+});
 
-export async function getMapComparison(id: string): Promise<MapComparison> {
-  const row = await comparisonRow(id);
+export const getMapComparison = Effect.fn("getMapComparison")(function* (id: string) {
+  const row = yield* comparisonRow(id);
   const { assets: _assets, ...metadata } = row.metadata;
-  return { ...metadata, id: row.id, freq: row.freq, layers: [`/api/sky/hips/${id}/a`, `/api/sky/hips/${id}/b`] };
-}
+  return {
+    ...metadata,
+    id: row.id,
+    freq: row.freq,
+    layers: [`/api/sky/hips/${id}/a`, `/api/sky/hips/${id}/b`],
+  } satisfies MapComparison;
+});
 
-async function comparisonRow(id: string) {
-  if (!UUID_PATTERN.test(id)) throw new SkyDataError("Invalid comparison ID.", 400);
-  const [row] = await query<PairRow>(
-    sql`SELECT id,freq,object_prefix,metadata FROM sky_comparisons WHERE id=${id}::uuid`,
+const comparisonRow = Effect.fn("comparisonRow")(function* (id: string) {
+  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
+    Effect.mapError(() => new SkyDataError({ message: "Invalid comparison ID.", status: 400 })),
   );
-  if (!row) throw new SkyDataError("This weekly comparison is not available.", 404);
+  const [row] = yield* query(
+    sql`SELECT id,freq,object_prefix,metadata FROM sky_comparisons WHERE id=${id}::uuid`,
+    PairRow,
+  );
+  if (!row) return yield* new SkyDataError({ message: "This weekly comparison is not available.", status: 404 });
   return row;
-}
+});
 
-export async function getMapResource(id: string, layer: string, path: string) {
-  if (!resourcePath(layer, path)) throw new SkyDataError("Invalid map resource.", 404);
-  const row = await comparisonRow(id);
+export const getMapResource = Effect.fn("getMapResource")(function* (id: string, layer: string, path: string) {
+  if (!resourcePath(layer, path)) return yield* new SkyDataError({ message: "Invalid map resource.", status: 404 });
+  const row = yield* comparisonRow(id);
   if (
     !/^atlas\/[a-f0-9]{24}\/comparisons\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
     !row.object_prefix.endsWith(`/comparisons/${row.id}`)
   )
-    throw new SkyDataError("Invalid map assets.");
+    return yield* new SkyDataError({ message: "Invalid map assets.", status: 503 });
   if (!row.metadata.assets.includes(`${layer}/${path}`)) {
     if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
-    throw new SkyDataError("Map resource was not published.", 404);
+    return yield* new SkyDataError({ message: "Map resource was not published.", status: 404 });
   }
   return `${row.object_prefix}/${layer}/${path}`;
-}
+});

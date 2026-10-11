@@ -1,23 +1,36 @@
-import type { SkySelection } from "./types";
+import { Effect, Schema, SchemaGetter } from "effect";
+
+import { SkyDataError } from "./errors";
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const Uuid = Schema.String.check(Schema.isPattern(UUID_PATTERN));
+const Name = Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/));
+export const SkySelection = Schema.Struct({
+  region: Schema.optional(Name),
+  freq: Schema.optional(Name),
+  grid: Schema.optional(Name),
+  frameA: Schema.optional(Uuid),
+  frameB: Schema.optional(Uuid),
+}).check(
+  Schema.makeFilter(
+    (selection) =>
+      (Boolean(selection.frameA) === Boolean(selection.frameB) &&
+        (!selection.frameA || selection.frameA !== selection.frameB)) ||
+      "Choose two different observations.",
+  ),
+);
 
-export function parseSelection(value: unknown): SkySelection {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid sky selection.");
-  const input = value as Record<string, unknown>;
-  const selection: SkySelection = {};
-  for (const key of ["region", "freq", "grid", "frameA", "frameB"] as const) {
-    const entry = input[key];
-    if (entry === undefined || entry === "") continue;
-    const pattern = key.startsWith("frame") ? UUID_PATTERN : /^[\w.-]{1,64}$/;
-    if (typeof entry !== "string" || !pattern.test(entry)) throw new Error(`Invalid ${key}.`);
-    selection[key] = entry;
-  }
-  if (
-    Boolean(selection.frameA) !== Boolean(selection.frameB) ||
-    (selection.frameA && selection.frameA === selection.frameB)
-  ) {
-    throw new Error("Choose two different observations.");
-  }
-  return selection;
-}
+// Empty URL parameters have always represented an omitted selection.
+const SelectionInput = Schema.Record(Schema.String, Schema.Unknown).pipe(
+  Schema.decodeTo(SkySelection, {
+    decode: SchemaGetter.transform((input) =>
+      Object.fromEntries(Object.entries(input).filter(([, value]) => value !== "" && value !== undefined)),
+    ),
+    encode: SchemaGetter.transform((selection) => selection),
+  }),
+);
+export const decodeSelection = (value: unknown) =>
+  Schema.decodeUnknownEffect(SelectionInput)(value).pipe(
+    Effect.mapError(() => new SkyDataError({ message: "Invalid sky selection.", status: 400 })),
+  );
+export const parseSelection = Schema.decodeUnknownSync(SelectionInput);

@@ -120,6 +120,17 @@ export function SkyMenu({
                 Sky navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
                 through DSS, STScI, and CDS.
               </p>
+              <p className="text-muted-foreground">
+                Star, deep-sky object, and constellation labels use{" "}
+                <a className="underline underline-offset-4" href="https://github.com/ofrohn/d3-celestial">
+                  d3-celestial data by Olaf Frohn
+                </a>{" "}
+                ·{" "}
+                <a className="underline underline-offset-4" href="/licenses/celestial-BSD-3-Clause.txt">
+                  BSD License
+                </a>
+                .
+              </p>
               <div className="flex flex-wrap gap-4">
                 <a className="underline underline-offset-4" href="https://dennise.me/privacy">
                   Privacy Policy

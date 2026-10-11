@@ -2,7 +2,7 @@
 
 The Python pipeline discovers SPHEREx QR3 products, builds calibrated weekly mosaics, and publishes matching comparison layers for a persistent sky map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
 
-Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just pipeline-test` to discover the Python suites.
+Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just test` for the TypeScript and Python suites.
 
 ## Weekly Sky Atlas
 
@@ -111,11 +111,11 @@ just generate --config .tmp/sky-smoke.toml
 Required server/pipeline settings are `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`. These AWS settings apply to private output storage, not the anonymous public source reader. Local Postgres is at `127.0.0.1:5433`; local S3Mock is at `http://127.0.0.1:9090`. Production requires real storage credentials. Neither database rows nor browser code contain storage credentials or public storage URLs.
 
 ```sh
-just pipeline-test
-SKY_INTEGRATION=1 just pipeline-test
+just test
+SKY_INTEGRATION=1 just test
 uv run ruff check scripts tests
 uv run ty check scripts tests
-bun test tests/sky.test.js
+bun run test
 bunx oxlint
 bunx tsc --noEmit
 bun run build

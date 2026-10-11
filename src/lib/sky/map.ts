@@ -1,6 +1,9 @@
 import type { Aladin } from "aladin-lite";
+import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
-import { parseSelection, UUID_PATTERN } from "./selection";
+import { Pair, Timestamp } from "#/lib/manifest";
+
+import { parseSelection, Uuid } from "./selection";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 3.6 };
 export const BOOKMARKS = [
@@ -9,70 +12,152 @@ export const BOOKMARKS = [
   { id: "northern-deep-east", name: "Northern Deep Field East", position: { ra: 270.5, dec: 66.4, fov: 0.6 } },
 ];
 export const WAVELENGTHS = ["0.910um", "0.931um"];
-export type Camera = typeof INITIAL_CAMERA;
+const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
+export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
+export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
+export type Camera = typeof Camera.Type;
 export type MapSearch = ReturnType<typeof parseMapSearch>;
-export type Coverage = {
-  polygons: [number, number][][];
-  mask: string;
-  mask_size: number;
-  shape: [number, number];
-  crpix: [number, number];
-  crval: [number, number];
-  cdelt: [number, number];
-  atlas_fraction: number;
-};
-export type Week = {
-  start: string;
-  end: string;
-  input_count: number;
-  wavelength_range_um: [number, number];
-  bandwidth_range_um: [number, number];
-  observations: { source_id: string; processing_version: string; observed_at: string }[];
-};
-export type ComparisonSummary = {
-  id: string;
-  freq: string;
-  weeks: [Pick<Week, "start" | "end" | "input_count">, Pick<Week, "start" | "end" | "input_count">];
-  coverage: number;
-};
-export type MapCatalog = { bookmarks: typeof BOOKMARKS; wavelengths: string[]; comparisons: ComparisonSummary[] };
-export type MapComparison = {
-  id: string;
-  freq: string;
-  layers: [string, string];
-  weeks: [Week, Week];
-  brightness_scale: [number, number];
-  coverage: Coverage;
-  registration: {
-    accepted: { pixels: number; valid_fraction: number }[];
-    rejected: { reason: string }[];
-    native_pixel_limit: number;
-  };
-  warnings: string[];
-  wavelength_limits_um: [number, number];
-  tiles: Record<string, number[]>;
-};
+export const Bookmark = Schema.Struct({ id: Schema.String, name: Schema.String, position: Camera });
+export const Coverage = Schema.Struct({
+  polygons: Schema.mutable(Schema.Array(Schema.mutable(Schema.Array(Pair)))),
+  mask: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)),
+  mask_size: Schema.Int.check(Schema.isGreaterThan(0)),
+  shape: Schema.mutable(
+    Schema.Tuple([Schema.Int.check(Schema.isGreaterThan(0)), Schema.Int.check(Schema.isGreaterThan(0))]),
+  ),
+  crpix: Pair,
+  crval: Pair,
+  cdelt: Pair.check(Schema.makeFilter((pair) => pair.every((value) => value !== 0))),
+  atlas_fraction: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+}).check(
+  Schema.makeFilter(
+    (coverage) =>
+      (coverage.mask.length > 0 && atob(coverage.mask).length === coverage.mask_size ** 2) || "Invalid coverage mask.",
+  ),
+);
+export type Coverage = typeof Coverage.Type;
+export const WeekSummary = Schema.Struct({
+  start: Timestamp,
+  end: Timestamp,
+  input_count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+export const Week = Schema.StructWithRest(
+  Schema.Struct({
+    ...WeekSummary.fields,
+    wavelength_range_um: Pair,
+    bandwidth_range_um: Pair,
+    observations: Schema.mutable(
+      Schema.Array(
+        Schema.Struct({
+          source_id: Schema.String,
+          processing_version: Schema.String,
+          observed_at: Timestamp,
+        }),
+      ),
+    ),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type Week = typeof Week.Type;
+export const ComparisonSummary = Schema.Struct({
+  id: Uuid,
+  freq: Schema.String,
+  weeks: Schema.mutable(Schema.Tuple([WeekSummary, WeekSummary])),
+  coverage: Schema.Finite,
+});
+export type ComparisonSummary = typeof ComparisonSummary.Type;
+export const MapCatalog = Schema.Struct({
+  bookmarks: Schema.mutable(Schema.Array(Bookmark)),
+  wavelengths: Schema.mutable(Schema.Array(Schema.String)),
+  comparisons: Schema.mutable(Schema.Array(ComparisonSummary)),
+});
+export type MapCatalog = typeof MapCatalog.Type;
+export const ComparisonMetadata = Schema.StructWithRest(
+  Schema.Struct({
+    weeks: Schema.mutable(Schema.Tuple([Week, Week])),
+    brightness_scale: Pair,
+    coverage: Coverage,
+    registration: Schema.StructWithRest(
+      Schema.Struct({
+        accepted: Schema.mutable(
+          Schema.Array(
+            Schema.StructWithRest(Schema.Struct({ pixels: Schema.Finite, valid_fraction: Schema.Finite }), [
+              Schema.Record(Schema.String, Schema.Unknown),
+            ]),
+          ),
+        ),
+        rejected: Schema.mutable(
+          Schema.Array(
+            Schema.StructWithRest(Schema.Struct({ reason: Schema.String }), [
+              Schema.Record(Schema.String, Schema.Unknown),
+            ]),
+          ),
+        ),
+        native_pixel_limit: Schema.Finite,
+      }),
+      [Schema.Record(Schema.String, Schema.Unknown)],
+    ),
+    warnings: Schema.mutable(Schema.Array(Schema.String)),
+    wavelength_limits_um: Pair,
+    tiles: Schema.Record(
+      Schema.String.check(Schema.isPattern(/^[3-6]$/)),
+      Schema.mutable(Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+    ),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export const MapComparison = Schema.StructWithRest(
+  Schema.Struct({
+    ...ComparisonMetadata.schema.fields,
+    id: Uuid,
+    freq: Schema.String,
+    layers: Schema.mutable(Schema.Tuple([Schema.String, Schema.String])),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type MapComparison = typeof MapComparison.Type;
 
+const cameraNumber = (lower: number, upper: number, fallback: number) =>
+  Schema.Unknown.pipe(
+    Schema.decodeTo(Schema.Finite.check(Schema.isBetween({ minimum: lower, maximum: upper })), {
+      decode: SchemaGetter.transform(Number),
+      encode: SchemaGetter.passthrough(),
+    }),
+    Schema.withDecodingDefault(Effect.succeed(fallback)),
+  );
+const labelKinds = Schema.mutable(Schema.Array(Schema.Literals(LABEL_KINDS)));
+const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LABEL_KINDS, "objects", "other"]))]).pipe(
+  Schema.decodeTo(labelKinds, {
+    decode: SchemaGetter.transformEffect((value, options) =>
+      SchemaParser.decodeUnknownEffect(labelKinds)(
+        (Predicate.isString(value) ? (value === "" ? [] : value.split(",")) : value).flatMap((kind) =>
+          kind === "objects" ? ["galaxies", ...OTHER_LABEL_KINDS] : kind === "other" ? [...OTHER_LABEL_KINDS] : [kind],
+        ),
+        options,
+      ).pipe(Effect.map((selected) => LABEL_KINDS.filter((kind) => selected.includes(kind)))),
+    ),
+    encode: SchemaGetter.transform((value) => value.join(",")),
+  }),
+  Schema.withDecodingDefault(Effect.succeed(LABEL_KINDS.join(","))),
+);
+const MapSearchInput = Schema.Struct({
+  comparison: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  labels,
+  mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
+    Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
+      decode: SchemaGetter.transform((mode) => mode ?? "explore"),
+      encode: SchemaGetter.passthrough(),
+    }),
+    Schema.withDecodingDefault(Effect.succeed("explore" as const)),
+  ),
+  ra: cameraNumber(-36000, 36000, INITIAL_CAMERA.ra),
+  dec: cameraNumber(-90, 90, INITIAL_CAMERA.dec),
+  fov: cameraNumber(0.01, 180, INITIAL_CAMERA.fov),
+});
 export function parseMapSearch(input: Record<string, unknown>) {
   const legacy = parseSelection(input);
-  const mode = input.mode ?? "explore";
-  if (mode !== "explore" && mode !== "spherex") throw new Error("Invalid map mode.");
-  const number = (key: string, lower: number, upper: number, fallback: number) => {
-    const value = input[key] === undefined ? fallback : Number(input[key]);
-    if (!Number.isFinite(value) || value < lower || value > upper) throw new Error(`Invalid ${key}.`);
-    return value;
-  };
-  const comparison = typeof input.comparison === "string" ? input.comparison : undefined;
-  if (comparison && !UUID_PATTERN.test(comparison)) throw new Error("Invalid comparison ID.");
-  const ra = number("ra", -36000, 36000, INITIAL_CAMERA.ra);
-  return {
-    ...legacy,
-    comparison,
-    mode,
-    ra: ((ra % 360) + 360) % 360,
-    dec: number("dec", -90, 90, INITIAL_CAMERA.dec),
-    fov: number("fov", 0.01, 180, INITIAL_CAMERA.fov),
-  } as const;
+  const search = Schema.decodeUnknownSync(MapSearchInput)(input);
+  return { ...legacy, ...search, ra: ((search.ra % 360) + 360) % 360 };
 }
 
 export function chooseComparison(catalog: MapCatalog, freq?: string, id?: string) {

@@ -1,11 +1,8 @@
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
-const execute = mock(async () => []);
-const end = mock(async () => {});
-mock.module("cloudflare:workers", () => ({ env: {} }));
-mock.module("../src/lib/database/database.server", () => ({
-  getDatabase: () => ({ execute, $client: { end } }),
-}));
+import { Effect } from "effect";
+
+import { execute, end, run } from "./database";
 const { parseSelection } = await import("../src/lib/sky/selection");
 const { getSkyManifest, getSkyObservations, getSkyPreview, resolveGroup } =
   await import("../src/lib/sky/catalog.server");
@@ -33,7 +30,7 @@ const metadata = {
 };
 const row = (index) => ({
   id: id(index),
-  observedAt: `2026-07-${String(index).padStart(2, "0")}T03:00:00Z`,
+  observedAt: new Date(Date.UTC(2026, 6, index, 3)).toISOString(),
   sourceId: `exposure-${index}/D1`,
   processingVersion: "l2b-v27-2026-222",
   grid: "grid",
@@ -62,29 +59,29 @@ test("selection rejects malformed or incomplete pairs", () => {
 
 test("default selection chooses the first group with two observation times", () => {
   const singleton = { ...group, region: "single", count: 1 };
-  expect(resolveGroup([singleton, group], {})).toBe(group);
-  expect(resolveGroup([singleton, group], { region: "single" })).toBe(singleton);
-  expect(() => resolveGroup([], {})).toThrow();
+  expect(Effect.runSync(resolveGroup([singleton, group], {}))).toBe(group);
+  expect(Effect.runSync(resolveGroup([singleton, group], { region: "single" }))).toBe(singleton);
+  expect(() => Effect.runSync(resolveGroup([], {}))).toThrow();
 });
 
 test("observations return fifty rows and a cursor while closing the database client", async () => {
   execute.mockResolvedValueOnce(Array.from({ length: 51 }, (_, index) => row(index + 1)));
-  const page = await getSkyObservations(group);
+  const page = await run(getSkyObservations(group));
   expect(page.observations).toHaveLength(50);
   expect(page.nextCursor).toBe(id(50));
   expect(end).toHaveBeenCalledTimes(1);
-  await expect(getSkyObservations(group, "invalid")).rejects.toThrow("cursor");
+  await expect(run(getSkyObservations(group, "invalid"))).rejects.toThrow("cursor");
 });
 
 test("database errors still close the request's connection", async () => {
   execute.mockRejectedValueOnce(new Error("database unavailable"));
-  await expect(getSkyObservations(group)).rejects.toThrow("database unavailable");
+  await expect(run(getSkyObservations(group))).rejects.toThrow("temporarily unavailable");
   expect(end).toHaveBeenCalledTimes(1);
 });
 
 test("manifest returns only the selected pair with a valid comparison and evidence", async () => {
   execute.mockResolvedValueOnce([row(1), row(2)]);
-  const manifest = await getSkyManifest({ frameA: id(1), frameB: id(2) }, [group]);
+  const manifest = await run(getSkyManifest({ frameA: id(1), frameB: id(2) }, [group]));
   expect(manifest.frames.map((frame) => frame.id)).toEqual([id(1), id(2)]);
   expect(manifest.frames[0].preview_url).toBe(`/api/sky/frames/${id(1)}`);
   expect(manifest.comparison.status).toBe("valid");
@@ -113,14 +110,14 @@ test("manifest rejects incompatible scales, reference grids, dates, and pair res
     const b = row(2);
     change(b);
     execute.mockResolvedValueOnce([row(1), b]);
-    await expect(getSkyManifest({ frameA: id(1), frameB: id(2) }, [group])).rejects.toThrow();
+    await expect(run(getSkyManifest({ frameA: id(1), frameB: id(2) }, [group]))).rejects.toThrow();
   }
 });
 
 test("unpublished frames and unsafe preview paths cannot be streamed", async () => {
   execute.mockResolvedValueOnce([]);
-  await expect(getSkyPreview(id(1))).rejects.toThrow("not found");
+  await expect(run(getSkyPreview(id(1)))).rejects.toThrow("not found");
   execute.mockResolvedValueOnce([{ preview_key: "sky/../private" }]);
-  await expect(getSkyPreview(id(1))).rejects.toThrow("not found");
-  await expect(getSkyPreview("../unsafe")).rejects.toThrow("not found");
+  await expect(run(getSkyPreview(id(1)))).rejects.toThrow("not found");
+  await expect(run(getSkyPreview("../unsafe"))).rejects.toThrow("not found");
 });

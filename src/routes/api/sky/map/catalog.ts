@@ -1,17 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Effect } from "effect";
 
-import { skyErrorResponse } from "#/lib/sky/manifest.server";
 import { getMapCatalog } from "#/lib/sky/map.server";
+import { runResponse } from "#/lib/sky/runtime.server";
+
 export const Route = createFileRoute("/api/sky/map/catalog")({
   server: {
     handlers: {
-      GET: async () => {
-        try {
-          return Response.json(await getMapCatalog(), { headers: { "Cache-Control": "no-cache" } });
-        } catch (error) {
-          return skyErrorResponse(error);
-        }
-      },
+      GET: ({ request }) =>
+        runResponse(
+          getMapCatalog().pipe(Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "no-cache" } }))),
+          request.signal,
+        ),
     },
   },
 });

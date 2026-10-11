@@ -1,13 +1,28 @@
 import type A from "aladin-lite";
-import type { Aladin, Overlay, Survey } from "aladin-lite";
-import { Grid2X2Icon, InfoIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
+import { Cause, Effect, Exit } from "effect";
+import {
+  ChevronDownIcon,
+  CrosshairIcon,
+  Grid2X2Icon,
+  InfoIcon,
+  LayersIcon,
+  MinusIcon,
+  PauseIcon,
+  PlayIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { SkyMenu } from "#/components/sky-menu";
+import { SkyObjectDetails } from "#/components/sky-object-details";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -17,19 +32,27 @@ import {
 } from "#/components/ui/dropdown-menu";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import { getJson, preload } from "#/lib/sky/client";
+import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
+import { SkyDataError } from "#/lib/sky/errors";
+import { labelAt, labelLayout } from "#/lib/sky/label-layout";
+import { labelObject, LABEL_LAYERS, SKY_LABELS } from "#/lib/sky/labels";
 import {
   BOOKMARKS,
   WAVELENGTHS,
   INITIAL_CAMERA,
+  LABEL_KINDS,
   chooseComparison,
   coverageAt,
   worldAt,
   parseMapSearch,
   type Camera,
-  type MapCatalog,
-  type MapComparison,
+  MapCatalog,
+  MapComparison,
   type MapSearch,
 } from "#/lib/sky/map";
+import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
+import { skySuggestions } from "#/lib/sky/suggestions";
 
 function weekLabel(start: string) {
   return new Date(start).toLocaleDateString("en-US", {
@@ -40,27 +63,6 @@ function weekLabel(start: string) {
   });
 }
 
-async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
-    if (!response.ok) throw new Error();
-    return await response.json();
-  } catch {
-    throw new Error("Weekly imagery is temporarily unavailable. The reference background is still usable.");
-  }
-}
-
-async function preload(url: string, signal: AbortSignal) {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
-    if (!response.ok) throw new Error();
-    const bitmap = await createImageBitmap(await response.blob());
-    bitmap.close();
-  } catch {
-    throw new Error("A comparison image could not be loaded. Please try again.");
-  }
-}
-
 export function SkyMap({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<Aladin | null>(null);
@@ -68,12 +70,21 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   const layers = useRef<Survey[]>([]);
   const layerNames = useRef<string[]>([]);
   const outline = useRef<Overlay | null>(null);
+  const constellationLines = useRef<Overlay | null>(null);
   const camera = useRef<Camera>(initial);
   const pair = useRef<MapComparison | null>(null);
   const coverageVisible = useRef(false);
   const coveragePixels = useRef(new Uint8Array());
   const initialFrequency = useRef(initial.freq);
-  const choices = useRef({ freq: initial.freq || WAVELENGTHS[0], comparison: initial.comparison, mode: initial.mode });
+  const choices = useRef({
+    freq: initial.freq || WAVELENGTHS[0],
+    comparison: initial.comparison,
+    mode: initial.mode,
+    labels: initial.labels,
+  });
+  const labelCatalogs = useRef<{ id: MapSearch["labels"][number]; catalog: Catalog }[]>([]);
+  const layoutLabels = useRef<(() => void) | null>(null);
+  const [labels, setLabels] = useState(initial.labels);
   const [mode, setMode] = useState(initial.mode);
   const [catalog, setCatalog] = useState<MapCatalog>({
     bookmarks: BOOKMARKS,
@@ -94,13 +105,106 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   const [viewportCoverage, setViewportCoverage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
+  const identifying = useRef(false);
+  const objectCancel = useRef<(() => void) | null>(null);
+  const objectMarker = useRef<Catalog | null>(null);
+  const [pointer, setPointer] = useState(false);
+  const [query, setQuery] = useState("");
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  const suggestionList = useRef<HTMLUListElement>(null);
+  const suggestions = skySuggestions(query);
+  const showSuggestions = suggestionsOpen && Boolean(query.trim());
+  const [object, setObject] = useState<SkyObject | null>(null);
+  const [objectBusy, setObjectBusy] = useState(false);
+  const [objectMessage, setObjectMessage] = useState("");
+
+  function fly(position: Camera) {
+    const view = map.current;
+    if (!view) return;
+    view.stopAnimation();
+    if (reduced.current) {
+      view.gotoRaDec(position.ra, position.dec);
+      view.setFoV(position.fov);
+    } else {
+      view.animateToRaDec(position.ra, position.dec, 1);
+      view.zoomToFoV(position.fov, 1);
+    }
+  }
+
+  const clearObject = () => {
+    objectCancel.current?.();
+    objectMarker.current?.removeAll();
+    identifying.current = false;
+    setPointer(false);
+    setObject(null);
+    setObjectBusy(false);
+    setObjectMessage("");
+  };
+  const lookupObject = (lookup: Effect.Effect<SkyObject | null, SkyDataError>, move = false) => {
+    objectCancel.current?.();
+    objectMarker.current?.removeAll();
+    identifying.current = false;
+    setPointer(false);
+    setObject(null);
+    setObjectBusy(true);
+    setObjectMessage(move ? "Searching the sky…" : "Identifying the object…");
+    objectCancel.current = Effect.runCallback(
+      lookup.pipe(
+        Effect.tap((found) =>
+          Effect.sync(() => {
+            setObjectBusy(false);
+            setObject(found);
+            setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
+            if (found && found.type !== "Constellation" && library.current)
+              objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
+            if (found && move) {
+              const [width, height] = map.current?.getSize() ?? [1, 1];
+              fly({
+                ...found,
+                fov: found.fov
+                  ? Math.min(180, found.fov * Math.max(1, width / Math.max(1, height)))
+                  : Math.min(camera.current.fov, INITIAL_CAMERA.fov),
+              });
+            }
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.sync(() => {
+                setObjectBusy(false);
+                const error = Cause.squash(cause);
+                setObjectMessage(
+                  error instanceof SkyDataError ? error.message : "Object lookup failed. Please try again.",
+                );
+              }),
+        ),
+      ),
+    );
+  };
+  const lookupPosition = (ra: number, dec: number) => {
+    const view = map.current;
+    if (view) lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
+  };
+  const selectSuggestion = (found: SkyObject) => {
+    setQuery(found.name);
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    setDetails(false);
+    lookupObject(Effect.succeed(found), true);
+  };
+  useEffect(() => {
+    if (showSuggestions && activeSuggestion >= 0)
+      suggestionList.current?.children[activeSuggestion]?.scrollIntoView({ block: "nearest" });
+  }, [showSuggestions, activeSuggestion]);
 
   const updateUrl = () => {
     const url = new URL(window.location.href);
     url.search = "";
     for (const [key, value] of Object.entries({ ...camera.current, ...choices.current })) {
       if (value !== undefined)
-        url.searchParams.set(key, typeof value === "number" ? String(Number(value.toFixed(6))) : value);
+        url.searchParams.set(key, typeof value === "number" ? String(Number(value.toFixed(6))) : String(value));
     }
     window.history.replaceState(window.history.state, "", url);
   };
@@ -129,9 +233,26 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   }, [mode]);
 
   useEffect(() => {
+    choices.current.labels = labels;
+    for (const layer of labelCatalogs.current) {
+      if (labels.includes(layer.id)) layer.catalog.show();
+      else layer.catalog.hide();
+    }
+    if (labels.includes("constellations")) constellationLines.current?.show();
+    else constellationLines.current?.hide();
+    layoutLabels.current?.();
+    updateUrl();
+  }, [labels, initialized]);
+
+  useEffect(() => {
     let cancelled = false;
+    const interactions = new AbortController();
     let movementTimer: ReturnType<typeof setTimeout>;
     const element = container.current;
+    const resize = new ResizeObserver(() => {
+      requestAnimationFrame(() => layoutLabels.current?.());
+    });
+    if (element) resize.observe(element);
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
     const change = () => {
@@ -142,9 +263,10 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
       }
     };
     preference.addEventListener("change", change);
-    void import("aladin-lite")
-      .then(async ({ default: api }) => {
-        await api.init;
+    const cancel = Effect.runCallback(
+      Effect.gen(function* () {
+        const { default: api } = yield* Effect.tryPromise(() => import("aladin-lite"));
+        yield* Effect.tryPromise(() => api.init);
         if (cancelled || !element) return;
         library.current = api;
         const view = api.aladin(element, {
@@ -156,7 +278,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           showZoomControl: false,
           showFullscreenControl: false,
           showLayersControl: false,
-          showGotoControl: false,
+          showCooLocation: false,
           showSimbadPointerControl: false,
           showCooGridControl: false,
           showFrame: false,
@@ -164,12 +286,132 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           showProjectionControl: false,
           showReticle: true,
           showContextMenu: false,
+          showStatusBar: false,
+          mode: "dark",
         });
         map.current = view;
+        constellationLines.current = api.graphicOverlay({
+          name: "Constellation Lines",
+          color: "#c4b5fd",
+          lineWidth: 1,
+        });
+        view.addOverlay(constellationLines.current);
+        constellationLines.current.addFootprints(
+          Object.values(CONSTELLATION_LINES)
+            .flat()
+            .map((points) => {
+              const line = api.polyline(points, { opacity: 0.5 });
+              // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
+              line.isInStroke = () => false;
+              line.select = () => {};
+              return line;
+            }),
+        );
+        if (!choices.current.labels.includes("constellations")) constellationLines.current.hide();
+        objectMarker.current = api.catalog({
+          name: "Selected Object",
+          color: "#a5d7ff",
+          displayLabel: false,
+          labelColumn: "name",
+          labelColor: "#a5d7ff",
+          readOnly: true,
+          shape: "circle",
+          sourceSize: 12,
+        });
+        view.addCatalog(objectMarker.current);
+        const glyph = document.createElement("canvas");
+        glyph.width = glyph.height = 1;
+        const context = glyph.getContext("2d")!;
+        let layout = labelLayout(view, choices.current.labels, measure);
+        function measure(name: string, kind: MapSearch["labels"][number]) {
+          context.font = kind === "constellations" ? "500 15px sans-serif" : "13px sans-serif";
+          return context.measureText(name).width;
+        }
+        labelCatalogs.current = LABEL_LAYERS.map(({ id, name, color }) => {
+          const catalog = api.catalog({
+            name,
+            color,
+            displayLabel: true,
+            labelColumn: "name",
+            labelColor: color,
+            labelFont: id === "constellations" ? "500 15px sans-serif" : "13px sans-serif",
+            readOnly: true,
+            shape: glyph,
+            sourceSize: 6,
+            filter: (source: { data: { id: number } }) => layout.visible[id].has(source.data.id),
+          });
+          catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
+          view.addCatalog(catalog);
+          if (!choices.current.labels.includes(id)) catalog.hide();
+          return { id, catalog };
+        });
+        layoutLabels.current = () => {
+          layout = labelLayout(view, choices.current.labels, measure);
+          element.removeAttribute("data-label-hover");
+          // shortcut: Aladin 3.8.2 redraw needs a cache glyph at least 4px wide; remove after its canvas-marker fix.
+          for (const layer of labelCatalogs.current) layer.catalog.updateShape({ sourceSize: 6 });
+        };
+        view.on("click", ({ ra, dec, isDragging }) => {
+          if (!identifying.current || isDragging) return;
+          lookupPosition(ra, dec);
+        });
+        let pressed: { id: number; x: number; y: number } | null = null;
+        const point = (event: PointerEvent) => {
+          const bounds = element.getBoundingClientRect();
+          return [event.clientX - bounds.left, event.clientY - bounds.top] as const;
+        };
+        element.addEventListener(
+          "pointerdown",
+          (event) => {
+            const [x, y] = point(event);
+            pressed = event.isPrimary && event.button === 0 ? { id: event.pointerId, x, y } : null;
+          },
+          { signal: interactions.signal },
+        );
+        element.addEventListener(
+          "pointermove",
+          (event) => {
+            const [x, y] = point(event);
+            if (pressed && Math.hypot(x - pressed.x, y - pressed.y) > 5) pressed = null;
+            element.toggleAttribute("data-label-hover", !identifying.current && Boolean(labelAt(layout.targets, x, y)));
+          },
+          { signal: interactions.signal },
+        );
+        element.addEventListener(
+          "pointercancel",
+          () => {
+            pressed = null;
+          },
+          { signal: interactions.signal },
+        );
+        element.addEventListener(
+          "pointerleave",
+          () => {
+            pressed = null;
+            element.removeAttribute("data-label-hover");
+          },
+          { signal: interactions.signal },
+        );
+        element.addEventListener(
+          "pointerup",
+          (event) => {
+            const [x, y] = point(event);
+            const tap = pressed?.id === event.pointerId && Math.hypot(x - pressed.x, y - pressed.y) <= 5;
+            pressed = null;
+            if (!tap || identifying.current) return;
+            const target = labelAt(layout.targets, x, y);
+            if (!target) return;
+            setSuggestionsOpen(false);
+            setDetails(false);
+            lookupObject(Effect.succeed(labelObject(target.kind, target.index)));
+          },
+          { signal: interactions.signal },
+        );
         view.setFoVRange(0.01, 180);
         const moved = () => {
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
+          layoutLabels.current?.();
           clearTimeout(movementTimer);
           movementTimer = setTimeout(() => {
             updateUrl();
@@ -181,13 +423,26 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
         outline.current = api.graphicOverlay({ color: "#a5d7ff", lineWidth: 1 });
         view.addOverlay(outline.current);
         setInitialized(true);
-      })
-      .catch(() => setMessage("The sky map could not start. WebGL2 is required. Please try again."));
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.sync(() => setMessage("The sky map could not start. WebGL2 is required. Please try again.")),
+        ),
+      ),
+    );
     return () => {
       cancelled = true;
+      interactions.abort();
+      objectCancel.current?.();
+      cancel();
       clearTimeout(movementTimer);
+      resize.disconnect();
       preference.removeEventListener("change", change);
       map.current = null;
+      constellationLines.current = null;
+      labelCatalogs.current = [];
+      layoutLabels.current = null;
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
@@ -195,9 +450,13 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     if (mode === "explore") return;
-    const controller = new AbortController();
-    void getJson<MapCatalog>("/api/sky/map/catalog", controller.signal)
-      .then((data) => {
+    const cancel = Effect.runCallback(
+      Effect.gen(function* () {
+        const data = yield* getJson(
+          MapCatalog,
+          "/api/sky/map/catalog",
+          "Weekly imagery is temporarily unavailable. The reference background is still usable.",
+        );
         setCatalog(data);
         const requested = choices.current.comparison;
         const chosen = chooseComparison(data, requested ? choices.current.freq : initialFrequency.current, requested);
@@ -209,17 +468,14 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           setMessage(
             "No ready weekly comparison yet. Explore the reference background while coverage is being prepared.",
           );
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) setMessage(error.message);
-      });
-    return () => controller.abort();
+      }).pipe(Effect.catch((error) => Effect.sync(() => setMessage(error.message)))),
+    );
+    return () => cancel();
   }, [attempt, mode]);
 
   useEffect(() => {
     if (!initialized || !comparisonId || mode === "explore") return;
     if (pair.current?.id === comparisonId && layers.current.length === 2) return;
-    const controller = new AbortController();
     let disposed = false;
     // oxlint-disable-next-line react/set-state-in-effect -- Synchronize readiness with asynchronously replaced external image layers.
     setReady(false);
@@ -229,8 +485,13 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     layers.current.forEach((layer) => layer.setOpacity(0));
     outline.current?.removeAll();
     setMessage("Loading Both Weekly Layers…");
-    void getJson<MapComparison>(`/api/sky/map/${comparisonId}`, controller.signal)
-      .then(async (data) => {
+    const cancel = Effect.runCallback(
+      Effect.gen(function* () {
+        const data = yield* getJson(
+          MapComparison,
+          `/api/sky/map/${comparisonId}`,
+          "Weekly imagery is temporarily unavailable. The reference background is still usable.",
+        );
         const api = library.current,
           view = map.current;
         if (!api || !view) return;
@@ -242,37 +503,48 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           ),
         ];
         const queue = data.layers.flatMap((root) => resources.map((path) => `${root}/${path}`));
-        let next = 0;
-        await Promise.all(
-          Array.from({ length: 6 }, async () => {
-            while (next < queue.length) {
-              const url = queue[next++];
-              await preload(url, controller.signal);
-            }
-          }),
-        );
+        yield* Effect.forEach(queue, preload, { concurrency: 6, discard: true });
         if (disposed) return;
         for (const name of layerNames.current) view.removeImageLayer(name);
         layerNames.current = [];
         const layerId = crypto.randomUUID();
         const names = data.layers.map((_, index) => `week-${data.id}-${index}-${layerId}`);
-        const images = await Promise.all(
-          data.layers.map(
-            (url, index) =>
-              new Promise<Survey>((resolve, reject) => {
-                const image = api.imageHiPS(new URL(url, window.location.origin).href, {
-                  name: `SPHEREx Week ${index === 0 ? "A" : "B"}`,
-                  imgFormat: "png",
-                  opacity: 0,
-                  successCallback: (survey: Survey) => {
-                    survey.setOpacity(0);
-                    if (disposed) window.setTimeout(() => view.removeImageLayer(names[index]), 0);
-                    resolve(survey);
-                  },
-                  errorCallback: () => reject(new Error("A weekly layer could not be loaded. Please try again.")),
-                });
-                view.setOverlayImageLayer(image, names[index]);
-              }),
+        const images = yield* Effect.forEach(
+          data.layers,
+          (url, index) =>
+            Effect.callback<Survey, SkyDataError>((resume, signal) => {
+              const image = api.imageHiPS(new URL(url, window.location.origin).href, {
+                name: `SPHEREx Week ${index === 0 ? "A" : "B"}`,
+                imgFormat: "png",
+                opacity: 0,
+                successCallback: (survey: Survey) => {
+                  survey.setOpacity(0);
+                  if (disposed || signal.aborted) window.setTimeout(() => view.removeImageLayer(names[index]), 0);
+                  resume(Effect.succeed(survey));
+                },
+                errorCallback: () => {
+                  view.removeImageLayer(names[index]);
+                  resume(
+                    Effect.fail(
+                      new SkyDataError({
+                        message: "A weekly layer could not be loaded. Please try again.",
+                        status: 503,
+                      }),
+                    ),
+                  );
+                },
+              });
+              view.setOverlayImageLayer(image, names[index]);
+              return Effect.sync(() => view.removeImageLayer(names[index]));
+            }).pipe(Effect.timeout("15 seconds")),
+          { concurrency: "unbounded" },
+        ).pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit)
+              ? Effect.sync(() => {
+                  for (const name of names) view.removeImageLayer(name);
+                })
+              : Effect.void,
           ),
         );
         if (disposed) {
@@ -300,16 +572,26 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
         );
         setReady(true);
         updateUrl();
-      })
-      .catch((error: Error) => {
-        if (!disposed && !controller.signal.aborted) {
-          setMessage(error.message);
-          setReady(false);
-        }
-      });
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.sync(() => {
+                if (disposed) return;
+                const error = Cause.squash(cause);
+                setMessage(
+                  error instanceof SkyDataError
+                    ? error.message
+                    : "A weekly layer could not be loaded. Please try again.",
+                );
+                setReady(false);
+              }),
+        ),
+      ),
+    );
     return () => {
       disposed = true;
-      controller.abort();
+      cancel();
     };
   }, [comparisonId, initialized, attempt, mode]);
 
@@ -327,15 +609,23 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   }, [selected, ready, mode]);
   useEffect(() => {
     if (!blinking || !ready || mode === "explore") return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) setSelected((value) => 1 - value);
-    }, 1000);
-    return () => window.clearInterval(timer);
+    const cancel = Effect.runCallback(
+      Effect.sync(() => {
+        if (!document.hidden) setSelected((value) => 1 - value);
+      }).pipe(Effect.delay("1 second"), Effect.forever),
+    );
+    return () => cancel();
   }, [blinking, ready, mode]);
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
-      choices.current = { freq: search.freq || WAVELENGTHS[0], comparison: search.comparison, mode: search.mode };
+      choices.current = {
+        freq: search.freq || WAVELENGTHS[0],
+        comparison: search.comparison,
+        mode: search.mode,
+        labels: search.labels,
+      };
+      setLabels(search.labels);
       setMode(search.mode);
       setBlinking(false);
       setDetails(false);
@@ -355,21 +645,18 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     setDetails(false);
   };
   const zoom = (factor: number) => map.current?.setFoV(Math.max(0.01, Math.min(180, camera.current.fov * factor)));
-  const fly = (position: Camera) => {
-    const view = map.current;
-    if (!view) return;
-    view.stopAnimation();
-    if (reduced.current) {
-      view.gotoRaDec(position.ra, position.dec);
-      view.setFoV(position.fov);
-    } else {
-      view.animateToRaDec(position.ra, position.dec, 1);
-      view.zoomToFoV(position.fov, 1);
-    }
-  };
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
+    if (event.key === "Escape") {
+      clearObject();
+      return;
+    }
+    if (identifying.current && event.key === "Enter") {
+      event.preventDefault();
+      lookupPosition(...view.getRaDec());
+      return;
+    }
     const offsets: Record<string, [number, number]> = {
       ArrowLeft: [-0.2, 0],
       ArrowRight: [0.2, 0],
@@ -414,6 +701,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" disabled={disabled}>
           {label}
+          <ChevronDownIcon data-icon="inline-end" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent className="dark max-h-80 overflow-auto">
@@ -435,116 +723,323 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
       <div
         ref={container}
         className="absolute inset-0"
+        data-identifying={pointer || undefined}
         role="region"
         aria-label="Navigable sky map"
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
       />
-      <header className="absolute top-4 left-4 z-10 flex max-w-[calc(100%-12rem)] flex-wrap gap-2">
+      <header className="sky-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
         <SkyMenu mode={mode} onModeChange={switchMode} />
+        <form
+          role="search"
+          aria-label="Object Search"
+          aria-busy={objectBusy}
+          className="sky-search relative w-full max-w-80 min-w-0"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!query.trim() || !library.current) return;
+            if (showSuggestions && suggestions[activeSuggestion]) {
+              selectSuggestion(suggestions[activeSuggestion]);
+              return;
+            }
+            if (objectBusy) return;
+            setSuggestionsOpen(false);
+            setDetails(false);
+            lookupObject(resolveObject(library.current, query.trim()), true);
+          }}
+        >
+          <label htmlFor="object-search" className="sr-only">
+            Search for a Star, Galaxy, Celestial Object, or Constellation
+          </label>
+          <input
+            id="object-search"
+            type="search"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={showSuggestions}
+            aria-controls={showSuggestions ? "sky-suggestions" : undefined}
+            aria-activedescendant={
+              showSuggestions && suggestions[activeSuggestion] ? `sky-suggestion-${activeSuggestion}` : undefined
+            }
+            placeholder="Search the Sky…"
+            autoComplete="off"
+            enterKeyHint="search"
+            maxLength={200}
+            required
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setSuggestionsOpen(true);
+              setActiveSuggestion(-1);
+            }}
+            onFocus={() => setSuggestionsOpen(true)}
+            onBlur={() => setSuggestionsOpen(false)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if ((event.key === "ArrowDown" || event.key === "ArrowUp") && suggestions.length) {
+                event.preventDefault();
+                setSuggestionsOpen(true);
+                setActiveSuggestion((current) =>
+                  !showSuggestions || current < 0
+                    ? event.key === "ArrowDown"
+                      ? 0
+                      : suggestions.length - 1
+                    : (current + (event.key === "ArrowDown" ? 1 : -1) + suggestions.length) % suggestions.length,
+                );
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                if (showSuggestions) {
+                  setSuggestionsOpen(false);
+                  setActiveSuggestion(-1);
+                } else clearObject();
+              }
+            }}
+            aria-describedby="object-instructions"
+            disabled={!initialized}
+            className="bg-background border-input focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full min-w-0 rounded-lg border px-3 text-base outline-none focus-visible:ring-[3px] disabled:opacity-50 sm:text-sm"
+          />
+          {showSuggestions && (
+            <div className="bg-background absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border shadow-lg">
+              <ul
+                id="sky-suggestions"
+                ref={suggestionList}
+                role="listbox"
+                aria-label="Sky Search Suggestions"
+                className="max-h-[min(50svh,20rem)] overflow-y-auto overscroll-contain p-1"
+              >
+                {suggestions.map((found, index) => (
+                  <li
+                    key={`${found.name}-${found.ra}`}
+                    id={`sky-suggestion-${index}`}
+                    role="option"
+                    aria-selected={activeSuggestion === index}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => selectSuggestion(found)}
+                    className="hover:bg-muted aria-selected:bg-muted cursor-pointer rounded-md px-3 py-2 text-sm"
+                  >
+                    <span className="block break-words">{found.name}</span>
+                    <span className="text-muted-foreground block text-xs">{found.type}</span>
+                  </li>
+                ))}
+              </ul>
+              {!suggestions.length && (
+                <p role="status" className="text-muted-foreground p-3 text-xs">
+                  No catalog suggestions. Press Enter to search by name.
+                </p>
+              )}
+            </div>
+          )}
+        </form>
         <TooltipProvider>
-          <ButtonGroup className="max-w-full overflow-x-auto" aria-label="Sky Selection">
-            {menu(
-              "Region",
-              catalog.bookmarks.find((place) => place.id === bookmark)?.name || "Places",
-              catalog.bookmarks.map((place) => ({
-                id: place.id,
-                name: place.name,
-                action: () => {
-                  setBookmark(place.id);
-                  fly(place.position);
-                },
-              })),
-            )}
-            {mode === "spherex" && (
-              <>
-                {menu(
-                  "Wavelength",
-                  freq,
-                  catalog.wavelengths.map((value) => ({ id: value, name: value, action: () => pickWavelength(value) })),
-                )}
-                {menu(
-                  "Period",
-                  comparison
-                    ? `${weekLabel(comparison.weeks[0].start)} → ${weekLabel(comparison.weeks[1].start)}`
-                    : "Weekly Comparisons",
-                  catalog.comparisons
-                    .filter((row) => row.freq === freq)
-                    .map((row) => ({
-                      id: row.id,
-                      name: `${weekLabel(row.weeks[0].start)} → ${weekLabel(row.weeks[1].start)}`,
-                      action: () => setComparisonId(row.id),
-                    })),
-                  !catalog.comparisons.some((row) => row.freq === freq),
-                )}
-              </>
-            )}
-          </ButtonGroup>
-        </TooltipProvider>
-      </header>
-      <TooltipProvider>
-        <div className="absolute top-4 right-4 z-10 flex gap-2">
-          <ButtonGroup aria-label="Zoom Controls">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline" size="icon" aria-label="Reset view" onClick={() => fly(INITIAL_CAMERA)}>
-                  <RotateCcwIcon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                Reset view
-              </TooltipContent>
-            </Tooltip>
-            <Button variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoom(0.8)}>
-              <PlusIcon />
-            </Button>
-            <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => zoom(1.25)}>
-              <MinusIcon />
-            </Button>
-          </ButtonGroup>
-          <ButtonGroup aria-label="Display Controls">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label={grid ? "Hide grid" : "Show grid"}
-                  aria-pressed={grid}
-                  onClick={() => {
-                    setGrid(!grid);
-                    if (grid) map.current?.hideCooGrid();
-                    else map.current?.showCooGrid();
-                  }}
-                >
-                  <Grid2X2Icon />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                {grid ? "Hide grid" : "Show grid"}
-              </TooltipContent>
-            </Tooltip>
-            {mode === "spherex" && (
+          <div className="sky-actions flex gap-2">
+            <ButtonGroup aria-label="Display Controls">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Identify Object"
+                    aria-pressed={pointer}
+                    className="aria-pressed:bg-muted"
+                    disabled={!initialized || objectBusy}
+                    onClick={() => {
+                      identifying.current = !pointer;
+                      setPointer(!pointer);
+                      setObjectMessage("");
+                      if (!pointer) {
+                        setDetails(false);
+                        container.current?.focus({ preventScroll: true });
+                      }
+                    }}
+                  >
+                    <CrosshairIcon />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="dark" side="bottom">
+                  Identify Object
+                </TooltipContent>
+              </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="Comparison details"
-                    aria-expanded={details}
-                    onClick={() => setDetails((value) => !value)}
+                    aria-label={grid ? "Hide grid" : "Show grid"}
+                    aria-pressed={grid}
+                    onClick={() => {
+                      setGrid(!grid);
+                      if (grid) map.current?.hideCooGrid();
+                      else map.current?.showCooGrid();
+                    }}
                   >
-                    <InfoIcon />
+                    <Grid2X2Icon />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                  {details ? "Hide comparison details" : "Show comparison details"}
+                  {grid ? "Hide grid" : "Show grid"}
                 </TooltipContent>
               </Tooltip>
-            )}
-          </ButtonGroup>
-        </div>
+              {mode === "spherex" && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label="Comparison details"
+                      aria-expanded={details}
+                      onClick={() => setDetails((value) => !value)}
+                    >
+                      <InfoIcon />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent className="dark" side="bottom" sideOffset={8}>
+                    {details ? "Hide comparison details" : "Show comparison details"}
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </ButtonGroup>
+          </div>
+        </TooltipProvider>
+        {mode === "spherex" && (
+          <TooltipProvider>
+            <ButtonGroup className="sky-selection max-w-full min-w-0 overflow-x-auto" aria-label="Sky Selection">
+              {menu(
+                "Region",
+                catalog.bookmarks.find((place) => place.id === bookmark)?.name || "Places",
+                catalog.bookmarks.map((place) => ({
+                  id: place.id,
+                  name: place.name,
+                  action: () => {
+                    setBookmark(place.id);
+                    fly(place.position);
+                  },
+                })),
+              )}
+              {menu(
+                "Wavelength",
+                freq,
+                catalog.wavelengths.map((value) => ({
+                  id: value,
+                  name: value,
+                  action: () => pickWavelength(value),
+                })),
+              )}
+              {menu(
+                "Period",
+                comparison
+                  ? `${weekLabel(comparison.weeks[0].start)} → ${weekLabel(comparison.weeks[1].start)}`
+                  : "Weekly Comparisons",
+                catalog.comparisons
+                  .filter((row) => row.freq === freq)
+                  .map((row) => ({
+                    id: row.id,
+                    name: `${weekLabel(row.weeks[0].start)} → ${weekLabel(row.weeks[1].start)}`,
+                    action: () => setComparisonId(row.id),
+                  })),
+                !catalog.comparisons.some((row) => row.freq === freq),
+              )}
+            </ButtonGroup>
+          </TooltipProvider>
+        )}
+      </header>
+      <ButtonGroup className="absolute bottom-4 left-4 z-10" aria-label="Layer Controls">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" disabled={!initialized}>
+              <LayersIcon />
+              Layers
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="dark w-56" align="start" side="top" sideOffset={8}>
+            <DropdownMenuLabel>Map Labels</DropdownMenuLabel>
+            <DropdownMenuCheckboxItem
+              checked={labels.length === LABEL_KINDS.length ? true : labels.length ? "indeterminate" : false}
+              onCheckedChange={(checked) => setLabels(checked ? [...LABEL_KINDS] : [])}
+              onSelect={(event) => event.preventDefault()}
+            >
+              Show Labels
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              {LABEL_LAYERS.map(({ id, name, color }) => (
+                <DropdownMenuCheckboxItem
+                  key={id}
+                  checked={labels.includes(id)}
+                  onCheckedChange={(checked) =>
+                    setLabels((current) =>
+                      LABEL_KINDS.filter((kind) => (kind === id ? checked : current.includes(kind))),
+                    )
+                  }
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: color }} />
+                  {name}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ButtonGroup>
+      <TooltipProvider>
+        <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button variant="outline" size="icon" aria-label="Reset view" onClick={() => fly(INITIAL_CAMERA)}>
+                <RotateCcwIcon />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="dark" side="bottom" sideOffset={8}>
+              Reset view
+            </TooltipContent>
+          </Tooltip>
+          <Button variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoom(0.8)}>
+            <PlusIcon />
+          </Button>
+          <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => zoom(1.25)}>
+            <MinusIcon />
+          </Button>
+        </ButtonGroup>
       </TooltipProvider>
+      <section
+        className="map-objects"
+        data-analysis={mode === "spherex" || undefined}
+        hidden={!pointer && !objectMessage && (!object || (details && mode === "spherex"))}
+        aria-label="Find Celestial Objects"
+        data-details={(details && mode === "spherex") || undefined}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            clearObject();
+            container.current?.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
+          {pointer
+            ? "Click an object, or press Enter to identify the center. Escape cancels."
+            : "Select a map label or search suggestion to see its details."}
+        </p>
+        {objectMessage && (
+          <p role="status" aria-live="polite" className="px-5 py-4 text-sm">
+            {objectMessage}
+          </p>
+        )}
+        {object && (!details || mode !== "spherex") && (
+          <SkyObjectDetails
+            key={`${object.name}-${object.ra}-${object.dec}`}
+            object={object}
+            onClose={() => {
+              clearObject();
+              container.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      </section>
+      <p role="status" className="sr-only">
+        {object ? `${object.name} details opened.` : ""}
+      </p>
       {(!initialized || (mode === "spherex" && !ready)) && (
         <div className="map-status" role="status">
           <p>{message}</p>
@@ -684,7 +1179,11 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
 
       <p id="map-instructions" className="sr-only">
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Places move
-        the camera without changing the weekly comparison. Only shared coverage blinks.
+        the camera without changing the weekly comparison. Search by object name or constellation name or abbreviation.
+        Identify Object looks up a clicked position through SIMBAD. Escape cancels identification and closes object
+        details. Click or tap a visible label to open its details without moving the camera. Layers controls star,
+        galaxy, celestial object, and constellation names. The Constellations option also shows lines connecting the
+        stars. Only shared coverage blinks.
       </p>
     </main>
   );

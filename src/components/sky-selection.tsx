@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Effect } from "effect";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -8,7 +9,8 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 import type { Manifest } from "#/lib/manifest";
-import type { SkyGroup, SkyPage, SkySelection } from "#/lib/sky/types";
+import { getJson } from "#/lib/sky/client";
+import { SkyPage, type SkyGroup, type SkySelection } from "#/lib/sky/types";
 
 export function SkySelectionControls({
   groups,
@@ -25,6 +27,8 @@ export function SkySelectionControls({
 }) {
   const [page, setPage] = useState(initialPage);
   const [loading, setLoading] = useState(false);
+  const cancel = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancel.current?.(), []);
   const [error, setError] = useState<string | null>(null);
   const regions = groups.filter((entry, index) => groups.findIndex((other) => other.region === entry.region) === index);
   const wavelengths = groups.filter((entry) => entry.region === group?.region);
@@ -41,32 +45,35 @@ export function SkySelectionControls({
   }
   const dateLabel = (date: string) =>
     new Date(date).toLocaleString("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" });
-  const loadMore = async () => {
+  const loadMore = () => {
     if (!group || !page.nextCursor || loading) return;
     setLoading(true);
     setError(null);
-    try {
-      const query = new URLSearchParams({
-        region: group.region,
-        freq: group.freq,
-        grid: group.grid,
-        cursor: page.nextCursor,
-      });
-      const response = await fetch(`/api/sky/observations?${query}`);
-      if (!response.ok) throw new Error("Could not load more observations.");
-      const next: SkyPage = await response.json();
-      setPage((current) => ({
-        observations: [
-          ...current.observations,
-          ...next.observations.filter((entry) => !current.observations.some((existing) => existing.id === entry.id)),
-        ],
-        nextCursor: next.nextCursor,
-      }));
-    } catch {
-      setError("Could not load more observations. Try again.");
-    } finally {
-      setLoading(false);
-    }
+    const query = new URLSearchParams({
+      region: group.region,
+      freq: group.freq,
+      grid: group.grid,
+      cursor: page.nextCursor,
+    });
+    cancel.current = Effect.runCallback(
+      Effect.gen(function* () {
+        const next = yield* getJson(
+          SkyPage,
+          `/api/sky/observations?${query}`,
+          "Could not load more observations. Try again.",
+        );
+        setPage((current) => ({
+          observations: [
+            ...current.observations,
+            ...next.observations.filter((entry) => !current.observations.some((existing) => existing.id === entry.id)),
+          ],
+          nextCursor: next.nextCursor,
+        }));
+      }).pipe(
+        Effect.catch((error) => Effect.sync(() => setError(error.message))),
+        Effect.ensuring(Effect.sync(() => setLoading(false))),
+      ),
+    );
   };
   return (
     <div className="dark text-foreground flex max-w-full flex-wrap gap-1" aria-label="Sky Dataset Selection">

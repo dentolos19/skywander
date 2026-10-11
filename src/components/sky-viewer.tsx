@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import { Grid2X2Icon, InfoIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
@@ -41,10 +42,12 @@ export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls
 
   useEffect(() => {
     if (!blinking || !ready) return;
-    const timer = window.setInterval(() => {
-      if (!document.hidden) setSelected((current) => (current + 1) % manifest.frames.length);
-    }, 1000);
-    return () => window.clearInterval(timer);
+    const cancel = Effect.runCallback(
+      Effect.sync(() => {
+        if (!document.hidden) setSelected((current) => (current + 1) % manifest.frames.length);
+      }).pipe(Effect.delay("1 second"), Effect.forever),
+    );
+    return () => cancel();
   }, [blinking, ready, manifest.frames.length]);
 
   const zoom = (factor: number) =>

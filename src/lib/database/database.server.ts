@@ -1,9 +1,53 @@
 import { env } from "cloudflare:workers";
+import { type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
+import { Context, Effect, Layer, Schema } from "effect";
 import postgres from "postgres";
 
+import { SkyDataError } from "#/lib/sky/errors";
+
 export function getDatabase() {
-  const databaseUrl = env.DATABASE_URL;
-  if (!databaseUrl) throw new Error("DATABASE_URL is required to connect to Postgres.");
+  const databaseUrl = Schema.decodeUnknownSync(Schema.NonEmptyString)(env.DATABASE_URL);
   return drizzle({ client: postgres(databaseUrl, { prepare: false, max: 1 }) });
 }
+
+export class Database extends Context.Service<
+  Database,
+  {
+    connect: Effect.Effect<ReturnType<typeof getDatabase>, SkyDataError>;
+  }
+>()("tekong/database/Database") {
+  static readonly layer = Layer.succeed(
+    Database,
+    Database.of({
+      connect: Effect.try({
+        try: getDatabase,
+        catch: () => new SkyDataError({ message: "Observation database is not configured.", status: 503 }),
+      }),
+    }),
+  );
+}
+
+export const query = Effect.fn("query")(function* <S extends Schema.ConstraintDecoder<unknown>>(
+  statement: SQL,
+  schema: S,
+) {
+  const database = yield* Database;
+  // Worker sockets belong to one query and must close before its request ends.
+  const rows = yield* Effect.acquireUseRelease(
+    database.connect,
+    (connection) =>
+      Effect.tryPromise({
+        try: () => connection.execute(statement),
+        catch: () => new SkyDataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+      }).pipe(Effect.map((rows) => Array.from(rows))),
+    (connection) =>
+      Effect.tryPromise({
+        try: () => connection.$client.end({ timeout: 5 }),
+        catch: () => new SkyDataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+      }),
+  );
+  return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(
+    Effect.mapError(() => new SkyDataError({ message: "The observation catalog is invalid.", status: 502 })),
+  );
+});
