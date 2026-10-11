@@ -309,18 +309,30 @@
 .map-status {
   position: absolute;
   z-index: 5;
-  bottom: 116px;
-  left: 16px;
-  max-width: min(430px, calc(100% - 80px));
-  padding: 10px 14px;
-  border: 1px solid #263650;
-  border-radius: 10px;
-  background: #0b1424;
-  font-size: 12px;
-  color: #cad8ef;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  width: min(420px, calc(100% - 32px));
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+  line-height: 1.5;
+  box-shadow: 0 8px 32px #0004;
+}
+.map-status > svg {
+  margin-top: 2px;
+  color: var(--muted-foreground);
 }
 .map-status button {
-  margin-top: 8px;
+  grid-column: 2;
+  justify-self: start;
 }
 .map-timeline {
   position: absolute;
@@ -367,6 +379,9 @@
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
+  }
+  .map-status {
+    top: 104px;
   }
   .sky-map .sky-details {
     top: 104px;

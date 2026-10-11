@@ -1077,6 +1077,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
       </p>
       {(!initialized || (mode === "spherex" && !ready)) && (
         <div className="map-status" role="status">
+          <InfoIcon aria-hidden="true" className="size-4" />
           <p>{message}</p>
           <Button
             variant="outline"
