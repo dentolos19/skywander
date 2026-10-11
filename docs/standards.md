@@ -43,8 +43,8 @@
 
 - TypeScript checks and the production build validate viewer changes.
 - Deploy to Cloudflare Workers runs on `main` or manual dispatch. `just deploy` uploads all five server settings as secrets before deploying; the workflow applies database migrations afterward. Direct `just deploy` does not migrate.
-- The dedicated Sky Pipeline workflow runs manually and Monday at 00:00 UTC, 08:00 Singapore time. It applies migrations before ingestion and runs `uv run --locked python scripts/run.py`.
-- Ingestion uses the `Production` environment and a 60-minute timeout. Serialize runs without canceling active publication. Restore and save only public source cutouts and hashes in the runner cache.
+- The dedicated Sky Pipeline workflow runs manually and Monday at 00:00 UTC, 08:00 Singapore time. It applies migrations before ingestion and runs `uv run --locked python scripts/run.py`. Both workflows group concurrency by workflow and branch and cancel an active run when a newer run starts on the same branch.
+- Ingestion uses the `Production` environment. A newer run on the same branch cancels the active run; rerun ingestion to resume from committed assessments. Restore and save only public source cutouts and hashes in the runner cache.
 - Archive ingestion is independent of deployment. Transient pipeline failures fail ingestion and preserve published catalog rows.
 
 ## Documentation and decisions
