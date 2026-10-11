@@ -17,7 +17,7 @@ from align import Rejected, registration_offset
 from astropy.io import fits
 from cache import fetch_cached_fits
 from config import dataset_id, load_config
-from database import connect, existing_ids, group_lock, reference_row, save_row
+from database import connect, existing_ids, group_lock, keep_alive, reference_row, save_row
 from discover import discover
 from inspect_fits import fetch_fits
 from logger import get_logger
@@ -181,6 +181,7 @@ def main():
     scratch.mkdir(exist_ok=True)
     with (
         connect(os.environ["DATABASE_URL"]) as connection,
+        keep_alive(connection),
         tempfile.TemporaryDirectory(prefix="sky-", dir=scratch) as work,
     ):
         if "atlas" in config and not args.observations:

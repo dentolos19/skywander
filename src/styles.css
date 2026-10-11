@@ -280,9 +280,6 @@
 .sky-map a:has(> .aladin-logo) {
   display: none;
 }
-.sky-selection {
-  grid-column: 1 / -1;
-}
 .map-objects {
   position: absolute;
   z-index: 10;
@@ -305,13 +302,6 @@
   cursor: crosshair !important;
 }
 @media (min-width: 641px) {
-  .map-objects[data-analysis] {
-    top: 104px;
-  }
-  .sky-map .sky-details {
-    top: 104px;
-    height: calc(100svh - 168px);
-  }
   .map-objects[data-details] {
     width: min(390px, calc(100% - 358px));
   }
@@ -373,18 +363,14 @@
   .sky-toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .sky-selection {
-    grid-column: 1 / -1;
-    grid-row: 3;
-  }
   .sky-actions {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
   }
   .sky-map .sky-details {
-    top: 208px;
-    height: calc(100svh - 272px);
+    top: 104px;
+    height: calc(100svh - 168px);
   }
   .map-objects,
   .map-objects[data-analysis] {

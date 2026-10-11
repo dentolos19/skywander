@@ -12,6 +12,7 @@ import {
   PlayIcon,
   PlusIcon,
   RotateCcwIcon,
+  SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
@@ -30,6 +31,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { getJson, preload } from "#/lib/sky/client";
@@ -697,25 +707,28 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     items: { id: string; name: string; action: () => void }[],
     disabled = false,
   ) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" disabled={disabled}>
-          {label}
-          <ChevronDownIcon data-icon="inline-end" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="dark max-h-80 overflow-auto">
-        <DropdownMenuLabel>{heading}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          {items.map((item) => (
-            <DropdownMenuItem key={item.id} onClick={item.action}>
-              {item.name}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Field data-disabled={disabled}>
+      <FieldLabel htmlFor={`analysis-${heading}`}>{heading}</FieldLabel>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button id={`analysis-${heading}`} variant="outline" className="w-full justify-between" disabled={disabled}>
+            <span className="truncate">{label}</span>
+            <ChevronDownIcon data-icon="inline-end" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="dark max-h-80 overflow-auto">
+          <DropdownMenuLabel>{heading}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {items.map((item) => (
+              <DropdownMenuItem key={item.id} onClick={item.action}>
+                {item.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </Field>
   );
   return (
     <main className="dark sky-map text-foreground relative h-svh overflow-hidden bg-[#030816]">
@@ -903,47 +916,6 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
             </ButtonGroup>
           </div>
         </TooltipProvider>
-        {mode === "spherex" && (
-          <TooltipProvider>
-            <ButtonGroup className="sky-selection max-w-full min-w-0 overflow-x-auto" aria-label="Sky Selection">
-              {menu(
-                "Region",
-                catalog.bookmarks.find((place) => place.id === bookmark)?.name || "Places",
-                catalog.bookmarks.map((place) => ({
-                  id: place.id,
-                  name: place.name,
-                  action: () => {
-                    setBookmark(place.id);
-                    fly(place.position);
-                  },
-                })),
-              )}
-              {menu(
-                "Wavelength",
-                freq,
-                catalog.wavelengths.map((value) => ({
-                  id: value,
-                  name: value,
-                  action: () => pickWavelength(value),
-                })),
-              )}
-              {menu(
-                "Period",
-                comparison
-                  ? `${weekLabel(comparison.weeks[0].start)} → ${weekLabel(comparison.weeks[1].start)}`
-                  : "Weekly Comparisons",
-                catalog.comparisons
-                  .filter((row) => row.freq === freq)
-                  .map((row) => ({
-                    id: row.id,
-                    name: `${weekLabel(row.weeks[0].start)} → ${weekLabel(row.weeks[1].start)}`,
-                    action: () => setComparisonId(row.id),
-                  })),
-                !catalog.comparisons.some((row) => row.freq === freq),
-              )}
-            </ButtonGroup>
-          </TooltipProvider>
-        )}
       </header>
       <ButtonGroup className="absolute bottom-4 left-4 z-10" aria-label="Layer Controls">
         <DropdownMenu>
@@ -982,6 +954,69 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {mode === "spherex" && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline">
+                <SlidersHorizontalIcon />
+                Analysis
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              className="dark w-80 max-w-[calc(100vw-2rem)] p-4"
+              align="start"
+              side="top"
+              sideOffset={8}
+              collisionPadding={16}
+              aria-labelledby="analysis-title"
+              aria-describedby="analysis-description"
+            >
+              <PopoverHeader>
+                <PopoverTitle id="analysis-title">SPHEREx Analysis</PopoverTitle>
+                <PopoverDescription id="analysis-description">
+                  Choose a region, wavelength, and comparison period.
+                </PopoverDescription>
+              </PopoverHeader>
+              <FieldGroup>
+                {menu(
+                  "Region",
+                  catalog.bookmarks.find((place) => place.id === bookmark)?.name || "Places",
+                  catalog.bookmarks.map((place) => ({
+                    id: place.id,
+                    name: place.name,
+                    action: () => {
+                      setBookmark(place.id);
+                      fly(place.position);
+                    },
+                  })),
+                )}
+                {menu(
+                  "Wavelength",
+                  freq,
+                  catalog.wavelengths.map((value) => ({
+                    id: value,
+                    name: value,
+                    action: () => pickWavelength(value),
+                  })),
+                )}
+                {menu(
+                  "Period",
+                  comparison
+                    ? `${weekLabel(comparison.weeks[0].start)} → ${weekLabel(comparison.weeks[1].start)}`
+                    : "Weekly Comparisons",
+                  catalog.comparisons
+                    .filter((row) => row.freq === freq)
+                    .map((row) => ({
+                      id: row.id,
+                      name: `${weekLabel(row.weeks[0].start)} → ${weekLabel(row.weeks[1].start)}`,
+                      action: () => setComparisonId(row.id),
+                    })),
+                  !catalog.comparisons.some((row) => row.freq === freq),
+                )}
+              </FieldGroup>
+            </PopoverContent>
+          </Popover>
+        )}
       </ButtonGroup>
       <TooltipProvider>
         <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">

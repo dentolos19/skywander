@@ -33,6 +33,8 @@ atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3–6/Dir<directory>/
 
 Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.py --observations` for the retained observation pipeline. Configurations without an atlas still run the observation pipeline. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
 
+The Python pipeline uses a persistent Postgres session for publication locks. For Neon, it converts a pooled `DATABASE_URL` hostname to the corresponding direct endpoint, preserving the credentials and connection parameters. This affects only Python ingestion. A query every 30 seconds keeps the session active during discovery, downloads, and image processing. A lost session fails the run instead of reconnecting without its locks; rerun the workflow to resume from committed assessments. See [Neon's pooling restrictions](https://neon.com/docs/connect/connection-pooling) and [idle compute behavior](https://neon.com/docs/connect/connection-latency).
+
 See [One Sky Map With Weekly Comparisons](../docs/adr/0008-weekly-sky-map.md) for product semantics, interfaces, visualization limits, library attribution, and rollout. The following sections describe the retained individual-observation pipeline.
 
 ## Configuration
