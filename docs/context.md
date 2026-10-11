@@ -2,6 +2,15 @@
 
 This directory records the shared context for Tekong's 2026 NASA International Space Apps Challenge entry.
 
+## Repository documentation
+
+- [Specifications](specs.md) define implemented product behavior, interfaces, and acceptance work.
+- [Local development](development.md) covers setup, viewer controls, object exploration, checks, and deployment.
+- [Pipeline guide](../scripts/README.md) covers processing, storage, caching, workflows, and dated validation.
+- [Standards](standards.md) define coding, contract, and workflow rules.
+- [Architectural decision records](adr/README.md) explain significant choices and how agents record new ones.
+- [Product terminology](../CONTEXT.md) keeps observation, mosaic, comparison, catalog, and object meanings consistent.
+
 ## Project Context
 
 - **Team**: [Tekong](team.md).

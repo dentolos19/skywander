@@ -1,39 +1,28 @@
-# Cloudflare R2 stores pipeline outputs; IRSA remains the source of raw data
+# 0004: Store prepared pipeline outputs in Cloudflare R2
 
-**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../scripts/README.md).
+Status: Historical publication contract superseded by [ADR 0007](0007-automated-sky-catalog.md) on 2026-10-08. R2 storage remains.
+Date: Original decision date not recorded; documentation revised 2026-10-11.
 
-Processed previews (PNG) and manifests (JSON) are stored in Cloudflare R2. Raw FITS files from IRSA are fetched on demand and never persisted. We chose R2 because the web app already runs on Cloudflare Workers and R2 is zero-egress within the same account, keeping bandwidth cost near zero. The $20 monthly cap covers R2 storage plus Cloudflare Container CPU for the processing runs. An alternative was to use AWS S3, but that would add cross-provider egress charges every time the viewer loads a preview.
+## Context
 
-## Implementation
+The web app already used Cloudflare Workers and needed durable access to prepared previews after a processing run ended. The team had a $20 monthly budget and wanted to limit the cost of delivering those previews.
 
-The pipeline uploads via `boto3` against the S3-compatible API (R2 in prod, adobe/s3mock in local dev). No extra dependency beyond boto3 — no Cloudflare-specific SDK needed since R2 exposes a standard S3 endpoint.
+## Decision
 
-Key layout in the bucket:
+Use R2 for prepared outputs. The original rationale favored keeping serving and storage on Cloudflare to avoid the cross-provider preview transfer charges expected with AWS S3. Its S3-compatible interface also allowed the pipeline to use the existing storage client and a local mock.
 
-```
-spherex/<frame-id>/preview.png     — per-frame preview image (immutable by frame-id)
-spherex/catalog/manifest.json      — current public catalog pointer (mutable)
-```
+The original contract used an uploaded manifest as the catalog. ADR 0007 replaced that contract with Postgres and private assets while retaining R2.
 
-Environment variables (defaults match local docker-compose):
+## Alternatives considered
 
-```
-AWS_ENDPOINT_URL_S3            http://127.0.0.1:9090   # swap to R2 endpoint in prod
-AWS_ACCESS_KEY_ID      tekong
-AWS_SECRET_ACCESS_KEY  tekong
-AWS_REGION             us-east-1
-```
-
-Upload happens in `scripts/publish.py`, called from `run.py` after previews render. If S3 is unreachable (e.g. Docker not running), the pipeline falls back to `file://` paths and logs a warning — the manifest is still written locally so the run is not lost.
-
-```python
-# publish_run returns real S3 URLs that are written into manifest preview_url fields
-published = publish_run(preview_paths, out_path, frame_ids)
-```
+AWS S3 was the recorded alternative. The original decision preferred R2's fit with the existing hosting arrangement and expected transfer costs; it did not record a measured cost comparison.
 
 ## Consequences
 
-- Preview and manifest URLs use R2's public bucket domain. The pipeline must write immutable paths (see ADR-0003) so URLs remain stable across catalog updates.
-- A processing run that fails after uploading some artifacts but before updating the catalog pointer leaves orphaned objects in R2. The pipeline must treat catalog pointer updates as the commit step: upload all artifacts first, verify them, then update the pointer atomically.
-- The $20 monthly cap is a hard constraint. Each run must benchmark its R2 write volume and Container CPU usage before enabling automated scheduling.
-- Local dev requires `just start` (Docker) to be running before `just pipeline`. The S3 upload step will warn and fall back gracefully if S3Mock is not available.
+Storage access and publication remain explicit integration responsibilities. Interrupted uploads can leave unreferenced assets, so catalog visibility must follow successful asset publication. Costs still need measurement against the budget; this decision does not establish current prices or verified monthly usage.
+
+## References
+
+- [System and operations](../specs.md#system-and-operations).
+- [Historical source and publication behavior](../specs.md#historical-source-and-publication-behavior).
+- [Current observation storage contract](../specs.md#observation-catalog-and-source-contracts).

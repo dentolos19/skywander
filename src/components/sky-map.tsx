@@ -294,7 +294,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           showFrame: false,
           showFov: false,
           showProjectionControl: false,
-          showReticle: true,
+          showReticle: false,
           showContextMenu: false,
           showStatusBar: false,
           mode: "dark",

@@ -35,7 +35,7 @@ Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.
 
 The Python pipeline uses a persistent Postgres session for publication locks. For Neon, it converts a pooled `DATABASE_URL` hostname to the corresponding direct endpoint, preserving the credentials and connection parameters. This affects only Python ingestion. A query every 30 seconds keeps the session active during discovery, downloads, and image processing. A lost session fails the run instead of reconnecting without its locks; rerun the workflow to resume from committed assessments. See [Neon's pooling restrictions](https://neon.com/docs/connect/connection-pooling) and [idle compute behavior](https://neon.com/docs/connect/connection-latency).
 
-See [One Sky Map With Weekly Comparisons](../docs/adr/0008-weekly-sky-map.md) for product semantics, interfaces, visualization limits, library attribution, and rollout. The following sections describe the retained individual-observation pipeline.
+See [ADR 0008](../docs/adr/0008-weekly-sky-map.md) for the weekly map decision and rationale. [The specifications](../docs/specs.md#weekly-atlas-and-hips-contracts) define its implementation, interfaces, visualization limits, library attribution, and validation. The following sections describe the retained individual-observation pipeline.
 
 ## Configuration
 
@@ -97,9 +97,9 @@ Requires Python 3.13, uv, Bun, Just, and Docker. Dependencies are locked in `uv.
 
 ```sh
 cp .env.template .env
+just install
 just compose
 just migrate
-just install
 just generate
 just start
 ```
@@ -123,7 +123,7 @@ bunx tsc --noEmit
 bun run build
 ```
 
-Integration tests require migrated local services and reject remote endpoints. They use a temporary Postgres table and delete their S3 fixtures. Tests cover configuration/identity, late releases, overflow/error handling, retries, public S3 location validation, rotated local cutouts, calibration-table preservation, quality masks, native spectral WCS, common-grid alignment, registration thresholds, PNG transparency, persistent brightness/reference settings, reruns, upload/catalog failures, rejected replacements, locks, selection validation, paging, and compatible comparisons. Cache tests cover reuse across work directories, geometry/detector/revision/version invalidation, corruption, incomplete downloads, retry recovery, size limits, least recently used eviction, and source allowlist validation on hits.
+Integration tests require migrated local services and reject remote endpoints. They use a temporary Postgres table and delete their S3 fixtures. Tests cover configuration/identity, late releases, overflow/error handling, retries, public S3 location validation, rotated local cutouts, calibration-table preservation, quality masks, native spectral WCS, common-grid alignment, registration thresholds, PNG transparency, persistent brightness/reference settings, reruns, upload/catalog failures, rejected replacements, locks, selection validation, paging, and compatible comparisons. Cache tests cover reuse across work directories, geometry/detector/revision/version invalidation, corruption, incomplete downloads, retry recovery, size limits, least recently used eviction, and source allowlist validation on hits. Database session tests cover Neon direct-host conversion, idle heartbeats, lock lifetime, and terminated sessions without reconnection.
 
 Run summaries report discovered, skipped, rejected, published, deferred, and failed counts. Discovery counts represent region/wavelength assignments; the run cap counts new region/source revisions, sharing downloads across overlapping groups. SIA wavelength filtering describes the whole detector, so many discovered products legitimately fail the center-wavelength check. Deferred products are assessed in later runs; known rejected revisions are skipped. A successful run can publish zero new observations, and the viewer requires two published times in one compatible group. Empty discovery and unsuitable products produce explicit successful summaries. Transient processing, discovery, or publication errors produce a nonzero exit status.
 
@@ -140,18 +140,22 @@ The default group is the first configured group with two accepted observation ti
 
 ## Automation And Rollout
 
-`.github/workflows/pipeline.yml` supports manual runs and an enabled Monday schedule at 00:00 UTC, or 08:00 Singapore time. It uses the `Production` environment, Python 3.13, locked uv dependencies, a 60-minute timeout, and existing storage plus database secrets. Runs are serialized without canceling active publication. Deployment and ingestion are separate workflows; deployment does not automatically apply database migrations.
+`.github/workflows/pipeline.yml` supports manual runs and an enabled Monday schedule at 00:00 UTC, or 08:00 Singapore time. It uses the `Production` environment, Python 3.13, locked uv dependencies, a 60-minute timeout, and the five storage/database secrets listed above. Runs are serialized without canceling active publication. The workflow installs dependencies, applies migrations, restores public cutouts, and runs `uv run --locked python scripts/run.py`. It saves completed cached downloads even after a failed run. Matplotlib selects its file-rendering backend in code; no `MPLBACKEND` or `UV_LOCKED` workflow variable is needed.
+
+Deployment and ingestion are separate workflows. `.github/workflows/deploy.yml` runs `just deploy`, then `just migrate`. The deploy recipe validates and uploads all five app settings as Cloudflare secrets before deploying; it does not run migrations or ingestion itself. Use production credentials, not the local template values.
 
 Complete these steps before the first production atlas run:
 
-1. Apply the additive atlas migration to the production database separately from deployment.
-2. Deploy the map and manually publish two completed weeks with shared coverage.
+1. Ensure the production schema is current. Ingestion migrates before processing; the deployment workflow migrates after deploying. Apply `just migrate` explicitly when needed before making schema-dependent Worker code live.
+2. Deploy the map and manually run ingestion until two completed weeks have accepted shared coverage with no deferred inputs.
 3. Verify navigation, both comparison layers, blinking, evidence, and failure recovery in production before the next scheduled run.
 
 As of October 9, 2026, the atlas migration has been applied locally. Complete discovery for July 20 through August 3, 2026 found 419 distinct QR3 source revisions. All were assessed, producing four weekly mosaics and ready July 20/July 27 comparisons for both wavelengths. Shared coverage is 27.3% for `0.910um` and 25.9% for `0.931um`. Repeating the run skipped all 419 assessments and published no duplicate mosaics or comparisons. The 13 existing published observations and their 39 assets remain available.
 
-All 33 Python tests, including S3Mock/Postgres integration, and 14 viewer/API tests passed, along with lint, type checks, and the production build. Browser checks covered real weekly layers, shared URLs, bookmark navigation, automatic blink, image failure recovery, mobile layout, polar navigation, and retained observation links. Synthetic catalog fixtures were removed after testing. Physical touch gestures have not been tested on a real device.
+That October 9 local validation passed 33 Python tests, including S3Mock/Postgres integration, and 14 viewer/API tests, along with lint, type checks, and the production build. Browser checks covered real weekly layers, shared URLs, bookmark navigation, automatic blink, image failure recovery, mobile layout, polar navigation, and retained observation links. Synthetic catalog fixtures were removed after testing.
 
-The atlas migration, assets, and map deployment have not been applied to production. The enabled schedule requires the production schema to be ready. Other date ranges still need real-data assessment. Existing `spherex/` and `sky/` objects are retained during rollout.
+October 11 chat records report 70 TypeScript tests and desktop/mobile browser checks for the custom object controls and Analysis panel. The database-session fix passed 39 Python tests, lint, and type checks, plus a read-only production direct-connection check over TLS. The failed CI run still needs a new run using the fix; rerunning an old workflow uses its original code. These results were reported by the implementation tasks and were not rerun for this documentation update.
 
-The current architecture is recorded in [ADR 0008](../docs/adr/0008-weekly-sky-map.md). [ADR 0007](../docs/adr/0007-automated-sky-catalog.md) documents the retained observation catalog.
+Current production atlas publication and Worker rollout have not been reverified here. Local observations and assets do not populate production. Physical phones, other date ranges, broader scientific calibration, and production costs remain unverified. Existing `spherex/` and `sky/` objects are retained during rollout.
+
+The current architecture is recorded in [ADR 0008](../docs/adr/0008-weekly-sky-map.md). [ADR 0007](../docs/adr/0007-automated-sky-catalog.md) documents the retained observation catalog, and [ADR 0010](../docs/adr/0010-session-bound-pipeline-publication.md) records the direct-session publication requirement.

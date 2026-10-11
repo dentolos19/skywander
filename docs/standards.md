@@ -13,12 +13,16 @@
 - `oxlint` + `oxfmt` — already configured in `package.json`.
 - `tsc --noEmit` must pass before merge.
 - All manifest field names use snake_case to match Python output exactly.
+- Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
 
 ## Catalog Contract
 
-- The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See ADR 0007.
+- The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See the [observation catalog specification](specs.md#observation-catalog-and-source-contracts) for the contract and [ADR 0007](adr/0007-automated-sky-catalog.md) for its rationale.
 - Catalog rows store private object keys. Upload all assets before publishing the row.
 - `candidates` is an empty list for the October prototype. Do not fabricate detections.
+- Weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
+- Keep `frameA`/`frameB` observation links and legacy `labels=objects`/`labels=other` links compatible when changing viewer contracts.
+- Python publication holds session advisory locks through one direct database session. Keep idle sessions active; a lost session must fail the run without reconnecting and losing its locks.
 
 ## Git
 
@@ -38,6 +42,11 @@
 ## CI/CD
 
 - TypeScript checks and the production build validate viewer changes.
-- Deploy to Cloudflare Workers runs on `main` or manual dispatch and applies database migrations first.
-- The dedicated Sky Pipeline workflow runs manually; enable its prepared weekly schedule after real-data rollout validation.
+- Deploy to Cloudflare Workers runs on `main` or manual dispatch. `just deploy` uploads all five server settings as secrets before deploying; the workflow applies database migrations afterward. Direct `just deploy` does not migrate.
+- The dedicated Sky Pipeline workflow runs manually and Monday at 00:00 UTC, 08:00 Singapore time. It applies migrations before ingestion and runs `uv run --locked python scripts/run.py`.
+- Ingestion uses the `Production` environment and a 60-minute timeout. Serialize runs without canceling active publication. Restore and save only public source cutouts and hashes in the runner cache.
 - Archive ingestion is independent of deployment. Transient pipeline failures fail ingestion and preserve published catalog rows.
+
+## Documentation and decisions
+
+Update docs and specs with behavior, contract, configuration, and workflow changes during the task. Follow [the ADR guide](adr/README.md) for significant architecture decisions. Keep validation notes dated and distinguish local results from production rollout.

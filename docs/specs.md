@@ -1,87 +1,199 @@
-# Space Tekong Build Plan and Specifications
+# Space Tekong specifications
 
-## Goal
+## Goal and scope
 
-Build a public SPHEREx sky viewer that lets a student compare real observations of the same region and understand a possible change within two minutes. Deliver a working prototype with one region by October 31, 2026. The design must allow additional regions and observations without changing the viewer.
+Help a first-time visitor explore the sky, compare real SPHEREx observations, and understand what a possible change does and does not show within two minutes. The October 31, 2026 prototype target remains a public, usable comparison with source evidence. A comparison without visible motion qualifies when described honestly.
 
-The [challenge context](challenge.md) defines the broader problem. This document defines the October product and how the team will build it.
+The [challenge context](challenge.md) records the broader problem. These specifications describe the current implementation. [ADR 0008](adr/0008-weekly-sky-map.md) defines weekly comparisons; [ADR 0007](adr/0007-automated-sky-catalog.md) defines the retained observation catalog. They replace the original Cloudflare Container and uploaded-manifest proposal.
 
-## October Prototype
+ADRs explain what approach we chose and why. This specification describes how that approach works and how to implement and verify changes through behavior, components, interfaces, data flow, and acceptance checks. Label future implementation plans explicitly so they remain distinct from existing behavior.
 
-- Open on a guided comparison of one real sky region, with a simple sky overview showing its location.
-- Blink between two dated observations, pause, and step manually. Keep the images aligned and use consistent brightness settings.
-- Offer one verified wavelength view. Add another only after validating a comparable pair.
-- Explain the view in plain language. Let visitors open observation dates, wavelength, coordinates, quality notes, and original IRSA sources.
-- Let a visitor mark a position and share a URL that restores the region, exact frame IDs, view, and marker.
-- Run the complete image-search and processing job on demand on Cloudflare. It may find no publishable comparison; the existing catalog must remain available.
-- Label automatically highlighted changes as **candidates for investigation**, never confirmed objects or discoveries.
+## Sky viewer
 
-A comparison without visible motion still qualifies as the October prototype when it is labeled honestly. A verified moving example is the preferred guided view, not a reason to invent or overstate a detection.
+- Open in Free Exploration on a persistent Aladin Lite 3.8.2 ICRS map with a static DSS2 Color reference background. Pan, zoom, grid, search, identification, and label layers remain usable without a SPHEREx catalog.
+- Switch between Free Exploration and SPHEREx Analysis from the main menu without changing the camera. Exploration hides weekly imagery, coverage outlines, analysis controls, comparison evidence, and the timeline, and skips or cancels comparison requests. Returning to analysis leaves blinking paused.
+- Keep search beside the menu. Put Layers at the bottom-left and Analysis beside it only in SPHEREx Analysis. Analysis opens region bookmarks, wavelength, and period controls. A region changes the camera while preserving the comparison and wavelength.
+- Keep Identify Object and grid in the display controls, with comparison info available in analysis mode. Reset and zoom sit at the bottom-right. Use custom accessible controls, opaque panel backgrounds, and scrollable evidence. Hide the native reticle and corner logo; retain Aladin credits and license links.
+- Compare two successive available completed weeks within the configured 3° northern atlas at `0.910um` or `0.931um`. Switch A/B manually or blink once per second while the tab is active, after both layers are ready. Use the same brightness scale and shared validity mask for both layers.
+- Show read-only light-blue shared-coverage outlines. Outlines neither select nor intercept map navigation. Full-sky reference imagery does not imply full-sky SPHEREx coverage.
+- Explain week boundaries, exact source observation times, wavelength ranges, registration, quality warnings, shared coverage, and source evidence in the comparison panel. Viewport coverage is approximate and calculated only while that panel is open.
+- Keep the reference map navigable when catalog or weekly imagery requests fail. Offer retry and an explicit unavailable state. Reuse loaded layers when returning to the same comparison.
+- About opens a separate dialog with app, Team Tekong, competition, source, and attribution information.
 
-## Data Pipeline
+## Celestial objects
 
-**Architecture Update**: The original proposal in this section and the System Shape section below is superseded by [ADR 0007](adr/0007-automated-sky-catalog.md). The implemented pipeline runs through GitHub Actions, discovers configured QR3 regions through IRSA SIA, reads source pixels directly from anonymous public S3, preserves locally cropped source and aligned FITS products, and publishes its catalog to Postgres `sky`. Sky Viewer selects a database-backed pair; R2 stores private image assets. See [the current pipeline documentation](../scripts/README.md) for configuration, validation thresholds, API details, and rollout status. Automated candidate ranking remains outside this revamp.
+- Show up to eight bundled catalog suggestions while typing. Support click, tap, arrow keys, Enter, and Escape. Match names, Messier/NGC identifiers, and constellation abbreviations without case, accent, or catalog-spacing differences. Suggestions remain available when their layers are hidden.
+- Resolve all 88 constellation names and three-letter IAU abbreviations locally, including Serpens Caput/Cauda and Corona Austrina. Frame the selected constellation without changing label visibility. Other submitted names use CDS Sesame.
+- Identify the nearest SIMBAD object around a clicked position, or the map center with Enter while Identify Object is active. Use a 15-screen-pixel radius capped at 1°. Escape cancels lookup and closes object details.
+- Let visible map labels open details without moving the camera. Ignore pan and pinch gestures and hidden or overlapping labels. Give the active Identify Object tool priority over label selection.
+- Offer a master label toggle and independent Stars, Galaxies, Nebulae, Star Clusters, Supernova Remnants, Asterisms, Star Clouds, Double Stars, and Constellations toggles. Constellations controls both names and connecting figures. Labels follow the camera and avoid overlap; constellation and deep-sky labels take priority over stars.
+- Use the bundled, pinned d3-celestial catalog and retain its BSD notice. The catalog covers named stars through magnitude 6, Messier and other bright objects, and all 88 constellations. It is not a complete object catalog.
+- Show catalog facts, coordinates, magnitude when available, and source links in a themed details panel. Load Wikipedia summaries and up to four article images on demand. Keep the title and close control visible in scrollable mobile panels. Missing descriptions or images leave catalog facts usable.
+
+Known-object labels and lookups provide reference information. They do not detect objects or motion in weekly SPHEREx images. Automatic change detection and candidate ranking remain outside scope.
+
+### Detection and comparison status
+
+Implement [ADR 0001](adr/0001-no-automated-detection-for-october.md) with `candidates: []` in the retained observation manifest. An observation comparison's `valid` status describes suitability; a weekly comparison's `ready` status describes publication. Neither reports measured motion. The historical `no_visible_motion` field was a placeholder, not a detector result.
+
+### Object exploration modules and validation
+
+Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `src/components/sky-map.tsx` and `src/components/sky-object-details.tsx`. Keep bundled coordinates and categories in `src/lib/sky/labels.ts`, constellation names and figures in `constellations.ts`, suggestion matching in `suggestions.ts`, CDS Sesame/SIMBAD lookups in `objects.ts`, and Wikipedia enrichment in `object-info.ts`, all under `src/lib/sky/`.
+
+- Pin d3-celestial data to commit `7e720a3de062059d4c5400a379146a601d9010e0` and retain `public/licenses/celestial-BSD-3-Clause.txt`. Serpens has separate Caput/Cauda label positions.
+- Use `label-layout.ts` for overlap avoidance and text hit targets. Hidden or overlapping labels cannot open details, and active identification takes priority. Preserve click/tap selection without treating pan or pinch as a label selection.
+- Persist the nine categories through `labels`. Expand legacy `objects` into galaxies plus the six former Other categories, and `other` into those six categories. Object selection and open panels remain temporary state.
+- Validate external JSON with Effect Schema. Bound object lookups to 15 seconds and Wikipedia requests to 5 seconds. Omit trace headers on cross-origin requests and abort when the selected object changes or closes. Omit unrelated or disambiguation articles; retain catalog facts when enrichment fails.
+- Keep descriptions, captions, source links, and up to four gallery images in the scrollable details panel. Use a sticky title and close control in the mobile bottom panel.
+
+Verify categories and legacy links in [label tests](../tests/labels.test.js), framing in [constellation tests](../tests/constellations.test.js), matching in [suggestion tests](../tests/suggestions.test.js), hit targets in [layout tests](../tests/label-layout.test.js), and provider validation/failure handling in [lookup](../tests/objects.test.js) and [enrichment tests](../tests/object-info.test.js). Browser checks must cover keyboard, touch-sized layouts, scrolling, hidden labels, and selection priority.
+
+## Shared URLs and interfaces
+
+| Interface                                           | Contract                                                                                                                                                                                                               |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Map URL                                             | `mode`, `comparison`, `freq`, `ra`, `dec`, and `fov` restore mode, exact comparison, wavelength, and camera. Camera updates do not reload the map. Omitted mode defaults to exploration.                               |
+| Label URL                                           | `labels` stores enabled categories. `labels=` hides all. Legacy `objects` enables galaxies plus the six former Other categories; `other` enables those six categories.                                                 |
+| `/api/sky/map/catalog`                              | Bookmarks, wavelengths, and ready weekly comparison summaries.                                                                                                                                                         |
+| `/api/sky/map/<comparison-id>`                      | Exact weekly pair, layer roots, calibration, shared coverage, registration, warnings, and source exposure evidence.                                                                                                    |
+| `/api/sky/hips/<comparison-id>/<a-or-b>/<resource>` | Validated published resources from private storage. Immutable assets have one-year caching; valid tile requests outside coverage return transparent pixels.                                                            |
+| Explicit `frameA` and `frameB`                      | Retained individual-observation viewer and `/api/sky/groups`, `/api/sky/observations`, `/api/sky/manifest`, and `/api/sky/frames/<dataset-uuid>`. Selection must use different observation times on a compatible grid. |
+
+Shared comparison and dataset IDs remain immutable when later source revisions are published. Object details and markers are temporary UI state; the current URL does not persist a user-created marker.
+
+## Data pipeline
 
 ```text
-IRSA SIA metadata → bounded sky-area search → matching observations
-             → IRSA FITS cutouts → quality and wavelength checks
-             → common sky grid and registration check → previews and candidate scores
-             → immutable R2 assets and manifest → public catalog
+IRSA SIA discovery → deduplicated QR3 source revisions → anonymous public S3 FITS and verified cache
+    → native wavelength and quality masks → calibrated completed-week mosaics
+    → shared registered patches → matching HiPS layers → private R2 assets → Postgres catalog
 ```
 
-1. **Discover**: Query [IRSA SIA](https://irsa.ipac.caltech.edu/ibe/sia.html) by small sky area, collection, time, and wavelength. Cycle through a bounded set of sky areas so each run stays within the processing budget. Record observation IDs and processing-release versions; a reprocessed exposure is not a new observation date. Avoid unconstrained archive queries, which IRSA says can time out.
-2. **Pair**: Group observations by overlapping sky coverage and distinct observation times. The SIA `BAND` filter is only a first pass: SPHEREx wavelength changes across a detector, so check the wavelength and bandwidth at the _same sky position_ in both files.
-3. **Fetch**: Use [IRSA's cutout service](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-products/#cutouts-of-spectral-image-mefs) to request only the area being compared. Preserve the FITS `IMAGE`, `FLAGS`, `VARIANCE`, `ZODI`, `PSF`, and `WCS-WAVE` data. Use the detailed spectral calibration products when a visualization-grade wavelength lookup is insufficient for a scientific claim.
-4. **Validate**: Reject missing coverage, incompatible wavelengths, bad pixels, excessive noise, and unsuitable backgrounds. Resample passing images onto one sky grid, then check registration against stationary sources. Set numerical thresholds from inspected examples rather than guessing them in advance. [IRSA documents](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/SPHEREx_Expsupp_QR_v2.0.pdf) artifacts that can mimic change.
-5. **Render and rank**: Produce browser-sized previews with the same brightness scale and an explicit missing-data mask. Measure changes to rank regions and possible motion for investigation. Two images can support a visual comparison or candidate flag, not a confirmed discovery.
-6. **Publish**: Upload source cutouts, previews, and a versioned JSON manifest to R2. Only after every artifact passes validation, update the public catalog pointer. A failed run leaves the last good catalog intact and alerts a teammate.
+Python modules and configuration live in `scripts/`; Python and viewer tests live in `tests/`. The default `scripts/run.py` builds the atlas. `--observations` retains the individual-observation path. [The pipeline guide](../scripts/README.md) defines detailed thresholds, products, cache behavior, and commands.
 
-The first data fixture is a promising QR2 D1 pair near **RA 270°, Dec +66.5607°**, observed on **August 15, 2025** and **April 15, 2026**. Initial lookups give closely matching wavelengths near 0.910 µm. Alignment, quality, and visible movement remain unverified. Use [the 2025 observation](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W33_2C/l2b-v20-2025-267/1/level2_2025W33_2C_0253_1D1_spx_l2b-v20-2025-267.fits) and [the 2026 observation](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2026W16_1A/l2b-v24-2026-110/1/level2_2026W16_1A_0482_1D1_spx_l2b-v24-2026-110.fits) as pipeline inputs, not as a preapproved moving-object example.
+1. Discover the complete configured history through bounded IRSA SIA queries, splitting overflow responses. Deduplicate detector-aware source revisions and skip committed assessments. Each run assesses at most 100 new distinct atlas revisions across wavelengths. Repeat capped runs to resolve deferred inputs.
+2. Validate public source locations and read anonymous FITS sections from `nasa-irsa-spherex` in `us-east-1`. Crop locally, preserve native calibration tables and quality flags, and verify cached cutouts by content hash. Keep temporary files and the 2 GiB cache under `.tmp/`.
+3. Evaluate native spectral WCS at individual pixels and mask unusable calibration, quality, variance, and wavelength samples. Reproject calibrated MJy/sr data onto the fixed 6.2-arcsecond TAN grid. Preserve holes instead of filling rejected coverage.
+4. Build inverse-variance mosaics for completed Monday-to-Monday UTC weeks after all discovered inputs have been assessed. Incomplete, deferred, or transiently failed weeks stay unpublished. Preserve exact exposure timestamps separately from week boundaries.
+5. Compare successive available weeks with gaps allowed. Accept 256-pixel registration patches with at least 64 shared valid pixels, at least 90% valid pixels among jointly observed pixels, measurable structure, and residual shift at most 0.5 native pixels. Render matching sparse HiPS PNG layers at orders 3–6 with shared alpha masks and persistent first/99th-percentile brightness limits.
+6. Hold a session advisory lock while publishing. Python ingestion converts Neon pooled hosts to direct endpoints and sends an idle-session heartbeat every 30 seconds. Losing the session fails the run rather than reconnecting without the lock.
+7. Upload required immutable assets before committing catalog rows. Late releases create new revisions and retain prior shared links. Transient failures remain retryable and preserve ready comparisons. The pipeline publishes no manifest JSON or public catalog pointer.
 
-## System Shape
+Geometric alignment does not guarantee identical wavelength at every pixel. The current thresholds support visualization, and zodiacal-light backgrounds are not subtracted. Never describe a ready comparison as a confirmed moving-object result.
 
-| Part                                              | Responsibility                                                                                                  |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Existing TanStack Start app on Cloudflare Workers | Serve the sky overview, comparison viewer, manifest, and shareable URLs.                                        |
-| One Python Cloudflare Container                   | Run FITS parsing, wavelength and quality checks, image alignment, rendering, and bounded search.                |
-| Cloudflare R2                                     | Store immutable cutouts, previews, and manifests plus one small public catalog.                                 |
-| On-demand Worker trigger                          | Start the complete processing run for the October prototype. Add a Cron trigger after repeat runs are reliable. |
+### Observation catalog and source contracts
 
-Use the existing Bun, React, TypeScript, and Cloudflare setup. Keep the public manifest small: region coordinates and name; frame IDs, times, wavelengths, and release versions; preview and source URLs; comparison status and warnings; and candidate positions with their evidence. Shared URLs reference immutable frame IDs, so later updates cannot silently change a visitor's evidence.
+Implement [ADR 0007](adr/0007-automated-sky-catalog.md) through `scripts/run.py --observations` and the retained `sky` table. Configurations without an atlas also use this path. Each region/wavelength configuration has a fixed TAN grid and a processing fingerprint. Dataset UUIDs include that compatible identity, detector-aware source identity, processing revision, and pipeline version. `PIPELINE_VERSION` in `scripts/config.py` is currently `4`, separating the corrected mask interpolation from earlier assessments.
 
-The [Cloudflare Container Cron example](https://developers.cloudflare.com/containers/examples/cron/) shows the later scheduling path. Workers have limited memory for scientific FITS processing, while [Containers](https://developers.cloudflare.com/containers/platform/pricing/) run a full Python environment and meter CPU and memory. Use [R2](https://developers.cloudflare.com/r2/pricing/) for the prepared files. Benchmark representative cutouts, then set a conservative per-run limit and monitor actual charges against the **$20 monthly cap**.
+- Validate SIA `cloud_access` against the source archive path. Allow only `nasa-irsa-spherex` in `us-east-1` under `qr3/level2/`, using a fixed public endpoint independent of private storage credentials. Crop anonymous FITS sections locally and preserve all extensions, QR3 calibration tables, and sliced native celestial/spectral WCS.
+- Evaluate the native `W` spectral WCS in `scripts/wavelength.py`. Remove celestial SIP distortion before constructing spectral WCS, while retaining it for spatial coordinates. Check the target wavelength before acquiring observation image pixels. Atlas processing instead selects individual contributing pixels.
+- Exclude quality-bad pixels while retaining the informational `SOURCE` flag. In `scripts/align.py`, normalize bilinear interpolation by valid-pixel weights and propagate validity with nearest-neighbor projection. Preserve holes instead of spreading missing values into valid neighbors.
+- Require at least 90% usable output and common valid registration coverage, measurable stationary structure, and residual shift at most 0.5 output pixels. Persist the first accepted observation as the registration reference and the first accepted batch's first/99th-percentile linear brightness limits. Keep spectral ranges and background warnings in evidence.
+- Record rejected revisions with reasons and no viewer assets. Retry transient failures. Preserve all published revisions while default selection prefers the newest accepted revision of each exposure. Upload source FITS, aligned FITS, and a content-hashed PNG before committing the dataset row.
+- Store private object keys in the catalog and stream previews through `/api/sky/frames/<dataset-uuid>`. Generate the selected manifest from database rows. Scope Worker database clients to their queries/requests; exclude credentials and private storage URLs from responses.
 
-## Build Sequence
+Retained dataset assets in bucket `main` use observation dates in UTC:
 
-| Target     | Deliverable                                              | Exit Check                                                                                                           |
-| ---------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| October 4  | Inspect the candidate pair and choose the first region.  | Source files, date, wavelength, coverage, flags, and registration are recorded; unsuitable pairs are rejected.       |
-| October 11 | Build the processing command and manifest.               | One command turns source observation IDs into aligned previews, evidence, and a repeatable manifest.                 |
-| October 18 | Build the guided viewer.                                 | A visitor can blink, pause, step, inspect evidence, and share the exact view on desktop and phone.                   |
-| October 25 | Run the bounded search and processing job in Cloudflare. | An on-demand run can find and assess a region without manual data editing; a failed run preserves the prior catalog. |
-| October 31 | Publish and test the prototype.                          | The two-minute user test passes, source links work, and measured processing usage fits the monthly cap.              |
+```text
+sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/source.fits
+sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/aligned.fits
+sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/preview-<sha256>.png
+```
 
-## Team Ownership
+Cache completed source cutouts and SHA-256 hashes in `.tmp/sky-cache/`. Keys include source identity, detector, upstream revision/URL, geometry, collection, pixel scale, and pipeline version. Verify size and hash on hits; discard corrupt or incomplete entries. Protect reads, writes, and least-recently-used eviction with a filesystem lock and cap FITS retention at 2 GiB. Restore/save only public cutouts and hashes in GitHub Actions. Rerun complete discovery to find late releases rather than caching search results.
 
-| Owner                              | Deliverable                                                                                                                                                   | Exit Check                                                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Jian Wei — data pipeline           | Find and assess IRSA observations; fetch cutouts; check wavelength, flags, variance, and alignment; produce previews and the manifest.                        | One real pair produces repeatable outputs with recorded quality results.                        |
-| Aryan — viewer                     | Build the sky overview, blink and step controls, evidence panel, responsive layout, and shareable marked views.                                               | A new visitor can compare the real frames and open their sources in two minutes.                |
-| Dennise — platform and integration | Run processing in a Cloudflare Container; store and publish versioned R2 assets; add the on-demand trigger, failure alerts, deployment, and cost measurement. | A valid run updates the public catalog, while a failed run leaves the previous comparison live. |
+Verify native calibration tables, rotated cutouts, validity interpolation, persistent reference/brightness settings, compatible pair selection, late releases, retries, publication failures, and rerun idempotency in [pipeline tests](../tests/test_pipeline.py) and [viewer catalog tests](../tests/sky.test.js). [Cache tests](../tests/test_cache.py) cover reuse, identity changes, corruption, incomplete downloads, and eviction. [Effect tests](../tests/effect.test.js) cover resource cleanup and response validation. See [the operational guide](../scripts/README.md) for full configuration and commands.
 
-Jian Wei provides a sample manifest and previews early so Aryan and Dennise build against the same data contract. Dennise helps verify the first image pair before focusing on Cloudflare integration. All three review the end-to-end flow at each milestone. If a milestone slips, keep the one-region comparison and provenance complete before adding more regions or candidate ranking.
+### Weekly atlas and HiPS contracts
 
-## Acceptance Checks
+Implement [ADR 0008](adr/0008-weekly-sky-map.md) through `scripts/atlas.py`, `scripts/atlas_run.py`, and `scripts/hips.py`. Configure a 3° TAN footprint centered at RA 270°, Dec 66.5607°, with 6.2 arcseconds per native pixel. Keep atlas processing compatible with the retained observation configuration. `ATLAS_VERSION`, geometry, collection, and wavelength settings define the atlas identity.
 
-- A person outside the team can find the guided example, compare dates, explain what the view does and does not show, and open the original observations in two minutes.
-- Both displayed frames cover the same coordinates at comparable wavelengths. Stationary sources align; masks expose missing or invalid pixels.
-- Dates represent observation times rather than processing-release dates. Each frame records its release version and original IRSA URL.
-- A shared URL restores the same frames and marker after the public catalog changes.
-- A failed or low-quality processing run cannot replace a valid public comparison. The failure is visible to the team.
-- A measured run establishes the maximum sky areas, cutouts, and container time per month under the $20 cap.
+- Exclude the current week and a partial configured boundary week. Publish only completed Monday-to-Monday UTC weeks whose discovered revisions have all been assessed. The 100-source cap is shared across wavelengths; deferred or transiently failed inputs prevent publication of their week.
+- Accumulate calibrated MJy/sr contributions with inverse-variance weights, including bilinear interpolation variance. Losslessly compressed FITS retain validity, observed support, contribution counts, wavelength, bandwidth, and WCS. Store exact exposure times and source revisions separately from week boundaries.
+- Compare successive available weeks with gaps allowed. Use 256-pixel native-grid patches, at least 64 shared valid pixels, at least 90% valid coverage among jointly observed pixels, measurable structure, and residual at most 0.5 native pixels. Rejected patches add no comparison coverage.
+- Persist the first accepted pair's first/99th-percentile brightness scale per atlas version and wavelength. Prebuild A/B layers with identical shared validity masks. Export 512-pixel PNG tiles at orders 3–6, an order-3 Allsky overview, HiPS properties, a coarse tile MOC, and detailed coverage metadata. Alpha masks define actual validity; the MOC summarizes tiles conservatively.
+- Rotate the nested HEALPix grid into FITS tile orientation and reverse FITS rows, producing a transposed nested index array. Apply the same orientation to parent tiles. Include `TILE_ENCODING_VERSION` from `scripts/hips.py` in comparison IDs so corrected exports do not overwrite calibrated mosaics or earlier comparison assets.
+- Use additive `atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks` tables. Serialize publication per atlas version with an advisory lock. Deduplicate revisions of the same exposure, retain old deterministic revisions, and commit only after required uploads succeed.
 
-## Open Validation Work
+Keep atlas objects separate from retained `sky/` and `spherex/` products:
 
-- Verify whether the seed pair has a visible, defensible change. No such motion has been established yet.
-- Benchmark FITS cutout size, alignment time, and Cloudflare Container usage before choosing scan breadth or schedule.
-- Calibrate quality and registration thresholds on real SPHEREx examples. Recheck them when IRSA publishes reprocessed releases.
+```text
+atlas/<version>/sources/<assessment-id>/source.fits
+atlas/<version>/sources/<assessment-id>/<wavelength>/fragment.fits
+atlas/<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/properties
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
+atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder<3-to-6>/Dir<directory>/Npix<pixel>.png
+```
+
+Load Aladin only after browser mount. Start at RA 270°, Dec 66.5607°, field of view 3.6°; bookmarks frame 0.6°. Check and preload both comparison pyramids before blinking, render progressive HiPS levels, and reuse loaded layers when returning to the same pair. Decode the coverage mask once per comparison. Run independent catalog queries concurrently and update camera URLs/approximate viewport coverage after a 100 ms pause in movement. Calculate viewport coverage only while comparison details are visible. Keep navigation usable through missing catalog data or imagery. Hide the native logo and reticle while retaining About credits and evidence-panel license/source links.
+
+Verify week boundaries, pixel wavelength masks, weighted mosaics, registration rejection, deduplication, late revisions, HiPS orientation, and storage/database failures in [atlas tests](../tests/test_atlas.py). Verify resource paths, masks, URLs, and published comparisons in [map tests](../tests/map.test.js). Browser checks cover bookmarks, longitude wrapping, polar navigation, both wavelengths, image readiness, blink, static gaps, mode switching, retry, keyboard, mobile layout, and retained observation links.
+
+Implementation references include the [Aladin API](https://aladin.cds.unistra.fr/AladinLite/doc/API/), [HiPS recommendation](https://www.ivoa.net/documents/HiPS/20170519/REC-HIPS-1.0-20170519.pdf), and [SPHEREx QR3 overview](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/overview_qr.html).
+
+### Publication sessions and failure handling
+
+Implement [ADR 0010](adr/0010-session-bound-pipeline-publication.md) in `scripts/database.py`. For Python ingestion only, convert a Neon `-pooler` hostname to the corresponding direct hostname while preserving credentials and connection parameters. Leave direct Neon and other hosts unchanged. Use one autocommit session with dictionary rows.
+
+Run `SELECT 1` every 30 seconds only when the session is idle. Leave active transactions and rollback to the processing thread. Stop the heartbeat when processing exits. On connection loss, close the session and propagate the failure without reconnecting. Skip advisory unlock queries on a closed connection so cleanup preserves the original error. A new run resumes from committed assessments.
+
+Verify hostname conversion and preserved parameters, idle heartbeat cleanup, active-transaction handling, and original-error propagation in [database tests](../tests/test_database.py). Local integration checks exercise idle-session expiry, lock exclusivity, and terminated sessions. A read-only direct connection check is insufficient to establish successful production ingestion; run corrected CI using the new code and inspect its summary.
+
+## System and operations
+
+| Part                                                            | Responsibility                                                                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| TanStack Start, React, TypeScript, Effect 4, Cloudflare Workers | Custom sky viewer, validated catalog APIs, private asset streaming, and shareable URLs.              |
+| Python scientific stack and GitHub Actions                      | Discovery, FITS calibration, mosaics, registration, rendering, and publication.                      |
+| Postgres                                                        | Retained `sky` datasets plus `atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks`. |
+| Private S3-compatible bucket `main`, R2 in production           | Immutable source, calibrated FITS, preview, and HiPS assets.                                         |
+
+The Sky Pipeline workflow runs manually or Monday at 00:00 UTC, 08:00 Singapore time. It installs locked dependencies, applies migrations before ingestion, restores and saves public cutout caches, and serializes runs without canceling active publication. A green capped run may have deferred inputs or publish no new comparison.
+
+The deployment workflow runs on `main` pushes or manual dispatch. `just deploy` validates and uploads all five server settings as Cloudflare secrets, then deploys the Worker. The workflow applies migrations afterward. Direct `just deploy` does not migrate or run ingestion. Database and storage credentials never enter browser code or catalog responses.
+
+Production readiness requires schema, Worker, and two completed weeks with accepted shared coverage in production. Verify those separately; local publication does not populate production. Measure processing, database, and storage usage against the team's $20 monthly cap.
+
+## Team ownership
+
+| Owner                             | Deliverable                                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Jian Wei, data pipeline           | Discover and assess sources; preserve calibration and provenance; build repeatable weekly and observation products.           |
+| Aryan, viewer                     | Map navigation, object exploration, analysis controls, blink, evidence, responsive layout, and shared views.                  |
+| Dennise, platform and integration | Worker deployment, Postgres migrations, private R2 storage, GitHub Actions ingestion, failure recovery, and cost measurement. |
+
+All three review the end-to-end flow. Keep a usable comparison and its provenance complete before expanding sky coverage or adding detection.
+
+## Acceptance and remaining validation
+
+- A first-time visitor can switch to analysis, compare dates, explain the limitations, and open source evidence in about two minutes.
+- Both layers use compatible wavelengths, shared masks, consistent brightness, and measured registration. Missing pixels remain transparent.
+- Shared URLs restore exact comparison revisions, camera, mode, and label visibility after new publication. Explicit observation links still work.
+- Search, label selection, object details, layer toggles, analysis controls, and map navigation work with keyboard and phone-sized layouts. Changing to reduced motion stops active blinking and camera animation.
+- Failed discovery, storage, database, or image loading preserves published evidence and allows recovery. A lost publication session fails safely.
+- Production rollout, physical-device gestures, live provider availability, broader real-data coverage, scientific threshold calibration, and the monthly cost cap require their own verification. The two-minute user test and a defensible moving example remain open.
+
+The October 9 local bootstrap assessed 419 QR3 revisions for July 20–August 3, 2026, producing four mosaics and July 20/July 27 comparisons at both wavelengths. Each pair retained 49 registered patches. Shared coverage was 27.3% and 25.9%, and a rerun skipped all 419 assessments and produced no duplicates. Recorded browser checks covered bookmarks, both wavelengths, A/B switching, active-tab blink, evidence, blocked-image recovery, phone-sized layout, keyboard, reduced motion, and polar navigation. Physical-device gestures remain unverified. These are recorded local results, not a production rollout claim. See [the pipeline guide](../scripts/README.md#automation-and-rollout) for dated validation notes, including the October 11 database-session and object-control checks.
+
+## Historical implementation notes
+
+These details preserve the implementation descriptions from superseded ADRs 0002–0006. They are historical records, not current setup instructions or claims that the old code still exists. Current contracts are defined above and in [the pipeline guide](../scripts/README.md). No historical scientific measurements or cost estimates were reverified during this documentation revision.
+
+### Historical source and publication behavior
+
+- [ADR 0002](adr/0002-fits-fetched-on-demand-from-irsa.md) described fetching raw FITS over IRSA HTTP and discarding them after processing rather than retaining them in R2. The original full-file estimate was 71 MB. Current ingestion preserves source evidence and caches cutouts; that historical retention rule no longer applies.
+- [ADR 0003](adr/0003-python-pipeline-separate-from-web-app.md) placed Python processing under `scripts/`, used root `pyproject.toml` and uv dependencies, proposed a Cloudflare Container, and defined a JSON manifest as the runtime contract. It named Python dataclasses in `scripts/manifest.py` and TypeScript types in `src/lib/manifest.ts`. The retired Python manifest module is no longer part of the implementation.
+- The original preview identity contract used `{r2_base}/{frame_id}/preview.png`. Preview references were intended to stay stable across reruns and catalog updates. Current datasets use content-hashed assets and app-owned streaming endpoints instead.
+- [ADR 0004](adr/0004-r2-for-pipeline-outputs.md) described `boto3` uploads through an S3-compatible API, R2 in production and S3Mock locally, previews at `spherex/<frame-id>/preview.png`, and a mutable catalog at `spherex/catalog/manifest.json`. It called `publish_run(preview_paths, out_path, frame_ids)` from the processing runner after rendering.
+- Its local defaults were `AWS_ENDPOINT_URL_S3=http://127.0.0.1:9090`, `AWS_ACCESS_KEY_ID=tekong`, `AWS_SECRET_ACCESS_KEY=tekong`, and `AWS_REGION=us-east-1`. It described public preview URLs, `just start` before `just pipeline`, and a warning/`file://` fallback on unreachable storage. Those commands and fallback are retired. Current publication fails on upload errors, and private assets become visible only through published catalog rows.
+- The original publication plan uploaded artifacts before updating the manifest pointer and allowed unreferenced partial uploads. The historical cost plan covered R2 plus Container CPU under the $20 cap and required benchmarking before scheduling. Current workflow and budget validation are described under [system and operations](#system-and-operations).
+
+### Historical calibration and alignment
+
+- [ADR 0005](adr/0005-wcs-wave-interpolation-for-wavelength.md) described bilinear interpolation of a 9×9 WCS-WAVE control-point grid containing pixel coordinates, wavelength, and bandwidth. `scripts/wavelength.py` supplied a target-position value that the runner recorded in each frame's manifest before alignment and rendering.
+- It described wavelength differences greater than 0.005 µm as incompatible, estimated interpolation accuracy at a few nanometers, and reported seed-pair values of 0.9100 and 0.9103 µm. Those are historical statements, not current native-WCS accuracy guarantees. The original pipeline inspection also found warning-only handling of incompatibility. Current configured wavelength bounds and rejection behavior replace that prototype path.
+- [ADR 0006](adr/0006-wcs-reprojection-for-alignment.md) described `reproject_interp`, a target-centered TAN grid at about 6.2 arcseconds per pixel, equal output array shapes/WCS, and NaN pixels outside source footprints. It described phase cross-correlation on sigma-clipped, mean-subtracted inputs, a warning above one pixel, and a proposed warning for nonzero FINAST astrometry flags.
+- Its seed-pair residual was recorded as 0.00 arcseconds. That result does not establish exact geometric registration or scientific equivalence. The retained observation implementation now normalizes valid interpolation weights, uses shared validity and median-subtracted inputs for subpixel registration, and rejects unsuitable residuals rather than relying on a warning. Atlas comparisons apply registration to shared patches.

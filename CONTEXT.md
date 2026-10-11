@@ -1,52 +1,55 @@
 # Space Tekong
 
-A public tool for comparing SPHEREx sky observations and helping visitors notice what changed between dates.
+A public sky map for exploring known celestial objects and comparing SPHEREx observations across time. Free Exploration is the default. SPHEREx Analysis adds weekly comparison layers over the static DSS2 Color reference background.
+
+See [the specifications](docs/specs.md) for product scope, [local development](docs/development.md) for viewer behavior, and [the pipeline guide](scripts/README.md) for processing and publication.
 
 ## Language
 
 **Observation**:
-A single SPHEREx exposure of a sky region at a specific time. Identified by an OBSID and a processing-release version. A reprocessed exposure is not a new observation.
-_Avoid_: image, picture, snapshot
+A single SPHEREx exposure at an exact observation time, with an observation ID, detector, and processing revision. A reprocessed exposure is not a new observation time.
+
+**Dataset**:
+An accepted observation processed onto a compatible region/wavelength grid, identified by an immutable UUID. The retained observation catalog stores its source FITS, aligned FITS, preview, and evidence.
 
 **Frame**:
-One observation as represented in the manifest — includes its OBSID, date, wavelength, coverage, preview URL, and source URL. Two frames form a comparison.
-_Avoid_: image, photo
+One dataset represented in the retained observation viewer's manifest. Two frames at different observation times form an individual-observation comparison.
 
-**Region**:
-A named sky area identified by RA/Dec coordinates. The unit of comparison: visitors explore one region at a time.
-_Avoid_: location, area, patch
+**Region or bookmark**:
+A named sky position. In the weekly map, choosing a region moves the camera without changing the comparison or wavelength. The same configured regions define separate processing grids for the retained observation pipeline.
+
+**Atlas**:
+The fixed sky footprint and processing configuration used to build weekly mosaics. The current northern atlas spans 3° around the North Ecliptic Pole. A navigable full-sky reference background does not imply full-sky SPHEREx coverage.
+
+**Weekly mosaic**:
+Calibrated, inverse-variance-weighted pixels from accepted observations in a completed UTC week, Monday through Monday. Week boundaries and exact source exposure times remain separate evidence.
 
 **Comparison**:
-The pairing of two frames from the same region at different dates and a compatible wavelength, displayed side-by-side or as a blink.
-_Avoid_: diff, analysis
-
-**Candidate**:
-A sky position automatically flagged because pixel flux changed between two registered frames. Always labeled for investigation — never a confirmed discovery.
-_Avoid_: detection, finding, discovery, object
-
-**Manifest**:
-The versioned JSON document the pipeline produces and the viewer consumes. Describes one or more comparisons with their evidence. The sole contract between the pipeline and the web app.
-_Avoid_: config, data file, output
+Two successive available completed weekly mosaics at one compatible atlas version and wavelength, with gaps allowed. Only shared, registered coverage is displayed. Explicit `frameA`/`frameB` links instead compare two individual datasets.
 
 **Catalog**:
-The currently published manifest, pointed to by a stable R2 reference. Updated atomically only after a processing run passes all validation.
-_Avoid_: database, index
+Published Postgres rows describing accepted datasets, weekly mosaics, ready comparisons, and bookmarks. Private R2 object keys identify assets. Uploads finish before their catalog rows become available.
+
+**Manifest**:
+The database-derived JSON response for a selected individual-observation pair. The pipeline no longer uploads a manifest or public catalog pointer. The weekly map uses its catalog and comparison APIs.
 
 **Processing run**:
-One execution of the complete pipeline: discover → pair → fetch → validate → render → publish. A failed run must not replace the current catalog.
-_Avoid_: job, build, pipeline execution
+One execution of discovery, source assessment, calibration, rendering, and publication. A capped run can leave deferred inputs. Failure preserves previously published comparisons.
 
 **Cutout**:
-A small rectangular sky extract taken from a full FITS file around a target position, requested via IRSA's cutout service. Smaller and cheaper than loading the full image.
-_Avoid_: crop, clip, region extract
+A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.
 
 **Registration**:
-Alignment of two frames so that stationary sources appear at the same pixel coordinates. A registration check confirms alignment is within tolerance.
-_Avoid_: alignment (acceptable but less precise)
+Alignment checked against stationary structure. Weekly comparisons accept only patches that meet the recorded coverage and residual-shift limits.
 
 **WCS**:
-World Coordinate System — the FITS header information that maps pixel coordinates to sky coordinates (RA/Dec). Used to check coverage, extract cutouts, and register frames.
+World Coordinate System information mapping pixels to celestial coordinates or measured wavelength. The pipeline preserves native spectral calibration and uses a common celestial grid.
 
 **Suitable**:
-A pair of frames that passes all quality checks (coverage, wavelength compatibility, flag percentage, NaN percentage) and can be published as a comparison. The opposite is unsuitable with a recorded rejection reason.
-_Avoid_: valid (overloaded with HTTP/data meanings), good, clean
+An observation or comparison patch that passes the applicable calibration, wavelength, quality, coverage, and registration checks. The recorded thresholds support visualization and do not certify scientific equivalence.
+
+**Known celestial object**:
+Reference catalog information from bundled labels or CDS/SIMBAD lookups. Identification, constellation figures, and Wikipedia descriptions do not establish a detection in SPHEREx imagery.
+
+**Candidate**:
+A possible change requiring investigation, never a confirmed discovery. Automatic detection and ranking are outside the current scope; the retained manifest uses `candidates: []`.

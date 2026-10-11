@@ -1,17 +1,27 @@
-# Python pipeline lives in /scripts, independent of the TypeScript web app
+# 0003: Separate Python processing from the TypeScript web app
 
-**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../scripts/README.md).
+Status: Historical container and manifest contract superseded by [ADR 0007](0007-automated-sky-catalog.md) on 2026-10-08. The Python/TypeScript separation remains.
+Date: Original decision date not recorded; documentation revised 2026-10-11.
 
-The data pipeline (FITS processing, image rendering, manifest generation) lives under `/scripts/`, with dependencies managed by the root `pyproject.toml` and uv, and is deployed as a Cloudflare Container. It shares no code with the TypeScript web app in `src/`. The only contract between them is the manifest JSON schema, mirrored as Python dataclasses in `scripts/manifest.py` and TypeScript types in `src/lib/manifest.ts`. We chose this separation because Workers have insufficient memory for scientific FITS processing and cannot run Python, while Containers can — so the split is a hard deployment constraint, not a style choice.
+## Context
+
+Scientific FITS processing needs the Python astronomy stack and enough memory for calibration, reprojection, and rendering. The existing TypeScript app serves interactive requests on Cloudflare Workers. Their workloads and runtime requirements differ.
+
+## Decision
+
+Run scientific processing independently of the web app and publish prepared products through a defined data contract. The original design chose a full Python container environment and a manifest contract because the existing Worker runtime was unsuitable for that processing stack and workload.
+
+The separation lets the viewer serve completed products without running Python during a visitor request. It also keeps processing failures outside the interactive request path.
+
+## Alternatives considered
+
+Putting scientific processing in the web runtime would couple visitor requests to the astronomy dependencies, memory requirements, and processing duration. The original decision rejected that deployment constraint. ADR 0007 later retained the separation while moving execution to GitHub Actions and the catalog to Postgres.
 
 ## Consequences
 
-Because the pipeline and the web app share no runtime, the manifest JSON is the sole integration surface. This places a hard constraint on how the pipeline must populate each manifest field.
+The two runtimes must agree on data meaning, validation, and asset identity. Published products need stable references so catalog updates do not silently change a saved comparison. Independent execution also requires separate processing and serving operations.
 
-**`preview_url` immutability convention.** The `preview_url` field in every `FrameEntry` must be a stable, content-addressed R2 path of the form:
+## References
 
-```
-{r2_base}/{frame_id}/preview.png
-```
-
-where `frame_id` is the unique, permanent identifier for that observation frame. This embeds the frame identity directly in the URL, so the URL cannot change for the same frame across catalog updates, re-runs of the pipeline, or future manifest regenerations. The web app treats `preview_url` as an opaque, immutable pointer; it will cache and prefetch these URLs with no expectation that they will ever redirect or be replaced. Any pipeline change that produces a different URL for the same logical frame breaks this contract and constitutes a breaking change to the manifest schema.
+- [System and operations](../specs.md#system-and-operations).
+- [Historical source and publication behavior](../specs.md#historical-source-and-publication-behavior).

@@ -1,5 +1,25 @@
-# Source FITS files fetched on-demand from IRSA, not cached in R2
+# 0002: Fetch source FITS on demand from IRSA
 
-**Historical Decision**: The pipeline details below were superseded by [ADR 0007](0007-automated-sky-catalog.md) on October 8, 2026. See the [current pipeline documentation](../../scripts/README.md).
+Status: Superseded by [ADR 0007](0007-automated-sky-catalog.md) on 2026-10-08.
+Date: Original decision date not recorded; documentation revised 2026-10-11.
 
-The pipeline fetches raw FITS files from IRSA's HTTP API at pipeline run time and discards them after processing. We chose not to cache the source files in R2 because they are 71MB each and only ever read by the pipeline — not by the viewer. Caching them would add R2 storage cost with no user-facing benefit. The risk is that IRSA downtime or rate-limiting blocks a pipeline run; mitigated by keeping the last good public catalog available when a run fails.
+## Context
+
+The original prototype processed a fixed observation pair. Raw FITS files were needed by the pipeline, while visitors consumed prepared previews. The original record estimated about 71 MB per full source file and treated storage cost as a constraint.
+
+## Decision
+
+Fetch raw sources from IRSA when processing and discard them afterward instead of retaining them in R2. For that fixed-pair prototype, storing files the viewer never read would add storage cost without a direct visitor benefit.
+
+## Alternatives considered
+
+Caching raw FITS in R2 would reduce dependence on repeated upstream downloads. The original decision favored lower retained storage for the small prototype workload.
+
+## Consequences
+
+IRSA downtime or rate limiting could block a run, so publication needed to preserve the last usable catalog. Repeated and expanding ingestion changed the tradeoff: ADR 0007 introduced anonymous public S3 reads, retained evidence, and verified cutout caching. This record explains the earlier choice, not current source retention.
+
+## References
+
+- [Historical source and publication behavior](../specs.md#historical-source-and-publication-behavior).
+- [Current source and cache contracts](../specs.md#observation-catalog-and-source-contracts).

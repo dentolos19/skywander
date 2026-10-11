@@ -1,15 +1,36 @@
-# Automated QR3 Datasets And Database Catalog
+# 0007: Automated QR3 datasets and a database catalog
 
-The pipeline discovers developer-configured SPHEREx QR3 observations, preserves source revisions, and publishes independent aligned datasets. GitHub Actions runs Python separately from the Cloudflare Worker. Postgres `sky` replaces the S3 manifest as the catalog; S3-compatible bucket `main` retains source FITS, aligned FITS, and content-hashed PNGs under `sky/<UTC-date>/<dataset-uuid>/<wavelength-group>/`.
+Status: Accepted for the retained observation catalog. [ADR 0008](0008-weekly-sky-map.md) supersedes the default product and rollout schedule.
+Date: Documentation revised 2026-10-11; supersession of ADRs 0002–0006 was recorded on 2026-10-08.
+Supersedes: Ingestion, publication, spectral lookup, and alignment implementation details in [0002](0002-fits-fetched-on-demand-from-irsa.md), [0003](0003-python-pipeline-separate-from-web-app.md), [0004](0004-r2-for-pipeline-outputs.md), [0005](0005-wcs-wave-interpolation-for-wavelength.md), and [0006](0006-wcs-reprojection-for-alignment.md). Python/TypeScript separation, R2 storage, and WCS reprojection remain.
 
-IRSA SIA supplies discovery and `cloud_access` metadata. Source FITS sections are read anonymously from NASA's public `nasa-irsa-spherex` bucket in `us-east-1`, bypassing the unavailable IRSA cutout service. The public reader validates bucket, region, and source key and uses a fixed AWS endpoint independent of private output storage. Local cropping preserves all extensions and QR3 calibration tables and slices native celestial/spectral WCS. Pipeline version 4 separates corrected mask interpolation from earlier processing, allowing previously rejected revisions to receive a fresh assessment.
+## Context
 
-Each region/wavelength configuration has a fixed TAN grid and processing fingerprint. The first accepted observation supplies the persistent registration reference, and the first accepted batch supplies shared linear brightness limits. An advisory lock prevents concurrent workers from choosing competing settings. Uploads complete before the database row is committed. Rejected source revisions receive reasons without viewer assets; transient failures retry on later runs. Published revisions remain available, while default selection prefers the latest accepted revision of each exposure.
+The fixed-pair prototype needed to grow into repeatable discovery across configured regions and source revisions. IRSA cutout requests had blocked real publication. The viewer also needed to select compatible observations without losing previous evidence when a source was reprocessed or a run failed.
 
-Source cutouts persist in a 2 GiB least recently used cache under `.tmp/sky-cache/`, keyed by upstream revision, geometry, and pipeline version. Content hashes detect corrupt or incomplete entries, and a filesystem lock protects concurrent reads and eviction. GitHub Actions restores and saves only public cutouts and hashes. Discovery remains uncached so late releases cannot be hidden by stale query results. The database remains authoritative for publication and validation.
+## Decision
 
-Astropy's native spectral WCS evaluates QR3 control-point tables with celestial SIP distortion removed before construction. Quality masking excludes the informational `SOURCE` flag. Bilinear interpolation weights only valid source pixels, normalizes their contributions, and propagates the source mask by nearest-neighbor projection. This preserves actual holes without spreading missing values to every neighbor. Initial visualization thresholds require at least 90% valid coverage and residual shifts of at most 0.5 output pixels. Wavelength variation and background limitations remain visible; this processing does not certify scientific equivalence or perform motion detection.
+Discover QR3 products through IRSA SIA, read source sections anonymously from public S3, and crop locally while preserving native calibration. Use independently published datasets in Postgres as the catalog, with private immutable assets served through the app. Run scientific ingestion separately through GitHub Actions.
 
-The app queries groups and paginated observations, derives a manifest for a selected compatible pair, and streams previews through its authenticated storage reader. Database clients belong to individual Worker requests. Credentials and public storage URLs are excluded from catalog rows.
+Public source reads remove the failing cutout-generation dependency while retaining archive discovery metadata. Database assessments make accepted, rejected, and retryable work distinguishable across runs. Retained revisions and upload-before-publication protect saved evidence from later processing and partial failures.
 
-This decision supersedes the ingestion, storage, spectral lookup, and publication details of ADRs 0002–0006. The Python/TypeScript split, S3-compatible storage, and WCS reprojection remain. Existing `spherex/` objects are retained. Enable the prepared Monday 09:00 Singapore workflow only after migration, initial real publication, and database-backed viewing pass rollout validation. See [the pipeline documentation](../../scripts/README.md) for configuration, tests, commands, and rollout status.
+Use native spectral WCS and validity-aware reprojection so calibration-table differences and missing pixels are handled without the original interpolation shortcuts. Persist compatible registration and brightness settings so later runs do not make each dataset look different merely by changing display calibration.
+
+Cache verified source cutouts while rerunning discovery. This reuses expensive reads without hiding late releases behind stale search results.
+
+## Alternatives considered
+
+The previous IRSA cutout path depended on an unavailable upstream service. The fixed-pair uploaded-manifest catalog did not provide the per-source assessment history and selectable dataset catalog required by the expanded workflow. Discarding every source read reduced retained storage but made repeated processing download the same inputs again.
+
+These comparisons explain the recorded transition. The repository does not record a broader database or execution-platform evaluation.
+
+## Consequences
+
+Ingestion and serving now depend on database schema, publication locks, private storage, and compatible revision identities. Cache verification and source allowlisting add processing responsibilities. Retaining evidence increases storage use but makes reruns and saved comparisons traceable. Visualization checks still do not certify identical wavelengths everywhere or detect motion.
+
+## References
+
+- [Observation catalog and source contracts](../specs.md#observation-catalog-and-source-contracts).
+- [Processing and publication](../specs.md#data-pipeline).
+- [Historical implementation](../specs.md#historical-implementation-notes).
+- [Publication session decision](0010-session-bound-pipeline-publication.md).
