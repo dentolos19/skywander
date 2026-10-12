@@ -195,7 +195,7 @@ class AtlasIntegration(unittest.TestCase):
             directory = Path(temp)
             config = atlas_config()
             config["atlas"]["wavelengths"].append({"id": "0.931um", "min_um": 0.9285, "max_um": 0.9335})
-            products = [observation(0), observation(7)]
+            products = [observation(0), observation(1), observation(7)]
             if not os.environ["DATABASE_URL"].startswith("postgres://tekong:tekong@127.0.0.1:") and not os.environ[
                 "DATABASE_URL"
             ].startswith("postgresql://tekong:tekong@127.0.0.1:"):
@@ -216,13 +216,25 @@ class AtlasIntegration(unittest.TestCase):
                 config["max_products"] = 1
                 deferred = run_atlas(config, connection, storage, directory, directory / "cache")
                 self.assertEqual(deferred["published"], 0)
-                self.assertEqual(deferred["deferred"], 1)
-                self.assertEqual(deferred["discovered"], 2)
+                self.assertEqual(deferred["deferred"], 2)
+                self.assertEqual(deferred["discovered"], 3)
+                self.assertEqual(deferred["mosaics"], 0)
+                self.assertEqual(deferred["weeks_complete"], 0)
+                self.assertEqual(deferred["weeks_pending"], 2)
+                self.assertEqual(deferred["comparisons_ready"], 0)
                 self.assertEqual(reads.call_count, 1)
+                partial = run_atlas(config, connection, storage, directory, directory / "cache")
+                self.assertEqual(partial["mosaics"], 1)
+                self.assertEqual(partial["weeks_complete"], 1)
+                self.assertEqual(partial["weeks_pending"], 1)
+                self.assertEqual(partial["comparisons_ready"], 0)
                 config["max_products"] = 100
                 first = run_atlas(config, connection, storage, directory, directory / "cache")
                 self.assertEqual(first["published"], 1)
-                self.assertEqual(reads.call_count, 2)
+                self.assertEqual(first["weeks_complete"], 2)
+                self.assertEqual(first["weeks_pending"], 0)
+                self.assertEqual(first["comparisons_ready"], 1)
+                self.assertEqual(reads.call_count, 3)
                 row = connection.execute("SELECT * FROM sky_comparisons").fetchone()
                 for relative in row["metadata"]["assets"]:
                     storage.head_object(Bucket="main", Key=f"{row['object_prefix']}/{relative}")
@@ -230,8 +242,9 @@ class AtlasIntegration(unittest.TestCase):
                     storage.head_object(Bucket="main", Key=source["metadata"]["source_key"])
                     self.assertIsInstance(source["metadata"]["fits_headers"]["IMAGE"], list)
                 second = run_atlas(config, connection, storage, directory, directory / "cache")
-                self.assertEqual(second["skipped"], 2)
+                self.assertEqual(second["skipped"], 3)
                 self.assertEqual(second["published"], 0)
+                self.assertEqual(second["comparisons_ready"], 1)
                 late = observation(7, version=28)
                 with (
                     patch("atlas_run.discover", return_value=[*products, late]),

@@ -36,6 +36,9 @@ The database-derived JSON response for a selected individual-observation pair. T
 **Processing run**:
 One execution of discovery, source assessment, calibration, rendering, and publication. A capped run can leave deferred inputs. Failure preserves previously published comparisons.
 
+**Catch-up**:
+Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a ready weekly comparison.
+
 **Cutout**:
 A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.
 

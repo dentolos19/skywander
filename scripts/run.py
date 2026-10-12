@@ -170,6 +170,34 @@ def run(config, connection, storage, directory, cache_directory=None):
     return counts
 
 
+def report(counts, directory):
+    processed = counts.get("assessed", counts["published"]) + counts["rejected"]
+    catchup = counts["failed"] == 0 and counts["deferred"] > 0 and processed > 0
+    (directory / "sky-summary.json").write_text(json.dumps(counts, indent=2, sort_keys=True) + "\n")
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a") as file:
+            file.write(f"catchup={str(catchup).lower()}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        if counts["failed"]:
+            status = "Processing failed. Catch-up stopped; committed products remain available."
+        elif counts["deferred"]:
+            status = "Source backlog remains. Completed weeks require every discovered revision to be assessed."
+        elif counts.get("comparisons_ready") == 0:
+            status = "Source backlog drained, but no suitable weekly comparison is ready. Inspect the exclusion logs."
+        else:
+            status = (
+                "Processing complete. Published counts describe new assets; ready comparisons include previous runs."
+            )
+        with open(summary, "a") as file:
+            file.write(f"## Sky Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n")
+            for name, count in sorted(counts.items()):
+                file.write(f"| {name} | {count} |\n")
+    if catchup:
+        logger.info("Catch-up needed: %s source revisions deferred", counts["deferred"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.toml"))
@@ -190,6 +218,7 @@ def main():
             counts = run_atlas(config, connection, storage, Path(work), scratch / "sky-cache")
         else:
             counts = run(config, connection, storage, Path(work), scratch / "sky-cache")
+    report(counts, scratch)
     return 1 if counts["failed"] else 0
 
 

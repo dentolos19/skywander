@@ -140,7 +140,19 @@ Implement [ADR 0010](adr/0010-session-bound-pipeline-publication.md) in `scripts
 
 Run `SELECT 1` every 30 seconds only when the session is idle. Leave active transactions and rollback to the processing thread. Stop the heartbeat when processing exits. On connection loss, close the session and propagate the failure without reconnecting. Skip advisory unlock queries on a closed connection so cleanup preserves the original error. A new run resumes from committed assessments.
 
-Verify hostname conversion and preserved parameters, idle heartbeat cleanup, active-transaction handling, and original-error propagation in [database tests](../tests/test_database.py). Local integration checks exercise idle-session expiry, lock exclusivity, and terminated sessions. A read-only direct connection check is insufficient to establish successful production ingestion; run corrected CI using the new code and inspect its summary.
+Verify hostname conversion and preserved parameters, idle heartbeat cleanup, active-transaction handling, and original-error propagation in [database tests](../tests/test_database.py). Local integration checks exercise idle-session expiry, lock exclusivity, and terminated sessions. The October 11 production workflow verified source assessment without a session failure. That successful batch does not establish weekly publication; inspect the backlog and ready-comparison counts separately.
+
+### Automatic ingestion catch-up
+
+Implement [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) in `scripts/run.py`, `scripts/atlas_run.py`, and `.github/workflows/pipeline.yml`.
+
+- Keep complete discovery and at most 100 new distinct source revisions per run, shared across wavelengths. Accepted and rejected assessments both count as progress. Deferred inputs block only their affected weeks; do not lower validation thresholds or publish incomplete weeks.
+- Report each eligible week's assessed/required revisions and pending count before mosaic construction. Count `weeks_complete`, `weeks_pending`, and `comparisons_ready` for the current atlas version. The ready count includes prior publications, unlike `published`, which counts newly published comparisons.
+- Write returned counts to `.tmp/sky-summary.json` and GitHub's job summary. Emit `catchup=true` through the pipeline step output only when `failed=0`, `deferred>0`, and the batch committed at least one assessment. Empty results, a drained backlog, failures, and no progress stop continuation. A drained backlog with no ready comparison gets an explicit unsuitable/unavailable message.
+- After all steps succeed and source-cache saving finishes, dispatch `pipeline.yml` on the same branch using `GH_TOKEN` from `github.token` and Actions write permission. Serialize all Production ingestion runs without canceling active publication. Keep each job's 60-minute timeout; failed dispatch fails the job and leaves committed products intact.
+- Cancel active ingestion to stop catch-up, including any already queued run. Start a new manual run to resume. Every continuation repeats discovery and skips committed assessments, including rejected revisions, so late releases remain discoverable.
+
+Verify continuation decisions for progress, rejected-only batches, failures, no progress, empty discovery, and ready-catalog reruns in [workflow tests](../tests/test_workflow.py). Verify incomplete-week blocking, incremental completion, publication, and idempotency against local Postgres/S3Mock in [atlas tests](../tests/test_atlas.py). On October 12, 2026, live automatic dispatch and publication passed in Production: [run 38193182529](https://github.com/dentolos19/tekong/actions/runs/38193182529) published comparisons at both wavelengths. Asset, API, shared-mask, and headless browser blink checks passed. Full backlog completion remains separate from these verified comparisons.
 
 ## System and operations
 
@@ -151,7 +163,7 @@ Verify hostname conversion and preserved parameters, idle heartbeat cleanup, act
 | Postgres                                                        | Retained `sky` datasets plus `atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks`. |
 | Private S3-compatible bucket `main`, R2 in production           | Immutable source, calibrated FITS, preview, and HiPS assets.                                         |
 
-The Sky Pipeline workflow runs manually or Monday at 00:00 UTC, 08:00 Singapore time. It installs locked dependencies, applies migrations before ingestion, restores and saves public cutout caches, and serializes runs without canceling active publication. A green capped run may have deferred inputs or publish no new comparison.
+The Sky Pipeline workflow starts manually or Monday at 00:00 UTC, 08:00 Singapore time, then automatically catches up deferred source assessments as specified above. It installs locked dependencies, applies migrations before ingestion, restores and saves public cutout caches, and serializes runs without canceling active publication. A green capped run may have deferred inputs or publish no new comparison; inspect `comparisons_ready` for viewer readiness.
 
 The deployment workflow runs on `main` pushes or manual dispatch. `just deploy` validates and uploads all five server settings as Cloudflare secrets, then deploys the Worker. The workflow applies migrations afterward. Direct `just deploy` does not migrate or run ingestion. Database and storage credentials never enter browser code or catalog responses.
 

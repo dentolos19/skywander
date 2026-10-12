@@ -1,6 +1,6 @@
 # 0010: Session-bound pipeline publication
 
-Status: Accepted, implemented locally. Corrected CI execution remains unverified in the recorded validation.
+Status: Accepted. The October 11, 2026 production CI run verified session continuity through source assessment; weekly publication remains unverified.
 Date: 2026-10-11, recorded from the Image Pipeline task.
 Supersedes: None. Refines publication locks in ADRs 0007 and 0008.
 

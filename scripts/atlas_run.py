@@ -97,15 +97,23 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
         weeks.setdefault(week, []).append(revision_id(version, product["source_id"], product["processing_version"]))
     wcs, _ = make_output_wcs(atlas)
     now = datetime.now(UTC)
+    ready_weeks = {}
+    for week, ids in sorted(weeks.items()):
+        if week < atlas["start"] or week + timedelta(days=7) > min(now, atlas["end"]):
+            logger.info("Week %s excluded: incomplete UTC week in the configured range", week.date())
+            continue
+        missing = sum(identity not in rows for identity in ids)
+        logger.info(
+            "Week %s: %s/%s source revisions assessed, %s pending", week.date(), len(ids) - missing, len(ids), missing
+        )
+        if missing:
+            counts["weeks_pending"] += 1
+        else:
+            counts["weeks_complete"] += 1
+            ready_weeks[week] = ids
     for wave in atlas["wavelengths"]:
         ready = []
-        for week, ids in sorted(weeks.items()):
-            if (
-                week < atlas["start"]
-                or week + timedelta(days=7) > min(now, atlas["end"])
-                or not all(identity in rows for identity in ids)
-            ):
-                continue
+        for week, ids in ready_weeks.items():
             preferred = {}
             for row in rows.values():
                 if (
@@ -118,6 +126,7 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
                     preferred[row["source_id"]] = row
             sources = sorted(preferred.values(), key=lambda row: str(row["id"]))
             if not sources:
+                logger.info("Week %s/%s excluded: no accepted contributions", week.date(), wave["id"])
                 continue
             identity = revision_id(
                 version, wave["id"], week.isoformat(), sorted(ids), [str(row["id"]) for row in sources]
@@ -262,6 +271,9 @@ def run_atlas(config, connection, storage, directory, cache):
             "failed",
             "cache_hits",
             "cache_misses",
+            "comparisons_ready",
+            "weeks_complete",
+            "weeks_pending",
         )
     }
     with group_lock(connection, f"atlas/{version}"):
@@ -307,5 +319,8 @@ def run_atlas(config, connection, storage, directory, cache):
         except Exception:
             logger.exception("Atlas publication failed; previous comparisons retained")
             counts["failed"] += 1
+        counts["comparisons_ready"] = connection.execute(
+            "SELECT count(*) AS n FROM sky_comparisons WHERE atlas_version=%s", (version,)
+        ).fetchone()["n"]
     logger.info("Atlas summary: %s", json.dumps(counts, sort_keys=True))
     return counts
