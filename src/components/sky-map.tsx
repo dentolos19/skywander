@@ -1051,26 +1051,28 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           }
         }}
       >
-        <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
-          {pointer
-            ? "Click an object, or press Enter to identify the center. Escape cancels."
-            : "Select a map label or search suggestion to see its details."}
-        </p>
-        {objectMessage && (
-          <p role="status" aria-live="polite" className="px-5 py-4 text-sm">
-            {objectMessage}
+        <ScrollArea className="max-h-[inherit]" type="always">
+          <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
+            {pointer
+              ? "Click an object, or press Enter to identify the center. Escape cancels."
+              : "Select a map label or search suggestion to see its details."}
           </p>
-        )}
-        {object && (!details || mode !== "spherex") && (
-          <SkyObjectDetails
-            key={`${object.name}-${object.ra}-${object.dec}`}
-            object={object}
-            onClose={() => {
-              clearObject();
-              container.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
+          {objectMessage && (
+            <p role="status" aria-live="polite" className="px-5 py-4 text-sm">
+              {objectMessage}
+            </p>
+          )}
+          {object && (!details || mode !== "spherex") && (
+            <SkyObjectDetails
+              key={`${object.name}-${object.ra}-${object.dec}`}
+              object={object}
+              onClose={() => {
+                clearObject();
+                container.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+        </ScrollArea>
       </section>
       <p role="status" className="sr-only">
         {object ? `${object.name} details opened.` : ""}

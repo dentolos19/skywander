@@ -287,13 +287,16 @@
   left: 16px;
   width: min(390px, calc(100% - 32px));
   max-height: calc(100svh - 128px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card);
   color: var(--card-foreground);
   box-shadow: 0 8px 32px #0004;
+}
+.map-objects [data-slot="scroll-area-viewport"] {
+  max-height: inherit;
+  overscroll-behavior: contain;
 }
 .sky-map [data-label-hover] .aladin-catalogCanvas {
   cursor: pointer !important;

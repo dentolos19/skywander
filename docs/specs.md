@@ -44,9 +44,11 @@ Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `s
 - Use `label-layout.ts` for overlap avoidance and text hit targets. Hidden or overlapping labels cannot open details, and active identification takes priority. Preserve click/tap selection without treating pan or pinch as a label selection.
 - Persist the nine categories through `labels`. Expand legacy `objects` into galaxies plus the six former Other categories, and `other` into those six categories. Object selection and open panels remain temporary state.
 - Validate external JSON with Effect Schema. Bound object lookups to 15 seconds and Wikipedia requests to 5 seconds. Omit trace headers on cross-origin requests and abort when the selected object changes or closes. Omit unrelated or disambiguation articles; retain catalog facts when enrichment fails.
-- Keep descriptions, captions, source links, and up to four gallery images in the scrollable details panel. Use a sticky title and close control in the mobile bottom panel.
+- Keep descriptions, captions, source links, and up to four gallery images in the shared shadcn Scroll Area. Constrain its viewport to the desktop and mobile panel height limits, keep the themed vertical scrollbar visible when content overflows, and prevent scroll chaining to the map. Keep the title and close control visible while scrolling. Verify that wheel and keyboard scrolling reach the footer links without a second native scrollbar.
 
 Verify categories and legacy links in [label tests](../tests/labels.test.js), framing in [constellation tests](../tests/constellations.test.js), matching in [suggestion tests](../tests/suggestions.test.js), hit targets in [layout tests](../tests/label-layout.test.js), and provider validation/failure handling in [lookup](../tests/objects.test.js) and [enrichment tests](../tests/object-info.test.js). Browser checks must cover keyboard, touch-sized layouts, scrolling, hidden labels, and selection priority.
+
+On October 15, 2026, local headless Chromium checks at 1280×800 and 390×844 verified the themed object-panel scrollbar, wheel and keyboard scrolling, sticky title and close button, footer access, panel bounds, and Escape focus restoration. Article and image responses used test fixtures. Physical-device touch and production rollout were not checked.
 
 ## Shared URLs and interfaces
 
