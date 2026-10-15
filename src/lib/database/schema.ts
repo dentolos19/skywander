@@ -97,3 +97,17 @@ export const skyBookmarks = pgTable("sky_bookmarks", {
   position: jsonb().$type<{ ra: number; dec: number; fov: number }>().notNull(),
   displayOrder: bigint("display_order", { mode: "number" }).notNull(),
 });
+
+export const skySnapshots = pgTable(
+  "sky_snapshots",
+  {
+    id: uuid().primaryKey(),
+    atlasVersion: text("atlas_version").notNull(),
+    freq: text().notNull(),
+    cutoffAt: timestamp("cutoff_at", { withTimezone: true, mode: "string" }).notNull(),
+    objectPrefix: text("object_prefix").notNull(),
+    metadata: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("sky_snapshot_catalog_idx").on(table.atlasVersion, table.freq, table.cutoffAt)],
+);

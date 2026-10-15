@@ -34,7 +34,8 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0005](0005-wcs-wave-interpolation-for-wavelength.md) | Historical wavelength lookup, superseded by 0007.                                               |
 | [0006](0006-wcs-reprojection-for-alignment.md)        | Historical alignment implementation, superseded by 0007. WCS reprojection remains.              |
 | [0007](0007-automated-sky-catalog.md)                 | Retained observation catalog; default product/schedule superseded by 0008.                      |
-| [0008](0008-weekly-sky-map.md)                        | Persistent sky map and completed-week comparisons.                                              |
+| [0008](0008-weekly-sky-map.md)                        | Persistent sky map; default weekly display superseded by 0012.                                  |
 | [0009](0009-custom-celestial-object-exploration.md)   | Custom object exploration with bundled labels and optional remote lookups.                      |
 | [0010](0010-session-bound-pipeline-publication.md)    | Direct database sessions and idle heartbeats for publication locks.                             |
-| [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.                |
+| [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.               |
+| [0012](0012-latest-valid-sky-snapshots.md)            | Latest-valid-pixel snapshots and a daily timeline slider.                                       |

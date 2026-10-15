@@ -11,6 +11,9 @@ import {
   resourcePath,
   Bookmark,
   ComparisonMetadata,
+  SnapshotMetadata,
+  SnapshotSummary,
+  type MapSnapshot,
   type MapCatalog,
   type MapComparison,
 } from "./map";
@@ -29,9 +32,15 @@ const PairRow = Schema.Struct({
   ),
 });
 const CatalogRow = Schema.Struct({ ...PairRow.fields, atlas_version: Schema.String, created_at: Timestamp });
+const SnapshotRow = Schema.Struct({
+  id: Uuid,
+  freq: Schema.String,
+  object_prefix: Schema.String,
+  metadata: Schema.Struct({ ...SnapshotMetadata.fields, assets: Schema.mutable(Schema.Array(Schema.String)) }),
+});
 
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
-  const [bookmarks, pairs] = yield* Effect.all(
+  const [bookmarks, pairs, snapshots] = yield* Effect.all(
     [
       query(sql`SELECT id,name,position FROM sky_bookmarks ORDER BY display_order,id`, Bookmark),
       query(
@@ -45,6 +54,13 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
     ORDER BY c.atlas_version,c.freq,a.week_start,b.week_start,c.created_at DESC,c.id DESC
     `,
         CatalogRow,
+      ),
+      query(
+        sql`SELECT DISTINCT ON (s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date) s.id,s.freq,
+            to_char(s.cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff_at,
+            (s.metadata->'coverage'->>'atlas_fraction')::float8 AS coverage
+            FROM sky_snapshots s ORDER BY s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date,s.created_at DESC,s.id DESC`,
+        SnapshotSummary,
       ),
     ],
     { concurrency: "unbounded" },
@@ -69,6 +85,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
   return {
     bookmarks: bookmarks.length ? bookmarks : BOOKMARKS,
     wavelengths: WAVELENGTHS,
+    snapshots: snapshots.sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at)),
     comparisons: neighboring.map((row) => ({
       id: row.id,
       freq: row.freq,
@@ -80,6 +97,39 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
       coverage: row.metadata.coverage.atlas_fraction,
     })),
   };
+});
+
+const snapshotRow = Effect.fn("snapshotRow")(function* (id: string) {
+  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
+    Effect.mapError(() => new SkyDataError({ message: "Invalid snapshot ID.", status: 400 })),
+  );
+  const [row] = yield* query(
+    sql`SELECT id,freq,object_prefix,metadata FROM sky_snapshots WHERE id=${id}::uuid`,
+    SnapshotRow,
+  );
+  if (!row) return yield* new SkyDataError({ message: "This sky snapshot is not available.", status: 404 });
+  return row;
+});
+
+export const getMapSnapshot = Effect.fn("getMapSnapshot")(function* (id: string) {
+  const row = yield* snapshotRow(id);
+  const { assets: _assets, ...metadata } = row.metadata;
+  return { ...metadata, id: row.id, freq: row.freq, layer: `/api/sky/tiles/${id}` } satisfies MapSnapshot;
+});
+
+export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (id: string, path: string) {
+  if (!resourcePath("a", path)) return yield* new SkyDataError({ message: "Invalid map resource.", status: 404 });
+  const row = yield* snapshotRow(id);
+  if (
+    !/^atlas\/[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
+    !row.object_prefix.endsWith(`/snapshots/${row.id}`)
+  )
+    return yield* new SkyDataError({ message: "Invalid map assets.", status: 503 });
+  if (!row.metadata.assets.includes(`a/${path}`)) {
+    if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
+    return yield* new SkyDataError({ message: "Map resource was not published.", status: 404 });
+  }
+  return `${row.object_prefix}/a/${path}`;
 });
 
 export const getMapComparison = Effect.fn("getMapComparison")(function* (id: string) {

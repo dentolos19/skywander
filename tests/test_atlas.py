@@ -203,7 +203,7 @@ class AtlasIntegration(unittest.TestCase):
             storage = storage_client()
             if not storage.meta.endpoint_url.startswith(("http://127.0.0.1:", "http://localhost:")):
                 self.fail("Atlas integration fixtures require local S3Mock")
-            for table in ("atlas_sources", "sky_mosaics", "sky_comparisons", "sky_bookmarks"):
+            for table in ("atlas_sources", "sky_mosaics", "sky_comparisons", "sky_bookmarks", "sky_snapshots"):
                 connection.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
             def fetch(product, path, region, **kwargs):

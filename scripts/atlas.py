@@ -224,7 +224,7 @@ def compare(a, b, patch_size=256):
 def write_arrays(path, arrays, wcs):
     header = wcs.to_header()
     hdus = [fits.PrimaryHDU()]
-    for key in ARRAYS:
+    for key in arrays:
         hdu = fits.CompImageHDU(
             arrays[key], header=header, name=key.upper(), compression_type="GZIP_2", quantize_level=0
         )
@@ -232,6 +232,10 @@ def write_arrays(path, arrays, wcs):
             hdu.header["BUNIT"] = "MJy/sr"
         if key in ("wavelength", "bandwidth"):
             hdu.header["BUNIT"] = "um"
+        if key == "observed_at":
+            hdu.header["BUNIT"] = "s"
+            hdu.header["TIMESYS"] = "UTC"
+            hdu.header["MJDREF"] = 40587.0
         hdus.append(hdu)
     hdus.append(
         fits.CompImageHDU(

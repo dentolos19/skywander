@@ -1,6 +1,6 @@
 # 0008: One persistent sky map with weekly comparisons
 
-Status: Accepted. Explicit individual-observation links remain supported.
+Status: Superseded in part by [0012](0012-latest-valid-sky-snapshots.md) for the default map display. Spherical navigation, bookmarks, reference imagery, and retained comparison products remain.
 Date: Documentation revised 2026-10-11; local bootstrap was recorded on 2026-10-09.
 Supersedes: Default individual-observation product and rollout schedule in [ADR 0007](0007-automated-sky-catalog.md).
 

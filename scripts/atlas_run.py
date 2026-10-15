@@ -26,6 +26,7 @@ from inspect_fits import fetch_fits
 from psycopg.types.json import Jsonb
 from publish import download_reference, upload_file
 from render_preview import brightness_scale
+from snapshots import build_snapshots
 
 logger = logging.getLogger("run")
 
@@ -274,6 +275,8 @@ def run_atlas(config, connection, storage, directory, cache):
             "comparisons_ready",
             "weeks_complete",
             "weeks_pending",
+            "snapshots",
+            "snapshots_ready",
         )
     }
     with group_lock(connection, f"atlas/{version}"):
@@ -315,9 +318,10 @@ def run_atlas(config, connection, storage, directory, cache):
                 logger.exception("Atlas assessment failed for %s", product["source_id"])
                 counts["failed"] += 1
         try:
+            build_snapshots(connection, storage, atlas, version, products, directory, counts)
             build_weeks(connection, storage, atlas, version, products, directory, counts)
         except Exception:
-            logger.exception("Atlas publication failed; previous comparisons retained")
+            logger.exception("Atlas publication failed; previous products retained")
             counts["failed"] += 1
         counts["comparisons_ready"] = connection.execute(
             "SELECT count(*) AS n FROM sky_comparisons WHERE atlas_version=%s", (version,)

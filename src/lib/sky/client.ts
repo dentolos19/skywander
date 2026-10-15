@@ -28,7 +28,7 @@ export const preload = Effect.fn("preload")(
   Effect.mapError(
     () =>
       new SkyDataError({
-        message: "A comparison image could not be loaded. Please try again.",
+        message: "A sky image could not be loaded. Please try again.",
         status: 503,
       }),
   ),

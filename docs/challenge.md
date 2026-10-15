@@ -71,3 +71,5 @@ The team still needs to:
 ## Sources
 
 - [Official Planet X and SPHEREx Challenge](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/), published September 17, 2026.
+
+The current map displays the latest valid SPHEREx image at each position, with a date slider for historical cumulative views. These maps mix exposure times and do not establish motion. Retained pair APIs remain available. See [ADR 0012](adr/0012-latest-valid-sky-snapshots.md).

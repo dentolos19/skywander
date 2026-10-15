@@ -20,7 +20,7 @@
 - The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See the [observation catalog specification](specs.md#observation-catalog-and-source-contracts) for the contract and [ADR 0007](adr/0007-automated-sky-catalog.md) for its rationale.
 - Catalog rows store private object keys. Upload all assets before publishing the row.
 - `candidates` is an empty list for the October prototype. Do not fabricate detections.
-- Weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
+- The map uses immutable cumulative snapshots with per-pixel observation times, latest-valid replacement, and a daily cutoff slider. Never fill absent data with fabricated pixels or later observations. Retained weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
 - Keep `frameA`/`frameB` observation links and legacy `labels=objects`/`labels=other` links compatible when changing viewer contracts.
 - Python publication holds session advisory locks through one direct database session. Keep idle sessions active; a lost session must fail the run without reconnecting and losing its locks.
 

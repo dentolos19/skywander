@@ -36,11 +36,11 @@ test("effects are lazy and interrupted database queries close their connection",
   expect(end).toHaveBeenCalledWith({ timeout: 5 });
 });
 
-test("a failed parallel catalog query interrupts its sibling and closes both connections", async () => {
+test("a failed parallel catalog query interrupts its siblings and closes all connections", async () => {
   execute.mockRejectedValueOnce(new Error("private connection details"));
   execute.mockImplementationOnce(() => new Promise(() => {}));
   await expect(run(getMapCatalog())).rejects.toThrow("temporarily unavailable");
-  expect(end).toHaveBeenCalledTimes(2);
+  expect(end).toHaveBeenCalledTimes(3);
 });
 
 test("malformed database rows fail validation after the connection closes", async () => {
