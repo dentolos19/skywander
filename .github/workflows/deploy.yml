@@ -1,14 +1,12 @@
-name: Deployment and Atlas Pipeline
+name: Cloudflare Deployment
 on:
   push:
     branches:
       - main
-  schedule:
-    - cron: 0 0 * * 1
   workflow_dispatch:
     inputs:
-      pipeline_only:
-        description: Run ingestion without deploying the Worker
+      generate:
+        description: Generate Only
         default: false
         required: false
         type: boolean
@@ -16,14 +14,12 @@ permissions:
   actions: write
   contents: read
 concurrency:
-  # Retain the former ingestion group during workflow consolidation.
-  group: Sky Pipeline
-  cancel-in-progress: false
-  queue: max
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
 jobs:
   deploy:
     name: Deploy Worker
-    if: github.event_name != 'schedule' && !inputs.pipeline_only
+    if: ${{ !inputs.generate }}
     environment: Production
     runs-on: ubuntu-latest
     env:
@@ -46,10 +42,16 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Cache Bun Dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.0.1
         with:
-          python-version: "3.13"
           enable-cache: true
 
       - name: Setup Just
@@ -79,6 +81,13 @@ jobs:
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun Dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.0.1
@@ -123,4 +132,4 @@ jobs:
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f pipeline_only=true
+        run: gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true

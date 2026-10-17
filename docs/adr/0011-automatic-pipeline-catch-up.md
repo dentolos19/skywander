@@ -2,6 +2,7 @@
 
 Status: Accepted. Automatic continuation and comparisons at both wavelengths verified in Production on 2026-10-12. The custom job timeout is superseded by [ADR 0012](0012-workflow-timeouts.md); the other decisions remain accepted.
 Date: 2026-10-12
+Current input and cancellation policy: [ADR 0019](0019-replace-active-workflows.md).
 Workflow amendment: [ADR 0015](0015-combined-release-workflow.md) moves continuation to `deploy.yml` with a pipeline-only input and a separate ingestion job.
 Supersedes: None. Extends the ingestion operations for [ADR 0008](0008-weekly-sky-map.md).
 

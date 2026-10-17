@@ -44,3 +44,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0015](0015-combined-release-workflow.md)             | Combined deployment/ingestion workflow and CI-safe local services.                              |
 | [0016](0016-strict-storage-buckets.md)                | Strict bucket routing following the requested remote data reset.                                |
 | [0017](0017-root-atlas-keys.md) | Atlas version directories at the bucket root, with existing objects and references moved together. |
+| [0018](0018-event-driven-ingestion.md) | Push/manual ingestion without a schedule, retaining catch-up and reusable caches. |
+| [0019](0019-replace-active-workflows.md) | Generation-only dispatch with `generate=true` and cancellation of active workflow runs. |

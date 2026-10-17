@@ -67,16 +67,16 @@ class WorkflowTests(unittest.TestCase):
         workflow = yaml.load((ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader)
         self.assertFalse((ROOT / ".github/workflows/pipeline.yml").exists())
         self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
-        self.assertEqual(workflow["on"]["schedule"], [{"cron": "0 0 * * 1"}])
-        pipeline_only = workflow["on"]["workflow_dispatch"]["inputs"]["pipeline_only"]
-        self.assertEqual(pipeline_only["type"], "boolean")
-        self.assertEqual(pipeline_only["default"], "false")
+        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertEqual(set(workflow["on"]["workflow_dispatch"]["inputs"]), {"generate"})
+        generate_input = workflow["on"]["workflow_dispatch"]["inputs"]["generate"]
+        self.assertEqual(generate_input["type"], "boolean")
+        self.assertEqual(generate_input["default"], "false")
         self.assertEqual(workflow["permissions"], {"actions": "write", "contents": "read"})
-        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
-        self.assertEqual(workflow["concurrency"]["group"], "Sky Pipeline")
-        self.assertEqual(workflow["concurrency"]["queue"], "max")
+        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
+        self.assertEqual(workflow["concurrency"]["group"], "${{ github.workflow }}")
         deploy = workflow["jobs"]["deploy"]
-        self.assertEqual(deploy["if"], "github.event_name != 'schedule' && !inputs.pipeline_only")
+        self.assertEqual(deploy["if"], "${{ !inputs.generate }}")
         self.assertEqual(deploy["environment"], "Production")
         self.assertNotIn("timeout-minutes", deploy)
         self.assertIn("just deploy", [step.get("run") for step in deploy["steps"]])
@@ -88,6 +88,19 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(job["environment"], "Production")
         self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
         self.assertNotIn("timeout-minutes", job)
+        for current in (deploy, job):
+            dependency_cache = next(step for step in current["steps"] if step["name"] == "Cache Bun Dependencies")
+            self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
+            self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
+            self.assertEqual(
+                dependency_cache["with"]["key"],
+                "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
+            )
+            self.assertEqual(dependency_cache["with"]["restore-keys"], "bun-${{ runner.os }}-${{ runner.arch }}-")
+            setup_uv = next(step for step in current["steps"] if step["name"] == "Setup uv")
+            self.assertEqual(setup_uv["with"]["enable-cache"], "true")
+            install = next(step for step in current["steps"] if step.get("run") in ("just install", "just deploy"))
+            self.assertLess(current["steps"].index(dependency_cache), current["steps"].index(install))
         steps = job["steps"]
         migrate = next(step for step in steps if step["name"] == "Migrate Database")
         pipeline = next(step for step in steps if step.get("id") == "pipeline")
@@ -96,11 +109,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
         cache = next(step for step in steps if step.get("id") == "source-cache")
         self.assertEqual(cache["with"]["path"].splitlines(), [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"])
+        self.assertEqual(
+            cache["with"]["key"],
+            "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}",
+        )
+        self.assertEqual(cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-")
+        self.assertLess(steps.index(cache), steps.index(pipeline))
+        save = next(step for step in steps if step["name"] == "Save Cutouts")
+        self.assertEqual(save["uses"], "actions/cache/save@v4")
+        self.assertEqual(save["with"]["path"], cache["with"]["path"])
+        self.assertEqual(save["with"]["key"], "${{ steps.source-cache.outputs.cache-primary-key }}")
+        self.assertLess(steps.index(pipeline), steps.index(save))
         continuation = steps[-1]
         self.assertEqual(continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'")
-        self.assertEqual(
-            continuation["run"], 'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f pipeline_only=true'
-        )
+        self.assertEqual(continuation["run"], 'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true')
         self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(steps[-2]["name"], "Save Cutouts")
         self.assertEqual(steps[-2]["if"], "always() && !cancelled() && steps.source-cache.outcome == 'success'")

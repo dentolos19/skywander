@@ -45,7 +45,7 @@ One execution of discovery, source assessment, calibration, rendering, and publi
 **Catch-up**:
 Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a ready weekly comparison.
 
-`deploy.yml` has separate deployment and ingestion jobs. Push/manual releases deploy first; Monday and `pipeline_only=true` runs only ingest. Catch-up selects pipeline-only runs. The shared publication queue preserves active and pending runs. Local Justfile commands start required services; `CI=true` skips Compose.
+`deploy.yml` has separate deployment and ingestion jobs. Every `main` push and manual release deploys first, then ingests. Manual `generate=true` runs only ingest; there is no scheduled trigger. Both jobs reuse Bun and uv dependency caches, and ingestion restores/saves the verified source cache before catch-up. Catch-up selects generation-only runs. The workflow-name concurrency group cancels active runs when newer runs start; its default queue can replace older pending runs. Local Justfile commands start required services; `CI=true` skips Compose.
 
 **Cutout**:
 A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.
