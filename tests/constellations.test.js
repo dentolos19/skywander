@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-const { CONSTELLATION_LINES } = await import("../src/lib/sky/constellations");
-const { SKY_LABELS } = await import("../src/lib/sky/labels");
+const { CONSTELLATION_LINES } = await import("../src/lib/atlas/constellations");
+const { ATLAS_LABELS } = await import("../src/lib/atlas/labels");
 
 const allPaths = Object.values(CONSTELLATION_LINES).flat();
 const angularDistanceDegrees = ([raA, decA], [raB, decB]) => {
@@ -29,7 +29,7 @@ test("keeps coordinates finite and converts longitude into right ascension range
 });
 
 test("Orion line endpoints meet the named-star catalog within 0.1 degrees", () => {
-  const knownStars = SKY_LABELS.stars.map(([name, ra, dec]) => ({ name, point: [ra, dec] }));
+  const knownStars = ATLAS_LABELS.stars.map(([name, ra, dec]) => ({ name, point: [ra, dec] }));
   const endpoints = CONSTELLATION_LINES.Ori.flatMap((path) => [path[0], path.at(-1)]);
   const joinedStars = knownStars.filter(({ point }) =>
     endpoints.some((endpoint) => angularDistanceDegrees(endpoint, point) <= 0.1),

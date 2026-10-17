@@ -189,7 +189,7 @@ class AtlasTest(unittest.TestCase):
             np.testing.assert_array_equal(indices // 512**2, pixel)
 
 
-@unittest.skipUnless(os.getenv("SKY_INTEGRATION") == "1", "Requires local Postgres and S3Mock")
+@unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres and S3Mock")
 class AtlasIntegration(unittest.TestCase):
     def test_publication_failure_late_revision_and_idempotency(self):
         with connect(os.environ["DATABASE_URL"]) as connection, tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
@@ -204,7 +204,7 @@ class AtlasIntegration(unittest.TestCase):
             storage = storage_client()
             if not storage.meta.endpoint_url.startswith(("http://127.0.0.1:", "http://localhost:")):
                 self.fail("Atlas integration fixtures require local S3Mock")
-            key = f"atlas/{atlas_version(config['atlas'])}/{directory.name}/legacy.fits"
+            key = f"{atlas_version(config['atlas'])}/{directory.name}/legacy.fits"
             path = directory / "reference.fits"
             try:
                 storage.put_object(Bucket="main", Key=key, Body=b"legacy")
@@ -252,9 +252,17 @@ class AtlasIntegration(unittest.TestCase):
                 self.assertEqual(first["comparisons_ready"], 1)
                 self.assertEqual(reads.call_count, 3)
                 row = connection.execute("SELECT * FROM atlas_comparisons").fetchone()
+                prefix = f"{atlas_version(config['atlas'])}/"
+                self.assertEqual(row["object_prefix"], f"{prefix}comparisons/{row['id']}")
+                for item in connection.execute("SELECT object_key FROM atlas_mosaics"):
+                    self.assertTrue(item["object_key"].startswith(f"{prefix}weeks/"))
                 for relative in row["metadata"]["assets"]:
                     storage.head_object(Bucket="atlas", Key=f"{row['object_prefix']}/{relative}")
                 for source in connection.execute("SELECT metadata FROM atlas_sources"):
+                    self.assertTrue(source["metadata"]["source_key"].startswith(f"{prefix}sources/"))
+                    for group in source["metadata"]["groups"].values():
+                        if group["status"] == "accepted":
+                            self.assertTrue(group["key"].startswith(f"{prefix}sources/"))
                     storage.head_object(Bucket="atlas", Key=source["metadata"]["source_key"])
                     self.assertIsInstance(source["metadata"]["fits_headers"]["IMAGE"], list)
                 second = run_atlas(config, connection, storage, directory, directory / "cache")
@@ -309,7 +317,7 @@ class AtlasIntegration(unittest.TestCase):
                     self.assertEqual(result["rejected"], 1)
                     self.assertEqual(result["published"], 1)
                 self.assertEqual(connection.execute("SELECT count(*) AS n FROM atlas_comparisons").fetchone()["n"], 4)
-            prefix = f"atlas/{atlas_version(config['atlas'])}/"
+            prefix = f"{atlas_version(config['atlas'])}/"
             for page in storage.get_paginator("list_objects_v2").paginate(Bucket="atlas", Prefix=prefix):
                 for item in page.get("Contents", []):
                     storage.delete_object(Bucket="atlas", Key=item["Key"])

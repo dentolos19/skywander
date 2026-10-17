@@ -1,6 +1,6 @@
 import type { Aladin } from "aladin-lite";
 
-import { SKY_LABELS } from "./labels";
+import { ATLAS_LABELS } from "./labels";
 import { LABEL_KINDS, type MapSearch } from "./map";
 
 type LabelKind = MapSearch["labels"][number];
@@ -27,7 +27,7 @@ export function labelLayout(
     "stars",
   ] as const) {
     if (!enabled.has(kind)) continue;
-    const labels = SKY_LABELS[kind];
+    const labels = ATLAS_LABELS[kind];
     for (let index = 0; index < labels.length; index++) {
       const [name, ra, dec] = labels[index];
       let point: [number, number] | null;

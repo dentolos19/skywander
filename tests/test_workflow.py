@@ -43,7 +43,7 @@ class WorkflowTests(unittest.TestCase):
                     summary.write_text("Previous summary.\n")
                     report(counts, directory)
                     self.assertEqual(output.read_text(), f"previous=value\ncatchup={str(expected).lower()}\n")
-                    self.assertEqual(json.loads((directory / "sky-summary.json").read_text()), counts)
+                    self.assertEqual(json.loads((directory / "atlas-summary.json").read_text()), counts)
                     self.assertIn("Previous summary.", summary.read_text())
                     self.assertIn(f"| deferred | {counts['deferred']} |", summary.read_text())
                     if counts["failed"]:
@@ -95,7 +95,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(migrate), steps.index(pipeline))
         self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
         cache = next(step for step in steps if step.get("id") == "source-cache")
-        self.assertEqual(cache["with"]["path"].splitlines(), [".tmp/sky-cache/*.fits", ".tmp/sky-cache/*.sha256"])
+        self.assertEqual(cache["with"]["path"].splitlines(), [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"])
         continuation = steps[-1]
         self.assertEqual(continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'")
         self.assertEqual(
@@ -138,7 +138,7 @@ class WorkflowTests(unittest.TestCase):
                         if ci != "true":
                             if recipe != "decompose":
                                 expected.append("docker compose up --detach --wait")
-                            if recipe in ("decompose", "start", "generate"):
+                            if recipe in ("decompose", "start", "generate", "migrate", "test"):
                                 expected.append("docker compose down")
                         self.assertEqual(docker, expected)
 

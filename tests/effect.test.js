@@ -7,15 +7,15 @@ import { FetchHttpClient } from "effect/http";
 import { database, end, execute, run } from "./database";
 
 const { query } = await import("../src/lib/database/database.server");
-const { getJson, preload } = await import("../src/lib/sky/client");
-const { SkyDataError } = await import("../src/lib/sky/errors");
-const { readSkyObject, SkyStorage, parseSkyManifest } = await import("../src/lib/sky/manifest.server");
-const { getMapCatalog } = await import("../src/lib/sky/map.server");
-const { runResponse, skyRuntime } = await import("../src/lib/sky/runtime.server");
-const { decodeSelection, parseSelection } = await import("../src/lib/sky/selection");
-const { SkyPage } = await import("../src/lib/sky/types");
+const { getJson, preload } = await import("../src/lib/atlas/client");
+const { AtlasDataError } = await import("../src/lib/atlas/errors");
+const { readAtlasObject, AtlasStorage, parseAtlasManifest } = await import("../src/lib/atlas/manifest.server");
+const { getMapCatalog } = await import("../src/lib/atlas/map.server");
+const { runResponse, atlasRuntime } = await import("../src/lib/atlas/runtime.server");
+const { decodeSelection, parseSelection } = await import("../src/lib/atlas/selection");
+const { AtlasPage } = await import("../src/lib/atlas/types");
 const originalBitmap = globalThis.createImageBitmap;
-afterAll(() => skyRuntime.dispose());
+afterAll(() => atlasRuntime.dispose());
 
 afterEach(() => {
   execute.mockReset();
@@ -50,7 +50,7 @@ test("malformed database rows fail validation after the connection closes", asyn
   const error = await run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))).catch(
     (error) => error,
   );
-  expect(error).toBeInstanceOf(SkyDataError);
+  expect(error).toBeInstanceOf(AtlasDataError);
   expect(error.status).toBe(502);
   expect(end).toHaveBeenCalledTimes(1);
 });
@@ -68,11 +68,11 @@ test("selection schemas retain empty parameter handling and reject invalid pairs
   const response = await runResponse(decodeSelection({ frameA: "unsafe" }).pipe(Effect.map(Response.json)));
   expect(response.status).toBe(400);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(await response.json()).toEqual({ error: "Invalid sky selection." });
+  expect(await response.json()).toEqual({ error: "Invalid atlas selection." });
 });
 
 test("HTTP errors retain domain status codes and unexpected defects stay private", async () => {
-  const known = await runResponse(Effect.fail(new SkyDataError({ message: "Observation missing.", status: 404 })));
+  const known = await runResponse(Effect.fail(new AtlasDataError({ message: "Observation missing.", status: 404 })));
   expect(known.status).toBe(404);
   const unexpected = await runResponse(Effect.die(new Error("private storage credentials")));
   expect(unexpected.status).toBe(503);
@@ -82,7 +82,7 @@ test("HTTP errors retain domain status codes and unexpected defects stay private
 test("storage can be substituted without opening a network connection", async () => {
   const read = mock((key) => Effect.succeed(new Response(key)));
   const response = await runResponse(
-    readSkyObject("sky/test/preview.png").pipe(Effect.provideService(SkyStorage, { read })),
+    readAtlasObject("sky/test/preview.png").pipe(Effect.provideService(AtlasStorage, { read })),
   );
   expect(await response.text()).toBe("sky/test/preview.png");
   expect(read).toHaveBeenCalledWith("sky/test/preview.png");
@@ -92,7 +92,7 @@ test("browser HTTP responses are schema checked and failures retain the UI messa
   const fetch = mock(async () => Response.json({ observations: [], nextCursor: null }));
   const load = () =>
     Effect.runPromise(
-      getJson(SkyPage, "https://example.test/observations", "Try again.").pipe(
+      getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
         Effect.provideService(FetchHttpClient.Fetch, fetch),
       ),
     );
@@ -110,7 +110,7 @@ test("interrupting browser requests aborts fetch", async () => {
     return new Promise(() => {});
   });
   const fiber = Effect.runFork(
-    getJson(SkyPage, "https://example.test/observations", "Try again.").pipe(
+    getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
       Effect.provideService(FetchHttpClient.Fetch, fetch),
     ),
   );
@@ -131,8 +131,8 @@ test("preloaded image bitmaps close after decoding", async () => {
 });
 
 test("invalid manifests fail in the typed error channel", async () => {
-  const error = await Effect.runPromise(parseSkyManifest({ version: "1", frames: [] })).catch((error) => error);
-  expect(error).toBeInstanceOf(SkyDataError);
+  const error = await Effect.runPromise(parseAtlasManifest({ version: "1", frames: [] })).catch((error) => error);
+  expect(error).toBeInstanceOf(AtlasDataError);
   expect(error.status).toBe(502);
 });
 

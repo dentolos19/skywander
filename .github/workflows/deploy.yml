@@ -1,4 +1,4 @@
-name: Deployment and Sky Pipeline
+name: Deployment and Atlas Pipeline
 on:
   push:
     branches:
@@ -62,7 +62,7 @@ jobs:
         run: just migrate
 
   generate:
-    name: Generate Sky
+    name: Generate Atlas
     needs: deploy
     if: ${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
     environment: Production
@@ -100,10 +100,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            .tmp/sky-cache/*.fits
-            .tmp/sky-cache/*.sha256
-          key: sky-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: sky-cutouts-v1-${{ runner.os }}-
+            .tmp/atlas-cache/*.fits
+            .tmp/atlas-cache/*.sha256
+          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: atlas-cutouts-v1-${{ runner.os }}-
 
       - name: Run Pipeline
         id: pipeline
@@ -114,8 +114,8 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            .tmp/sky-cache/*.fits
-            .tmp/sky-cache/*.sha256
+            .tmp/atlas-cache/*.fits
+            .tmp/atlas-cache/*.sha256
           key: ${{ steps.source-cache.outputs.cache-primary-key }}
 
       - name: Continue Catch-Up

@@ -1,4 +1,4 @@
-"""Developer-defined sky regions and stable processing identities."""
+"""Developer-defined atlas regions and stable processing identities."""
 
 import hashlib
 import json

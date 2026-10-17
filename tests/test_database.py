@@ -22,17 +22,20 @@ from psycopg.pq import TransactionStatus
 class DatabaseTests(unittest.TestCase):
     def test_neon_direct_endpoint(self):
         for host, expected in (
-            ("ep-sky-pooler.us-east-1.aws.neon.tech", "ep-sky.us-east-1.aws.neon.tech"),
-            ("ep-sky.us-east-1.aws.neon.tech", "ep-sky.us-east-1.aws.neon.tech"),
+            ("ep-atlas-pooler.us-east-1.aws.neon.tech", "ep-atlas.us-east-1.aws.neon.tech"),
+            ("ep-atlas.us-east-1.aws.neon.tech", "ep-atlas.us-east-1.aws.neon.tech"),
             ("pooler.example.com", "pooler.example.com"),
-            ("ep-sky-pooler.us-east-1.aws.neon.tech.example.com", "ep-sky-pooler.us-east-1.aws.neon.tech.example.com"),
+            (
+                "ep-atlas-pooler.us-east-1.aws.neon.tech.example.com",
+                "ep-atlas-pooler.us-east-1.aws.neon.tech.example.com",
+            ),
             ("127.0.0.1", "127.0.0.1"),
         ):
             with self.subTest(host=host), patch("psycopg.Connection.connect") as factory:
-                connect(f"postgresql://user:password@{host}:5432/sky?sslmode=require&connect_timeout=10")
+                connect(f"postgresql://user:password@{host}:5432/atlas?sslmode=require&connect_timeout=10")
                 params = conninfo_to_dict(factory.call_args.args[0])
                 self.assertEqual(params["host"], expected)
-                self.assertEqual(params["dbname"], "sky")
+                self.assertEqual(params["dbname"], "atlas")
                 self.assertEqual(params["password"], "password")
                 self.assertEqual(params["sslmode"], "require")
                 self.assertEqual(params["connect_timeout"], "10")
@@ -79,7 +82,7 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(connection.execute.call_count, 1)
 
 
-@unittest.skipUnless(os.getenv("SKY_INTEGRATION") == "1", "Requires local Postgres")
+@unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class DatabaseIntegration(unittest.TestCase):
     def setUp(self):
         self.url = os.environ["DATABASE_URL"]

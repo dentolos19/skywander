@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { getMapCatalog } from "#/lib/sky/map.server";
-import { runResponse } from "#/lib/sky/runtime.server";
+import { getMapCatalog } from "#/lib/atlas/map.server";
+import { runResponse } from "#/lib/atlas/runtime.server";
 
 export const Route = createFileRoute("/api/sky/map/catalog")({
   server: {

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { SkyMetadata } from "#/lib/sky/types";
+import type { AtlasMetadata } from "#/lib/atlas/types";
 
 export const atlasObservation = pgTable(
   "atlas_observations",
@@ -22,7 +22,7 @@ export const atlasObservation = pgTable(
     sourceKey: text("source_key"),
     alignedKey: text("aligned_key"),
     previewKey: text("preview_key"),
-    metadata: jsonb().$type<SkyMetadata>().notNull(),
+    metadata: jsonb().$type<AtlasMetadata>().notNull(),
     rejectionReason: text("rejection_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },

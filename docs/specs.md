@@ -10,6 +10,8 @@ ADRs explain what approach we chose and why. This specification describes how th
 
 ## Atlas viewer
 
+Implementation identifiers use Atlas terminology: feature modules live in `src/lib/atlas/`, components use `Atlas` names, and CSS/DOM identifiers use `atlas-`. Existing URLs, observation keys, standard HiPS names, and historical records follow the [compatibility exceptions](standards.md#atlas-naming). Pipeline diagnostics and temporary work paths use atlas names without changing processing identities or database schema.
+
 - Open in Free Exploration on a persistent Aladin Lite 3.8.2 ICRS map with a static DSS2 Color reference background. Pan, zoom, grid, search, identification, and label layers remain usable without a SPHEREx catalog.
 - Switch between Free Exploration and SPHEREx Analysis from the main menu without changing the camera. Exploration hides weekly imagery, coverage outlines, analysis controls, comparison evidence, and the timeline, and skips or cancels comparison requests. Returning to analysis leaves blinking paused.
 - Keep search beside the menu. Put Layers at the bottom-left and Analysis beside it only in SPHEREx Analysis. Analysis opens region bookmarks, wavelength, and period controls. A region changes the camera while preserving the comparison and wavelength.
@@ -38,7 +40,7 @@ Implement [ADR 0001](adr/0001-no-automated-detection-for-october.md) with `candi
 
 ### Object exploration modules and validation
 
-Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `src/components/sky-map.tsx` and `src/components/sky-object-details.tsx`. Keep bundled coordinates and categories in `src/lib/sky/labels.ts`, constellation names and figures in `constellations.ts`, suggestion matching in `suggestions.ts`, CDS Sesame/SIMBAD lookups in `objects.ts`, and Wikipedia enrichment in `object-info.ts`, all under `src/lib/sky/`.
+Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `src/components/atlas-map.tsx` and `src/components/atlas-object-details.tsx`. Keep bundled coordinates and categories in `src/lib/atlas/labels.ts`, constellation names and figures in `constellations.ts`, suggestion matching in `suggestions.ts`, CDS Sesame/SIMBAD lookups in `objects.ts`, and Wikipedia enrichment in `object-info.ts`, all under `src/lib/atlas/`.
 
 - Pin d3-celestial data to commit `7e720a3de062059d4c5400a379146a601d9010e0` and retain `public/licenses/celestial-BSD-3-Clause.txt`. Serpens has separate Caput/Cauda label positions.
 - Use `label-layout.ts` for overlap avoidance and text hit targets. Hidden or overlapping labels cannot open details, and active identification takes priority. Preserve click/tap selection without treating pan or pinch as a label selection.
@@ -100,9 +102,9 @@ sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/aligned.fits
 sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/preview-<sha256>.png
 ```
 
-Cache completed source cutouts and SHA-256 hashes in `.tmp/sky-cache/`. Keys include source identity, detector, upstream revision/URL, geometry, collection, pixel scale, and pipeline version. Verify size and hash on hits; discard corrupt or incomplete entries. Protect reads, writes, and least-recently-used eviction with a filesystem lock and cap FITS retention at 2 GiB. Restore/save only public cutouts and hashes in GitHub Actions. Rerun complete discovery to find late releases rather than caching search results.
+Cache completed source cutouts and SHA-256 hashes in `.tmp/atlas-cache/`. Keys include source identity, detector, upstream revision/URL, geometry, collection, pixel scale, and pipeline version. Verify size and hash on hits; discard corrupt or incomplete entries. Protect reads, writes, and least-recently-used eviction with a filesystem lock and cap FITS retention at 2 GiB. Restore/save only public cutouts and hashes in GitHub Actions. Rerun complete discovery to find late releases rather than caching search results.
 
-Verify native calibration tables, rotated cutouts, validity interpolation, persistent reference/brightness settings, compatible pair selection, late releases, retries, publication failures, and rerun idempotency in [pipeline tests](../tests/test_pipeline.py) and [viewer catalog tests](../tests/sky.test.js). [Cache tests](../tests/test_cache.py) cover reuse, identity changes, corruption, incomplete downloads, and eviction. [Effect tests](../tests/effect.test.js) cover resource cleanup and response validation. See [the operational guide](../scripts/README.md) for full configuration and commands.
+Verify native calibration tables, rotated cutouts, validity interpolation, persistent reference/brightness settings, compatible pair selection, late releases, retries, publication failures, and rerun idempotency in [pipeline tests](../tests/test_pipeline.py) and [viewer catalog tests](../tests/atlas.test.js). [Cache tests](../tests/test_cache.py) cover reuse, identity changes, corruption, incomplete downloads, and eviction. [Effect tests](../tests/effect.test.js) cover resource cleanup and response validation. See [the operational guide](../scripts/README.md) for full configuration and commands.
 
 ### Weekly atlas and HiPS contracts
 
@@ -118,14 +120,14 @@ Implement [ADR 0008](adr/0008-weekly-sky-map.md) through `scripts/atlas.py`, `sc
 Store these atlas keys in bucket `atlas`, separately from retained `sky/` and `spherex/` products in `main`:
 
 ```text
-atlas/<version>/sources/<assessment-id>/source.fits
-atlas/<version>/sources/<assessment-id>/<wavelength>/fragment.fits
-atlas/<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/properties
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder<3-to-6>/Dir<directory>/Npix<pixel>.png
+<version>/sources/<assessment-id>/source.fits
+<version>/sources/<assessment-id>/<wavelength>/fragment.fits
+<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
+<version>/comparisons/<comparison-id>/<a-or-b>/properties
+<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
+<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
+<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
+<version>/comparisons/<comparison-id>/<a-or-b>/Norder<3-to-6>/Dir<directory>/Npix<pixel>.png
 ```
 
 Load Aladin only after browser mount. Start at RA 270°, Dec 66.5607°, field of view 3.6°; bookmarks frame 0.6°. Check and preload both comparison pyramids before blinking, render progressive HiPS levels, and reuse loaded layers when returning to the same pair. Decode the coverage mask once per comparison. Run independent catalog queries concurrently and update camera URLs/approximate viewport coverage after a 100 ms pause in movement. Calculate viewport coverage only while comparison details are visible. Keep navigation usable through missing catalog data or imagery. Hide the native logo and reticle while retaining About credits and evidence-panel license/source links.
@@ -144,11 +146,13 @@ Verify a populated pre-migration schema in an isolated local transaction. Compar
 
 ### Atlas storage buckets
 
-Implement dedicated buckets from [ADR 0013](adr/0013-dedicated-atlas-bucket.md) and strict routing from [ADR 0016](adr/0016-strict-storage-buckets.md) in `scripts/publish.py`, `src/lib/sky/manifest.server.ts`, and `compose.yml`. Keys starting with `atlas/` read and write exclusively to private Neon bucket `atlas`; retained observation keys use `main`. Keep object-key formats unchanged. Local S3Mock initializes both buckets, and both clients use path-style SigV4 with the existing AWS settings.
+Implement dedicated buckets from [ADR 0013](adr/0013-dedicated-atlas-bucket.md) and strict routing from [ADR 0016](adr/0016-strict-storage-buckets.md) in `scripts/publish.py`, `src/lib/atlas/manifest.server.ts`, and `compose.yml`. Implement the root key layout from [ADR 0017](adr/0017-root-atlas-keys.md). Atlas keys start with the 24-character version and read and write exclusively to private Neon bucket `atlas`; retained `sky/` observation keys use `main`. Local S3Mock initializes both buckets, and both clients use path-style SigV4 with the existing AWS settings.
 
-Never fall back to another bucket, including on HTTP 404. Keep the existing missing-object response, stream size bound, cancellation, timeouts, and transient retries. Neither rows nor browser responses contain credentials or provider URLs. Upload all required products before committing catalog visibility as before. Removing the fallback requires no database migration or object-key changes.
+Never fall back to another bucket, including on HTTP 404. Keep the existing missing-object response, stream size bound, cancellation, timeouts, and transient retries. Neither rows nor browser responses contain credentials or provider URLs. Upload all required products before committing catalog visibility as before. The root layout changes stored object keys without changing dataset identities, processing versions, or public URLs. Validate comparison prefixes as `<24 lowercase hex characters>/comparisons/<comparison UUID>` and require the UUID to match its row.
 
 Verify routing, missing assets, and error propagation in [Python pipeline tests](../tests/test_pipeline.py) and [reader tests](../tests/storage.test.js). [Atlas integration tests](../tests/test_atlas.py) place an atlas key in `main`, require an atlas read to fail, then publish it to `atlas` and verify the read succeeds. Keep publication failure recovery checks against local Postgres/S3Mock.
+
+To migrate an existing bucket, stop ingestion and hold each atlas version's existing publication lock. Copy `atlas/<version>/…` to `<version>/…`, reject conflicting destination contents, and verify size and ETag before changing references. Update source `metadata.source_key`, accepted group `metadata.groups.*.key`, mosaic `object_key`, and comparison `object_prefix` in one database transaction. Preserve upstream metadata, IDs, timestamps, and other fields. Delete original objects only after all copies and references verify. Coordinate the updated reader and pipeline rollout before restarting ingestion; old code would recreate the removed folder.
 
 For an explicitly requested remote data reset, stop active ingestion, clear application tables together without dropping schema or migration history, remove all visible objects from both buckets, and verify zero row/object counts. Preserve bucket definitions and credentials. A reset does not disable future ingestion schedules or establish physical erasure of provider-retained history.
 
@@ -164,7 +168,7 @@ Verify hostname conversion and preserved parameters, idle heartbeat cleanup, act
 
 Implement [ADR 0015](adr/0015-combined-release-workflow.md) in `.github/workflows/deploy.yml` with separate `deploy` and `generate` jobs. Remove the former `pipeline.yml`. Pushes to `main` and normal manual runs deploy, migrate, and then ingest. Scheduled Monday 00:00 UTC runs and manual boolean `pipeline_only=true` runs skip deployment. Ingestion needs deployment and runs when its result is success or skipped, unless the workflow is canceled. A deployment failure blocks ingestion.
 
-Keep both jobs in `Production`, with Cloudflare credentials scoped to deployment. Serialize the whole workflow using the existing literal `Sky Pipeline` group, `cancel-in-progress: false`, and `queue: max`. Multiple pending runs must survive catch-up dispatches. Preserve cache keys, locked Python execution, migration ordering, and omitted custom timeouts. A pipeline failure leaves an earlier successful deployment intact.
+Keep both jobs in `Production`, with Cloudflare credentials scoped to deployment. Serialize the whole workflow using the existing literal `Sky Pipeline` group, `cancel-in-progress: false`, and `queue: max`. Multiple pending runs must survive catch-up dispatches. Keep public-source-only caching, locked Python execution, migration ordering, and omitted custom timeouts. Cache naming follows the Atlas naming contract. A pipeline failure leaves an earlier successful deployment intact.
 
 In `Justfile`, guard Compose startup and teardown with `CI=true`. Make local migration and test recipes depend on Compose alongside the existing development and generation dependencies. Avoid starting Docker for installation, builds, or lint/type checks. Verify local and CI behavior with stub commands in [workflow tests](../tests/test_workflow.py), including both startup and teardown.
 
@@ -174,7 +178,7 @@ Implement [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) in `scripts/run.py
 
 - Keep complete discovery and at most 100 new distinct source revisions per run, shared across wavelengths. Accepted and rejected assessments both count as progress. Deferred inputs block only their affected weeks; do not lower validation thresholds or publish incomplete weeks.
 - Report each eligible week's assessed/required revisions and pending count before mosaic construction. Count `weeks_complete`, `weeks_pending`, and `comparisons_ready` for the current atlas version. The ready count includes prior publications, unlike `published`, which counts newly published comparisons.
-- Write returned counts to `.tmp/sky-summary.json` and GitHub's job summary. Emit `catchup=true` through the pipeline step output only when `failed=0`, `deferred>0`, and the batch committed at least one assessment. Empty results, a drained backlog, failures, and no progress stop continuation. A drained backlog with no ready comparison gets an explicit unsuitable/unavailable message.
+- Write returned counts to `.tmp/atlas-summary.json` and GitHub's job summary. Emit `catchup=true` through the pipeline step output only when `failed=0`, `deferred>0`, and the batch committed at least one assessment. Empty results, a drained backlog, failures, and no progress stop continuation. A drained backlog with no ready comparison gets an explicit unsuitable/unavailable message.
 - After all steps succeed and source-cache saving finishes, dispatch `deploy.yml` on the same branch with `pipeline_only=true` using `GH_TOKEN` from `github.token` and Actions write permission. Serialize all Production release runs without canceling active publication or replacing queued deployments. Omit custom workflow timeouts per [ADR 0012](adr/0012-workflow-timeouts.md); failed dispatch fails the job and leaves committed products intact.
 - Cancel active ingestion to stop catch-up, including any already queued run. Start a new manual run to resume. Every continuation repeats discovery and skips committed assessments, including rejected revisions, so late releases remain discoverable.
 

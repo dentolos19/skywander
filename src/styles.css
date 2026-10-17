@@ -129,27 +129,27 @@
   }
 }
 
-.sky-stage {
+.atlas-stage {
   position: absolute;
   inset: 0;
   touch-action: none;
   cursor: grab;
   outline-offset: -4px;
 }
-.sky-stage:active {
+.atlas-stage:active {
   cursor: grabbing;
 }
-.sky-stage:focus-visible {
+.atlas-stage:focus-visible {
   outline: 2px solid var(--ring);
 }
-.sky-field {
+.atlas-field {
   position: absolute;
   left: 50%;
   top: 50%;
   width: max(100vw, 100svh);
   aspect-ratio: 1;
 }
-.sky-image {
+.atlas-image {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -159,7 +159,7 @@
   user-select: none;
   image-rendering: pixelated;
 }
-.sky-image-grid {
+.atlas-image-grid {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -169,7 +169,7 @@
   background-position: center;
   background-size: 80px 80px;
 }
-.sky-image-status {
+.atlas-image-status {
   position: absolute;
   z-index: 5;
   top: 50%;
@@ -182,10 +182,10 @@
   border: 1px solid #263650;
   border-radius: 12px;
 }
-.sky-image-status button {
+.atlas-image-status button {
   margin-top: 16px;
 }
-.sky-details {
+.atlas-details {
   position: absolute;
   z-index: 20;
   top: 64px;
@@ -199,56 +199,56 @@
   font-size: 12px;
   box-shadow: 0 12px 40px #0006;
 }
-.sky-details-heading {
+.atlas-details-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
-.sky-details h2 {
+.atlas-details h2 {
   font-size: 15px;
   font-weight: 500;
 }
-.sky-details dl {
+.atlas-details dl {
   margin: 16px 0;
 }
-.sky-details dl div {
+.atlas-details dl div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
 }
-.sky-details dt {
+.atlas-details dt {
   color: #8396b3;
 }
-.sky-details dd {
+.atlas-details dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.sky-details a {
+.atlas-details a {
   color: #9ecbff;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.sky-details h3 {
+.atlas-details h3 {
   margin-top: 22px;
   font-weight: 500;
 }
-.sky-details ul {
+.atlas-details ul {
   margin: 10px 0 16px;
   padding-left: 16px;
   list-style: disc;
   color: #a7b6cb;
 }
-.sky-details li {
+.atlas-details li {
   margin-top: 8px;
   overflow-wrap: anywhere;
 }
-.sky-details-content > p {
+.atlas-details-content > p {
   color: #8396b3;
   line-height: 1.6;
 }
-.sky-empty {
+.atlas-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -260,24 +260,24 @@
   color: #e6edf7;
   text-align: center;
 }
-.sky-empty h1 {
+.atlas-empty h1 {
   font-size: 24px;
 }
-.sky-empty > p:not(.sky-brand) {
+.atlas-empty > p:not(.atlas-brand) {
   max-width: 440px;
   color: #a7b6cb;
 }
 @media (max-width: 640px) {
-  .sky-details {
+  .atlas-details {
     width: calc(100% - 32px);
   }
 }
 
-.sky-map .aladin-container {
+.atlas-map .aladin-container {
   width: 100%;
   height: 100%;
 }
-.sky-map a:has(> .aladin-logo) {
+.atlas-map a:has(> .aladin-logo) {
   display: none;
 }
 .map-objects {
@@ -295,10 +295,10 @@
   color: var(--card-foreground);
   box-shadow: 0 8px 32px #0004;
 }
-.sky-map [data-label-hover] .aladin-catalogCanvas {
+.atlas-map [data-label-hover] .aladin-catalogCanvas {
   cursor: pointer !important;
 }
-.sky-map [data-identifying] .aladin-catalogCanvas {
+.atlas-map [data-identifying] .aladin-catalogCanvas {
   cursor: crosshair !important;
 }
 @media (min-width: 641px) {
@@ -342,13 +342,13 @@
   transform: translateX(-50%);
   white-space: nowrap;
 }
-.sky-about-overlay {
+.atlas-about-overlay {
   position: fixed;
   z-index: 50;
   inset: 0;
   background: #0009;
 }
-.sky-about-dialog {
+.atlas-about-dialog {
   position: fixed;
   z-index: 50;
   top: 50%;
@@ -372,10 +372,10 @@
     font-size: 10px;
     padding-inline: 8px;
   }
-  .sky-toolbar {
+  .atlas-toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .sky-actions {
+  .atlas-actions {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
@@ -383,7 +383,7 @@
   .map-status {
     top: 104px;
   }
-  .sky-map .sky-details {
+  .atlas-map .atlas-details {
     top: 104px;
     height: calc(100svh - 168px);
   }

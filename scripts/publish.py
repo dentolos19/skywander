@@ -65,7 +65,7 @@ def upload_file(client, path, key):
     def upload():
         with open(path, "rb") as file:
             client.put_object(
-                Bucket="atlas" if key.startswith("atlas/") else "main",
+                Bucket="main" if key.startswith("sky/") else "atlas",
                 Key=key,
                 Body=file,
                 ContentType=CONTENT_TYPES[path.suffix],
@@ -76,7 +76,7 @@ def upload_file(client, path, key):
 
 def download_reference(client, key, path):
     def download():
-        bucket = "atlas" if key.startswith("atlas/") else "main"
+        bucket = "main" if key.startswith("sky/") else "atlas"
         response = client.get_object(Bucket=bucket, Key=key)
         with closing(response["Body"]) as body, path.open("wb") as file:
             total = 0

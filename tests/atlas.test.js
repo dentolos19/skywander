@@ -3,9 +3,9 @@ import { afterEach, expect, test } from "bun:test";
 import { Effect } from "effect";
 
 import { execute, end, run } from "./database";
-const { parseSelection } = await import("../src/lib/sky/selection");
-const { getSkyManifest, getSkyObservations, getSkyPreview, resolveGroup } =
-  await import("../src/lib/sky/catalog.server");
+const { parseSelection } = await import("../src/lib/atlas/selection");
+const { getAtlasManifest, getAtlasObservations, getAtlasPreview, resolveGroup } =
+  await import("../src/lib/atlas/catalog.server");
 const group = { region: "test", name: "Test Field", freq: "0.910um", grid: "grid", count: 52, order: 0 };
 const id = (index) => `00000000-0000-5000-8000-${String(index).padStart(12, "0")}`;
 const metadata = {
@@ -66,22 +66,22 @@ test("default selection chooses the first group with two observation times", () 
 
 test("observations return fifty rows and a cursor while closing the database client", async () => {
   execute.mockResolvedValueOnce(Array.from({ length: 51 }, (_, index) => row(index + 1)));
-  const page = await run(getSkyObservations(group));
+  const page = await run(getAtlasObservations(group));
   expect(page.observations).toHaveLength(50);
   expect(page.nextCursor).toBe(id(50));
   expect(end).toHaveBeenCalledTimes(1);
-  await expect(run(getSkyObservations(group, "invalid"))).rejects.toThrow("cursor");
+  await expect(run(getAtlasObservations(group, "invalid"))).rejects.toThrow("cursor");
 });
 
 test("database errors still close the request's connection", async () => {
   execute.mockRejectedValueOnce(new Error("database unavailable"));
-  await expect(run(getSkyObservations(group))).rejects.toThrow("temporarily unavailable");
+  await expect(run(getAtlasObservations(group))).rejects.toThrow("temporarily unavailable");
   expect(end).toHaveBeenCalledTimes(1);
 });
 
 test("manifest returns only the selected pair with a valid comparison and evidence", async () => {
   execute.mockResolvedValueOnce([row(1), row(2)]);
-  const manifest = await run(getSkyManifest({ frameA: id(1), frameB: id(2) }, [group]));
+  const manifest = await run(getAtlasManifest({ frameA: id(1), frameB: id(2) }, [group]));
   expect(manifest.frames.map((frame) => frame.id)).toEqual([id(1), id(2)]);
   expect(manifest.frames[0].preview_url).toBe(`/api/sky/frames/${id(1)}`);
   expect(manifest.comparison.status).toBe("valid");
@@ -110,14 +110,14 @@ test("manifest rejects incompatible scales, reference grids, dates, and pair res
     const b = row(2);
     change(b);
     execute.mockResolvedValueOnce([row(1), b]);
-    await expect(run(getSkyManifest({ frameA: id(1), frameB: id(2) }, [group]))).rejects.toThrow();
+    await expect(run(getAtlasManifest({ frameA: id(1), frameB: id(2) }, [group]))).rejects.toThrow();
   }
 });
 
 test("unpublished frames and unsafe preview paths cannot be streamed", async () => {
   execute.mockResolvedValueOnce([]);
-  await expect(run(getSkyPreview(id(1)))).rejects.toThrow("not found");
+  await expect(run(getAtlasPreview(id(1)))).rejects.toThrow("not found");
   execute.mockResolvedValueOnce([{ preview_key: "sky/../private" }]);
-  await expect(run(getSkyPreview(id(1)))).rejects.toThrow("not found");
-  await expect(run(getSkyPreview("../unsafe"))).rejects.toThrow("not found");
+  await expect(run(getAtlasPreview(id(1)))).rejects.toThrow("not found");
+  await expect(run(getAtlasPreview("../unsafe"))).rejects.toThrow("not found");
 });

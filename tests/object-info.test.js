@@ -3,11 +3,11 @@ import { expect, mock, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/sky/object-info");
-const { labelObject, SKY_LABELS } = await import("../src/lib/sky/labels");
+const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/atlas/object-info");
+const { labelObject, ATLAS_LABELS } = await import("../src/lib/atlas/labels");
 const galaxy = labelObject(
   "galaxies",
-  SKY_LABELS.galaxies.findIndex(([name]) => name.endsWith("M31")),
+  ATLAS_LABELS.galaxies.findIndex(([name]) => name.endsWith("M31")),
 );
 const thumbnail = "https://upload.wikimedia.org/wikipedia/commons/a/a1/Galaxy.jpg";
 const summary = {

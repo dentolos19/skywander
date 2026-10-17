@@ -17,8 +17,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
-import { SkyMenu } from "#/components/sky-menu";
-import { SkyObjectDetails } from "#/components/sky-object-details";
+import { AtlasMenu } from "#/components/atlas-menu";
+import { AtlasObjectDetails } from "#/components/atlas-object-details";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import {
@@ -42,11 +42,11 @@ import {
 } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
-import { getJson, preload } from "#/lib/sky/client";
-import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
-import { SkyDataError } from "#/lib/sky/errors";
-import { labelAt, labelLayout } from "#/lib/sky/label-layout";
-import { labelObject, LABEL_LAYERS, SKY_LABELS } from "#/lib/sky/labels";
+import { getJson, preload } from "#/lib/atlas/client";
+import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
+import { AtlasDataError } from "#/lib/atlas/errors";
+import { labelAt, labelLayout } from "#/lib/atlas/label-layout";
+import { labelObject, LABEL_LAYERS, ATLAS_LABELS } from "#/lib/atlas/labels";
 import {
   BOOKMARKS,
   WAVELENGTHS,
@@ -60,9 +60,9 @@ import {
   MapCatalog,
   MapComparison,
   type MapSearch,
-} from "#/lib/sky/map";
-import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
-import { skySuggestions } from "#/lib/sky/suggestions";
+} from "#/lib/atlas/map";
+import { identifyObject, resolveObject, type AtlasObject } from "#/lib/atlas/objects";
+import { atlasSuggestions } from "#/lib/atlas/suggestions";
 
 function weekLabel(start: string) {
   return new Date(start).toLocaleDateString("en-US", {
@@ -73,7 +73,7 @@ function weekLabel(start: string) {
   });
 }
 
-export function SkyMap({ initial }: { initial: MapSearch }) {
+export function AtlasMap({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<Aladin | null>(null);
   const library = useRef<typeof A | null>(null);
@@ -111,7 +111,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
-  const [message, setMessage] = useState("Loading Sky Map…");
+  const [message, setMessage] = useState("Loading Atlas Map…");
   const [viewportCoverage, setViewportCoverage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
@@ -123,9 +123,9 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const suggestionList = useRef<HTMLUListElement>(null);
-  const suggestions = skySuggestions(query);
+  const suggestions = atlasSuggestions(query);
   const showSuggestions = suggestionsOpen && Boolean(query.trim());
-  const [object, setObject] = useState<SkyObject | null>(null);
+  const [object, setObject] = useState<AtlasObject | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
 
@@ -151,14 +151,14 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     setObjectBusy(false);
     setObjectMessage("");
   };
-  const lookupObject = (lookup: Effect.Effect<SkyObject | null, SkyDataError>, move = false) => {
+  const lookupObject = (lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
     objectCancel.current?.();
     objectMarker.current?.removeAll();
     identifying.current = false;
     setPointer(false);
     setObject(null);
     setObjectBusy(true);
-    setObjectMessage(move ? "Searching the sky…" : "Identifying the object…");
+    setObjectMessage(move ? "Searching the atlas…" : "Identifying the object…");
     objectCancel.current = Effect.runCallback(
       lookup.pipe(
         Effect.tap((found) =>
@@ -186,7 +186,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
                 setObjectBusy(false);
                 const error = Cause.squash(cause);
                 setObjectMessage(
-                  error instanceof SkyDataError ? error.message : "Object lookup failed. Please try again.",
+                  error instanceof AtlasDataError ? error.message : "Object lookup failed. Please try again.",
                 );
               }),
         ),
@@ -197,7 +197,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     const view = map.current;
     if (view) lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
   };
-  const selectSuggestion = (found: SkyObject) => {
+  const selectSuggestion = (found: AtlasObject) => {
     setQuery(found.name);
     setSuggestionsOpen(false);
     setActiveSuggestion(-1);
@@ -350,7 +350,9 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
             sourceSize: 6,
             filter: (source: { data: { id: number } }) => layout.visible[id].has(source.data.id),
           });
-          catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
+          catalog.addSources(
+            ATLAS_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })),
+          );
           view.addCatalog(catalog);
           if (!choices.current.labels.includes(id)) catalog.hide();
           return { id, catalog };
@@ -437,7 +439,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.void
-            : Effect.sync(() => setMessage("The sky map could not start. WebGL2 is required. Please try again.")),
+            : Effect.sync(() => setMessage("The atlas map could not start. WebGL2 is required. Please try again.")),
         ),
       ),
     );
@@ -522,7 +524,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
         const images = yield* Effect.forEach(
           data.layers,
           (url, index) =>
-            Effect.callback<Survey, SkyDataError>((resume, signal) => {
+            Effect.callback<Survey, AtlasDataError>((resume, signal) => {
               const image = api.imageHiPS(new URL(url, window.location.origin).href, {
                 name: `SPHEREx Week ${index === 0 ? "A" : "B"}`,
                 imgFormat: "png",
@@ -536,7 +538,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
                   view.removeImageLayer(names[index]);
                   resume(
                     Effect.fail(
-                      new SkyDataError({
+                      new AtlasDataError({
                         message: "A weekly layer could not be loaded. Please try again.",
                         status: 503,
                       }),
@@ -590,7 +592,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
                 if (disposed) return;
                 const error = Cause.squash(cause);
                 setMessage(
-                  error instanceof SkyDataError
+                  error instanceof AtlasDataError
                     ? error.message
                     : "A weekly layer could not be loaded. Please try again.",
                 );
@@ -731,25 +733,25 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
     </Field>
   );
   return (
-    <main className="dark sky-map text-foreground relative h-svh overflow-hidden bg-[#030816]">
-      <h1 className="sr-only">Space Tekong Sky Map</h1>
+    <main className="dark atlas-map text-foreground relative h-svh overflow-hidden bg-[#030816]">
+      <h1 className="sr-only">Space Tekong Atlas Map</h1>
       <div
         ref={container}
         className="absolute inset-0"
         data-identifying={pointer || undefined}
         role="region"
-        aria-label="Navigable sky map"
+        aria-label="Navigable atlas map"
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
       />
-      <header className="sky-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-        <SkyMenu mode={mode} onModeChange={switchMode} />
+      <header className="atlas-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
+        <AtlasMenu mode={mode} onModeChange={switchMode} />
         <form
           role="search"
           aria-label="Object Search"
           aria-busy={objectBusy}
-          className="sky-search relative w-full max-w-80 min-w-0"
+          className="atlas-search relative w-full max-w-80 min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
             if (!query.trim() || !library.current) return;
@@ -772,11 +774,11 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showSuggestions}
-            aria-controls={showSuggestions ? "sky-suggestions" : undefined}
+            aria-controls={showSuggestions ? "atlas-suggestions" : undefined}
             aria-activedescendant={
-              showSuggestions && suggestions[activeSuggestion] ? `sky-suggestion-${activeSuggestion}` : undefined
+              showSuggestions && suggestions[activeSuggestion] ? `atlas-suggestion-${activeSuggestion}` : undefined
             }
-            placeholder="Search the Sky…"
+            placeholder="Search the Atlas…"
             autoComplete="off"
             enterKeyHint="search"
             maxLength={200}
@@ -816,16 +818,16 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           {showSuggestions && (
             <div className="bg-background absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border shadow-lg">
               <ul
-                id="sky-suggestions"
+                id="atlas-suggestions"
                 ref={suggestionList}
                 role="listbox"
-                aria-label="Sky Search Suggestions"
+                aria-label="Atlas Search Suggestions"
                 className="max-h-[min(50svh,20rem)] overflow-y-auto overscroll-contain p-1"
               >
                 {suggestions.map((found, index) => (
                   <li
                     key={`${found.name}-${found.ra}`}
-                    id={`sky-suggestion-${index}`}
+                    id={`atlas-suggestion-${index}`}
                     role="option"
                     aria-selected={activeSuggestion === index}
                     onPointerDown={(event) => event.preventDefault()}
@@ -846,7 +848,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           )}
         </form>
         <TooltipProvider>
-          <div className="sky-actions flex gap-2">
+          <div className="atlas-actions flex gap-2">
             <ButtonGroup aria-label="Display Controls">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1062,7 +1064,7 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
           </p>
         )}
         {object && (!details || mode !== "spherex") && (
-          <SkyObjectDetails
+          <AtlasObjectDetails
             key={`${object.name}-${object.ra}-${object.dec}`}
             object={object}
             onClose={() => {
@@ -1089,10 +1091,10 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
         </div>
       )}
       {mode === "spherex" && details && (
-        <aside className="sky-details" aria-label="Comparison Evidence">
+        <aside className="atlas-details" aria-label="Comparison Evidence">
           <ScrollArea className="h-full" type="always">
-            <div className="sky-details-content p-5">
-              <div className="sky-details-heading">
+            <div className="atlas-details-content p-5">
+              <div className="atlas-details-heading">
                 <h2>Weekly Comparison Details</h2>
                 <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={() => setDetails(false)}>
                   <XIcon />
@@ -1214,12 +1216,12 @@ export function SkyMap({ initial }: { initial: MapSearch }) {
       )}
 
       <p id="map-instructions" className="sr-only">
-        Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Places move
-        the camera without changing the weekly comparison. Search by object name or constellation name or abbreviation.
-        Identify Object looks up a clicked position through SIMBAD. Escape cancels identification and closes object
-        details. Click or tap a visible label to open its details without moving the camera. Layers controls star,
-        galaxy, celestial object, and constellation names. The Constellations option also shows lines connecting the
-        stars. Only shared coverage blinks.
+        Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Places
+        move the camera without changing the weekly comparison. Search by object name or constellation name or
+        abbreviation. Identify Object looks up a clicked position through SIMBAD. Escape cancels identification and
+        closes object details. Click or tap a visible label to open its details without moving the camera. Layers
+        controls star, galaxy, celestial object, and constellation names. The Constellations option also shows lines
+        connecting the stars. Only shared coverage blinks.
       </p>
     </main>
   );

@@ -3,8 +3,8 @@ import { HttpClient } from "effect/http";
 
 import { getJson } from "./client";
 import { CONSTELLATIONS } from "./constellations";
-import { LABEL_LAYERS, SKY_LABELS, SKY_OBJECT_ALIASES } from "./labels";
-import type { SkyObject } from "./objects";
+import { LABEL_LAYERS, ATLAS_LABELS, ATLAS_OBJECT_ALIASES } from "./labels";
+import type { AtlasObject } from "./objects";
 
 const ImageUrl = Schema.String.check(Schema.isPattern(/^(?:https:)?\/\/(?:upload|thumb)\.wikimedia\.org\//));
 const Summary = Schema.Struct({
@@ -33,12 +33,12 @@ export type ObjectInfo = {
 };
 
 const normalize = (name: string) => name.toLowerCase().replace(/\s/g, "");
-export function catalogLabel(object: SkyObject) {
+export function catalogLabel(object: AtlasObject) {
   const query = normalize(object.name);
-  const labels = LABEL_LAYERS.flatMap(({ id: kind }) => SKY_LABELS[kind].map((label) => ({ kind, label })));
+  const labels = LABEL_LAYERS.flatMap(({ id: kind }) => ATLAS_LABELS[kind].map((label) => ({ kind, label })));
   const named = labels.find(({ label: [name] }) => {
     const id = name.split(" · ").at(-1)!;
-    return [name, id, ...(SKY_OBJECT_ALIASES[id] ?? [])].some((alias) => normalize(alias) === query);
+    return [name, id, ...(ATLAS_OBJECT_ALIASES[id] ?? [])].some((alias) => normalize(alias) === query);
   });
   if (named || !/star|binary|variable|dwarf/i.test(object.type ?? "")) return named;
   // shortcut: identified stellar aliases use a 1-arcminute position match; use SIMBAD cross-identifiers for denser catalogs.
@@ -50,7 +50,7 @@ export function catalogLabel(object: SkyObject) {
   );
 }
 
-export function articleTitle(object: SkyObject) {
+export function articleTitle(object: AtlasObject) {
   const match = catalogLabel(object);
   const name = match?.label[0] ?? object.name;
   if (object.type === "Constellation" || match?.kind === "constellations")
@@ -61,7 +61,7 @@ export function articleTitle(object: SkyObject) {
   return name.split(" · ")[0];
 }
 
-export function objectFacts(object: SkyObject) {
+export function objectFacts(object: AtlasObject) {
   const match = catalogLabel(object);
   const id = (match?.label[0] ?? object.name).split(" · ").at(-1)!;
   const constellation = CONSTELLATIONS.find(
@@ -76,7 +76,7 @@ export function objectFacts(object: SkyObject) {
   ];
 }
 
-export const getObjectInfo = Effect.fn("getObjectInfo")(function* (object: SkyObject) {
+export const getObjectInfo = Effect.fn("getObjectInfo")(function* (object: AtlasObject) {
   const title = articleTitle(object);
   const summary = yield* getJson(
     Summary,

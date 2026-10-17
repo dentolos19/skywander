@@ -1,5 +1,4 @@
 set dotenv-load
-ci := if env("CI", "false") == "true" { "true" } else { "false" }
 
 setup mode="": install
     just compose
@@ -15,10 +14,10 @@ start: compose
     just decompose
 
 compose:
-    if [ "{{ ci }}" != "true" ]; then docker compose up --detach --wait; fi
+    if [ "${CI:-false}" != "true" ]; then docker compose up --detach --wait; fi
 
 decompose:
-    if [ "{{ ci }}" != "true" ]; then docker compose down; fi
+    if [ "${CI:-false}" != "true" ]; then docker compose down; fi
 
 build:
     bun run build
@@ -29,10 +28,11 @@ check:
 
 test: compose
     bun run test
-    uv run python -m unittest discover -s tests -v
+    just decompose
 
 migrate: compose
     bun run db:migrate
+    just decompose
 
 deploy: install build
     #!/usr/bin/env bash

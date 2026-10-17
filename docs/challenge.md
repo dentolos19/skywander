@@ -28,7 +28,7 @@ The initial proposal was a guided time explorer for people without astronomy exp
 
 ## Current Product Direction
 
-The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent sky map, weekly SPHEREx pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
+The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent atlas map, weekly SPHEREx pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
 
 - Explore the reference sky and identify known stars, deep-sky objects, and constellations.
 - Switch to SPHEREx Analysis, choose a wavelength and weekly period, and move between region bookmarks.
@@ -36,11 +36,11 @@ The [specifications](specs.md) define the current scope and implementation. The 
 - Inspect source observation times, wavelengths, quality warnings, and provenance.
 - Share the exact comparison revision, camera, mode, and label visibility.
 
-The web app runs on Cloudflare Workers. One GitHub Actions workflow has separate deployment and ingestion jobs. Python discovery and processing runs after push/manual deployments, on Monday at 08:00 Singapore time, and through manual pipeline-only runs. Postgres stores the catalog. Private Neon buckets hold immutable FITS and HiPS assets: `atlas` for new atlas products and `main` for retained individual observations. Local validation has produced weekly comparisons at two wavelengths in a 3° northern atlas. Production rollout and the $20 monthly cost cap require separate verification.
+The web app runs on Cloudflare Workers. One GitHub Actions workflow has separate deployment and ingestion jobs. Python discovery and processing runs after push/manual deployments, on Monday at 08:00 Singapore time, and through manual pipeline-only runs. Postgres stores the catalog. Private Neon buckets hold immutable FITS and HiPS assets: `atlas` for version-rooted atlas products and `main` for retained individual observations. Local validation has produced weekly comparisons at two wavelengths in a 3° northern atlas. Production rollout and the $20 monthly cost cap require separate verification.
 
 Catalog tables share the `atlas_` prefix. `atlas_observations` holds individual observation assessments; sources, mosaics, comparisons, and bookmarks have separate tables. Renaming the catalog does not change published comparison IDs, URLs, or scientific processing.
 
-The October 17 user-requested reset removed production application rows and visible bucket objects. The reference map remains usable, but SPHEREx analysis requires fresh publication. The schema rename and strict bucket-reader code remain pending deployment; see [the operational reset record](../scripts/README.md#automation-and-rollout).
+The October 17 user-requested reset removed production application rows and visible bucket objects. The reference map remains usable, but SPHEREx analysis requires fresh publication. Subsequent ingestion repopulated the renamed atlas source table. The root-layout migration preserved those files and assessments, but the updated reader and writer still need deployment before ingestion resumes; see [the operational record](../scripts/README.md#automation-and-rollout).
 
 Automatic motion detection and candidate ranking remain outside scope. Known-object identification is catalog reference information, and comparisons do not confirm discoveries. Object markers are temporary and are not restored by shared URLs.
 

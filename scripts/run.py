@@ -173,7 +173,7 @@ def run(config, connection, storage, directory, cache_directory=None):
 def report(counts, directory):
     processed = counts.get("assessed", counts["published"]) + counts["rejected"]
     catchup = counts["failed"] == 0 and counts["deferred"] > 0 and processed > 0
-    (directory / "sky-summary.json").write_text(json.dumps(counts, indent=2, sort_keys=True) + "\n")
+    (directory / "atlas-summary.json").write_text(json.dumps(counts, indent=2, sort_keys=True) + "\n")
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a") as file:
@@ -191,7 +191,7 @@ def report(counts, directory):
                 "Processing complete. Published counts describe new assets; ready comparisons include previous runs."
             )
         with open(summary, "a") as file:
-            file.write(f"## Sky Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n")
+            file.write(f"## Atlas Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n")
             for name, count in sorted(counts.items()):
                 file.write(f"| {name} | {count} |\n")
     if catchup:
@@ -210,14 +210,14 @@ def main():
     with (
         connect(os.environ["DATABASE_URL"]) as connection,
         keep_alive(connection),
-        tempfile.TemporaryDirectory(prefix="sky-", dir=scratch) as work,
+        tempfile.TemporaryDirectory(prefix="atlas-", dir=scratch) as work,
     ):
         if "atlas" in config and not args.observations:
             from atlas_run import run_atlas
 
-            counts = run_atlas(config, connection, storage, Path(work), scratch / "sky-cache")
+            counts = run_atlas(config, connection, storage, Path(work), scratch / "atlas-cache")
         else:
-            counts = run(config, connection, storage, Path(work), scratch / "sky-cache")
+            counts = run(config, connection, storage, Path(work), scratch / "atlas-cache")
     report(counts, scratch)
     return 1 if counts["failed"] else 0
 

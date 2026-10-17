@@ -8,22 +8,22 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
+import { getJson } from "#/lib/atlas/client";
+import { AtlasPage, type AtlasGroup, type AtlasSelection } from "#/lib/atlas/types";
 import type { Manifest } from "#/lib/manifest";
-import { getJson } from "#/lib/sky/client";
-import { SkyPage, type SkyGroup, type SkySelection } from "#/lib/sky/types";
 
-export function SkySelectionControls({
+export function AtlasSelectionControls({
   groups,
   group,
   page: initialPage,
   manifest,
   onSelect,
 }: {
-  groups: SkyGroup[];
-  group: SkyGroup | null;
-  page: SkyPage;
+  groups: AtlasGroup[];
+  group: AtlasGroup | null;
+  page: AtlasPage;
   manifest: Manifest | null;
-  onSelect: (selection: SkySelection) => void;
+  onSelect: (selection: AtlasSelection) => void;
 }) {
   const [page, setPage] = useState(initialPage);
   const [loading, setLoading] = useState(false);
@@ -58,7 +58,7 @@ export function SkySelectionControls({
     cancel.current = Effect.runCallback(
       Effect.gen(function* () {
         const next = yield* getJson(
-          SkyPage,
+          AtlasPage,
           `/api/sky/observations?${query}`,
           "Could not load more observations. Try again.",
         );
@@ -76,7 +76,7 @@ export function SkySelectionControls({
     );
   };
   return (
-    <div className="dark text-foreground flex max-w-full flex-wrap gap-1" aria-label="Sky Dataset Selection">
+    <div className="dark text-foreground flex max-w-full flex-wrap gap-1" aria-label="Atlas Dataset Selection">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm" aria-label="Select region">

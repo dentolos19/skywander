@@ -47,7 +47,7 @@ max_um = 0.9335
 
 [atlas]
 id = "northern-atlas"
-name = "Northern Sky Atlas"
+name = "Northern Atlas"
 ra = 270.0
 dec = 66.5607
 size_deg = 3.0

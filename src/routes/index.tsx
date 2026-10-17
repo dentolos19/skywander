@@ -2,13 +2,13 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Effect } from "effect";
 import { useEffect, useRef, useState } from "react";
 
+import { AtlasMap } from "#/components/atlas-map";
+import { AtlasSelectionControls } from "#/components/atlas-selection";
 import { AtlasViewer } from "#/components/atlas-viewer";
-import { SkyMap } from "#/components/sky-map";
-import { SkySelectionControls } from "#/components/sky-selection";
 import { Button } from "#/components/ui/button";
-import { loadSkyManifest } from "#/lib/sky/manifest";
-import { INITIAL_CAMERA, LABEL_KINDS, parseMapSearch } from "#/lib/sky/map";
-import type { SkySelection } from "#/lib/sky/types";
+import { loadAtlasManifest } from "#/lib/atlas/manifest";
+import { INITIAL_CAMERA, LABEL_KINDS, parseMapSearch } from "#/lib/atlas/map";
+import type { AtlasSelection } from "#/lib/atlas/types";
 
 export const Route = createFileRoute("/")({
   validateSearch: parseMapSearch,
@@ -16,10 +16,10 @@ export const Route = createFileRoute("/")({
     search.frameA
       ? { region: search.region, freq: search.freq, grid: search.grid, frameA: search.frameA, frameB: search.frameB }
       : {},
-  loader: ({ deps }) => (deps.frameA ? loadSkyManifest({ data: deps }) : null),
+  loader: ({ deps }) => (deps.frameA ? loadAtlasManifest({ data: deps }) : null),
   component: App,
   pendingComponent: () => (
-    <main className="sky-empty" aria-live="polite">
+    <main className="atlas-empty" aria-live="polite">
       <p>Loading Observations…</p>
     </main>
   ),
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/")({
 
 function App() {
   const search = Route.useSearch();
-  return search.frameA ? <LegacyViewer /> : <SkyMap initial={search} />;
+  return search.frameA ? <LegacyViewer /> : <AtlasMap initial={search} />;
 }
 
 function LegacyViewer() {
@@ -39,13 +39,13 @@ function LegacyViewer() {
   useEffect(() => () => cancel.current?.(), []);
   if (!result) return null;
   const { manifest, error, groups, group, page } = result;
-  const select = (selection: SkySelection) => {
+  const select = (selection: AtlasSelection) => {
     cancel.current?.();
     setSelectionError(null);
     cancel.current = Effect.runCallback(
       Effect.gen(function* () {
         if (!selection.frameA) {
-          const next = yield* Effect.tryPromise(() => loadSkyManifest({ data: selection }));
+          const next = yield* Effect.tryPromise(() => loadAtlasManifest({ data: selection }));
           if (!next.manifest) {
             setSelectionError(next.error || "This observation group is unavailable.");
             return;
@@ -72,7 +72,7 @@ function LegacyViewer() {
   };
   const controls = (
     <>
-      <SkySelectionControls
+      <AtlasSelectionControls
         key={group?.grid || "empty"}
         groups={groups}
         group={group}
@@ -89,8 +89,8 @@ function LegacyViewer() {
   );
   if (!manifest || !manifest.comparison.suitable)
     return (
-      <main className="sky-empty">
-        <p className="sky-brand">Space Tekong</p>
+      <main className="atlas-empty">
+        <p className="atlas-brand">Space Tekong</p>
         <h1>Observations Unavailable</h1>
         {groups.length > 0 && controls}
         <p role="status">{error || "This observation pair is unsuitable for comparison."}</p>

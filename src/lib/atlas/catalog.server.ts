@@ -4,10 +4,10 @@ import { Effect, Schema } from "effect";
 import { Database, query } from "#/lib/database/database.server";
 import { Timestamp, type Manifest } from "#/lib/manifest";
 
-import { SkyDataError } from "./errors";
-import { parseSkyManifest } from "./manifest.server";
+import { AtlasDataError } from "./errors";
+import { parseAtlasManifest } from "./manifest.server";
 import { Uuid } from "./selection";
-import { SkyGroup, SkyMetadata, type SkyPage, type SkySelection } from "./types";
+import { AtlasGroup, AtlasMetadata, type AtlasPage, type AtlasSelection } from "./types";
 
 const CatalogRow = Schema.Struct({
   id: Uuid,
@@ -15,7 +15,7 @@ const CatalogRow = Schema.Struct({
   processingVersion: Schema.String,
   sourceId: Schema.String,
   sourceUrl: Schema.String,
-  metadata: SkyMetadata,
+  metadata: AtlasMetadata,
   previewKey: Schema.String,
   grid: Schema.String,
 });
@@ -23,9 +23,9 @@ type CatalogRow = typeof CatalogRow.Type;
 
 const observationColumns = sql`id, to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "observedAt", processing_version as "processingVersion", source_id as "sourceId", source_url as "sourceUrl", metadata, preview_key as "previewKey", grid_id as grid`;
 
-export const getSkyGroups = Effect.fn("getSkyGroups")(function* (): Effect.fn.Return<
-  SkyGroup[],
-  SkyDataError,
+export const getAtlasGroups = Effect.fn("getAtlasGroups")(function* (): Effect.fn.Return<
+  AtlasGroup[],
+  AtlasDataError,
   Database
 > {
   const rows = yield* query(
@@ -40,12 +40,12 @@ export const getSkyGroups = Effect.fn("getSkyGroups")(function* (): Effect.fn.Re
     ORDER BY "order", region_id, min(COALESCE((metadata->'processing'->>'wavelength_order')::int, 0)),
              freq, max(created_at) DESC, grid_id
   `,
-    SkyGroup,
+    AtlasGroup,
   );
   return Array.from(rows);
 });
 
-export const resolveGroup = Effect.fn("resolveGroup")(function* (groups: SkyGroup[], selection: SkySelection) {
+export const resolveGroup = Effect.fn("resolveGroup")(function* (groups: AtlasGroup[], selection: AtlasSelection) {
   const matching = groups.filter(
     (group) =>
       (!selection.region || group.region === selection.region) &&
@@ -54,20 +54,20 @@ export const resolveGroup = Effect.fn("resolveGroup")(function* (groups: SkyGrou
   );
   const group = matching.find((entry) => entry.count >= 2) || matching[0];
   if (!group)
-    return yield* new SkyDataError({
+    return yield* new AtlasDataError({
       message: "No observations have been published for this region and wavelength.",
       status: 404,
     });
   return group;
 });
 
-export const getSkyObservations = Effect.fn("getSkyObservations")(function* (
-  group: SkyGroup,
+export const getAtlasObservations = Effect.fn("getAtlasObservations")(function* (
+  group: AtlasGroup,
   cursor?: string,
-): Effect.fn.Return<SkyPage, SkyDataError, Database> {
+): Effect.fn.Return<AtlasPage, AtlasDataError, Database> {
   if (cursor)
     yield* Schema.decodeUnknownEffect(Uuid)(cursor).pipe(
-      Effect.mapError(() => new SkyDataError({ message: "Invalid observation cursor.", status: 400 })),
+      Effect.mapError(() => new AtlasDataError({ message: "Invalid observation cursor.", status: 400 })),
     );
   let after = sql``;
   if (cursor) {
@@ -78,7 +78,7 @@ export const getSkyObservations = Effect.fn("getSkyObservations")(function* (
     `,
       Schema.Struct({ observed_at: Schema.String }),
     );
-    if (!row) return yield* new SkyDataError({ message: "Observation cursor was not found.", status: 400 });
+    if (!row) return yield* new AtlasDataError({ message: "Observation cursor was not found.", status: 400 });
     after = sql`WHERE (observed_at, id) < (${row.observed_at}::timestamptz, ${cursor}::uuid)`;
   }
   const rows = yield* query(
@@ -104,13 +104,13 @@ export const getSkyObservations = Effect.fn("getSkyObservations")(function* (
   };
 });
 
-export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
-  selection: SkySelection = {},
-  suppliedGroups?: SkyGroup[],
-): Effect.fn.Return<Manifest, SkyDataError, Database> {
-  const group = yield* resolveGroup(suppliedGroups || (yield* getSkyGroups()), selection);
+export const getAtlasManifest = Effect.fn("getAtlasManifest")(function* (
+  selection: AtlasSelection = {},
+  suppliedGroups?: AtlasGroup[],
+): Effect.fn.Return<Manifest, AtlasDataError, Database> {
+  const group = yield* resolveGroup(suppliedGroups || (yield* getAtlasGroups()), selection);
   if (group.count < 2)
-    return yield* new SkyDataError({
+    return yield* new AtlasDataError({
       message: "This group needs two accepted observation times before comparison is available.",
       status: 404,
     });
@@ -143,7 +143,7 @@ export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
     rows.reverse();
   }
   if (rows.length !== 2 || rows[0].observedAt === rows[1].observedAt || rows[0].sourceId === rows[1].sourceId) {
-    return yield* new SkyDataError({
+    return yield* new AtlasDataError({
       message: "Choose two accepted observations from different times in the same group.",
       status: 400,
     });
@@ -154,19 +154,22 @@ export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
     JSON.stringify(a.display_scale) !== JSON.stringify(b.display_scale) ||
     a.quality.reference_id !== b.quality.reference_id
   )
-    return yield* new SkyDataError({ message: "These observations have incompatible image calibration.", status: 400 });
+    return yield* new AtlasDataError({
+      message: "These observations have incompatible image calibration.",
+      status: 400,
+    });
   const offset = Math.hypot(
     ...a.quality.registration_shift_pixels.map((value, index) => value - b.quality.registration_shift_pixels[index]),
   );
   if (!Number.isFinite(offset) || offset > 0.5)
-    return yield* new SkyDataError({
+    return yield* new AtlasDataError({
       message: "These observations exceed the comparison alignment tolerance.",
       status: 400,
     });
   const warnings = [...new Set(rows.flatMap((row) => row.metadata.warnings))];
   if (rows[0].processingVersion !== rows[1].processingVersion)
     warnings.push("The observations use different QR3 processing revisions.");
-  const manifest = yield* parseSkyManifest({
+  const manifest = yield* parseAtlasManifest({
     version: "1",
     region: a.region,
     image: a.image,
@@ -195,15 +198,15 @@ export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
   return manifest;
 });
 
-export const getSkyPreview = Effect.fn("getSkyPreview")(function* (id: string) {
+export const getAtlasPreview = Effect.fn("getAtlasPreview")(function* (id: string) {
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new SkyDataError({ message: "This observation was not found.", status: 404 })),
+    Effect.mapError(() => new AtlasDataError({ message: "This observation was not found.", status: 404 })),
   );
   const [row] = yield* query(
     sql`SELECT preview_key FROM atlas_observations WHERE id = ${id}::uuid AND status = 'published'`,
     Schema.Struct({ preview_key: Schema.String }),
   );
   if (!row || !row.preview_key.startsWith(`sky/`) || row.preview_key.split("/").includes(".."))
-    return yield* new SkyDataError({ message: "This observation was not found.", status: 404 });
+    return yield* new AtlasDataError({ message: "This observation was not found.", status: 404 });
   return row.preview_key;
 });

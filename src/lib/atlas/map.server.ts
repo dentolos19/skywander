@@ -4,7 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { query } from "#/lib/database/database.server";
 import { Timestamp } from "#/lib/manifest";
 
-import { SkyDataError } from "./errors";
+import { AtlasDataError } from "./errors";
 import {
   BOOKMARKS,
   WAVELENGTHS,
@@ -95,27 +95,27 @@ export const getMapComparison = Effect.fn("getMapComparison")(function* (id: str
 
 const comparisonRow = Effect.fn("comparisonRow")(function* (id: string) {
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new SkyDataError({ message: "Invalid comparison ID.", status: 400 })),
+    Effect.mapError(() => new AtlasDataError({ message: "Invalid comparison ID.", status: 400 })),
   );
   const [row] = yield* query(
     sql`SELECT id,freq,object_prefix,metadata FROM atlas_comparisons WHERE id=${id}::uuid`,
     PairRow,
   );
-  if (!row) return yield* new SkyDataError({ message: "This weekly comparison is not available.", status: 404 });
+  if (!row) return yield* new AtlasDataError({ message: "This weekly comparison is not available.", status: 404 });
   return row;
 });
 
 export const getMapResource = Effect.fn("getMapResource")(function* (id: string, layer: string, path: string) {
-  if (!resourcePath(layer, path)) return yield* new SkyDataError({ message: "Invalid map resource.", status: 404 });
+  if (!resourcePath(layer, path)) return yield* new AtlasDataError({ message: "Invalid map resource.", status: 404 });
   const row = yield* comparisonRow(id);
   if (
-    !/^atlas\/[a-f0-9]{24}\/comparisons\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
+    !/^[a-f0-9]{24}\/comparisons\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
     !row.object_prefix.endsWith(`/comparisons/${row.id}`)
   )
-    return yield* new SkyDataError({ message: "Invalid map assets.", status: 503 });
+    return yield* new AtlasDataError({ message: "Invalid map assets.", status: 503 });
   if (!row.metadata.assets.includes(`${layer}/${path}`)) {
     if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
-    return yield* new SkyDataError({ message: "Map resource was not published.", status: 404 });
+    return yield* new AtlasDataError({ message: "Map resource was not published.", status: 404 });
   }
   return `${row.object_prefix}/${layer}/${path}`;
 });

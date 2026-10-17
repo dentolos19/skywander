@@ -72,7 +72,7 @@ def export_hips(a, b, mask, wcs, scale, directory, identity):
             else np.unique(np.asarray(tile_index[str(order + 1)]) // 4)
         )
         tile_index[str(order)] = []
-        allsky = {layer: Image.new("RGBA", (27 * 64, 29 * 64)) for layer in paths} if order == 3 else None
+        overviews = {layer: Image.new("RGBA", (27 * 64, 29 * 64)) for layer in paths} if order == 3 else None
         for pixel in pixels:
             if order == 6:
                 lon, lat = tile_coordinates(order, int(pixel))
@@ -105,12 +105,12 @@ def export_hips(a, b, mask, wcs, scale, directory, identity):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 png.save(path)
                 paths[layer].append(path)
-                if allsky:
-                    allsky[layer].paste(
+                if overviews:
+                    overviews[layer].paste(
                         png.resize((64, 64), Image.Resampling.BOX), (int(pixel) % 27 * 64, int(pixel) // 27 * 64)
                     )
-        if allsky:
-            for layer, overview in allsky.items():
+        if overviews:
+            for layer, overview in overviews.items():
                 path = directory / layer / "Norder3/Allsky.png"
                 path.parent.mkdir(exist_ok=True)
                 overview.save(path)

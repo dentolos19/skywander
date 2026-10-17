@@ -48,7 +48,7 @@ def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shif
     y, x = np.indices(shape)
     rng = np.random.default_rng(7)
     data = np.full(shape, 10, dtype=np.float32)
-    # A fixed sky scene; moving the input grid moves every source by the same amount.
+    # A fixed atlas scene; moving the input grid moves every source by the same amount.
     for cx, cy, amplitude in zip(
         rng.uniform(side * 0.3, side * 0.7, 18), rng.uniform(side * 0.3, side * 0.7, 18), rng.uniform(10, 100, 18)
     ):

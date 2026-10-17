@@ -15,12 +15,18 @@
 - All manifest field names use snake_case to match Python output exactly.
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
 
+## Atlas naming
+
+- Use `Atlas`/`atlas` for feature identifiers, components, internal modules, CSS classes, comments, and diagnostic messages. Frontend modules live in `src/lib/atlas/`, and components use the `atlas-` prefix.
+- Preserve compatibility identifiers: `/api/sky/` route paths and generated route names, retained observation object keys under `sky/`, the literal `Sky Pipeline` publication lock, and historical migration fixtures and ADR names. Keep scientific terms such as deep-sky/full-sky and standard HiPS names `Allsky.png` and `moc_sky_fraction`.
+- Pipeline work files use `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; integration tests use `ATLAS_INTEGRATION=1`. The renamed `atlas-cutouts-v1` runner cache starts separately from prior cache entries. Old local cache directories are left untouched.
+
 ## Catalog Contract
 
 - The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See the [observation catalog specification](specs.md#observation-catalog-and-source-contracts) for the contract and [ADR 0007](adr/0007-automated-sky-catalog.md) for its rationale.
 - Catalog rows store private object keys. Upload all assets before publishing the row.
 - Catalog tables use `atlas_`: `atlas_observations`, `atlas_sources`, `atlas_bookmarks`, `atlas_mosaics`, and `atlas_comparisons`. Retain prior migration history and use renames to preserve existing data. See [ADR 0014](adr/0014-atlas-table-names.md).
-- Read and write `atlas/` assets exclusively in private Neon bucket `atlas`; use `main` for retained `sky/` assets. Preserve key formats and app URLs. Never fall back between buckets. Missing assets, authentication, network, and service errors retain their existing behavior. Use path-style SigV4 requests. See [ADR 0016](adr/0016-strict-storage-buckets.md) and [the storage contract](specs.md#atlas-storage-buckets).
+- Read and write version-rooted atlas assets exclusively in private Neon bucket `atlas`; use `main` for retained `sky/` assets. Atlas keys begin `<version>/`, with no redundant `atlas/` directory. Preserve app URLs and dataset identities. Never fall back between buckets. Missing assets, authentication, network, and service errors retain their existing behavior. Use path-style SigV4 requests. See [ADR 0016](adr/0016-strict-storage-buckets.md), [ADR 0017](adr/0017-root-atlas-keys.md), and [the storage contract](specs.md#atlas-storage-buckets).
 - `candidates` is an empty list for the October prototype. Do not fabricate detections.
 - Weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
 - Keep `frameA`/`frameB` observation links and legacy `labels=objects`/`labels=other` links compatible when changing viewer contracts.

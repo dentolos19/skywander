@@ -3,17 +3,17 @@ import { Effect } from "effect";
 
 import type { Manifest } from "#/lib/manifest";
 
-import { getSkyGroups, getSkyManifest, getSkyObservations, resolveGroup } from "./catalog.server";
-import { skyRuntime } from "./runtime.server";
+import { getAtlasGroups, getAtlasManifest, getAtlasObservations, resolveGroup } from "./catalog.server";
+import { atlasRuntime } from "./runtime.server";
 import { parseSelection } from "./selection";
-import type { SkyGroup, SkyPage } from "./types";
+import type { AtlasGroup, AtlasPage } from "./types";
 
 type ManifestResult = {
   manifest: Manifest | null;
   error: string | null;
-  groups: SkyGroup[];
-  group: SkyGroup | null;
-  page: SkyPage;
+  groups: AtlasGroup[];
+  group: AtlasGroup | null;
+  page: AtlasPage;
 };
 const unavailable = (error: string): ManifestResult => ({
   manifest: null,
@@ -23,24 +23,24 @@ const unavailable = (error: string): ManifestResult => ({
   page: { observations: [], nextCursor: null },
 });
 
-export const loadSkyManifest = createServerFn({ method: "GET" })
+export const loadAtlasManifest = createServerFn({ method: "GET" })
   .validator(parseSelection)
   .handler(({ data }) =>
-    skyRuntime.runPromise(
+    atlasRuntime.runPromise(
       Effect.gen(function* () {
-        const groups = yield* getSkyGroups();
+        const groups = yield* getAtlasGroups();
         const group = yield* resolveGroup(groups, data);
-        const page = yield* getSkyObservations(group);
-        return yield* getSkyManifest(data, groups).pipe(
+        const page = yield* getAtlasObservations(group);
+        return yield* getAtlasManifest(data, groups).pipe(
           Effect.map((manifest): ManifestResult => ({ manifest, error: null, groups, group, page })),
-          Effect.catchTag("SkyDataError", (error) =>
+          Effect.catchTag("AtlasDataError", (error) =>
             Effect.succeed({ manifest: null, error: error.message, groups, group, page }),
           ),
         );
       }).pipe(
-        Effect.catchTag("SkyDataError", (error) => Effect.succeed(unavailable(error.message))),
+        Effect.catchTag("AtlasDataError", (error) => Effect.succeed(unavailable(error.message))),
         Effect.catchCause(() =>
-          Effect.logError("Sky manifest request failed.").pipe(
+          Effect.logError("Atlas manifest request failed.").pipe(
             Effect.as(unavailable("Observations are temporarily unavailable.")),
           ),
         ),

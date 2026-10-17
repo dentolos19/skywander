@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 
-export function SkyMenu({
+export function AtlasMenu({
   mode,
   onModeChange,
 }: {
@@ -56,9 +56,9 @@ export function SkyMenu({
       </DropdownMenu>
       <Dialog.Root open={about} onOpenChange={setAbout}>
         <Dialog.Portal>
-          <Dialog.Overlay className="sky-about-overlay" />
+          <Dialog.Overlay className="atlas-about-overlay" />
           <Dialog.Content
-            className="dark bg-card text-card-foreground sky-about-dialog"
+            className="dark bg-card text-card-foreground atlas-about-dialog"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               trigger.current?.focus();
@@ -73,7 +73,7 @@ export function SkyMenu({
               </Dialog.Close>
             </div>
             <Dialog.Description className="text-muted-foreground mt-4 text-sm">
-              Explore the sky and compare SPHEREx infrared observations across time.
+              Explore the atlas and compare SPHEREx infrared observations across time.
             </Dialog.Description>
             <div className="mt-4 flex flex-col gap-4 text-sm leading-relaxed">
               <p>
@@ -98,14 +98,14 @@ export function SkyMenu({
                 >
                   Planet X and SPHEREx
                 </a>
-                , asks teams to make SPHEREx sky images easy for anyone to compare over time. Objects that move between
-                observations may be comets, asteroids, or undiscovered planets. Space Tekong helps people explore these
-                images and look for changes.
+                , asks teams to make SPHEREx atlas images easy for anyone to compare over time. Objects that move
+                between observations may be comets, asteroids, or undiscovered planets. Space Tekong helps people
+                explore these images and look for changes.
               </p>
               <p>
-                Use Free Exploration to browse the reference sky without SPHEREx overlays. Switch to SPHEREx Analysis to
-                compare observations. Places are bookmarks on one sky map. Choose a wavelength and two available weeks,
-                then switch between them or blink to explore changes in their shared coverage.
+                Use Free Exploration to browse the reference atlas without SPHEREx overlays. Switch to SPHEREx Analysis
+                to compare observations. Places are bookmarks on one atlas map. Choose a wavelength and two available
+                weeks, then switch between them or blink to explore changes in their shared coverage.
               </p>
               <p>
                 DSS2 Color provides the reference background and stays unchanged while the SPHEREx layers blink. SPHEREx
@@ -117,7 +117,7 @@ export function SkyMenu({
                 details.
               </p>
               <p className="text-muted-foreground">
-                Sky navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
+                Atlas navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
                 through DSS, STScI, and CDS.
               </p>
               <p className="text-muted-foreground">

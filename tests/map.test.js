@@ -2,15 +2,15 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 import { execute, end, run } from "./database";
 const { BOOKMARKS, LABEL_KINDS, chooseComparison, coverageAt, parseMapSearch, resourcePath, worldAt } =
-  await import("../src/lib/sky/map");
-const { getMapCatalog, getMapComparison, getMapResource } = await import("../src/lib/sky/map.server");
+  await import("../src/lib/atlas/map");
+const { getMapCatalog, getMapComparison, getMapResource } = await import("../src/lib/atlas/map.server");
 const otherKinds = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
 const row = {
   id,
   atlas_version: "a".repeat(24),
   freq: "0.910um",
-  object_prefix: `atlas/${"a".repeat(24)}/comparisons/${id}`,
+  object_prefix: `${"a".repeat(24)}/comparisons/${id}`,
   created_at: "2026-08-04T00:00:00Z",
   metadata: {
     weeks: [
@@ -218,4 +218,15 @@ test("late weeks replace catalog bridges while immutable comparison links remain
   expect(catalog.comparisons.map((pair) => pair.id)).not.toContain(bridge.id);
   execute.mockResolvedValueOnce([bridge]);
   expect((await run(getMapComparison(bridge.id))).id).toBe(bridge.id);
+});
+
+test("resources reject obsolete or malformed stored prefixes", async () => {
+  for (const prefix of [
+    `atlas/${row.object_prefix}`,
+    `../${row.object_prefix}`,
+    row.object_prefix.replace(id, "00000000-0000-4000-8000-000000000002"),
+  ]) {
+    execute.mockResolvedValueOnce([{ ...row, object_prefix: prefix }]);
+    await expect(run(getMapResource(id, "a", "properties"))).rejects.toThrow("Invalid map assets");
+  }
 });

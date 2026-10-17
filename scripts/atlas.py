@@ -195,7 +195,7 @@ def compare(a, b, patch_size=256):
             try:
                 if quality < COVERAGE_MIN or mask.sum() < 64:
                     raise Rejected("Insufficient jointly valid pixels")
-                # Registration uses the same observed support, without treating unobserved sky as bad quality.
+                # Registration uses the same observed support, without treating unobserved atlas as bad quality.
                 arrays = []
                 for part in (a, b):
                     values = part["image"][section]

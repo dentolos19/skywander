@@ -2,10 +2,10 @@ import { Schema } from "effect";
 
 import { Image, Pair, Region, Timestamp } from "#/lib/manifest";
 
-import { SkySelection, Uuid } from "./selection";
+import { AtlasSelection, Uuid } from "./selection";
 
-export type SkySelection = typeof SkySelection.Type;
-export const SkyMetadata = Schema.StructWithRest(
+export type AtlasSelection = typeof AtlasSelection.Type;
+export const AtlasMetadata = Schema.StructWithRest(
   Schema.Struct({
     region: Region,
     image: Image,
@@ -25,9 +25,9 @@ export const SkyMetadata = Schema.StructWithRest(
   }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-export type SkyMetadata = typeof SkyMetadata.Type;
+export type AtlasMetadata = typeof AtlasMetadata.Type;
 
-export const SkyGroup = Schema.Struct({
+export const AtlasGroup = Schema.Struct({
   region: Schema.String,
   name: Schema.String,
   freq: Schema.String,
@@ -35,16 +35,16 @@ export const SkyGroup = Schema.Struct({
   count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   order: Schema.Int,
 });
-export type SkyGroup = typeof SkyGroup.Type;
-export const SkyObservation = Schema.Struct({
+export type AtlasGroup = typeof AtlasGroup.Type;
+export const AtlasObservation = Schema.Struct({
   id: Uuid,
   observedAt: Timestamp,
   processingVersion: Schema.String,
   wavelengthUm: Schema.Finite,
 });
-export type SkyObservation = typeof SkyObservation.Type;
-export const SkyPage = Schema.Struct({
-  observations: Schema.mutable(Schema.Array(SkyObservation)),
+export type AtlasObservation = typeof AtlasObservation.Type;
+export const AtlasPage = Schema.Struct({
+  observations: Schema.mutable(Schema.Array(AtlasObservation)),
   nextCursor: Schema.NullOr(Uuid),
 });
-export type SkyPage = typeof SkyPage.Type;
+export type AtlasPage = typeof AtlasPage.Type;

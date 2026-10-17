@@ -46,7 +46,7 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
                 arrays = fragment(source, wave)
                 fragment_path = directory / "fragment.fits"
                 write_arrays(fragment_path, arrays, source["target"])
-                key = f"atlas/{version}/sources/{identity}/{wave['id']}/fragment.fits"
+                key = f"{version}/sources/{identity}/{wave['id']}/fragment.fits"
                 upload_file(storage, fragment_path, key)
                 groups[wave["id"]] = {"status": "accepted", "key": key, "valid_pixels": int(arrays["count"].sum())}
             except Rejected as error:
@@ -60,7 +60,7 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
             "fits_headers": json_value(source["headers"]),
         }
         if any(group["status"] == "accepted" for group in groups.values()):
-            key = f"atlas/{version}/sources/{identity}/source.fits"
+            key = f"{version}/sources/{identity}/source.fits"
             upload_file(storage, path, key)
             metadata["source_key"] = key
     except Rejected as error:
@@ -145,7 +145,7 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             arrays = mosaic(fragments())
             path = directory / "mosaic.fits"
             write_arrays(path, arrays, wcs)
-            key = f"atlas/{version}/weeks/{identity}/{wave['id']}/mosaic.fits"
+            key = f"{version}/weeks/{identity}/{wave['id']}/mosaic.fits"
             metadata = {
                 "input_revisions": [str(row["id"]) for row in sources],
                 "assessed_revisions": sorted(ids),
@@ -219,7 +219,7 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
     )
     pair_dir = directory / identity
     paths, tiles = export_hips(parts[0]["image"], parts[1]["image"], shared, wcs, scale, pair_dir, identity)
-    prefix = f"atlas/{version}/comparisons/{identity}"
+    prefix = f"{version}/comparisons/{identity}"
     assets = []
     for files in paths.values():
         for path in files:

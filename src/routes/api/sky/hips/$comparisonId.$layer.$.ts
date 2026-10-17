@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import emptyTile from "#/lib/sky/empty-tile.json";
-import { readSkyObject } from "#/lib/sky/manifest.server";
-import { getMapResource } from "#/lib/sky/map.server";
-import { runResponse } from "#/lib/sky/runtime.server";
+import emptyTile from "#/lib/atlas/empty-tile.json";
+import { readAtlasObject } from "#/lib/atlas/manifest.server";
+import { getMapResource } from "#/lib/atlas/map.server";
+import { runResponse } from "#/lib/atlas/runtime.server";
 
 export const Route = createFileRoute("/api/sky/hips/$comparisonId/$layer/$")({
   server: {
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/sky/hips/$comparisonId/$layer/$")({
           Effect.gen(function* () {
             const key = yield* getMapResource(params.comparisonId, params.layer, params._splat || "");
             const response = key
-              ? yield* readSkyObject(key)
+              ? yield* readAtlasObject(key)
               : new Response(
                   Uint8Array.from(atob(emptyTile.png), (char) => char.charCodeAt(0)),
                   { headers: { "Content-Type": "image/png" } },

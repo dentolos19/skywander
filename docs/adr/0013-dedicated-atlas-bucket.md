@@ -1,6 +1,7 @@
 # 0013: Store atlas products in a dedicated Neon bucket
 
 Status: Accepted for dedicated buckets. [ADR 0016](0016-strict-storage-buckets.md) supersedes the temporary legacy read fallback.
+The key prefix is superseded by [ADR 0017](0017-root-atlas-keys.md).
 Date: 2026-10-17
 Supersedes: The R2 provider choice in [0004](0004-r2-for-pipeline-outputs.md) and the single-bucket placement retained by [0007](0007-automated-sky-catalog.md).
 
@@ -26,6 +27,6 @@ No database migration, reprocessing, or new environment setting is required. Leg
 ## References
 
 - [Storage specification](../specs.md#atlas-storage-buckets).
-- [Pipeline operations](../../scripts/README.md#weekly-sky-atlas).
+- [Pipeline operations](../../scripts/README.md#weekly-atlas).
 - [Neon S3 compatibility](https://neon.com/docs/storage/s3-compatibility).
-- [Python storage](../../scripts/publish.py) and [authenticated reader](../../src/lib/sky/manifest.server.ts).
+- [Python storage](../../scripts/publish.py) and [authenticated reader](../../src/lib/atlas/manifest.server.ts).

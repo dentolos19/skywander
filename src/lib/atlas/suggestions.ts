@@ -1,6 +1,6 @@
 import { CONSTELLATIONS } from "./constellations";
-import { labelObject, LABEL_LAYERS, SKY_LABELS, SKY_OBJECT_ALIASES } from "./labels";
-import type { SkyObject } from "./objects";
+import { labelObject, LABEL_LAYERS, ATLAS_LABELS, ATLAS_OBJECT_ALIASES } from "./labels";
+import type { AtlasObject } from "./objects";
 
 const normalize = (name: string) =>
   name
@@ -11,11 +11,11 @@ const normalize = (name: string) =>
     .trim()
     .replace(/\b(m|ngc|ic|pgc|cr|c)\s+(\d+)/g, "$1$2");
 
-const entries: { object: SkyObject; aliases: string[] }[] = [
+const entries: { object: AtlasObject; aliases: string[] }[] = [
   ...LABEL_LAYERS.filter(({ id }) => id !== "constellations").flatMap(({ id: kind }) =>
-    SKY_LABELS[kind].map(([name], index) => ({
+    ATLAS_LABELS[kind].map(([name], index) => ({
       object: labelObject(kind, index),
-      aliases: [name, ...name.split(" · "), ...(SKY_OBJECT_ALIASES[name.split(" · ").at(-1)!] ?? [])].map(normalize),
+      aliases: [name, ...name.split(" · "), ...(ATLAS_OBJECT_ALIASES[name.split(" · ").at(-1)!] ?? [])].map(normalize),
     })),
   ),
   ...CONSTELLATIONS.map(([name, abbreviation, ra, dec, fov]) => ({
@@ -29,7 +29,7 @@ const entries: { object: SkyObject; aliases: string[] }[] = [
   })),
 ];
 
-export function skySuggestions(query: string): SkyObject[] {
+export function atlasSuggestions(query: string): AtlasObject[] {
   const normalized = normalize(query);
   if (!normalized) return [];
   return entries

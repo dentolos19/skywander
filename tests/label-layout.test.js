@@ -1,8 +1,8 @@
 import { expect, mock, test } from "bun:test";
 
-const { labelAt, labelLayout } = await import("../src/lib/sky/label-layout");
-const { LABEL_KINDS } = await import("../src/lib/sky/map");
-const { SKY_LABELS } = await import("../src/lib/sky/labels");
+const { labelAt, labelLayout } = await import("../src/lib/atlas/label-layout");
+const { LABEL_KINDS } = await import("../src/lib/atlas/map");
+const { ATLAS_LABELS } = await import("../src/lib/atlas/labels");
 
 const viewAt = (point, size = [200, 160]) => ({ world2pix: mock(() => point), getSize: () => size });
 
@@ -28,7 +28,7 @@ test("hidden categories do not reserve collision boxes", () => {
 });
 
 test("culls off-projection, non-finite, and out-of-viewport labels", () => {
-  const southern = SKY_LABELS.constellations.find(([, , dec]) => dec < 0);
+  const southern = ATLAS_LABELS.constellations.find(([, , dec]) => dec < 0);
   expect(southern).toBeDefined();
   const [name, ra, dec] = southern;
   const view = {
@@ -39,7 +39,7 @@ test("culls off-projection, non-finite, and out-of-viewport labels", () => {
     getSize: () => [200, 160],
   };
   const { visible } = labelLayout(view, ["constellations"], () => 20);
-  const index = SKY_LABELS.constellations.findIndex((label) => label[0] === name);
+  const index = ATLAS_LABELS.constellations.findIndex((label) => label[0] === name);
   expect(visible.constellations.has(index)).toBe(true);
 
   view.world2pix.mockReturnValue([Number.NaN, 80]);

@@ -1,12 +1,14 @@
-# Automated Sky Dataset Pipeline
+# Automated Atlas Dataset Pipeline
 
-The Python pipeline discovers SPHEREx QR3 products, builds calibrated weekly mosaics, and publishes matching comparison layers for a persistent sky map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
+The Python pipeline discovers SPHEREx QR3 products, builds calibrated weekly mosaics, and publishes matching comparison layers for a persistent atlas map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
 
-Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just test` for the TypeScript and Python suites.
+Feature names and diagnostics use Atlas terminology. Runtime files are `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; Python integration checks use `ATLAS_INTEGRATION=1`. Runner caches use the new `atlas-cutouts-v1` namespace, so the first run after this rename may download sources again. The retained `sky/` object prefix, `/api/sky/` URLs, HiPS protocol names, and legacy concurrency lock remain compatible. See [the naming contract](../docs/standards.md#atlas-naming).
 
-## Weekly Sky Atlas
+Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just test` for TypeScript and `uv run python -m unittest discover -s tests -v` for Python.
 
-The default run publishes weekly comparison layers for one navigable sky map. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
+## Weekly Atlas
+
+The default run publishes weekly comparison layers for one navigable atlas map. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
 
 ```text
 Complete SIA Discovery → Deduplicated Source Revisions → Public S3 FITS And Verified Cache
@@ -21,19 +23,19 @@ For each completed week, logs show assessed/required source revisions and the pe
 New atlas objects use these versioned keys in the private `atlas` bucket:
 
 ```text
-atlas/<version>/sources/<assessment-id>/source.fits
-atlas/<version>/sources/<assessment-id>/<wavelength>/fragment.fits
-atlas/<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/properties
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
-atlas/<version>/comparisons/<comparison-id>/<a-or-b>/Norder3–6/Dir<directory>/Npix<pixel>.png
+<version>/sources/<assessment-id>/source.fits
+<version>/sources/<assessment-id>/<wavelength>/fragment.fits
+<version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
+<version>/comparisons/<comparison-id>/<a-or-b>/properties
+<version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
+<version>/comparisons/<comparison-id>/<a-or-b>/coverage.json
+<version>/comparisons/<comparison-id>/<a-or-b>/Norder3/Allsky.png
+<version>/comparisons/<comparison-id>/<a-or-b>/Norder3–6/Dir<directory>/Npix<pixel>.png
 ```
 
-Production uses Neon Object Storage; local S3Mock initializes `atlas` and `main`. Existing endpoint, region, and credential settings serve both buckets using path-style SigV4 requests. Object keys keep their `atlas/` prefix, so the full S3 location is `s3://atlas/atlas/<version>/…`. Retained `sky/` observations stay in `main`.
+Production uses Neon Object Storage; local S3Mock initializes `atlas` and `main`. Existing endpoint, region, and credential settings serve both buckets using path-style SigV4 requests. Object keys start with the 24-character atlas version, so the full S3 location is `s3://atlas/<version>/…`. There is no redundant `atlas/` directory inside the bucket. Retained `sky/` observations stay in `main`.
 
-The pipeline and app use `atlas` exclusively for atlas reads. An atlas asset stored only in `main` is treated as missing. No errors trigger another bucket lookup. Authentication, network, and service failures propagate normally. See [ADR 0016](../docs/adr/0016-strict-storage-buckets.md).
+The pipeline and app use `atlas` exclusively for atlas reads. An atlas asset stored only in `main` is treated as missing. No errors trigger another bucket lookup. Authentication, network, and service failures propagate normally. See [ADR 0016](../docs/adr/0016-strict-storage-buckets.md) and [ADR 0017](../docs/adr/0017-root-atlas-keys.md).
 
 `atlas_sources`, `atlas_mosaics`, `atlas_comparisons`, and `atlas_bookmarks` retain assessments, exact exposure timestamps, separate week boundaries, calibrated arrays, coverage, and evidence. All required uploads precede catalog publication. The map keeps DSS2 Color available while weekly coverage is missing. App-owned resource endpoints expose immutable HiPS assets without storage URLs or credentials.
 
@@ -91,9 +93,9 @@ Geometric alignment does not establish identical wavelength at every pixel. Meta
 
 ## Source Cache
 
-The command-line pipeline retains source cutouts and SHA-256 hashes in `.tmp/sky-cache/` across runs. Keys include source identity, detector, upstream processing revision and URL, field geometry, pixel scale, collection, and pipeline version. Overlapping wavelength groups with identical geometry can share a cutout; date ranges and display names do not invalidate cached pixels. Calibration, timestamps, quality, alignment, and registration are checked again when a cutout is processed.
+The command-line pipeline retains source cutouts and SHA-256 hashes in `.tmp/atlas-cache/` across runs. Keys include source identity, detector, upstream processing revision and URL, field geometry, pixel scale, collection, and pipeline version. Overlapping wavelength groups with identical geometry can share a cutout; date ranges and display names do not invalidate cached pixels. Calibration, timestamps, quality, alignment, and registration are checked again when a cutout is processed.
 
-Every hit verifies the file size and content hash. Corrupt entries, missing hash files, and interrupted partial downloads are discarded and fetched again. A filesystem lock protects cache reads, writes, and eviction across local processes. Completed cutouts are copied into the current run's work directory before use. The cache retains at most 2 GiB of FITS data, evicting least recently used entries. Removing `.tmp/sky-cache/` safely forces fresh downloads.
+Every hit verifies the file size and content hash. Corrupt entries, missing hash files, and interrupted partial downloads are discarded and fetched again. A filesystem lock protects cache reads, writes, and eviction across local processes. Completed cutouts are copied into the current run's work directory before use. The cache retains at most 2 GiB of FITS data, evicting least recently used entries. Removing `.tmp/atlas-cache/` safely forces fresh downloads.
 
 Discovery results are not cached: every run queries the complete date range so late releases and changed source revisions remain discoverable. Published and rejected assessments still skip processing through the database. Summaries include `cache_hits` and `cache_misses` for completed source-cutout acquisitions; unsuitable bands rejected before downloading pixels are counted as rejected assessments instead.
 
@@ -115,16 +117,19 @@ just start
 Use a separate configuration for a bounded smoke test:
 
 ```sh
-just generate --config .tmp/sky-smoke.toml
+just generate --config .tmp/atlas-smoke.toml
 ```
 
 Required server/pipeline settings are `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_REGION`. These AWS settings apply to private output storage, not the anonymous public source reader. Local Postgres is at `127.0.0.1:5433`; local S3Mock is at `http://127.0.0.1:9090`. Production requires real storage credentials. Neither database rows nor browser code contain storage credentials or public storage URLs.
 
-Locally, `just migrate` and `just test` start Compose services automatically, as `just start` and `just generate` already do. Compose startup and teardown skip Docker when `CI=true`; hosted jobs use production endpoints. Builds, dependency installation, and lint/type checks do not start services.
+Locally, `just migrate` and `just test` start Compose services automatically and stop them after success, as `just start` and `just generate` do. Compose startup and teardown skip Docker when `CI=true`; hosted jobs use production endpoints. Builds, dependency installation, and lint/type checks do not start services.
 
 ```sh
 just test
-SKY_INTEGRATION=1 just test
+uv run python -m unittest discover -s tests -v
+just migrate
+just compose
+ATLAS_INTEGRATION=1 uv run --env-file .env python -m unittest discover -s tests -v
 uv run ruff check scripts tests
 uv run ty check scripts tests
 bun run test
@@ -160,7 +165,11 @@ On October 17, 2026, the user requested a remote data reset. Production run [390
 
 Neon deleted 2,247 visible objects from bucket `main`; bucket `atlas` was already empty. Both listings were verified empty and both bucket definitions remained private. The reset did not clear local development data or provider-retained history. No ingestion jobs were active or queued afterward. Future scheduled or manual ingestion can repopulate the catalog. Strict bucket routing is implemented locally and requires deployment before the remote app uses it.
 
-The pipeline writes `.tmp/sky-summary.json` and a GitHub job summary with assessment, backlog, week, and publication counts. Check `comparisons_ready` for analysis availability. Once the backlog is drained, zero ready comparisons means no suitable pair passed validation; inspect wavelength and registration exclusion logs. Automatic catch-up can consume several hours of runner time and repeats archive discovery. Measure production processing/storage costs against the project's budget. Local CLI runs report progress but do not dispatch workflows.
+On October 17, a later ingestion run had repopulated production. For the root-layout migration, run [39019843565](https://github.com/dentolos19/tekong/actions/runs/39019843565) was canceled and the existing atlas publication lock was acquired. All 89 visible objects were copied from `atlas/<version>/…` to `<version>/…` in bucket `atlas`, with size, ETag, content type, and metadata verified. One transaction updated the owned asset paths in 31 source rows, preserving all 92 assessments. There were no mosaics or comparisons. The originals were then removed and the root listing verified as `1de0b01704d05dcff2f4c6c9/`, with no `atlas/` directory. The local development bucket was also migrated, preserving 141 files and all 166 assessments while updating 49 source rows. Retained observations and bucket `main` were unchanged.
+
+The updated root-layout code has not been deployed or pushed by this task. Deploy it before restarting ingestion; a run from the older revision would recreate the redundant directory. The canceled run was not resumed and the Monday schedule remains configured.
+
+The pipeline writes `.tmp/atlas-summary.json` and a GitHub job summary with assessment, backlog, week, and publication counts. Check `comparisons_ready` for analysis availability. Once the backlog is drained, zero ready comparisons means no suitable pair passed validation; inspect wavelength and registration exclusion logs. Automatic catch-up can consume several hours of runner time and repeats archive discovery. Measure production processing/storage costs against the project's budget. Local CLI runs report progress but do not dispatch workflows.
 
 Deployment and ingestion use separate jobs in the combined workflow. The deploy job runs `just deploy`, then `just migrate`; the ingestion job migrates before processing, including when deployment is skipped. The deploy recipe validates and uploads all five app settings as Cloudflare secrets before deploying; it does not run migrations or ingestion itself. A failed ingestion job does not undo an earlier deployment. Use production credentials, not the local template values.
 

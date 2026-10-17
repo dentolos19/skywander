@@ -3,9 +3,9 @@ import { expect, mock, test } from "bun:test";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-const { identifyObject, resolveObject } = await import("../src/lib/sky/objects");
-const { SkyDataError } = await import("../src/lib/sky/errors");
-const { CONSTELLATIONS, CONSTELLATION_LINES } = await import("../src/lib/sky/constellations");
+const { identifyObject, resolveObject } = await import("../src/lib/atlas/objects");
+const { AtlasDataError } = await import("../src/lib/atlas/errors");
+const { CONSTELLATIONS, CONSTELLATION_LINES } = await import("../src/lib/atlas/constellations");
 
 const apiWithResolver = (resolveAstronomicalName) => ({ Utils: { Sesame: { resolveAstronomicalName } } });
 
@@ -158,9 +158,9 @@ test("rejects invalid coordinates and malformed SIMBAD rows", async () => {
     Effect.runPromise(identifyObject(ra, dec, radius).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
   const inputError = await identify(Number.NaN, 0, 0.01).catch((error) => error);
   const radiusError = await identify(0, 0, 1.01).catch((error) => error);
-  expect(inputError).toBeInstanceOf(SkyDataError);
+  expect(inputError).toBeInstanceOf(AtlasDataError);
   expect(inputError.status).toBe(400);
-  expect(radiusError).toBeInstanceOf(SkyDataError);
+  expect(radiusError).toBeInstanceOf(AtlasDataError);
   expect(radiusError.status).toBe(400);
   await expect(identify(0, 0, 0.01)).rejects.toThrow("SIMBAD could not identify");
   expect(fetch).toHaveBeenCalledTimes(1);

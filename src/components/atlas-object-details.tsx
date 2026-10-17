@@ -3,11 +3,11 @@ import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, XIcon } from "luci
 import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
-import { LABEL_TYPES } from "#/lib/sky/labels";
-import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
-import type { SkyObject } from "#/lib/sky/objects";
+import { LABEL_TYPES } from "#/lib/atlas/labels";
+import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/atlas/object-info";
+import type { AtlasObject } from "#/lib/atlas/objects";
 
-export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClose: () => void }) {
+export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; onClose: () => void }) {
   const [info, setInfo] = useState<ObjectInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
@@ -149,7 +149,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
           </>
         ) : (
           <p className="text-muted-foreground text-sm leading-relaxed">
-            A description and photos are not available for this object. Its sky position and catalog facts are shown
+            A description and photos are not available for this object. Its atlas position and catalog facts are shown
             below.
           </p>
         )}

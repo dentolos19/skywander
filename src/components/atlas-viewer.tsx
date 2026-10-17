@@ -2,7 +2,7 @@ import { Effect } from "effect";
 import { Grid2X2Icon, InfoIcon, MinusIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
-import { SkyMenu } from "#/components/sky-menu";
+import { AtlasMenu } from "#/components/atlas-menu";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
@@ -96,7 +96,7 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
     >
       <h1 className="sr-only">{manifest.region.name}</h1>
       <header className="absolute top-4 left-4 z-10">
-        <SkyMenu />
+        <AtlasMenu />
       </header>
       <div className="absolute top-18 left-4 z-10 max-w-[calc(100%-2rem)] sm:top-4 sm:left-18 sm:max-w-[calc(100%-17rem)]">
         {controls}
@@ -194,10 +194,10 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
       </TooltipProvider>
 
       <div
-        className="sky-stage"
+        className="atlas-stage"
         role="region"
         aria-label="SPHEREx atlas viewer"
-        aria-describedby="sky-instructions"
+        aria-describedby="atlas-instructions"
         tabIndex={0}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
@@ -211,7 +211,7 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
         onWheel={(event) => zoom(event.deltaY < 0 ? 1.1 : 1 / 1.1)}
       >
         <div
-          className="sky-field"
+          className="atlas-field"
           style={{ transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
         >
           {manifest.frames.map((entry, index) => (
@@ -219,7 +219,7 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
               ref={registerImage}
               data-frame-id={entry.id}
               key={`${entry.id}-${attempt}`}
-              className="sky-image"
+              className="atlas-image"
               src={`${entry.preview_url}?attempt=${attempt}`}
               draggable={false}
               alt={`SPHEREx observation of ${manifest.region.name} on ${observationDate(entry.obs_date)}`}
@@ -232,12 +232,12 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
               }}
             />
           ))}
-          {showGrid && <div className="sky-image-grid" aria-label="Image pixel grid" />}
+          {showGrid && <div className="atlas-image-grid" aria-label="Image pixel grid" />}
         </div>
       </div>
 
       {!ready && (
-        <div className="sky-image-status" role="status">
+        <div className="atlas-image-status" role="status">
           {failed.length ? (
             <>
               <p>An observation could not be loaded.</p>
@@ -250,8 +250,8 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
       )}
 
       {showDetails && (
-        <aside id="observation-details" className="sky-details" aria-label="Observation Evidence">
-          <div className="sky-details-heading">
+        <aside id="observation-details" className="atlas-details" aria-label="Observation Evidence">
+          <div className="atlas-details-heading">
             <h2>Observation Details</h2>
             <Button aria-label="Close details" size="icon-sm" variant="ghost" onClick={() => setShowDetails(false)}>
               <XIcon />
@@ -296,7 +296,7 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
             )}
             {image && (
               <div>
-                <dt>Sky Pixels</dt>
+                <dt>Atlas Pixels</dt>
                 <dd>
                   {image.width} × {image.height}
                 </dd>
@@ -369,7 +369,7 @@ export function AtlasViewer({ manifest, controls }: { manifest: Manifest; contro
       >
         <span className="absolute top-1/2 left-1/2 size-1 -translate-1/2 rounded-full bg-white" />
       </div>
-      <p id="sky-instructions" className="sr-only">
+      <p id="atlas-instructions" className="sr-only">
         Drag to pan. Scroll to zoom. Use arrow keys and + / − when the viewer is focused. Use the timeline to switch
         observations or start blink playback.
       </p>

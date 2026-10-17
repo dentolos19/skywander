@@ -403,7 +403,7 @@ class PipelineTests(PipelineCase):
     def test_storage_bucket_routing_and_missing_references(self):
         path = self.directory / "source.fits"
         path.write_bytes(b"fits")
-        for key, bucket in [("atlas/version/source.fits", "atlas"), ("sky/date/source.fits", "main")]:
+        for key, bucket in [("version/source.fits", "atlas"), ("sky/date/source.fits", "main")]:
             client = MagicMock()
             upload_file(client, path, key)
             self.assertEqual(client.put_object.call_args.kwargs["Bucket"], bucket)
@@ -421,7 +421,7 @@ class PipelineTests(PipelineCase):
         )
         client = MagicMock()
         client.get_object.side_effect = [missing, {"Body": body}]
-        key = "atlas/version/fragment.fits"
+        key = "version/fragment.fits"
         with self.assertRaises(ClientError):
             download_reference(client, key, path)
         client.get_object.assert_called_once_with(Bucket="atlas", Key=key)
@@ -436,10 +436,10 @@ class PipelineTests(PipelineCase):
                 client = MagicMock()
                 client.get_object.side_effect = error
                 with self.assertRaises(ClientError):
-                    download_reference(client, "atlas/version/fragment.fits", path)
+                    download_reference(client, "version/fragment.fits", path)
                 self.assertEqual(
                     client.get_object.call_args_list,
-                    [call(Bucket="atlas", Key="atlas/version/fragment.fits")] * attempts,
+                    [call(Bucket="atlas", Key="version/fragment.fits")] * attempts,
                 )
 
     def test_rerun_idempotency_and_budget(self):
@@ -466,7 +466,7 @@ class PipelineTests(PipelineCase):
             self.assertEqual(counts["skipped"], 3)
 
 
-@unittest.skipUnless(os.environ.get("SKY_INTEGRATION") == "1", "Set SKY_INTEGRATION=1 with local S3Mock/Postgres")
+@unittest.skipUnless(os.environ.get("ATLAS_INTEGRATION") == "1", "Set ATLAS_INTEGRATION=1 with local S3Mock/Postgres")
 class CatalogIntegrationTests(PipelineCase):
     def setUp(self):
         super().setUp()
