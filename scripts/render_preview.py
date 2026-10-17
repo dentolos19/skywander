@@ -11,7 +11,7 @@ import numpy as np
 
 def brightness_scale(images):
     pixels = np.concatenate([image[np.isfinite(image)] for image in images])
-    lower, upper = np.percentile(pixels, [2, 98])
+    lower, upper = np.percentile(pixels, [1, 99])
     if not np.isfinite([lower, upper]).all() or upper <= lower:
         raise ValueError("Cannot establish a brightness scale from flat or missing data")
     return [float(lower), float(upper)]

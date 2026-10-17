@@ -13,7 +13,7 @@ from PIL import Image
 from scipy.ndimage import map_coordinates
 from skimage.measure import approximate_polygon, find_contours
 
-TILE_ENCODING_VERSION = 3
+TILE_ENCODING_VERSION = 2
 
 
 def nested_pixels(width=512):
@@ -89,10 +89,7 @@ def export_hips(a, b, mask, wcs, scale, directory, identity):
                 if order == 6:
                     values = map_coordinates(np.where(mask, image, 0), coordinates, order=1, mode="constant", cval=0)
                     values = np.divide(values, norm, out=np.zeros_like(values), where=alpha)
-                    # Asinh stretch: compresses bright sources, lifts faint detail, higher contrast
-                    normalized = np.clip((values - scale[0]) / (scale[1] - scale[0]), 0, 1)
-                    stretched = np.arcsinh(normalized * 10) / np.arcsinh(10)
-                    gray = (np.clip(stretched, 0, 1) * 255).astype(np.uint8)
+                    gray = (np.clip((values - scale[0]) / (scale[1] - scale[0]), 0, 1) * 255).astype(np.uint8)
                     png = Image.fromarray(np.stack([gray, gray, gray, alpha.astype(np.uint8) * 255], axis=-1))
                 else:
                     combined = Image.new("RGBA", (1024, 1024))
