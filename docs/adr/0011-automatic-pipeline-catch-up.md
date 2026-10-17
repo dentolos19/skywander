@@ -1,6 +1,6 @@
 # 0011: Automatic catch-up for capped ingestion runs
 
-Status: Accepted. Automatic continuation and comparisons at both wavelengths verified in Production on 2026-10-12.
+Status: Accepted. Automatic continuation and comparisons at both wavelengths verified in Production on 2026-10-12. The custom job timeout is superseded by [ADR 0012](0012-workflow-timeouts.md); the other decisions remain accepted.
 Date: 2026-10-12
 Supersedes: None. Extends the ingestion operations for [ADR 0008](0008-weekly-sky-map.md).
 

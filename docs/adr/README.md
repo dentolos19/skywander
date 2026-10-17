@@ -38,3 +38,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0009](0009-custom-celestial-object-exploration.md)   | Custom object exploration with bundled labels and optional remote lookups.                      |
 | [0010](0010-session-bound-pipeline-publication.md)    | Direct database sessions and idle heartbeats for publication locks.                             |
 | [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.                |
+| [0012](0012-workflow-timeouts.md) | Workflow timeouts omitted; replaces the custom limit in 0011. |

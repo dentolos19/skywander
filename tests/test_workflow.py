@@ -67,7 +67,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
         self.assertEqual(workflow["concurrency"]["group"], "${{ github.workflow }}")
         job = workflow["jobs"]["generate"]
-        self.assertEqual(job["timeout-minutes"], "60")
+        self.assertNotIn("timeout-minutes", job)
         steps = job["steps"]
         pipeline = next(step for step in steps if step.get("id") == "pipeline")
         self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
