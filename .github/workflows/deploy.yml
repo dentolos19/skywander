@@ -14,7 +14,7 @@ permissions:
   actions: write
   contents: read
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   deploy:
@@ -92,7 +92,6 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.0.1
         with:
-          python-version: "3.13"
           enable-cache: true
 
       - name: Setup Just

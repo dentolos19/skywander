@@ -1,0 +1,27 @@
+# 0021: Group workflow runs by branch
+
+Status: Accepted. Hosted behavior is unverified.
+Date: 2026-10-17
+Supersedes: The workflow-only group scope in [0019](0019-replace-active-workflows.md).
+
+## Context
+
+The user requested the same workflow-and-branch concurrency group across all projects except +ONE. Space Tekong previously shared one group across branches.
+
+## Decision
+
+Use `${{ github.workflow }}-${{ github.ref_name }}` with `cancel-in-progress: true`. Keep the existing default pending queue and generation-only dispatch contract. A newer run cancels active work in the same workflow and branch; different branches have separate groups.
+
+## Alternatives considered
+
+Retaining a workflow-only group would continue cancellation across branches and conflict with the requested convention.
+
+## Consequences
+
+Branches can run concurrently while targeting the same Production resources. A concurrency group does not isolate their data. Cancellation can still interrupt deployment or ingestion within one branch; retain the existing publication and recovery safeguards.
+
+## References
+
+- [Release specification](../specs.md#automatic-ingestion-catch-up).
+- [Workflow](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py).
+- [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

@@ -74,7 +74,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(generate_input["default"], "false")
         self.assertEqual(workflow["permissions"], {"actions": "write", "contents": "read"})
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
-        self.assertEqual(workflow["concurrency"]["group"], "${{ github.workflow }}")
+        self.assertEqual(workflow["concurrency"]["group"], "${{ github.workflow }}-${{ github.ref_name }}")
         deploy = workflow["jobs"]["deploy"]
         self.assertEqual(deploy["if"], "${{ !inputs.generate }}")
         self.assertEqual(deploy["environment"], "Production")

@@ -1,6 +1,6 @@
 # 0019: Replace active workflow runs with newer runs
 
-Status: Accepted
+Status: Accepted. The concurrency group scope is superseded by [0021](0021-branch-workflow-concurrency.md); cancellation and the generation-only input contract remain accepted.
 Date: 2026-10-17
 Supersedes: Active-run preservation and the old generation-only input contract in [0015](0015-combined-release-workflow.md). Event triggers and dependency caches from [0018](0018-event-driven-ingestion.md) remain.
 
