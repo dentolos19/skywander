@@ -30,12 +30,16 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0001](0001-no-automated-detection-for-october.md)    | No automated detection; status fields now follow 0007/0008.                                     |
 | [0002](0002-fits-fetched-on-demand-from-irsa.md)      | Historical IRSA fetch decision, superseded by 0007.                                             |
 | [0003](0003-python-pipeline-separate-from-web-app.md) | Historical container/manifest design, superseded by 0007. Python/TypeScript separation remains. |
-| [0004](0004-r2-for-pipeline-outputs.md)               | Historical R2 publication contract, superseded by 0007. R2 storage remains.                     |
+| [0004](0004-r2-for-pipeline-outputs.md)               | Historical publication contract superseded by 0007; provider choice superseded by 0013.         |
 | [0005](0005-wcs-wave-interpolation-for-wavelength.md) | Historical wavelength lookup, superseded by 0007.                                               |
 | [0006](0006-wcs-reprojection-for-alignment.md)        | Historical alignment implementation, superseded by 0007. WCS reprojection remains.              |
-| [0007](0007-automated-sky-catalog.md)                 | Retained observation catalog; default product/schedule superseded by 0008.                      |
+| [0007](0007-automated-sky-catalog.md)                 | Retained observation catalog; default product follows 0008, table names follow 0014.            |
 | [0008](0008-weekly-sky-map.md)                        | Persistent sky map and completed-week comparisons.                                              |
 | [0009](0009-custom-celestial-object-exploration.md)   | Custom object exploration with bundled labels and optional remote lookups.                      |
 | [0010](0010-session-bound-pipeline-publication.md)    | Direct database sessions and idle heartbeats for publication locks.                             |
-| [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.                |
-| [0012](0012-workflow-timeouts.md) | Workflow timeouts omitted; replaces the custom limit in 0011. |
+| [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.               |
+| [0012](0012-workflow-timeouts.md)                     | Workflow timeouts omitted; replaces the custom limit in 0011.                                   |
+| [0013](0013-dedicated-atlas-bucket.md)                | Dedicated private Neon atlas bucket; fallback superseded by 0016.                               |
+| [0014](0014-atlas-table-names.md)                     | Atlas catalog table names with a data-preserving rename migration.                              |
+| [0015](0015-combined-release-workflow.md)             | Combined deployment/ingestion workflow and CI-safe local services.                              |
+| [0016](0016-strict-storage-buckets.md)                | Strict bucket routing following the requested remote data reset.                                |

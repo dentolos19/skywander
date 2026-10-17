@@ -33,6 +33,7 @@ def storage_client():
         aws_secret_access_key=secret,
         region_name=os.environ.get("AWS_REGION", "us-east-1"),
         config=Config(
+            s3={"addressing_style": "path"},
             signature_version="s3v4",
             connect_timeout=15,
             read_timeout=120,
@@ -63,14 +64,20 @@ def retry_storage(operation):
 def upload_file(client, path, key):
     def upload():
         with open(path, "rb") as file:
-            client.put_object(Bucket="main", Key=key, Body=file, ContentType=CONTENT_TYPES[path.suffix])
+            client.put_object(
+                Bucket="atlas" if key.startswith("atlas/") else "main",
+                Key=key,
+                Body=file,
+                ContentType=CONTENT_TYPES[path.suffix],
+            )
 
     retry_storage(upload)
 
 
 def download_reference(client, key, path):
     def download():
-        response = client.get_object(Bucket="main", Key=key)
+        bucket = "atlas" if key.startswith("atlas/") else "main"
+        response = client.get_object(Bucket=bucket, Key=key)
         with closing(response["Body"]) as body, path.open("wb") as file:
             total = 0
             for chunk in body.iter_chunks(1 << 20):

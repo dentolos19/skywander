@@ -21,12 +21,13 @@ from astropy.io import fits
 from astropy_healpix import HEALPix
 from atlas import atlas_version, compare, fragment, mosaic, prepare_source, revision_id, week_start
 from atlas_run import run_atlas
+from botocore.exceptions import ClientError
 from config import load_config
 from database import connect
 from fixtures import ROOT, configuration, make_fits, observation
 from hips import export_hips, nested_pixels, tile_coordinates
 from PIL import Image
-from publish import storage_client
+from publish import download_reference, storage_client, upload_file
 from scipy.ndimage import shift
 
 
@@ -203,7 +204,22 @@ class AtlasIntegration(unittest.TestCase):
             storage = storage_client()
             if not storage.meta.endpoint_url.startswith(("http://127.0.0.1:", "http://localhost:")):
                 self.fail("Atlas integration fixtures require local S3Mock")
-            for table in ("atlas_sources", "sky_mosaics", "sky_comparisons", "sky_bookmarks"):
+            key = f"atlas/{atlas_version(config['atlas'])}/{directory.name}/legacy.fits"
+            path = directory / "reference.fits"
+            try:
+                storage.put_object(Bucket="main", Key=key, Body=b"legacy")
+                with self.assertRaises(ClientError) as missing:
+                    download_reference(storage, key, path)
+                self.assertEqual(missing.exception.response["ResponseMetadata"]["HTTPStatusCode"], 404)
+                path.write_bytes(b"dedicated")
+                upload_file(storage, path, key)
+                download_reference(storage, key, path)
+                self.assertEqual(path.read_bytes(), b"dedicated")
+                self.assertEqual(storage.head_object(Bucket="main", Key=key)["ContentLength"], len(b"legacy"))
+            finally:
+                for bucket in ("atlas", "main"):
+                    storage.delete_object(Bucket=bucket, Key=key)
+            for table in ("atlas_sources", "atlas_mosaics", "atlas_comparisons", "atlas_bookmarks"):
                 connection.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
             def fetch(product, path, region, **kwargs):
@@ -235,11 +251,11 @@ class AtlasIntegration(unittest.TestCase):
                 self.assertEqual(first["weeks_pending"], 0)
                 self.assertEqual(first["comparisons_ready"], 1)
                 self.assertEqual(reads.call_count, 3)
-                row = connection.execute("SELECT * FROM sky_comparisons").fetchone()
+                row = connection.execute("SELECT * FROM atlas_comparisons").fetchone()
                 for relative in row["metadata"]["assets"]:
-                    storage.head_object(Bucket="main", Key=f"{row['object_prefix']}/{relative}")
+                    storage.head_object(Bucket="atlas", Key=f"{row['object_prefix']}/{relative}")
                 for source in connection.execute("SELECT metadata FROM atlas_sources"):
-                    storage.head_object(Bucket="main", Key=source["metadata"]["source_key"])
+                    storage.head_object(Bucket="atlas", Key=source["metadata"]["source_key"])
                     self.assertIsInstance(source["metadata"]["fits_headers"]["IMAGE"], list)
                 second = run_atlas(config, connection, storage, directory, directory / "cache")
                 self.assertEqual(second["skipped"], 3)
@@ -252,28 +268,30 @@ class AtlasIntegration(unittest.TestCase):
                 ):
                     failure = run_atlas(config, connection, storage, directory, directory / "cache")
                 self.assertEqual(failure["failed"], 1)
-                self.assertEqual(connection.execute("SELECT count(*) AS n FROM sky_comparisons").fetchone()["n"], 1)
+                self.assertEqual(connection.execute("SELECT count(*) AS n FROM atlas_comparisons").fetchone()["n"], 1)
                 with patch("atlas_run.discover", return_value=[*products, late]):
                     updated = run_atlas(config, connection, storage, directory, directory / "cache")
                 self.assertEqual(updated["published"], 1)
-                self.assertEqual(connection.execute("SELECT count(*) AS n FROM sky_comparisons").fetchone()["n"], 2)
+                self.assertEqual(connection.execute("SELECT count(*) AS n FROM atlas_comparisons").fetchone()["n"], 2)
                 scales = [
                     r["metadata"]["brightness_scale"]
-                    for r in connection.execute("SELECT metadata FROM sky_comparisons")
+                    for r in connection.execute("SELECT metadata FROM atlas_comparisons")
                 ]
                 self.assertEqual(scales[0], scales[1])
                 connection.execute(
                     "CREATE FUNCTION pg_temp.fail_publication() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Simulated database failure'; END $$"
                 )
                 connection.execute(
-                    "CREATE TRIGGER fail_comparison BEFORE INSERT ON sky_comparisons FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_publication()"
+                    "CREATE TRIGGER fail_comparison BEFORE INSERT ON atlas_comparisons FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_publication()"
                 )
                 newest = observation(7, version=29)
                 with patch("atlas_run.discover", return_value=[*products, late, newest]):
                     failure = run_atlas(config, connection, storage, directory, directory / "cache")
                     self.assertEqual(failure["failed"], 1)
-                    self.assertEqual(connection.execute("SELECT count(*) AS n FROM sky_comparisons").fetchone()["n"], 2)
-                    connection.execute("DROP TRIGGER fail_comparison ON sky_comparisons")
+                    self.assertEqual(
+                        connection.execute("SELECT count(*) AS n FROM atlas_comparisons").fetchone()["n"], 2
+                    )
+                    connection.execute("DROP TRIGGER fail_comparison ON atlas_comparisons")
                     recovered = run_atlas(config, connection, storage, directory, directory / "cache")
                     self.assertEqual(recovered["published"], 1)
                 rejected = observation(7, version=30)
@@ -290,8 +308,8 @@ class AtlasIntegration(unittest.TestCase):
                     result = run_atlas(config, connection, storage, directory, directory / "cache")
                     self.assertEqual(result["rejected"], 1)
                     self.assertEqual(result["published"], 1)
-                self.assertEqual(connection.execute("SELECT count(*) AS n FROM sky_comparisons").fetchone()["n"], 4)
+                self.assertEqual(connection.execute("SELECT count(*) AS n FROM atlas_comparisons").fetchone()["n"], 4)
             prefix = f"atlas/{atlas_version(config['atlas'])}/"
-            for page in storage.get_paginator("list_objects_v2").paginate(Bucket="main", Prefix=prefix):
+            for page in storage.get_paginator("list_objects_v2").paginate(Bucket="atlas", Prefix=prefix):
                 for item in page.get("Contents", []):
-                    storage.delete_object(Bucket="main", Key=item["Key"])
+                    storage.delete_object(Bucket="atlas", Key=item["Key"])

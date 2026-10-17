@@ -33,7 +33,8 @@ export class SkyStorage extends Context.Service<
           service: "s3",
           retries: 0,
         });
-        const path = ["main", ...key.split("/")].map(encodeURIComponent).join("/");
+        const bucket = key.startsWith("atlas/") ? "atlas" : "main";
+        const path = [bucket, ...key.split("/")].map(encodeURIComponent).join("/");
         const response = yield* Effect.tryPromise({
           try: (signal) =>
             client.fetch(`${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`, {

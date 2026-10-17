@@ -28,7 +28,11 @@ Calibrated, inverse-variance-weighted pixels from accepted observations in a com
 Two successive available completed weekly mosaics at one compatible atlas version and wavelength, with gaps allowed. Only shared, registered coverage is displayed. Explicit `frameA`/`frameB` links instead compare two individual datasets.
 
 **Catalog**:
-Published Postgres rows describing accepted datasets, weekly mosaics, ready comparisons, and bookmarks. Private R2 object keys identify assets. Uploads finish before their catalog rows become available.
+Published Postgres rows describing accepted datasets, weekly mosaics, ready comparisons, and bookmarks. Private Neon object keys identify assets. Atlas assets use bucket `atlas` exclusively; retained observations use `main`. Readers never fall back between buckets. Uploads finish before their catalog rows become available.
+
+The tables are `atlas_observations` for individual observation assessments, `atlas_sources` for atlas input assessments, `atlas_mosaics` for completed weeks, `atlas_comparisons` for published pairs, and `atlas_bookmarks` for destinations. The October 17 rename migration preserves rows and relationships. API URLs and asset keys retain their existing paths.
+
+The user-requested October 17 production reset left application tables and both buckets empty, retaining schema and migration history. Production still had the earlier `sky` table names at reset time; the rename migration and strict bucket reader are pending remote rollout. Future ingestion may repopulate the catalog.
 
 **Manifest**:
 The database-derived JSON response for a selected individual-observation pair. The pipeline no longer uploads a manifest or public catalog pointer. The weekly map uses its catalog and comparison APIs.
@@ -38,6 +42,8 @@ One execution of discovery, source assessment, calibration, rendering, and publi
 
 **Catch-up**:
 Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a ready weekly comparison.
+
+`deploy.yml` has separate deployment and ingestion jobs. Push/manual releases deploy first; Monday and `pipeline_only=true` runs only ingest. Catch-up selects pipeline-only runs. The shared publication queue preserves active and pending runs. Local Justfile commands start required services; `CI=true` skips Compose.
 
 **Cutout**:
 A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.

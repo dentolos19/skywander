@@ -1,6 +1,8 @@
 # 0008: One persistent sky map with weekly comparisons
 
 Status: Accepted. Explicit individual-observation links remain supported.
+Naming amendment: [ADR 0014](0014-atlas-table-names.md) replaces `sky_` catalog table names with `atlas_` names.
+Workflow amendment: [ADR 0015](0015-combined-release-workflow.md) preserves the ingestion schedule in the combined release workflow.
 Date: Documentation revised 2026-10-11; local bootstrap was recorded on 2026-10-09.
 Supersedes: Default individual-observation product and rollout schedule in [ADR 0007](0007-automated-sky-catalog.md).
 
@@ -30,7 +32,7 @@ Weekly mosaics need more processing, evidence, storage, and rendering coordinati
 
 ## References
 
-- [Sky viewer behavior](../specs.md#sky-viewer) and [shared interfaces](../specs.md#shared-urls-and-interfaces).
+- [Atlas viewer behavior](../specs.md#atlas-viewer) and [shared interfaces](../specs.md#shared-urls-and-interfaces).
 - [Weekly atlas and HiPS contracts](../specs.md#weekly-atlas-and-hips-contracts).
 - [System and operations](../specs.md#system-and-operations) and [validation](../specs.md#acceptance-and-remaining-validation).
 - [Celestial-object exploration](0009-custom-celestial-object-exploration.md) and [publication sessions](0010-session-bound-pipeline-publication.md).

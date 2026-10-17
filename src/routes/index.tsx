@@ -2,9 +2,9 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Effect } from "effect";
 import { useEffect, useRef, useState } from "react";
 
+import { AtlasViewer } from "#/components/atlas-viewer";
 import { SkyMap } from "#/components/sky-map";
 import { SkySelectionControls } from "#/components/sky-selection";
-import { SkyViewer } from "#/components/sky-viewer";
 import { Button } from "#/components/ui/button";
 import { loadSkyManifest } from "#/lib/sky/manifest";
 import { INITIAL_CAMERA, LABEL_KINDS, parseMapSearch } from "#/lib/sky/map";
@@ -97,5 +97,7 @@ function LegacyViewer() {
         <Button onClick={() => void router.invalidate()}>Try Again</Button>
       </main>
     );
-  return <SkyViewer key={manifest.frames.map((frame) => frame.id).join("/")} manifest={manifest} controls={controls} />;
+  return (
+    <AtlasViewer key={manifest.frames.map((frame) => frame.id).join("/")} manifest={manifest} controls={controls} />
+  );
 }

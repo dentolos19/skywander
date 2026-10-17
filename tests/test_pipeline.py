@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -23,7 +23,7 @@ from astropy.io.votable import from_table, writeto
 from astropy.io.votable.tree import Info
 from astropy.table import Table
 from astropy.time import Time
-from botocore.exceptions import EndpointConnectionError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from config import dataset_id, fingerprint, load_config
 from database import connect, existing_ids, group_lock, save_row
 from discover import discover, query_window
@@ -31,7 +31,7 @@ from fixtures import configuration, make_fits, observation
 from inspect_fits import cloud_location, crop_fits, fetch_fits, request_bytes, validate_url
 from process import prepare, save_aligned
 from psycopg.errors import CheckViolation
-from publish import download_reference, publish_products, retry_storage, storage_client
+from publish import download_reference, publish_products, retry_storage, storage_client, upload_file
 from render_preview import brightness_scale, render_preview
 from reproject import reproject_interp
 from run import process_group, run
@@ -178,7 +178,7 @@ class PipelineTests(PipelineCase):
         other.mkdir()
         second = mpimg.imread(render_preview(image, [0, 10], other))
         np.testing.assert_array_equal(pixels, second)
-        self.assertEqual(brightness_scale([np.arange(100.0)]), [0.99, 98.01])
+        self.assertEqual(brightness_scale([np.arange(100.0)]), [1.98, 97.02])
 
     def test_complete_discovery_and_late_releases(self):
         row = {
@@ -400,6 +400,48 @@ class PipelineTests(PipelineCase):
         with patch("publish.MAX_FITS_BYTES", 2), self.assertRaisesRegex(ValueError, "size limit"):
             download_reference(client, "aligned.fits", self.directory / "reference.fits")
 
+    def test_storage_bucket_routing_and_missing_references(self):
+        path = self.directory / "source.fits"
+        path.write_bytes(b"fits")
+        for key, bucket in [("atlas/version/source.fits", "atlas"), ("sky/date/source.fits", "main")]:
+            client = MagicMock()
+            upload_file(client, path, key)
+            self.assertEqual(client.put_object.call_args.kwargs["Bucket"], bucket)
+            self.assertEqual(client.put_object.call_args.kwargs["Key"], key)
+            body = MagicMock()
+            body.iter_chunks.return_value = [b"reference"]
+            client.get_object.return_value = {"Body": body}
+            download_reference(client, key, path)
+            client.get_object.assert_called_once_with(Bucket=bucket, Key=key)
+            self.assertEqual(path.read_bytes(), b"reference")
+            body.close.assert_called_once()
+
+        missing = ClientError(
+            {"Error": {"Code": "NoSuchKey"}, "ResponseMetadata": {"HTTPStatusCode": 404}}, "GetObject"
+        )
+        client = MagicMock()
+        client.get_object.side_effect = [missing, {"Body": body}]
+        key = "atlas/version/fragment.fits"
+        with self.assertRaises(ClientError):
+            download_reference(client, key, path)
+        client.get_object.assert_called_once_with(Bucket="atlas", Key=key)
+
+    def test_atlas_storage_errors_do_not_fall_back(self):
+        path = self.directory / "reference.fits"
+        for status, attempts in [(403, 1), (500, 3)]:
+            with self.subTest(status=status), patch("publish.time.sleep"):
+                error = ClientError(
+                    {"Error": {"Code": "Failed"}, "ResponseMetadata": {"HTTPStatusCode": status}}, "GetObject"
+                )
+                client = MagicMock()
+                client.get_object.side_effect = error
+                with self.assertRaises(ClientError):
+                    download_reference(client, "atlas/version/fragment.fits", path)
+                self.assertEqual(
+                    client.get_object.call_args_list,
+                    [call(Bucket="atlas", Key="atlas/version/fragment.fits")] * attempts,
+                )
+
     def test_rerun_idempotency_and_budget(self):
         products = [observation(i) for i in range(3)]
         self.config["max_products"] = 1
@@ -435,7 +477,7 @@ class CatalogIntegrationTests(PipelineCase):
         ).hostname not in ("127.0.0.1", "localhost"):
             self.fail("Integration fixtures must use local services")
         self.connection = connect(os.environ["DATABASE_URL"])
-        self.connection.execute("CREATE TEMP TABLE sky (LIKE public.sky INCLUDING ALL)")
+        self.connection.execute("CREATE TEMP TABLE atlas_observations (LIKE public.atlas_observations INCLUDING ALL)")
         self.storage = storage_client()
         self.keys = []
 
@@ -469,7 +511,7 @@ class CatalogIntegrationTests(PipelineCase):
             download.assert_not_called()
         self.assertEqual(counts["published"], 1)
         self.assertEqual(counts["cache_hits"], 1)
-        row = self.connection.execute("SELECT * FROM sky WHERE id = %s", (product["id"],)).fetchone()
+        row = self.connection.execute("SELECT * FROM atlas_observations WHERE id = %s", (product["id"],)).fetchone()
         self.keys.extend(row[key] for key in ("source_key", "aligned_key", "preview_key"))
         for key in self.keys:
             self.assertGreater(self.storage.head_object(Bucket="main", Key=key)["ContentLength"], 0)
@@ -488,7 +530,7 @@ class CatalogIntegrationTests(PipelineCase):
         ):
             counts = run(self.config, self.connection, self.storage, self.directory)
         self.assertEqual(counts["published"], 2)
-        rows = self.connection.execute("SELECT * FROM sky ORDER BY observed_at, id").fetchall()
+        rows = self.connection.execute("SELECT * FROM atlas_observations ORDER BY observed_at, id").fetchall()
         for row in rows:
             self.keys.extend(row[k] for k in ("source_key", "aligned_key", "preview_key"))
             self.assertEqual(
@@ -509,7 +551,7 @@ class CatalogIntegrationTests(PipelineCase):
         self.assertEqual(counts["failed"], 1)
         with self.assertRaises(CheckViolation):
             save_row(self.connection, newer, self.region, self.wavelength, old["metadata"], keys={"source": "missing"})
-        self.assertEqual(self.connection.execute("SELECT count(*) AS n FROM sky").fetchone()["n"], 2)
+        self.assertEqual(self.connection.execute("SELECT count(*) AS n FROM atlas_observations").fetchone()["n"], 2)
         incremental = self.directory / "incremental"
         incremental.mkdir()
         with (
@@ -522,7 +564,9 @@ class CatalogIntegrationTests(PipelineCase):
             result = run(self.config, self.connection, self.storage, incremental)
         self.assertEqual(result["skipped"], 2)
         self.assertEqual(result["published"], 1)
-        latest = self.connection.execute("SELECT * FROM sky ORDER BY observed_at DESC LIMIT 1").fetchone()
+        latest = self.connection.execute(
+            "SELECT * FROM atlas_observations ORDER BY observed_at DESC LIMIT 1"
+        ).fetchone()
         self.keys.extend(latest[k] for k in ("source_key", "aligned_key", "preview_key"))
         self.assertEqual(latest["metadata"]["display_scale"], old["metadata"]["display_scale"])
         self.assertEqual(latest["metadata"]["quality"]["reference_id"], str(old["id"]))
@@ -530,11 +574,15 @@ class CatalogIntegrationTests(PipelineCase):
         rejected.mkdir()
         with patch("run.fetch_fits", side_effect=lambda url, path, region: make_fits(path, region, bad=True)):
             process_group(self.connection, self.storage, self.region, self.wavelength, [newer], rejected, counts)
-        replacement = self.connection.execute("SELECT * FROM sky WHERE id = %s", (newer["id"],)).fetchone()
+        replacement = self.connection.execute(
+            "SELECT * FROM atlas_observations WHERE id = %s", (newer["id"],)
+        ).fetchone()
         self.assertEqual(replacement["status"], "rejected")
         self.assertIsNone(replacement["preview_key"])
         self.assertEqual(
-            self.connection.execute("SELECT status FROM sky WHERE id = %s", (old["id"],)).fetchone()["status"],
+            self.connection.execute("SELECT status FROM atlas_observations WHERE id = %s", (old["id"],)).fetchone()[
+                "status"
+            ],
             "published",
         )
         database_failure = observation(version=29)
@@ -567,7 +615,10 @@ class CatalogIntegrationTests(PipelineCase):
             )
         self.assertNotIn(database_failure["id"], existing_ids(self.connection, self.wavelength["grid_id"]))
         self.assertEqual(
-            self.connection.execute("SELECT count(*) AS n FROM sky WHERE status='published'").fetchone()["n"], 3
+            self.connection.execute("SELECT count(*) AS n FROM atlas_observations WHERE status='published'").fetchone()[
+                "n"
+            ],
+            3,
         )
         with group_lock(self.connection, self.wavelength["grid_id"]):
             other = connect(os.environ["DATABASE_URL"])

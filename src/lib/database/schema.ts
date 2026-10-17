@@ -3,8 +3,8 @@ import { bigint, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uui
 
 import type { SkyMetadata } from "#/lib/sky/types";
 
-export const sky = pgTable(
-  "sky",
+export const atlasObservation = pgTable(
+  "atlas_observations",
   {
     id: uuid().primaryKey(),
     regionId: text("region_id").notNull(),
@@ -27,11 +27,17 @@ export const sky = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index("sky_catalog_idx").on(table.regionId, table.freq, table.gridId, table.status, table.observedAt),
-    uniqueIndex("sky_product_idx").on(table.gridId, table.sourceId, table.processingVersion),
-    check("sky_status_check", sql`${table.status} in ('published', 'rejected')`),
+    index("atlas_observations_catalog_idx").on(
+      table.regionId,
+      table.freq,
+      table.gridId,
+      table.status,
+      table.observedAt,
+    ),
+    uniqueIndex("atlas_observations_product_idx").on(table.gridId, table.sourceId, table.processingVersion),
+    check("atlas_observations_status_check", sql`${table.status} in ('published', 'rejected')`),
     check(
-      "sky_assets_check",
+      "atlas_observations_assets_check",
       sql`(${table.status} = 'published' and ${table.sourceKey} is not null and ${table.alignedKey} is not null and ${table.previewKey} is not null and ${table.rejectionReason} is null) or (${table.status} = 'rejected' and ${table.sourceKey} is null and ${table.alignedKey} is null and ${table.previewKey} is null and ${table.rejectionReason} is not null)`,
     ),
   ],
@@ -51,8 +57,8 @@ export const atlasSources = pgTable(
   (table) => [uniqueIndex("atlas_source_revision_idx").on(table.atlasVersion, table.sourceId, table.processingVersion)],
 );
 
-export const skyMosaics = pgTable(
-  "sky_mosaics",
+export const atlasMosaic = pgTable(
+  "atlas_mosaics",
   {
     id: uuid().primaryKey(),
     atlasVersion: text("atlas_version").notNull(),
@@ -64,34 +70,34 @@ export const skyMosaics = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index("sky_mosaic_week_idx").on(table.atlasVersion, table.freq, table.weekStart),
-    check("sky_mosaic_week_check", sql`${table.weekEnd} = ${table.weekStart} + interval '7 days'`),
+    index("atlas_mosaic_week_idx").on(table.atlasVersion, table.freq, table.weekStart),
+    check("atlas_mosaic_week_check", sql`${table.weekEnd} = ${table.weekStart} + interval '7 days'`),
   ],
 );
 
-export const skyComparisons = pgTable(
-  "sky_comparisons",
+export const atlasComparison = pgTable(
+  "atlas_comparisons",
   {
     id: uuid().primaryKey(),
     atlasVersion: text("atlas_version").notNull(),
     freq: text().notNull(),
     mosaicA: uuid("mosaic_a")
       .notNull()
-      .references(() => skyMosaics.id),
+      .references(() => atlasMosaic.id),
     mosaicB: uuid("mosaic_b")
       .notNull()
-      .references(() => skyMosaics.id),
+      .references(() => atlasMosaic.id),
     objectPrefix: text("object_prefix").notNull(),
     metadata: jsonb().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
-    index("sky_comparison_catalog_idx").on(table.atlasVersion, table.freq),
-    check("sky_comparison_pair_check", sql`${table.mosaicA} <> ${table.mosaicB}`),
+    index("atlas_comparison_catalog_idx").on(table.atlasVersion, table.freq),
+    check("atlas_comparison_pair_check", sql`${table.mosaicA} <> ${table.mosaicB}`),
   ],
 );
 
-export const skyBookmarks = pgTable("sky_bookmarks", {
+export const atlasBookmark = pgTable("atlas_bookmarks", {
   id: text().primaryKey(),
   name: text().notNull(),
   position: jsonb().$type<{ ra: number; dec: number; fov: number }>().notNull(),

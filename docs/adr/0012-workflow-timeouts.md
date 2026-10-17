@@ -22,6 +22,6 @@ The job can run beyond its former custom limit, consuming more runner time. Plat
 
 ## References
 
-- [Pipeline workflow](../../.github/workflows/pipeline.yml).
+- [Combined release workflow](../../.github/workflows/deploy.yml).
 - [Catch-up specification](../specs.md#automatic-ingestion-catch-up).
 - [Workflow tests](../../tests/test_workflow.py).

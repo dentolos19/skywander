@@ -31,7 +31,7 @@ export const getSkyGroups = Effect.fn("getSkyGroups")(function* (): Effect.fn.Re
   const rows = yield* query(
     sql`
     WITH preferred AS (
-      SELECT DISTINCT ON (region_id, freq, grid_id, source_id) * FROM sky WHERE status = 'published'
+      SELECT DISTINCT ON (region_id, freq, grid_id, source_id) * FROM atlas_observations WHERE status = 'published'
       ORDER BY region_id, freq, grid_id, source_id, processing_order DESC, created_at DESC, id DESC
     )
     SELECT region_id as region, freq, grid_id as grid, min(metadata->'region'->>'name') as name,
@@ -73,7 +73,7 @@ export const getSkyObservations = Effect.fn("getSkyObservations")(function* (
   if (cursor) {
     const [row] = yield* query(
       sql`
-      SELECT to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as observed_at FROM sky WHERE id = ${cursor}::uuid AND region_id = ${group.region}
+      SELECT to_char(observed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as observed_at FROM atlas_observations WHERE id = ${cursor}::uuid AND region_id = ${group.region}
       AND freq = ${group.freq} AND grid_id = ${group.grid} AND status = 'published'
     `,
       Schema.Struct({ observed_at: Schema.String }),
@@ -84,7 +84,7 @@ export const getSkyObservations = Effect.fn("getSkyObservations")(function* (
   const rows = yield* query(
     sql`
     WITH preferred AS (
-      SELECT DISTINCT ON (source_id) * FROM sky WHERE status = 'published'
+      SELECT DISTINCT ON (source_id) * FROM atlas_observations WHERE status = 'published'
       AND region_id = ${group.region} AND freq = ${group.freq} AND grid_id = ${group.grid}
       ORDER BY source_id, processing_order DESC, created_at DESC, id DESC
     )
@@ -119,7 +119,7 @@ export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
     rows = Array.from(
       yield* query(
         sql`
-      SELECT ${observationColumns} FROM sky WHERE status = 'published' AND region_id = ${group.region}
+      SELECT ${observationColumns} FROM atlas_observations WHERE status = 'published' AND region_id = ${group.region}
       AND freq = ${group.freq} AND grid_id = ${group.grid} AND id IN (${selection.frameA}::uuid, ${selection.frameB}::uuid)
       ORDER BY observed_at, id
     `,
@@ -131,7 +131,7 @@ export const getSkyManifest = Effect.fn("getSkyManifest")(function* (
       yield* query(
         sql`
       WITH preferred AS (
-        SELECT DISTINCT ON (source_id) * FROM sky WHERE status = 'published' AND region_id = ${group.region}
+        SELECT DISTINCT ON (source_id) * FROM atlas_observations WHERE status = 'published' AND region_id = ${group.region}
         AND freq = ${group.freq} AND grid_id = ${group.grid}
         ORDER BY source_id, processing_order DESC, created_at DESC, id DESC
       ), dated AS (SELECT DISTINCT ON (observed_at) * FROM preferred ORDER BY observed_at DESC, processing_order DESC, id DESC)
@@ -200,7 +200,7 @@ export const getSkyPreview = Effect.fn("getSkyPreview")(function* (id: string) {
     Effect.mapError(() => new SkyDataError({ message: "This observation was not found.", status: 404 })),
   );
   const [row] = yield* query(
-    sql`SELECT preview_key FROM sky WHERE id = ${id}::uuid AND status = 'published'`,
+    sql`SELECT preview_key FROM atlas_observations WHERE id = ${id}::uuid AND status = 'published'`,
     Schema.Struct({ preview_key: Schema.String }),
   );
   if (!row || !row.preview_key.startsWith(`sky/`) || row.preview_key.split("/").includes(".."))

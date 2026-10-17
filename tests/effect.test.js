@@ -26,7 +26,9 @@ afterEach(() => {
 
 test("effects are lazy and interrupted database queries close their connection", async () => {
   execute.mockImplementationOnce(() => new Promise(() => {}));
-  const program = query(sql`SELECT id FROM sky`, Schema.Struct({ id: Schema.String })).pipe(Effect.provide(database));
+  const program = query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String })).pipe(
+    Effect.provide(database),
+  );
   expect(execute).not.toHaveBeenCalled();
   const fiber = Effect.runFork(program);
   await Effect.runPromise(Fiber.interrupt(fiber));
@@ -45,7 +47,9 @@ test("a failed parallel catalog query interrupts its sibling and closes both con
 
 test("malformed database rows fail validation after the connection closes", async () => {
   execute.mockResolvedValueOnce([{ id: 123 }]);
-  const error = await run(query(sql`SELECT id FROM sky`, Schema.Struct({ id: Schema.String }))).catch((error) => error);
+  const error = await run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))).catch(
+    (error) => error,
+  );
   expect(error).toBeInstanceOf(SkyDataError);
   expect(error.status).toBe(502);
   expect(end).toHaveBeenCalledTimes(1);
@@ -54,9 +58,9 @@ test("malformed database rows fail validation after the connection closes", asyn
 test("connection cleanup failures still fail the request", async () => {
   execute.mockResolvedValueOnce([]);
   end.mockRejectedValueOnce(new Error("private connection details"));
-  await expect(run(query(sql`SELECT id FROM sky`, Schema.Struct({ id: Schema.String })))).rejects.toThrow(
-    "temporarily unavailable",
-  );
+  await expect(
+    run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))),
+  ).rejects.toThrow("temporarily unavailable");
 });
 
 test("selection schemas retain empty parameter handling and reject invalid pairs", async () => {

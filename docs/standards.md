@@ -19,6 +19,8 @@
 
 - The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See the [observation catalog specification](specs.md#observation-catalog-and-source-contracts) for the contract and [ADR 0007](adr/0007-automated-sky-catalog.md) for its rationale.
 - Catalog rows store private object keys. Upload all assets before publishing the row.
+- Catalog tables use `atlas_`: `atlas_observations`, `atlas_sources`, `atlas_bookmarks`, `atlas_mosaics`, and `atlas_comparisons`. Retain prior migration history and use renames to preserve existing data. See [ADR 0014](adr/0014-atlas-table-names.md).
+- Read and write `atlas/` assets exclusively in private Neon bucket `atlas`; use `main` for retained `sky/` assets. Preserve key formats and app URLs. Never fall back between buckets. Missing assets, authentication, network, and service errors retain their existing behavior. Use path-style SigV4 requests. See [ADR 0016](adr/0016-strict-storage-buckets.md) and [the storage contract](specs.md#atlas-storage-buckets).
 - `candidates` is an empty list for the October prototype. Do not fabricate detections.
 - Weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
 - Keep `frameA`/`frameB` observation links and legacy `labels=objects`/`labels=other` links compatible when changing viewer contracts.
@@ -42,12 +44,13 @@
 ## CI/CD
 
 - TypeScript checks and the production build validate viewer changes.
-- Deploy to Cloudflare Workers runs on `main` or manual dispatch. `just deploy` uploads all five server settings as secrets before deploying; the workflow applies database migrations afterward. Direct `just deploy` does not migrate.
-- The dedicated Sky Pipeline workflow starts manually and Monday at 00:00 UTC, 08:00 Singapore time. It applies migrations before ingestion and runs `uv run --locked python scripts/run.py`, with at most 100 new source revisions per run and no custom workflow timeout. See [ADR 0012](adr/0012-workflow-timeouts.md).
-- Ingestion uses the `Production` environment and serializes all branches in one workflow concurrency group without canceling active publication. Deployment retains cancellation per workflow/branch. Restore and save only public source cutouts and hashes in the runner cache.
+- `deploy.yml` combines separate `deploy` and `generate` jobs. Pushes to `main` and normal manual runs deploy the Worker, migrate, then ingest. `just deploy` uploads all five server settings as secrets before deployment; direct invocation does not migrate. See [ADR 0015](adr/0015-combined-release-workflow.md).
+- Monday at 00:00 UTC, 08:00 Singapore time, and manual `pipeline_only=true` runs skip deployment. Ingestion waits for successful or skipped deployment, migrates before processing, and runs `uv run --locked python scripts/run.py` with at most 100 new source revisions. Keep custom timeouts omitted per [ADR 0012](adr/0012-workflow-timeouts.md).
+- Both jobs use `Production`. All branches share concurrency group `Sky Pipeline` with `cancel-in-progress: false` and `queue: max`; do not cancel active publication or replace queued deployments with catch-up. Give Cloudflare credentials only to deployment. Restore and save only public source cutouts and hashes in the runner cache.
 - After a successful batch commits assessments and leaves deferred inputs, ingestion dispatches another run on the same branch using `GITHUB_TOKEN` with Actions write permission. Save the cache first. Failure, cancellation, a drained backlog, or no progress stops catch-up; manual dispatch resumes from committed assessments. Follow [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) and its [specification](specs.md#automatic-ingestion-catch-up).
 - Job summaries distinguish new publications from total ready comparisons and list complete/pending weeks. A successful batch with deferred inputs does not establish viewer readiness.
-- Archive ingestion is independent of deployment. Transient pipeline failures fail ingestion and preserve published catalog rows.
+- Catch-up dispatches `deploy.yml` with `pipeline_only=true`, preserving its branch. Transient pipeline failures fail the combined workflow and preserve published catalog rows; an earlier deployment may already have succeeded.
+- Justfile Compose startup and teardown skip Docker when `CI=true`. Local `start`, `generate`, `migrate`, and `test` start Postgres and S3Mock; installation, builds, and lint/type checks do not require Compose.
 
 ## Documentation and decisions
 

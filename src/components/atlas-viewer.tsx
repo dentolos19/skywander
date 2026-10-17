@@ -14,7 +14,7 @@ function observationDate(date: string) {
   );
 }
 
-export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls?: ReactNode }) {
+export function AtlasViewer({ manifest, controls }: { manifest: Manifest; controls?: ReactNode }) {
   const [selected, setSelected] = useState(0);
   const [blinking, setBlinking] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
@@ -196,7 +196,7 @@ export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls
       <div
         className="sky-stage"
         role="region"
-        aria-label="SPHEREx sky viewer"
+        aria-label="SPHEREx atlas viewer"
         aria-describedby="sky-instructions"
         tabIndex={0}
         onPointerDown={startDrag}
@@ -244,7 +244,7 @@ export function SkyViewer({ manifest, controls }: { manifest: Manifest; controls
               <Button onClick={retryImages}>Try Again</Button>
             </>
           ) : (
-            <p>Loading Sky Images…</p>
+            <p>Loading Atlas Images…</p>
           )}
         </div>
       )}

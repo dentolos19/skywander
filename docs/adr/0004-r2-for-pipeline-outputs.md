@@ -1,6 +1,6 @@
 # 0004: Store prepared pipeline outputs in Cloudflare R2
 
-Status: Historical publication contract superseded by [ADR 0007](0007-automated-sky-catalog.md) on 2026-10-08. R2 storage remains.
+Status: Superseded. [ADR 0007](0007-automated-sky-catalog.md) replaced the publication contract on 2026-10-08. [ADR 0013](0013-dedicated-atlas-bucket.md) records Neon storage and dedicated atlas placement on 2026-10-17.
 Date: Original decision date not recorded; documentation revised 2026-10-11.
 
 ## Context

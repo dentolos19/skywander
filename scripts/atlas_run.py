@@ -131,7 +131,7 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             identity = revision_id(
                 version, wave["id"], week.isoformat(), sorted(ids), [str(row["id"]) for row in sources]
             )
-            existing = connection.execute("SELECT * FROM sky_mosaics WHERE id=%s", (identity,)).fetchone()
+            existing = connection.execute("SELECT * FROM atlas_mosaics WHERE id=%s", (identity,)).fetchone()
             if existing:
                 ready.append(existing)
                 continue
@@ -175,7 +175,7 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             upload_file(storage, path, key)
             with connection.transaction():
                 connection.execute(
-                    """INSERT INTO sky_mosaics (id,atlas_version,freq,week_start,week_end,object_key,metadata)
+                    """INSERT INTO atlas_mosaics (id,atlas_version,freq,week_start,week_end,object_key,metadata)
                      VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
                     (identity, version, wave["id"], week, week + timedelta(days=7), key, Jsonb(metadata)),
                 )
@@ -191,7 +191,7 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             counts["mosaics"] += 1
         for a, b in itertools.pairwise(ready):
             identity = revision_id(version, wave["id"], str(a["id"]), str(b["id"]), TILE_ENCODING_VERSION)
-            if connection.execute("SELECT id FROM sky_comparisons WHERE id=%s", (identity,)).fetchone():
+            if connection.execute("SELECT id FROM atlas_comparisons WHERE id=%s", (identity,)).fetchone():
                 continue
             try:
                 publish_pair(connection, storage, atlas, wave, version, identity, a, b, directory, wcs)
@@ -209,7 +209,7 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
         parts.append(read_arrays(path))
     shared, registration = compare(*parts)
     baseline = connection.execute(
-        "SELECT metadata FROM sky_comparisons WHERE atlas_version=%s AND freq=%s ORDER BY created_at,id LIMIT 1",
+        "SELECT metadata FROM atlas_comparisons WHERE atlas_version=%s AND freq=%s ORDER BY created_at,id LIMIT 1",
         (version, wave["id"]),
     ).fetchone()
     scale = (
@@ -247,7 +247,7 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
     }
     with connection.transaction():
         connection.execute(
-            """INSERT INTO sky_comparisons (id,atlas_version,freq,mosaic_a,mosaic_b,object_prefix,metadata)
+            """INSERT INTO atlas_comparisons (id,atlas_version,freq,mosaic_a,mosaic_b,object_prefix,metadata)
                               VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
             (identity, version, wave["id"], a["id"], b["id"], prefix, Jsonb(metadata)),
         )
@@ -279,7 +279,7 @@ def run_atlas(config, connection, storage, directory, cache):
     with group_lock(connection, f"atlas/{version}"):
         for region in config["regions"]:
             connection.execute(
-                """INSERT INTO sky_bookmarks (id,name,position,display_order) VALUES (%s,%s,%s,%s)
+                """INSERT INTO atlas_bookmarks (id,name,position,display_order) VALUES (%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,position=EXCLUDED.position,display_order=EXCLUDED.display_order""",
                 (
                     region["id"],
@@ -320,7 +320,7 @@ def run_atlas(config, connection, storage, directory, cache):
             logger.exception("Atlas publication failed; previous comparisons retained")
             counts["failed"] += 1
         counts["comparisons_ready"] = connection.execute(
-            "SELECT count(*) AS n FROM sky_comparisons WHERE atlas_version=%s", (version,)
+            "SELECT count(*) AS n FROM atlas_comparisons WHERE atlas_version=%s", (version,)
         ).fetchone()["n"]
     logger.info("Atlas summary: %s", json.dumps(counts, sort_keys=True))
     return counts

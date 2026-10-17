@@ -55,12 +55,15 @@ def group_lock(connection, grid_id):
 
 
 def existing_ids(connection, grid_id):
-    return {str(row["id"]) for row in connection.execute("SELECT id FROM sky WHERE grid_id = %s", (grid_id,))}
+    return {
+        str(row["id"]) for row in connection.execute("SELECT id FROM atlas_observations WHERE grid_id = %s", (grid_id,))
+    }
 
 
 def reference_row(connection, grid_id):
     return connection.execute(
-        "SELECT * FROM sky WHERE grid_id = %s AND status = 'published' ORDER BY created_at, id LIMIT 1", (grid_id,)
+        "SELECT * FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY created_at, id LIMIT 1",
+        (grid_id,),
     ).fetchone()
 
 
@@ -71,7 +74,7 @@ def save_row(connection, product, region, wavelength, metadata, keys=None, rejec
     with connection.transaction():
         connection.execute(
             """
-            INSERT INTO sky (id, region_id, grid_id, freq, observed_at, observation_id, source_id, detector,
+            INSERT INTO atlas_observations (id, region_id, grid_id, freq, observed_at, observation_id, source_id, detector,
                              collection, processing_version, processing_order, status, source_url,
                              source_key, aligned_key, preview_key, metadata, rejection_reason)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)

@@ -33,13 +33,13 @@ const CatalogRow = Schema.Struct({ ...PairRow.fields, atlas_version: Schema.Stri
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
   const [bookmarks, pairs] = yield* Effect.all(
     [
-      query(sql`SELECT id,name,position FROM sky_bookmarks ORDER BY display_order,id`, Bookmark),
+      query(sql`SELECT id,name,position FROM atlas_bookmarks ORDER BY display_order,id`, Bookmark),
       query(
         sql`
     SELECT DISTINCT ON (c.atlas_version,c.freq,a.week_start,b.week_start) c.*, to_char(c.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as created_at
-    FROM sky_comparisons c JOIN sky_mosaics a ON a.id=c.mosaic_a JOIN sky_mosaics b ON b.id=c.mosaic_b
+    FROM atlas_comparisons c JOIN atlas_mosaics a ON a.id=c.mosaic_a JOIN atlas_mosaics b ON b.id=c.mosaic_b
     WHERE NOT EXISTS (
-      SELECT 1 FROM sky_mosaics middle WHERE middle.atlas_version=c.atlas_version AND middle.freq=c.freq
+      SELECT 1 FROM atlas_mosaics middle WHERE middle.atlas_version=c.atlas_version AND middle.freq=c.freq
       AND middle.week_start>a.week_start AND middle.week_start<b.week_start
     )
     ORDER BY c.atlas_version,c.freq,a.week_start,b.week_start,c.created_at DESC,c.id DESC
@@ -98,7 +98,7 @@ const comparisonRow = Effect.fn("comparisonRow")(function* (id: string) {
     Effect.mapError(() => new SkyDataError({ message: "Invalid comparison ID.", status: 400 })),
   );
   const [row] = yield* query(
-    sql`SELECT id,freq,object_prefix,metadata FROM sky_comparisons WHERE id=${id}::uuid`,
+    sql`SELECT id,freq,object_prefix,metadata FROM atlas_comparisons WHERE id=${id}::uuid`,
     PairRow,
   );
   if (!row) return yield* new SkyDataError({ message: "This weekly comparison is not available.", status: 404 });

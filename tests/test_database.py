@@ -9,11 +9,12 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from database import connect, group_lock, keep_alive
-from psycopg import OperationalError
+from psycopg import OperationalError, sql
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.pq import TransactionStatus
 
@@ -84,6 +85,86 @@ class DatabaseIntegration(unittest.TestCase):
         self.url = os.environ["DATABASE_URL"]
         if urlparse(self.url).hostname not in ("127.0.0.1", "localhost"):
             self.fail("Session tests require local Postgres")
+
+    def test_atlas_rename_preserves_rows_and_relationships(self):
+        root = Path(__file__).resolve().parents[1]
+        pairs = {
+            "sky": "atlas_observations",
+            "sky_bookmarks": "atlas_bookmarks",
+            "sky_comparisons": "atlas_comparisons",
+            "sky_mosaics": "atlas_mosaics",
+            "atlas_sources": "atlas_sources",
+        }
+        with connect(self.url) as connection, connection.transaction(force_rollback=True):
+            schema = f"rename_test_{uuid4().hex}"
+            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            connection.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+            for name in ("20261008141729_strange_lake", "20261009055706_illegal_bucky"):
+                connection.execute((root / "migrations" / name / "migration.sql").read_text())
+            connection.execute("""
+                INSERT INTO sky (id,region_id,grid_id,freq,observed_at,observation_id,source_id,detector,
+                    collection,processing_version,processing_order,status,source_url,metadata,rejection_reason)
+                VALUES ('00000000-0000-4000-8000-000000000001','region','grid','0.910um',now(),'obs','source',
+                    'D1','qr3','v1',1,'rejected','https://example.com/source.fits','{}','quality');
+                INSERT INTO atlas_sources (id,atlas_version,source_id,processing_version,observed_at,metadata)
+                VALUES ('00000000-0000-4000-8000-000000000001','version','source','v1',now(),'{"source":true}');
+                INSERT INTO sky_bookmarks VALUES ('region','Region','{"ra":270,"dec":66.5607,"fov":0.6}',0);
+                INSERT INTO sky_mosaics (id,atlas_version,freq,week_start,week_end,object_key,metadata) VALUES
+                    ('00000000-0000-4000-8000-000000000001','version','0.910um','2026-07-20','2026-07-27',
+                     'atlas/version/weeks/a/mosaic.fits','{}'),
+                    ('00000000-0000-4000-8000-000000000002','version','0.910um','2026-07-27','2026-08-03',
+                     'atlas/version/weeks/b/mosaic.fits','{}');
+                INSERT INTO sky_comparisons (id,atlas_version,freq,mosaic_a,mosaic_b,object_prefix,metadata)
+                VALUES ('00000000-0000-4000-8000-000000000001','version','0.910um',
+                    '00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002',
+                    'atlas/version/comparisons/pair','{"evidence":true}');
+            """)
+            before = {}
+            for old in pairs:
+                before[old] = (
+                    connection.execute("SELECT %s::regclass::oid AS oid", (old,)).fetchone()["oid"],
+                    connection.execute(
+                        sql.SQL("SELECT to_jsonb(t) AS row FROM {} t ORDER BY id").format(sql.Identifier(old))
+                    ).fetchall(),
+                )
+            constraints = connection.execute(
+                "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid", (schema,)
+            ).fetchall()
+            indexes = connection.execute(
+                "SELECT indexrelid FROM pg_index WHERE indrelid IN (SELECT oid FROM pg_class WHERE relnamespace=%s::regnamespace) ORDER BY indexrelid",
+                (schema,),
+            ).fetchall()
+            connection.execute((root / "migrations/20261017083935_renamed_atlas_tables/migration.sql").read_text())
+            for old, new in pairs.items():
+                oid, rows = before[old]
+                self.assertEqual(connection.execute("SELECT %s::regclass::oid AS oid", (new,)).fetchone()["oid"], oid)
+                self.assertEqual(
+                    connection.execute(
+                        sql.SQL("SELECT to_jsonb(t) AS row FROM {} t ORDER BY id").format(sql.Identifier(new))
+                    ).fetchall(),
+                    rows,
+                )
+                if old != new:
+                    self.assertIsNone(connection.execute("SELECT to_regclass(%s) AS old", (old,)).fetchone()["old"])
+            self.assertEqual(
+                connection.execute(
+                    "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid", (schema,)
+                ).fetchall(),
+                constraints,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT indexrelid FROM pg_index WHERE indrelid IN (SELECT oid FROM pg_class WHERE relnamespace=%s::regnamespace) ORDER BY indexrelid",
+                    (schema,),
+                ).fetchall(),
+                indexes,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT count(*) AS n FROM atlas_comparisons c JOIN atlas_mosaics a ON a.id=c.mosaic_a JOIN atlas_mosaics b ON b.id=c.mosaic_b"
+                ).fetchone()["n"],
+                1,
+            )
 
     def test_idle_session_and_lock_lifetime(self):
         with connect(self.url) as idle:

@@ -8,7 +8,7 @@ The [challenge context](challenge.md) records the broader problem. These specifi
 
 ADRs explain what approach we chose and why. This specification describes how that approach works and how to implement and verify changes through behavior, components, interfaces, data flow, and acceptance checks. Label future implementation plans explicitly so they remain distinct from existing behavior.
 
-## Sky viewer
+## Atlas viewer
 
 - Open in Free Exploration on a persistent Aladin Lite 3.8.2 ICRS map with a static DSS2 Color reference background. Pan, zoom, grid, search, identification, and label layers remain usable without a SPHEREx catalog.
 - Switch between Free Exploration and SPHEREx Analysis from the main menu without changing the camera. Exploration hides weekly imagery, coverage outlines, analysis controls, comparison evidence, and the timeline, and skips or cancels comparison requests. Returning to analysis leaves blinking paused.
@@ -66,7 +66,7 @@ Shared comparison and dataset IDs remain immutable when later source revisions a
 ```text
 IRSA SIA discovery → deduplicated QR3 source revisions → anonymous public S3 FITS and verified cache
     → native wavelength and quality masks → calibrated completed-week mosaics
-    → shared registered patches → matching HiPS layers → private R2 assets → Postgres catalog
+    → shared registered patches → matching HiPS layers → private Neon assets → Postgres catalog
 ```
 
 Python modules and configuration live in `scripts/`; Python and viewer tests live in `tests/`. The default `scripts/run.py` builds the atlas. `--observations` retains the individual-observation path. [The pipeline guide](../scripts/README.md) defines detailed thresholds, products, cache behavior, and commands.
@@ -75,7 +75,7 @@ Python modules and configuration live in `scripts/`; Python and viewer tests liv
 2. Validate public source locations and read anonymous FITS sections from `nasa-irsa-spherex` in `us-east-1`. Crop locally, preserve native calibration tables and quality flags, and verify cached cutouts by content hash. Keep temporary files and the 2 GiB cache under `.tmp/`.
 3. Evaluate native spectral WCS at individual pixels and mask unusable calibration, quality, variance, and wavelength samples. Reproject calibrated MJy/sr data onto the fixed 6.2-arcsecond TAN grid. Preserve holes instead of filling rejected coverage.
 4. Build inverse-variance mosaics for completed Monday-to-Monday UTC weeks after all discovered inputs have been assessed. Incomplete, deferred, or transiently failed weeks stay unpublished. Preserve exact exposure timestamps separately from week boundaries.
-5. Compare successive available weeks with gaps allowed. Accept 256-pixel registration patches with at least 64 shared valid pixels, at least 90% valid pixels among jointly observed pixels, measurable structure, and residual shift at most 0.5 native pixels. Render matching sparse HiPS PNG layers at orders 3–6 with shared alpha masks and persistent first/99th-percentile brightness limits.
+5. Compare successive available weeks with gaps allowed. Accept 256-pixel registration patches with at least 64 shared valid pixels, at least 90% valid pixels among jointly observed pixels, measurable structure, and residual shift at most 0.5 native pixels. Render matching sparse HiPS PNG layers at orders 3–6 with shared alpha masks, persistent second/98th-percentile brightness limits, and an asinh stretch with factor 10. Existing persisted scales remain in use for their compatible atlas versions.
 6. Hold a session advisory lock while publishing. Python ingestion converts Neon pooled hosts to direct endpoints and sends an idle-session heartbeat every 30 seconds. Losing the session fails the run rather than reconnecting without the lock.
 7. Upload required immutable assets before committing catalog rows. Late releases create new revisions and retain prior shared links. Transient failures remain retryable and preserve ready comparisons. The pipeline publishes no manifest JSON or public catalog pointer.
 
@@ -83,12 +83,12 @@ Geometric alignment does not guarantee identical wavelength at every pixel. The 
 
 ### Observation catalog and source contracts
 
-Implement [ADR 0007](adr/0007-automated-sky-catalog.md) through `scripts/run.py --observations` and the retained `sky` table. Configurations without an atlas also use this path. Each region/wavelength configuration has a fixed TAN grid and a processing fingerprint. Dataset UUIDs include that compatible identity, detector-aware source identity, processing revision, and pipeline version. `PIPELINE_VERSION` in `scripts/config.py` is currently `4`, separating the corrected mask interpolation from earlier assessments.
+Implement [ADR 0007](adr/0007-automated-sky-catalog.md) through `scripts/run.py --observations` and the retained `atlas_observations` table. Configurations without an atlas also use this path. Each region/wavelength configuration has a fixed TAN grid and a processing fingerprint. Dataset UUIDs include that compatible identity, detector-aware source identity, processing revision, and pipeline version. `PIPELINE_VERSION` in `scripts/config.py` is currently `4`, separating the corrected mask interpolation from earlier assessments.
 
 - Validate SIA `cloud_access` against the source archive path. Allow only `nasa-irsa-spherex` in `us-east-1` under `qr3/level2/`, using a fixed public endpoint independent of private storage credentials. Crop anonymous FITS sections locally and preserve all extensions, QR3 calibration tables, and sliced native celestial/spectral WCS.
 - Evaluate the native `W` spectral WCS in `scripts/wavelength.py`. Remove celestial SIP distortion before constructing spectral WCS, while retaining it for spatial coordinates. Check the target wavelength before acquiring observation image pixels. Atlas processing instead selects individual contributing pixels.
 - Exclude quality-bad pixels while retaining the informational `SOURCE` flag. In `scripts/align.py`, normalize bilinear interpolation by valid-pixel weights and propagate validity with nearest-neighbor projection. Preserve holes instead of spreading missing values into valid neighbors.
-- Require at least 90% usable output and common valid registration coverage, measurable stationary structure, and residual shift at most 0.5 output pixels. Persist the first accepted observation as the registration reference and the first accepted batch's first/99th-percentile linear brightness limits. Keep spectral ranges and background warnings in evidence.
+- Require at least 90% usable output and common valid registration coverage, measurable stationary structure, and residual shift at most 0.5 output pixels. Persist the first accepted observation as the registration reference and the first accepted batch's second/98th-percentile linear brightness limits. Keep spectral ranges and background warnings in evidence.
 - Record rejected revisions with reasons and no viewer assets. Retry transient failures. Preserve all published revisions while default selection prefers the newest accepted revision of each exposure. Upload source FITS, aligned FITS, and a content-hashed PNG before committing the dataset row.
 - Store private object keys in the catalog and stream previews through `/api/sky/frames/<dataset-uuid>`. Generate the selected manifest from database rows. Scope Worker database clients to their queries/requests; exclude credentials and private storage URLs from responses.
 
@@ -111,11 +111,11 @@ Implement [ADR 0008](adr/0008-weekly-sky-map.md) through `scripts/atlas.py`, `sc
 - Exclude the current week and a partial configured boundary week. Publish only completed Monday-to-Monday UTC weeks whose discovered revisions have all been assessed. The 100-source cap is shared across wavelengths; deferred or transiently failed inputs prevent publication of their week.
 - Accumulate calibrated MJy/sr contributions with inverse-variance weights, including bilinear interpolation variance. Losslessly compressed FITS retain validity, observed support, contribution counts, wavelength, bandwidth, and WCS. Store exact exposure times and source revisions separately from week boundaries.
 - Compare successive available weeks with gaps allowed. Use 256-pixel native-grid patches, at least 64 shared valid pixels, at least 90% valid coverage among jointly observed pixels, measurable structure, and residual at most 0.5 native pixels. Rejected patches add no comparison coverage.
-- Persist the first accepted pair's first/99th-percentile brightness scale per atlas version and wavelength. Prebuild A/B layers with identical shared validity masks. Export 512-pixel PNG tiles at orders 3–6, an order-3 Allsky overview, HiPS properties, a coarse tile MOC, and detailed coverage metadata. Alpha masks define actual validity; the MOC summarizes tiles conservatively.
+- Persist the first accepted pair's second/98th-percentile brightness scale per atlas version and wavelength. Prebuild A/B layers with identical shared validity masks. Export 512-pixel PNG tiles at orders 3–6, an order-3 Allsky overview, HiPS properties, a coarse tile MOC, and detailed coverage metadata. Alpha masks define actual validity; the MOC summarizes tiles conservatively.
 - Rotate the nested HEALPix grid into FITS tile orientation and reverse FITS rows, producing a transposed nested index array. Apply the same orientation to parent tiles. Include `TILE_ENCODING_VERSION` from `scripts/hips.py` in comparison IDs so corrected exports do not overwrite calibrated mosaics or earlier comparison assets.
-- Use additive `atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks` tables. Serialize publication per atlas version with an advisory lock. Deduplicate revisions of the same exposure, retain old deterministic revisions, and commit only after required uploads succeed.
+- Use additive `atlas_sources`, `atlas_mosaics`, `atlas_comparisons`, and `atlas_bookmarks` tables. Serialize publication per atlas version with an advisory lock. Deduplicate revisions of the same exposure, retain old deterministic revisions, and commit only after required uploads succeed.
 
-Keep atlas objects separate from retained `sky/` and `spherex/` products:
+Store these atlas keys in bucket `atlas`, separately from retained `sky/` and `spherex/` products in `main`:
 
 ```text
 atlas/<version>/sources/<assessment-id>/source.fits
@@ -134,6 +134,24 @@ Verify week boundaries, pixel wavelength masks, weighted mosaics, registration r
 
 Implementation references include the [Aladin API](https://aladin.cds.unistra.fr/AladinLite/doc/API/), [HiPS recommendation](https://www.ivoa.net/documents/HiPS/20170519/REC-HIPS-1.0-20170519.pdf), and [SPHEREx QR3 overview](https://irsa.ipac.caltech.edu/data/SPHEREx/docs/overview_qr.html).
 
+### Atlas table names
+
+Implement [ADR 0014](adr/0014-atlas-table-names.md) through the [rename migration](../migrations/20261017083935_renamed_atlas_tables/migration.sql), Drizzle schema, Python SQL, and TypeScript catalog queries. Rename `sky` to `atlas_observations`, `sky_bookmarks` to `atlas_bookmarks`, `sky_mosaics` to `atlas_mosaics`, and `sky_comparisons` to `atlas_comparisons`. Keep `atlas_sources` unchanged. An observation row describes an assessed source revision, including rejected revisions without image products.
+
+Use `ALTER TABLE ... RENAME` and rename the explicitly named indexes and check constraints. Preserve table identities, rows, timestamps, metadata, foreign keys, primary keys, and uniqueness rules. Preserve existing migration history. No reprocessing, ID changes, object moves, public API renames, or compatibility views are required. Schema exports use `atlasObservation`, `atlasBookmark`, `atlasMosaic`, and `atlasComparison`.
+
+Verify a populated pre-migration schema in an isolated local transaction. Compare row content and table, index, and constraint identities before and after migration, confirm comparison joins still resolve, and roll back the fixture. Run ingestion integration tests against the renamed schema. Pause production ingestion and coordinate migration with Worker deployment in one maintenance window, since older versions query the old names. The deployment workflow still deploys before migrating; do not assume that ordering eliminates the brief schema/application mismatch.
+
+### Atlas storage buckets
+
+Implement dedicated buckets from [ADR 0013](adr/0013-dedicated-atlas-bucket.md) and strict routing from [ADR 0016](adr/0016-strict-storage-buckets.md) in `scripts/publish.py`, `src/lib/sky/manifest.server.ts`, and `compose.yml`. Keys starting with `atlas/` read and write exclusively to private Neon bucket `atlas`; retained observation keys use `main`. Keep object-key formats unchanged. Local S3Mock initializes both buckets, and both clients use path-style SigV4 with the existing AWS settings.
+
+Never fall back to another bucket, including on HTTP 404. Keep the existing missing-object response, stream size bound, cancellation, timeouts, and transient retries. Neither rows nor browser responses contain credentials or provider URLs. Upload all required products before committing catalog visibility as before. Removing the fallback requires no database migration or object-key changes.
+
+Verify routing, missing assets, and error propagation in [Python pipeline tests](../tests/test_pipeline.py) and [reader tests](../tests/storage.test.js). [Atlas integration tests](../tests/test_atlas.py) place an atlas key in `main`, require an atlas read to fail, then publish it to `atlas` and verify the read succeeds. Keep publication failure recovery checks against local Postgres/S3Mock.
+
+For an explicitly requested remote data reset, stop active ingestion, clear application tables together without dropping schema or migration history, remove all visible objects from both buckets, and verify zero row/object counts. Preserve bucket definitions and credentials. A reset does not disable future ingestion schedules or establish physical erasure of provider-retained history.
+
 ### Publication sessions and failure handling
 
 Implement [ADR 0010](adr/0010-session-bound-pipeline-publication.md) in `scripts/database.py`. For Python ingestion only, convert a Neon `-pooler` hostname to the corresponding direct hostname while preserving credentials and connection parameters. Leave direct Neon and other hosts unchanged. Use one autocommit session with dictionary rows.
@@ -142,40 +160,48 @@ Run `SELECT 1` every 30 seconds only when the session is idle. Leave active tran
 
 Verify hostname conversion and preserved parameters, idle heartbeat cleanup, active-transaction handling, and original-error propagation in [database tests](../tests/test_database.py). Local integration checks exercise idle-session expiry, lock exclusivity, and terminated sessions. The October 11 production workflow verified source assessment without a session failure. That successful batch does not establish weekly publication; inspect the backlog and ready-comparison counts separately.
 
+### Combined release workflow
+
+Implement [ADR 0015](adr/0015-combined-release-workflow.md) in `.github/workflows/deploy.yml` with separate `deploy` and `generate` jobs. Remove the former `pipeline.yml`. Pushes to `main` and normal manual runs deploy, migrate, and then ingest. Scheduled Monday 00:00 UTC runs and manual boolean `pipeline_only=true` runs skip deployment. Ingestion needs deployment and runs when its result is success or skipped, unless the workflow is canceled. A deployment failure blocks ingestion.
+
+Keep both jobs in `Production`, with Cloudflare credentials scoped to deployment. Serialize the whole workflow using the existing literal `Sky Pipeline` group, `cancel-in-progress: false`, and `queue: max`. Multiple pending runs must survive catch-up dispatches. Preserve cache keys, locked Python execution, migration ordering, and omitted custom timeouts. A pipeline failure leaves an earlier successful deployment intact.
+
+In `Justfile`, guard Compose startup and teardown with `CI=true`. Make local migration and test recipes depend on Compose alongside the existing development and generation dependencies. Avoid starting Docker for installation, builds, or lint/type checks. Verify local and CI behavior with stub commands in [workflow tests](../tests/test_workflow.py), including both startup and teardown.
+
 ### Automatic ingestion catch-up
 
-Implement [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) in `scripts/run.py`, `scripts/atlas_run.py`, and `.github/workflows/pipeline.yml`.
+Implement [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) in `scripts/run.py`, `scripts/atlas_run.py`, and `.github/workflows/deploy.yml`, with the workflow consolidation in [ADR 0015](adr/0015-combined-release-workflow.md).
 
 - Keep complete discovery and at most 100 new distinct source revisions per run, shared across wavelengths. Accepted and rejected assessments both count as progress. Deferred inputs block only their affected weeks; do not lower validation thresholds or publish incomplete weeks.
 - Report each eligible week's assessed/required revisions and pending count before mosaic construction. Count `weeks_complete`, `weeks_pending`, and `comparisons_ready` for the current atlas version. The ready count includes prior publications, unlike `published`, which counts newly published comparisons.
 - Write returned counts to `.tmp/sky-summary.json` and GitHub's job summary. Emit `catchup=true` through the pipeline step output only when `failed=0`, `deferred>0`, and the batch committed at least one assessment. Empty results, a drained backlog, failures, and no progress stop continuation. A drained backlog with no ready comparison gets an explicit unsuitable/unavailable message.
-- After all steps succeed and source-cache saving finishes, dispatch `pipeline.yml` on the same branch using `GH_TOKEN` from `github.token` and Actions write permission. Serialize all Production ingestion runs without canceling active publication. Omit custom workflow timeouts per [ADR 0012](adr/0012-workflow-timeouts.md); failed dispatch fails the job and leaves committed products intact.
+- After all steps succeed and source-cache saving finishes, dispatch `deploy.yml` on the same branch with `pipeline_only=true` using `GH_TOKEN` from `github.token` and Actions write permission. Serialize all Production release runs without canceling active publication or replacing queued deployments. Omit custom workflow timeouts per [ADR 0012](adr/0012-workflow-timeouts.md); failed dispatch fails the job and leaves committed products intact.
 - Cancel active ingestion to stop catch-up, including any already queued run. Start a new manual run to resume. Every continuation repeats discovery and skips committed assessments, including rejected revisions, so late releases remain discoverable.
 
 Verify continuation decisions for progress, rejected-only batches, failures, no progress, empty discovery, and ready-catalog reruns in [workflow tests](../tests/test_workflow.py). Verify incomplete-week blocking, incremental completion, publication, and idempotency against local Postgres/S3Mock in [atlas tests](../tests/test_atlas.py). On October 12, 2026, live automatic dispatch and publication passed in Production: [run 38193182529](https://github.com/dentolos19/tekong/actions/runs/38193182529) published comparisons at both wavelengths. Asset, API, shared-mask, and headless browser blink checks passed. Full backlog completion remains separate from these verified comparisons.
 
 ## System and operations
 
-| Part                                                            | Responsibility                                                                                       |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| TanStack Start, React, TypeScript, Effect 4, Cloudflare Workers | Custom sky viewer, validated catalog APIs, private asset streaming, and shareable URLs.              |
-| Python scientific stack and GitHub Actions                      | Discovery, FITS calibration, mosaics, registration, rendering, and publication.                      |
-| Postgres                                                        | Retained `sky` datasets plus `atlas_sources`, `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks`. |
-| Private S3-compatible bucket `main`, R2 in production           | Immutable source, calibrated FITS, preview, and HiPS assets.                                         |
+| Part                                                            | Responsibility                                                                                                            |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| TanStack Start, React, TypeScript, Effect 4, Cloudflare Workers | Custom atlas viewer, validated catalog APIs, private asset streaming, and shareable URLs.                                 |
+| Python scientific stack and GitHub Actions                      | Discovery, FITS calibration, mosaics, registration, rendering, and publication.                                           |
+| Postgres                                                        | Retained `atlas_observations` datasets plus `atlas_sources`, `atlas_mosaics`, `atlas_comparisons`, and `atlas_bookmarks`. |
+| Private Neon buckets `atlas` and `main`, S3Mock locally         | Atlas FITS/HiPS assets in `atlas`; retained individual observations in `main`.                                            |
 
-The Sky Pipeline workflow starts manually or Monday at 00:00 UTC, 08:00 Singapore time, then automatically catches up deferred source assessments as specified above. It installs locked dependencies, applies migrations before ingestion, restores and saves public cutout caches, and serializes runs without canceling active publication. A green capped run may have deferred inputs or publish no new comparison; inspect `comparisons_ready` for viewer readiness.
+The combined workflow runs ingestion after push/manual deployments, or without deployment on Monday at 00:00 UTC, 08:00 Singapore time, and manual `pipeline_only=true` runs. It automatically catches up deferred source assessments as specified above. The separate ingestion job installs locked dependencies, migrates before processing, restores and saves public cutout caches, and serializes release runs without canceling active publication. A green capped run may have deferred inputs or publish no new comparison; inspect `comparisons_ready` for viewer readiness.
 
-The deployment workflow runs on `main` pushes or manual dispatch. `just deploy` validates and uploads all five server settings as Cloudflare secrets, then deploys the Worker. The workflow applies migrations afterward. Direct `just deploy` does not migrate or run ingestion. Database and storage credentials never enter browser code or catalog responses.
+The deployment job runs on `main` pushes or normal manual dispatch. `just deploy` validates and uploads all five server settings as Cloudflare secrets, then deploys the Worker. That job applies migrations afterward. Direct `just deploy` does not migrate or run ingestion. Database and storage credentials never enter browser code or catalog responses.
 
 Production readiness requires schema, Worker, and two completed weeks with accepted shared coverage in production. Verify those separately; local publication does not populate production. Measure processing, database, and storage usage against the team's $20 monthly cap.
 
 ## Team ownership
 
-| Owner                             | Deliverable                                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Jian Wei, data pipeline           | Discover and assess sources; preserve calibration and provenance; build repeatable weekly and observation products.           |
-| Aryan, viewer                     | Map navigation, object exploration, analysis controls, blink, evidence, responsive layout, and shared views.                  |
-| Dennise, platform and integration | Worker deployment, Postgres migrations, private R2 storage, GitHub Actions ingestion, failure recovery, and cost measurement. |
+| Owner                             | Deliverable                                                                                                                              |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Jian Wei, data pipeline           | Discover and assess sources; preserve calibration and provenance; build repeatable weekly and observation products.                      |
+| Aryan, viewer                     | Map navigation, object exploration, analysis controls, blink, evidence, responsive layout, and shared views.                             |
+| Dennise, platform and integration | Worker deployment, Postgres migrations, private S3-compatible storage, GitHub Actions ingestion, failure recovery, and cost measurement. |
 
 All three review the end-to-end flow. Keep a usable comparison and its provenance complete before expanding sky coverage or adding detection.
 
