@@ -4,7 +4,7 @@
 
 Help a first-time visitor explore the sky, compare real SPHEREx observations, and understand what a possible change does and does not show within two minutes. The October 31, 2026 prototype target remains a public, usable comparison with source evidence. A comparison without visible motion qualifies when described honestly.
 
-The [challenge context](challenge.md) records the broader problem. These specifications describe the current implementation. [ADR 0008](adr/0008-weekly-sky-map.md) defines weekly comparisons; [ADR 0007](adr/0007-automated-sky-catalog.md) defines the retained observation catalog. They replace the original Cloudflare Container and uploaded-manifest proposal.
+The [challenge context](challenge.md) records the broader problem. These specifications describe the current implementation. [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md) defines the current cumulative map; [ADR 0008](adr/0008-weekly-sky-map.md) defines retained weekly comparisons; [ADR 0007](adr/0007-automated-sky-catalog.md) defines the retained observation catalog. They replace the original Cloudflare Container and uploaded-manifest proposal.
 
 ADRs explain what approach we chose and why. This specification describes how that approach works and how to implement and verify changes through behavior, components, interfaces, data flow, and acceptance checks. Label future implementation plans explicitly so they remain distinct from existing behavior.
 
@@ -13,13 +13,13 @@ ADRs explain what approach we chose and why. This specification describes how th
 Implementation identifiers use Atlas terminology: feature modules live in `src/lib/atlas/`, components use `Atlas` names, and CSS/DOM identifiers use `atlas-`. Existing URLs, observation keys, standard HiPS names, and historical records follow the [compatibility exceptions](standards.md#atlas-naming). Pipeline diagnostics and temporary work paths use atlas names without changing processing identities or database schema.
 
 - Open in Free Exploration on a persistent Aladin Lite 3.8.2 ICRS map with a static DSS2 Color reference background. Pan, zoom, grid, search, identification, and label layers remain usable without a SPHEREx catalog.
-- Switch between Free Exploration and SPHEREx Analysis from the main menu without changing the camera. Exploration hides weekly imagery, coverage outlines, analysis controls, comparison evidence, and the timeline, and skips or cancels comparison requests. Returning to analysis leaves blinking paused.
-- Keep search beside the menu. Put Layers at the bottom-left and Analysis beside it only in SPHEREx Analysis. Analysis opens region bookmarks, wavelength, and period controls. A region changes the camera while preserving the comparison and wavelength.
-- Keep Identify Object and grid in the display controls, with comparison info available in analysis mode. Reset and zoom sit at the bottom-right. Use custom accessible controls, opaque panel backgrounds, and scrollable evidence. Hide the native reticle and corner logo; retain Aladin credits and license links.
-- Compare two successive available completed weeks within the configured 3° northern atlas at `0.910um` or `0.931um`. Switch A/B manually or blink once per second while the tab is active, after both layers are ready. Use the same brightness scale and shared validity mask for both layers.
-- Show read-only light-blue shared-coverage outlines. Outlines neither select nor intercept map navigation. Full-sky reference imagery does not imply full-sky SPHEREx coverage.
-- Explain week boundaries, exact source observation times, wavelength ranges, registration, quality warnings, shared coverage, and source evidence in the comparison panel. Viewport coverage is approximate and calculated only while that panel is open.
-- Keep the reference map navigable when catalog or weekly imagery requests fail. Offer retry and an explicit unavailable state. Reuse loaded layers when returning to the same comparison.
+- Switch between Free Exploration and SPHEREx Analysis from the main menu without changing the camera. Exploration hides SPHEREx snapshots, analysis controls, snapshot evidence, and the timeline, and skips or cancels snapshot requests. Returning to analysis retains the cutoff.
+- Keep search beside the menu. Put Layers at the bottom-left and Analysis beside it only in SPHEREx Analysis. Analysis opens region bookmarks and wavelength controls. A region changes the camera while preserving the snapshot and wavelength.
+- Keep Identify Object and grid in the display controls, with snapshot evidence available in analysis mode. Reset and zoom sit at the bottom-right. Use custom accessible controls, opaque panel backgrounds, and scrollable evidence. Hide the native reticle and corner logo; retain Aladin credits and license links.
+- View cumulative snapshots within the configured 3° northern atlas at `0.910um` or `0.931um`. The slider selects published observation days and defaults to the newest date. Keep a persistent brightness scale across snapshot dates.
+- Display the newest valid SPHEREx pixel available through the selected snapshot cutoff. Preserve older pixels underneath newer invalid areas. Do not draw coverage outlines or colored fills. Full-sky reference imagery does not imply full-sky SPHEREx coverage.
+- Explain snapshot cutoff, exact source observation times, wavelength ranges, quality warnings, coverage, and source evidence in the details panel. Viewport coverage is approximate and calculated only while that panel is open.
+- Keep the reference map navigable when catalog or snapshot imagery requests fail. Offer retry and an explicit unavailable state. Reuse loaded layers when returning to the same snapshot.
 - About opens a separate dialog with app, Team Tekong, competition, source, and attribution information.
 
 ## Celestial objects
@@ -46,29 +46,45 @@ Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `s
 - Use `label-layout.ts` for overlap avoidance and text hit targets. Hidden or overlapping labels cannot open details, and active identification takes priority. Preserve click/tap selection without treating pan or pinch as a label selection.
 - Persist the nine categories through `labels`. Expand legacy `objects` into galaxies plus the six former Other categories, and `other` into those six categories. Object selection and open panels remain temporary state.
 - Validate external JSON with Effect Schema. Bound object lookups to 15 seconds and Wikipedia requests to 5 seconds. Omit trace headers on cross-origin requests and abort when the selected object changes or closes. Omit unrelated or disambiguation articles; retain catalog facts when enrichment fails.
-- Keep descriptions, captions, source links, and up to four gallery images in the scrollable details panel. Use a sticky title and close control in the mobile bottom panel.
+- Keep descriptions, captions, source links, and up to four gallery images in the shared shadcn Scroll Area. Constrain its viewport to the desktop and mobile panel height limits, keep the themed vertical scrollbar visible when content overflows, and prevent scroll chaining to the map. Keep the title and close control visible while scrolling. Verify that wheel and keyboard scrolling reach the footer links without a second native scrollbar.
 
 Verify categories and legacy links in [label tests](../tests/labels.test.js), framing in [constellation tests](../tests/constellations.test.js), matching in [suggestion tests](../tests/suggestions.test.js), hit targets in [layout tests](../tests/label-layout.test.js), and provider validation/failure handling in [lookup](../tests/objects.test.js) and [enrichment tests](../tests/object-info.test.js). Browser checks must cover keyboard, touch-sized layouts, scrolling, hidden labels, and selection priority.
+
+On October 15, 2026, local headless Chromium checks at 1280×800 and 390×844 verified the themed object-panel scrollbar, wheel and keyboard scrolling, sticky title and close button, footer access, panel bounds, and Escape focus restoration. Article and image responses used test fixtures. Physical-device touch and production rollout were not checked.
+
+## Latest Valid Atlas Snapshots
+
+Implement [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md). The map uses one cumulative snapshot rather than a weekly pair. Default to the newest published snapshot at the selected wavelength. A discrete shadcn Slider selects observation days in ascending order; pointer dragging previews the date and commits the image change on release. Keyboard and touch use the same slider. Region navigation preserves the selected snapshot and wavelength. Wavelength changes choose the latest snapshot at or before the current cutoff. No earlier snapshot means reference imagery and an explicit empty state.
+
+For each day with accepted contributions, select the newest accepted processing revision of each exposure and apply source fragments in exact observation-time order. Replace a pixel only when the source image is finite, its inverse-variance weight is positive, and its observation time is newer. Preserve earlier valid pixels at all other positions. Keep calibrated image, variance weight, validity, spectral maps, and an `OBSERVED_AT` plane of UTC Unix seconds in `aligned.fits`. A cutoff never includes a later source. Publish no day at or after the earliest discovered but unassessed source day. Late revisions create new immutable IDs for affected daily snapshots.
+
+Store snapshots in Drizzle-managed `atlas_snapshots`, with schema export `atlasSnapshot` and index `atlas_snapshot_catalog_idx`, indexed by atlas version, wavelength, and cutoff. Store immutable keys in private bucket `atlas` under `<atlas-version>/snapshots/<snapshot-id>/aligned.fits` and `a/` HiPS resources. Single-layer HiPS reuse the existing orientation, sparse transparent tiles, overview, and coverage formats. Derive a persistent brightness scale from the first snapshot and reuse it for later revisions. Use the existing session lock and upload-before-row ordering. Interrupted uploads or database inserts preserve previous published snapshots. Reuse the latest unchanged aligned snapshot as an incremental checkpoint.
+
+The map catalog includes `snapshots` with ID, wavelength, observation cutoff, and atlas coverage. `/api/sky/snapshots/<id>` returns one authenticated-proxy layer URL, source timestamps, brightness and spectral evidence, and coverage. `/api/sky/tiles/<id>/<resource>` validates UUID, resource path, object prefix, and publication allowlist before reading private storage. Missing sparse tiles are transparent; unpublished resources are unavailable. URLs retain `snapshot`, `freq`, camera state, mode, and labels. Explicit old snapshot revisions stay addressable after catalog updates. The retained observation and weekly APIs remain available; the map removes week selectors, A/B buttons, blinking, and coverage polygons.
+
+Verify latest-pixel replacement, retained holes, no future inputs, monotonic coverage, historical selection, same-day pending sources, shared brightness, checkpoints, late revisions, idempotency, upload/database failure recovery, immutable/private resource validation, and slider navigation without resetting the camera. No test or UI may claim complete coverage where no valid source exists.
 
 ## Shared URLs and interfaces
 
 | Interface                                           | Contract                                                                                                                                                                                                               |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Map URL                                             | `mode`, `comparison`, `freq`, `ra`, `dec`, and `fov` restore mode, exact comparison, wavelength, and camera. Camera updates do not reload the map. Omitted mode defaults to exploration.                               |
+| Map URL                                             | `mode`, `snapshot`, `freq`, `ra`, `dec`, and `fov` restore mode, exact snapshot, wavelength, and camera. Camera updates do not reload the map. Omitted mode defaults to exploration.                                   |
 | Label URL                                           | `labels` stores enabled categories. `labels=` hides all. Legacy `objects` enables galaxies plus the six former Other categories; `other` enables those six categories.                                                 |
-| `/api/sky/map/catalog`                              | Bookmarks, wavelengths, and ready weekly comparison summaries.                                                                                                                                                         |
+| `/api/sky/map/catalog`                              | Bookmarks, wavelengths, cumulative snapshot summaries, and retained weekly comparisons.                                                                                                                                |
+| `/api/sky/snapshots/<snapshot-id>`                  | Cumulative latest-valid image, cutoff, source timestamps, coverage, and one layer URL.                                                                                                                                 |
+| `/api/sky/tiles/<snapshot-id>/<resource>`           | Validated immutable snapshot resources through authenticated private storage.                                                                                                                                          |
 | `/api/sky/map/<comparison-id>`                      | Exact weekly pair, layer roots, calibration, shared coverage, registration, warnings, and source exposure evidence.                                                                                                    |
 | `/api/sky/hips/<comparison-id>/<a-or-b>/<resource>` | Validated published resources from private storage. Immutable assets have one-year caching; valid tile requests outside coverage return transparent pixels.                                                            |
 | Explicit `frameA` and `frameB`                      | Retained individual-observation viewer and `/api/sky/groups`, `/api/sky/observations`, `/api/sky/manifest`, and `/api/sky/frames/<dataset-uuid>`. Selection must use different observation times on a compatible grid. |
 
-Shared comparison and dataset IDs remain immutable when later source revisions are published. Object details and markers are temporary UI state; the current URL does not persist a user-created marker.
+Shared snapshot, comparison, and dataset IDs remain immutable when later source revisions are published. Object details and markers are temporary UI state; the current URL does not persist a user-created marker.
 
 ## Data pipeline
 
 ```text
 IRSA SIA discovery → deduplicated QR3 source revisions → anonymous public S3 FITS and verified cache
-    → native wavelength and quality masks → calibrated completed-week mosaics
-    → shared registered patches → matching HiPS layers → private Neon assets → Postgres catalog
+    → native wavelength and quality masks → cumulative latest-valid snapshots and retained weekly mosaics
+    → sparse HiPS layers → private Neon assets → Postgres catalog
 ```
 
 Python modules and configuration live in `scripts/`; Python and viewer tests live in `tests/`. The default `scripts/run.py` builds the atlas. `--observations` retains the individual-observation path. [The pipeline guide](../scripts/README.md) defines detailed thresholds, products, cache behavior, and commands.
@@ -81,7 +97,7 @@ Python modules and configuration live in `scripts/`; Python and viewer tests liv
 6. Hold a session advisory lock while publishing. Python ingestion converts Neon pooled hosts to direct endpoints and sends an idle-session heartbeat every 30 seconds. Losing the session fails the run rather than reconnecting without the lock.
 7. Upload required immutable assets before committing catalog rows. Late releases create new revisions and retain prior shared links. Transient failures remain retryable and preserve ready comparisons. The pipeline publishes no manifest JSON or public catalog pointer.
 
-Geometric alignment does not guarantee identical wavelength at every pixel. The current thresholds support visualization, and zodiacal-light backgrounds are not subtracted. Never describe a ready comparison as a confirmed moving-object result.
+The default atlas view publishes cumulative daily snapshots before retained weekly comparisons, as specified above. Snapshot-specific residual registration is not certified. Geometric alignment does not guarantee identical wavelength at every pixel. The current thresholds support visualization, and zodiacal-light backgrounds are not subtracted. Never describe a ready comparison as a confirmed moving-object result.
 
 ### Observation catalog and source contracts
 
@@ -107,6 +123,8 @@ Cache completed source cutouts and SHA-256 hashes in `.tmp/atlas-cache/`. Keys i
 Verify native calibration tables, rotated cutouts, validity interpolation, persistent reference/brightness settings, compatible pair selection, late releases, retries, publication failures, and rerun idempotency in [pipeline tests](../tests/test_pipeline.py) and [viewer catalog tests](../tests/atlas.test.js). [Cache tests](../tests/test_cache.py) cover reuse, identity changes, corruption, incomplete downloads, and eviction. [Effect tests](../tests/effect.test.js) cover resource cleanup and response validation. See [the operational guide](../scripts/README.md) for full configuration and commands.
 
 ### Weekly atlas and HiPS contracts
+
+These retained comparison contracts support the existing APIs. The current map follows the [snapshot contract](#latest-valid-atlas-snapshots).
 
 Implement [ADR 0008](adr/0008-weekly-sky-map.md) through `scripts/atlas.py`, `scripts/atlas_run.py`, and `scripts/hips.py`. Configure a 3° TAN footprint centered at RA 270°, Dec 66.5607°, with 6.2 arcseconds per native pixel. Keep atlas processing compatible with the retained observation configuration. `ATLAS_VERSION`, geometry, collection, and wavelength settings define the atlas identity.
 
@@ -197,7 +215,7 @@ The combined workflow runs ingestion after every `main` push/manual deployment, 
 
 The deployment job runs on `main` pushes or normal manual dispatch. `just deploy` validates and uploads all five server settings as Cloudflare secrets, then deploys the Worker. That job applies migrations afterward. Direct `just deploy` does not migrate or run ingestion. Database and storage credentials never enter browser code or catalog responses.
 
-Production readiness requires schema, Worker, and two completed weeks with accepted shared coverage in production. Verify those separately; local publication does not populate production. Measure processing, database, and storage usage against the team's $20 monthly cap.
+Snapshot production readiness requires the new schema, published snapshot assets, and the updated Worker in production. Retained weekly readiness still requires two completed weeks with accepted shared coverage. Verify those separately; local publication does not populate production. Measure processing, database, and storage usage against the team's $20 monthly cap.
 
 ## Team ownership
 
@@ -239,3 +257,5 @@ These details preserve the implementation descriptions from superseded ADRs 0002
 - It described wavelength differences greater than 0.005 µm as incompatible, estimated interpolation accuracy at a few nanometers, and reported seed-pair values of 0.9100 and 0.9103 µm. Those are historical statements, not current native-WCS accuracy guarantees. The original pipeline inspection also found warning-only handling of incompatibility. Current configured wavelength bounds and rejection behavior replace that prototype path.
 - [ADR 0006](adr/0006-wcs-reprojection-for-alignment.md) described `reproject_interp`, a target-centered TAN grid at about 6.2 arcseconds per pixel, equal output array shapes/WCS, and NaN pixels outside source footprints. It described phase cross-correlation on sigma-clipped, mean-subtracted inputs, a warning above one pixel, and a proposed warning for nonzero FINAST astrometry flags.
 - Its seed-pair residual was recorded as 0.00 arcseconds. That result does not establish exact geometric registration or scientific equivalence. The retained observation implementation now normalizes valid interpolation weights, uses shared validity and median-subtracted inputs for subpixel registration, and rejects unsuitable residuals rather than relying on a warning. Atlas comparisons apply registration to shared patches.
+
+Local snapshot validation on October 15, 2026 is recorded in [development notes](development.md#snapshot-validation-october-17-2026). Production snapshot rollout remains unverified.

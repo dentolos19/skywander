@@ -28,7 +28,7 @@ export const preload = Effect.fn("preload")(
   Effect.mapError(
     () =>
       new AtlasDataError({
-        message: "A comparison image could not be loaded. Please try again.",
+        message: "A atlas image could not be loaded. Please try again.",
         status: 503,
       }),
   ),

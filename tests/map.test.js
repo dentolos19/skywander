@@ -157,7 +157,7 @@ test("coverage follows TAN coordinates at wrapping longitudes and polar centers"
 });
 
 test("empty catalog still returns bookmarks and public API responses omit storage prefixes", async () => {
-  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
   expect((await run(getMapCatalog())).bookmarks).toEqual(BOOKMARKS);
   execute.mockResolvedValueOnce([row]);
   const pair = await run(getMapComparison(id));
@@ -175,10 +175,11 @@ test("catalog queries start together instead of waiting for bookmarks", async ()
           release = resolve;
         }),
     )
+    .mockResolvedValueOnce([])
     .mockResolvedValueOnce([]);
   const pending = run(getMapCatalog());
   await Promise.resolve();
-  expect(execute).toHaveBeenCalledTimes(2);
+  expect(execute).toHaveBeenCalledTimes(3);
   release([]);
   expect((await pending).bookmarks).toEqual(BOOKMARKS);
 });
@@ -212,7 +213,7 @@ test("late weeks replace catalog bridges while immutable comparison links remain
   const bridge = make(start, endDate, "1"),
     first = make(start, middle, "2"),
     second = make(middle, endDate, "3");
-  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([bridge, first, second]);
+  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([bridge, first, second]).mockResolvedValueOnce([]);
   const catalog = await run(getMapCatalog());
   expect(catalog.comparisons).toHaveLength(2);
   expect(catalog.comparisons.map((pair) => pair.id)).not.toContain(bridge.id);
@@ -229,4 +230,50 @@ test("resources reject obsolete or malformed stored prefixes", async () => {
     execute.mockResolvedValueOnce([{ ...row, object_prefix: prefix }]);
     await expect(run(getMapResource(id, "a", "properties"))).rejects.toThrow("Invalid map assets");
   }
+});
+
+test("snapshot URLs, latest defaults, and historical wavelength changes", async () => {
+  const { chooseSnapshot } = await import("../src/lib/atlas/map");
+  expect(parseMapSearch({ snapshot: id }).snapshot).toBe(id);
+  expect(() => parseMapSearch({ snapshot: "../private" })).toThrow();
+  const first = { id, freq: "0.910um", cutoff_at: "2026-07-21T00:00:00Z", coverage: 0.5 };
+  const last = { ...first, id: id.replace(/1$/, "2"), cutoff_at: "2026-07-23T00:00:00Z", coverage: 0.9 };
+  const other = { ...first, id: id.replace(/1$/, "3"), freq: "0.931um" };
+  const catalog = { snapshots: [first, last, other] };
+  expect(chooseSnapshot(catalog, "0.910um").id).toBe(last.id);
+  expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-23T00:00:00+00:00").id).toBe(last.id);
+  expect(chooseSnapshot(catalog, "0.931um", undefined, last.cutoff_at).id).toBe(other.id);
+  expect(chooseSnapshot(catalog, undefined, first.id).id).toBe(first.id);
+  expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-20T00:00:00Z")).toBeUndefined();
+});
+
+test("snapshot assets require publication and never expose storage keys", async () => {
+  const { getMapSnapshot, getSnapshotResource } = await import("../src/lib/atlas/map.server");
+  const snapshot = {
+    ...row,
+    object_prefix: `${"a".repeat(24)}/snapshots/${id}`,
+    metadata: {
+      ...row.metadata,
+      ...row.metadata.weeks[0],
+      cutoff_at: "2026-07-23T00:00:00Z",
+      first_observed_at: "2026-07-20T00:00:00Z",
+    },
+  };
+  execute.mockResolvedValueOnce([snapshot]);
+  const result = await run(getMapSnapshot(id));
+  expect(result.layer).toBe(`/api/sky/tiles/${id}`);
+  expect(result.object_prefix).toBeUndefined();
+  expect(result.assets).toBeUndefined();
+  expect(result.weeks).toBeUndefined();
+  for (const object_prefix of [`atlas/${snapshot.object_prefix}`, `../${snapshot.object_prefix}`, row.object_prefix]) {
+    execute.mockResolvedValueOnce([{ ...snapshot, object_prefix }]);
+    await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");
+  }
+  execute.mockResolvedValueOnce([snapshot]);
+  expect(await run(getSnapshotResource(id, "properties"))).toBe(`${snapshot.object_prefix}/a/properties`);
+  execute.mockResolvedValueOnce([snapshot]);
+  expect(await run(getSnapshotResource(id, "Norder6/Dir0/Npix1.png"))).toBeNull();
+  await expect(run(getSnapshotResource(id, "../aligned.fits"))).rejects.toThrow("Invalid map resource");
+  execute.mockResolvedValueOnce([]);
+  await expect(run(getMapSnapshot(id))).rejects.toThrow("not available");
 });

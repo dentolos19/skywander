@@ -1,22 +1,23 @@
 # Automated Atlas Dataset Pipeline
 
-The Python pipeline discovers SPHEREx QR3 products, builds calibrated weekly mosaics, and publishes matching comparison layers for a persistent atlas map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
+The Python pipeline discovers SPHEREx QR3 products, builds cumulative latest-valid snapshots, and maintains calibrated weekly comparison layers for a persistent atlas map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
 
 Feature names and diagnostics use Atlas terminology. Runtime files are `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; Python integration checks use `ATLAS_INTEGRATION=1`. Runner caches use the new `atlas-cutouts-v1` namespace, so the first run after this rename may download sources again. The retained `sky/` object prefix, `/api/sky/` URLs, HiPS protocol names remain compatible. See [the naming contract](../docs/standards.md#atlas-naming).
 
 Python modules and configuration live directly in `scripts/`. Python test suites and shared synthetic fixtures live directly in `tests/`, alongside the viewer tests. Run `just test` for TypeScript and `uv run python -m unittest discover -s tests -v` for Python.
 
-## Weekly Atlas
+## Atlas Products
 
-The default run publishes weekly comparison layers for one navigable atlas map. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
+The default run publishes cumulative daily snapshots for one navigable atlas map and maintains weekly comparison products for the retained APIs. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
 
 ```text
 Complete SIA Discovery → Deduplicated Source Revisions → Public S3 FITS And Verified Cache
-    → Native Pixel Wavelength/Quality Masks → Inverse-Variance Weekly Mosaics
-    → Shared Registered Patches → Matching HiPS Pyramids → Private Assets → Ready Comparison Rows
+    → Native Pixel Wavelength/Quality Masks → Latest-Valid-Pixel Daily Snapshots
+    → Single-Layer HiPS Pyramids → Private Assets → Published Snapshot Rows
+    → Retained Weekly Mosaics And Registered Comparison Pairs
 ```
 
-Weeks run Monday 00:00 UTC through the next Monday. Incomplete weeks and weeks with deferred or transiently failed source assessments remain unpublished. The source cap is shared across wavelength groups. Late releases produce immutable new weekly and comparison revisions; previous shared links remain valid. Patches with unsuitable coverage or registration are excluded instead of filled. The first accepted pair establishes a persistent brightness scale for its atlas version and wavelength.
+The following week-specific rules apply to the retained comparison products. Snapshot rules are in [Latest Valid Snapshots](#latest-valid-snapshots). Weeks run Monday 00:00 UTC through the next Monday. Incomplete weeks and weeks with deferred or transiently failed source assessments remain unpublished. The source cap is shared across wavelength groups. Late releases produce immutable new weekly and comparison revisions; previous shared links remain valid. Patches with unsuitable coverage or registration are excluded instead of filled. The first accepted pair establishes a persistent brightness scale for its atlas version and wavelength.
 
 For each completed week, logs show assessed/required source revisions and the pending count. `weeks_complete` and `weeks_pending` describe assessment readiness; `comparisons_ready` counts ready comparisons already in the current atlas catalog. `mosaics` and `published` count only new assets from this run. A green batch with zero new publications can be normal while its affected weeks remain incomplete.
 
@@ -25,6 +26,8 @@ New atlas objects use these versioned keys in the private `atlas` bucket:
 ```text
 <version>/sources/<assessment-id>/source.fits
 <version>/sources/<assessment-id>/<wavelength>/fragment.fits
+<version>/snapshots/<snapshot-id>/aligned.fits
+<version>/snapshots/<snapshot-id>/a/<HiPS-resource>
 <version>/weeks/<mosaic-id>/<wavelength>/mosaic.fits
 <version>/comparisons/<comparison-id>/<a-or-b>/properties
 <version>/comparisons/<comparison-id>/<a-or-b>/Moc.fits
@@ -37,11 +40,11 @@ Production uses Neon Object Storage; local S3Mock initializes `atlas` and `main`
 
 The pipeline and app use `atlas` exclusively for atlas reads. An atlas asset stored only in `main` is treated as missing. No errors trigger another bucket lookup. Authentication, network, and service failures propagate normally. See [ADR 0016](../docs/adr/0016-strict-storage-buckets.md) and [ADR 0017](../docs/adr/0017-root-atlas-keys.md).
 
-`atlas_sources`, `atlas_mosaics`, `atlas_comparisons`, and `atlas_bookmarks` retain assessments, exact exposure timestamps, separate week boundaries, calibrated arrays, coverage, and evidence. All required uploads precede catalog publication. The map keeps DSS2 Color available while weekly coverage is missing. App-owned resource endpoints expose immutable HiPS assets without storage URLs or credentials.
+`atlas_sources`, `atlas_snapshots`, `atlas_mosaics`, `atlas_comparisons`, and `atlas_bookmarks` retain assessments, exact exposure timestamps, separate week boundaries, calibrated arrays, coverage, and evidence. All required uploads precede catalog publication. The map keeps DSS2 Color visible wherever snapshot coverage is missing. App-owned resource endpoints expose immutable HiPS assets without storage URLs or credentials.
 
 Individual observation assessments use `atlas_observations`, renamed from `sky`. The same migration renames the former `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks` tables in place. Apply migrations before running this pipeline against an older schema. IDs, metadata, source revisions, object keys, and existing comparisons are preserved. Pause older ingestion jobs and coordinate the production migration with Worker deployment; the old code cannot query the renamed tables. See [ADR 0014](../docs/adr/0014-atlas-table-names.md).
 
-Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.py --observations` for the retained observation pipeline. Configurations without an atlas still run the observation pipeline. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
+Increment `SNAPSHOT_VERSION` in `scripts/snapshots.py` when snapshot composition rules change. Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.py --observations` for the retained observation pipeline. Configurations without an atlas still run the observation pipeline. Increment `SNAPSHOT_VERSION` in `scripts/snapshots.py` when snapshot composition rules change. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
 
 The Python pipeline uses a persistent Postgres session for publication locks. For Neon, it converts a pooled `DATABASE_URL` hostname to the corresponding direct endpoint, preserving the credentials and connection parameters. This affects only Python ingestion. A query every 30 seconds keeps the session active during discovery, downloads, and image processing. A lost session fails the run instead of reconnecting without its locks; rerun the workflow to resume from committed assessments. See [Neon's pooling restrictions](https://neon.com/docs/connect/connection-pooling) and [idle compute behavior](https://neon.com/docs/connect/connection-latency).
 
@@ -151,7 +154,7 @@ Run summaries report discovered, skipped, rejected, published, deferred, and fai
 | `/api/sky/manifest?region=…&freq=…&grid=…&frameA=…&frameB=…` | Database-derived selected pair; rejects unpublished, incompatible, or same-time observations. |
 | `/api/sky/frames/<dataset-uuid>`                             | Looks up a published row and streams its preview through the authenticated S3 reader.         |
 
-The default group is the first configured group with two accepted observation times; its two newest distinct times form the initial pair. Groups with fewer than two observations show an unavailable state. Selectors retain exact dataset IDs in the URL. The viewer preserves blink, pan, zoom, timeline switching, and evidence details. Accepted comparisons use status `valid`; that status is not a motion result. The pipeline no longer uploads manifest JSON.
+For retained individual-observation links, the default group is the first configured group with two accepted observation times; its two newest distinct times form the initial pair. Groups with fewer than two observations show an unavailable state. Selectors retain exact dataset IDs in the URL. The viewer preserves blink, pan, zoom, timeline switching, and evidence details. Accepted comparisons use status `valid`; that status is not a motion result. The pipeline no longer uploads manifest JSON.
 
 ## Automation And Rollout
 
@@ -169,7 +172,7 @@ On October 17, a later ingestion run had repopulated production. For the root-la
 
 The updated root-layout code has not been deployed or pushed by this task. Deploy it before restarting ingestion; a run from the older revision would recreate the redundant directory. The canceled run was not resumed. The Monday trigger was still configured at that point; [ADR 0018](../docs/adr/0018-event-driven-ingestion.md) subsequently removes it.
 
-The pipeline writes `.tmp/atlas-summary.json` and a GitHub job summary with assessment, backlog, week, and publication counts. Check `comparisons_ready` for analysis availability. Once the backlog is drained, zero ready comparisons means no suitable pair passed validation; inspect wavelength and registration exclusion logs. Automatic catch-up can consume several hours of runner time and repeats archive discovery. Measure production processing/storage costs against the project's budget. Local CLI runs report progress but do not dispatch workflows.
+The pipeline writes `.tmp/atlas-summary.json` and a GitHub job summary with assessment, backlog, week, and publication counts. Check `snapshots_ready` for analysis availability. `comparisons_ready` describes retained weekly pairs. Once the backlog is drained, zero ready snapshots means no accepted source could form a daily snapshot; inspect assessment exclusions. Zero ready weekly comparisons separately means no suitable pair passed its registration checks. Automatic catch-up can consume several hours of runner time and repeats archive discovery. Measure production processing/storage costs against the project's budget. Local CLI runs report progress but do not dispatch workflows.
 
 Deployment and ingestion use separate jobs in the combined workflow. The deploy job runs `just deploy`, then `just migrate`; the ingestion job migrates before processing, including when deployment is skipped. The deploy recipe validates and uploads all five app settings as Cloudflare secrets before deploying; it does not run migrations or ingestion itself. A failed ingestion job does not undo an earlier deployment. Use production credentials, not the local template values.
 
@@ -191,4 +194,16 @@ October 12 local validation passed 42 Python tests, including Postgres/S3Mock pu
 
 Later on October 12, commit `2213c9a` was pushed and deployed. The first manual attempt stopped safely on IRSA HTTP 504 during discovery; a fresh run succeeded and automatically dispatched subsequent batches. [Run 38193182529](https://github.com/dentolos19/tekong/actions/runs/38193182529) completed successfully at 10:10 Singapore time with 500 total assessments, four weekly mosaics, and two ready July 20/July 27 comparisons. It reported 693 deferred revisions and queued the next run. Shared coverage is 27.3% for `0.910um` and 25.9% for `0.931um`, with 49 accepted registration patches in each comparison. Read-only checks verified all 160 listed assets, production catalog/comparison endpoints, immutable image responses, and matching A/B tile masks. Headless Chrome loaded both layers and passed manual A/B switching and blinking at both wavelengths without page errors. Full backlog completion, physical-device behavior, and production costs remain unverified.
 
-The current architecture is recorded in [ADR 0008](../docs/adr/0008-weekly-sky-map.md). [ADR 0007](../docs/adr/0007-automated-sky-catalog.md) documents the retained observation catalog, and [ADR 0010](../docs/adr/0010-session-bound-pipeline-publication.md) records the direct-session publication requirement.
+The current map architecture is recorded in [ADR 0020](../docs/adr/0020-latest-valid-atlas-snapshots.md), with retained weekly products in [ADR 0008](../docs/adr/0008-weekly-sky-map.md). [ADR 0007](../docs/adr/0007-automated-sky-catalog.md) documents the retained observation catalog, and [ADR 0010](../docs/adr/0010-session-bound-pipeline-publication.md) records the direct-session publication requirement.
+
+## Latest Valid Snapshots
+
+The map now follows [ADR 0020](../docs/adr/0020-latest-valid-atlas-snapshots.md) and the [snapshot contract](../docs/specs.md#latest-valid-atlas-snapshots). After source assessment, the atlas pipeline publishes cumulative daily snapshots from accepted source fragments. A pixel keeps its newest valid exposure through the cutoff; newer holes retain older pixels. Wavelength groups remain separate. Snapshot coverage uses the union of usable source coverage rather than the intersection of two weeks. Truly unobserved sky remains transparent.
+
+`atlas_snapshots` stores immutable revisions and source evidence. Objects live under `<version>/snapshots/<id>/`, with `aligned.fits` and a single `a/` HiPS pyramid. The FITS also contains `OBSERVED_AT`, UTC Unix seconds at each valid pixel. The first snapshot supplies the persistent percentile brightness scale. Snapshot IDs include the ordered preferred source revisions, processing version, and tile encoding. Late revisions republish affected dates while preserving old IDs. Fully assessed days before the earliest pending source day may publish during catch-up; no day containing an unassessed discovered source is published.
+
+The initial conversion reuses source assessments and stored fragments without fetching public source FITS again. It may generate many daily products. Subsequent runs skip unchanged snapshots and load the last unchanged aligned FITS as a checkpoint before applying newer fragments. All required assets upload before each row commits. Failed publication leaves prior snapshots available. `snapshots` counts new snapshots and `snapshots_ready` counts all published revisions for the atlas version. Retained weekly mosaics and comparison APIs continue to be maintained for compatibility.
+
+The catalog endpoint includes snapshot summaries. `/api/sky/snapshots/<id>` returns metadata and a proxy URL; `/api/sky/tiles/<id>/<resource>` serves only allowed published resources with immutable caching. Exact source times and per-pixel provenance distinguish these temporal composites from individual exposures. Pair-specific registration is not a snapshot claim. Apply the new additive `atlas_snapshots` migration and publish snapshots before verifying the new analysis view. Until then the reference map remains usable with an explicit unavailable message.
+
+Merged snapshot validation is recorded in [development notes](../docs/development.md#snapshot-validation-october-17-2026). Production snapshot rollout remains unverified.

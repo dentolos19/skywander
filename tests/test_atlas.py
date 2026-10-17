@@ -219,7 +219,7 @@ class AtlasIntegration(unittest.TestCase):
             finally:
                 for bucket in ("atlas", "main"):
                     storage.delete_object(Bucket=bucket, Key=key)
-            for table in ("atlas_sources", "atlas_mosaics", "atlas_comparisons", "atlas_bookmarks"):
+            for table in ("atlas_sources", "atlas_mosaics", "atlas_comparisons", "atlas_bookmarks", "atlas_snapshots"):
                 connection.execute(f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)")
 
             def fetch(product, path, region, **kwargs):

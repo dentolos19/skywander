@@ -39,4 +39,4 @@ Thumbs.db
 docs/branch-summary.md
 
 # Handwritten Aladin Lite API declarations are source files.
-!src/lib/sky/aladin.d.ts
+!src/lib/atlas/aladin.d.ts

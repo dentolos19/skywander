@@ -104,15 +104,15 @@ export function AtlasMenu({
               </p>
               <p>
                 Use Free Exploration to browse the reference atlas without SPHEREx overlays. Switch to SPHEREx Analysis
-                to compare observations. Places are bookmarks on one atlas map. Choose a wavelength and two available
-                weeks, then switch between them or blink to explore changes in their shared coverage.
+                to view SPHEREx imagery. Places are bookmarks on one atlas map. Choose a wavelength and move the date
+                slider to see the newest valid imagery available through each cutoff.
               </p>
               <p>
-                DSS2 Color provides the reference background and stays unchanged while the SPHEREx layers blink. SPHEREx
+                DSS2 Color provides the static reference background wherever SPHEREx imagery is unavailable. SPHEREx
                 coverage initially spans the northern area around the North Ecliptic Pole.
               </p>
               <p>
-                These comparisons are visualizations. They do not automatically detect motion or confirm new
+                These temporal composites are visualizations. They do not automatically detect motion or confirm new
                 astronomical objects. Open the info panel for observation times, wavelength measurements, and quality
                 details.
               </p>

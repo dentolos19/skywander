@@ -46,3 +46,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0017](0017-root-atlas-keys.md) | Atlas version directories at the bucket root, with existing objects and references moved together. |
 | [0018](0018-event-driven-ingestion.md) | Push/manual ingestion without a schedule, retaining catch-up and reusable caches. |
 | [0019](0019-replace-active-workflows.md) | Generation-only dispatch with `generate=true` and cancellation of active workflow runs. |
+| [0020](0020-latest-valid-atlas-snapshots.md) | Latest-valid-pixel atlas snapshots and a daily timeline slider, integrated from the image-pipeline branch. |

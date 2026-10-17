@@ -1,6 +1,6 @@
 # 0008: One persistent sky map with weekly comparisons
 
-Status: Accepted. Explicit individual-observation links remain supported.
+Status: Accepted. Default weekly display and shared-only coverage are superseded by [ADR 0020](0020-latest-valid-atlas-snapshots.md). Explicit individual-observation links remain supported.
 Naming amendment: [ADR 0014](0014-atlas-table-names.md) replaces `sky_` catalog table names with `atlas_` names.
 Workflow amendment: [ADR 0015](0015-combined-release-workflow.md) preserves the ingestion schedule in the combined release workflow.
 Date: Documentation revised 2026-10-11; local bootstrap was recorded on 2026-10-09.

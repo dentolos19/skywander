@@ -56,7 +56,8 @@ def coverage(mask, wcs):
 def export_hips(a, b, mask, wcs, scale, directory, identity):
     y, x = np.nonzero(mask)
     ra, dec = wcs.all_pix2world(x, y, 0)
-    paths = {layer: [] for layer in ("a", "b")}
+    images = {"a": a} if b is None else {"a": a, "b": b}
+    paths = {layer: [] for layer in images}
     tile_index = {}
     for layer in paths:
         (directory / layer).mkdir(parents=True, exist_ok=True)
@@ -84,7 +85,7 @@ def export_hips(a, b, mask, wcs, scale, directory, identity):
                 if not alpha.any():
                     continue
             tile_index[str(order)].append(int(pixel))
-            for layer, image in (("a", a), ("b", b)):
+            for layer, image in images.items():
                 if order == 6:
                     values = map_coordinates(np.where(mask, image, 0), coordinates, order=1, mode="constant", cval=0)
                     values = np.divide(values, norm, out=np.zeros_like(values), where=alpha)
@@ -129,7 +130,7 @@ def export_hips(a, b, mask, wcs, scale, directory, identity):
     }.items():
         moc.header[key] = value
     properties = {
-        "obs_title": "Space Tekong Weekly SPHEREx Comparison",
+        "obs_title": "Space Tekong SPHEREx Atlas",
         "dataproduct_type": "image",
         "hips_version": "1.4",
         "hips_release_date": datetime.now(UTC).isoformat(),

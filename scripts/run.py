@@ -183,13 +183,13 @@ def report(counts, directory):
         if counts["failed"]:
             status = "Processing failed. Catch-up stopped; committed products remain available."
         elif counts["deferred"]:
-            status = "Source backlog remains. Completed weeks require every discovered revision to be assessed."
-        elif counts.get("comparisons_ready") == 0:
+            status = "Source backlog remains. Days with unassessed discovered revisions cannot become snapshots."
+        elif "snapshots_ready" in counts and counts["snapshots_ready"] == 0:
+            status = "Source backlog drained, but no atlas snapshot is ready. Inspect the exclusion logs."
+        elif counts.get("comparisons_ready") == 0 and "snapshots_ready" not in counts:
             status = "Source backlog drained, but no suitable weekly comparison is ready. Inspect the exclusion logs."
         else:
-            status = (
-                "Processing complete. Published counts describe new assets; ready comparisons include previous runs."
-            )
+            status = "Processing complete. New publications and total ready products are reported separately."
         with open(summary, "a") as file:
             file.write(f"## Atlas Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n")
             for name, count in sorted(counts.items()):

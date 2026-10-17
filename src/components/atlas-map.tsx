@@ -1,6 +1,6 @@
 import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, DateTime, Effect, Exit } from "effect";
 import {
   ChevronDownIcon,
   CrosshairIcon,
@@ -8,8 +8,6 @@ import {
   InfoIcon,
   LayersIcon,
   MinusIcon,
-  PauseIcon,
-  PlayIcon,
   PlusIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
@@ -41,6 +39,7 @@ import {
   PopoverTrigger,
 } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
+import { Slider } from "#/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
@@ -52,19 +51,19 @@ import {
   WAVELENGTHS,
   INITIAL_CAMERA,
   LABEL_KINDS,
-  chooseComparison,
+  chooseSnapshot,
   coverageAt,
   worldAt,
   parseMapSearch,
   type Camera,
   MapCatalog,
-  MapComparison,
+  MapSnapshot,
   type MapSearch,
 } from "#/lib/atlas/map";
 import { identifyObject, resolveObject, type AtlasObject } from "#/lib/atlas/objects";
 import { atlasSuggestions } from "#/lib/atlas/suggestions";
 
-function weekLabel(start: string) {
+function dateLabel(start: string) {
   return new Date(start).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -79,16 +78,15 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const library = useRef<typeof A | null>(null);
   const layers = useRef<Survey[]>([]);
   const layerNames = useRef<string[]>([]);
-  const outline = useRef<Overlay | null>(null);
   const constellationLines = useRef<Overlay | null>(null);
   const camera = useRef<Camera>(initial);
-  const pair = useRef<MapComparison | null>(null);
+  const frame = useRef<MapSnapshot | null>(null);
   const coverageVisible = useRef(false);
   const coveragePixels = useRef(new Uint8Array());
   const initialFrequency = useRef(initial.freq);
   const choices = useRef({
     freq: initial.freq || WAVELENGTHS[0],
-    comparison: initial.comparison,
+    snapshot: initial.snapshot,
     mode: initial.mode,
     labels: initial.labels,
   });
@@ -100,13 +98,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     bookmarks: BOOKMARKS,
     wavelengths: WAVELENGTHS,
     comparisons: [],
+    snapshots: [],
   });
   const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
-  const [comparisonId, setComparisonId] = useState(initial.comparison);
-  const [comparison, setComparison] = useState<MapComparison | null>(null);
+  const [snapshotId, setSnapshotId] = useState(initial.snapshot);
+  const [snapshot, setSnapshot] = useState<MapSnapshot | null>(null);
   const [bookmark, setBookmark] = useState(BOOKMARKS[0].id);
-  const [selected, setSelected] = useState(0);
-  const [blinking, setBlinking] = useState(false);
+  const [pendingSnapshot, setPendingSnapshot] = useState<string>();
   const [details, setDetails] = useState(false);
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
@@ -220,7 +218,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   };
   const updateCoverage = () => {
     const view = map.current,
-      coverage = pair.current?.coverage;
+      coverage = frame.current?.coverage;
     if (!view || !coverage || !coverageVisible.current) return;
     const mask = coveragePixels.current;
     const [width, height] = view.getSize();
@@ -269,7 +267,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       reduced.current = preference.matches;
       if (preference.matches) {
         map.current?.stopAnimation();
-        setBlinking(false);
       }
     };
     preference.addEventListener("change", change);
@@ -432,8 +429,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         };
         view.on("positionChanged", moved);
         view.on("zoomChanged", moved);
-        outline.current = api.graphicOverlay({ color: "#a5d7ff", lineWidth: 1 });
-        view.addOverlay(outline.current);
         setInitialized(true);
       }).pipe(
         Effect.catchCause((cause) =>
@@ -467,42 +462,38 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         const data = yield* getJson(
           MapCatalog,
           "/api/sky/map/catalog",
-          "Weekly imagery is temporarily unavailable. The reference background is still usable.",
+          "SPHEREx imagery is temporarily unavailable. The reference background is still usable.",
         );
         setCatalog(data);
-        const requested = choices.current.comparison;
-        const chosen = chooseComparison(data, requested ? choices.current.freq : initialFrequency.current, requested);
+        const requested = choices.current.snapshot;
+        const chosen = chooseSnapshot(data, requested ? choices.current.freq : initialFrequency.current, requested);
         if (chosen) {
-          setComparisonId(chosen.id);
+          setSnapshotId(chosen.id);
           setFreq(chosen.freq);
-          choices.current = { ...choices.current, freq: chosen.freq, comparison: chosen.id };
+          choices.current = { ...choices.current, freq: chosen.freq, snapshot: chosen.id };
         } else if (!requested)
-          setMessage(
-            "No ready weekly comparison yet. Explore the reference background while coverage is being prepared.",
-          );
+          setMessage("No atlas snapshot yet. Explore the reference background while coverage is being prepared.");
       }).pipe(Effect.catch((error) => Effect.sync(() => setMessage(error.message)))),
     );
     return () => cancel();
   }, [attempt, mode]);
 
   useEffect(() => {
-    if (!initialized || !comparisonId || mode === "explore") return;
-    if (pair.current?.id === comparisonId && layers.current.length === 2) return;
+    if (!initialized || !snapshotId || mode === "explore") return;
+    if (frame.current?.id === snapshotId && layers.current.length === 1) return;
     let disposed = false;
     // oxlint-disable-next-line react/set-state-in-effect -- Synchronize readiness with asynchronously replaced external image layers.
     setReady(false);
-    setBlinking(false);
-    setComparison(null);
-    pair.current = null;
+    setSnapshot(null);
+    frame.current = null;
     layers.current.forEach((layer) => layer.setOpacity(0));
-    outline.current?.removeAll();
-    setMessage("Loading Both Weekly Layers…");
+    setMessage("Loading SPHEREx Snapshot…");
     const cancel = Effect.runCallback(
       Effect.gen(function* () {
         const data = yield* getJson(
-          MapComparison,
-          `/api/sky/map/${comparisonId}`,
-          "Weekly imagery is temporarily unavailable. The reference background is still usable.",
+          MapSnapshot,
+          `/api/sky/snapshots/${snapshotId}`,
+          "SPHEREx imagery is temporarily unavailable. The reference background is still usable.",
         );
         const api = library.current,
           view = map.current;
@@ -514,19 +505,19 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             pixels.map((pixel) => `Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.png`),
           ),
         ];
-        const queue = data.layers.flatMap((root) => resources.map((path) => `${root}/${path}`));
+        const queue = [data.layer].flatMap((root) => resources.map((path) => `${root}/${path}`));
         yield* Effect.forEach(queue, preload, { concurrency: 6, discard: true });
         if (disposed) return;
         for (const name of layerNames.current) view.removeImageLayer(name);
         layerNames.current = [];
         const layerId = crypto.randomUUID();
-        const names = data.layers.map((_, index) => `week-${data.id}-${index}-${layerId}`);
+        const names = [data.layer].map((_, index) => `snapshot-${data.id}-${index}-${layerId}`);
         const images = yield* Effect.forEach(
-          data.layers,
+          [data.layer],
           (url, index) =>
             Effect.callback<Survey, AtlasDataError>((resume, signal) => {
               const image = api.imageHiPS(new URL(url, window.location.origin).href, {
-                name: `SPHEREx Week ${index === 0 ? "A" : "B"}`,
+                name: "SPHEREx Latest Available",
                 imgFormat: "png",
                 opacity: 0,
                 successCallback: (survey: Survey) => {
@@ -539,7 +530,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                   resume(
                     Effect.fail(
                       new AtlasDataError({
-                        message: "A weekly layer could not be loaded. Please try again.",
+                        message: "A snapshot layer could not be loaded. Please try again.",
                         status: 503,
                       }),
                     ),
@@ -565,23 +556,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         }
         layers.current = images;
         layerNames.current = names;
-        pair.current = data;
+        frame.current = data;
         coveragePixels.current = Uint8Array.from(atob(data.coverage.mask), (char) => char.charCodeAt(0));
-        choices.current = { ...choices.current, freq: data.freq, comparison: data.id };
+        choices.current = { ...choices.current, freq: data.freq, snapshot: data.id };
         setFreq(data.freq);
-        setComparison(data);
-        setSelected(0);
+        setSnapshot(data);
         images[0].setOpacity(1);
-        images[1].setOpacity(0);
-        outline.current?.addFootprints(
-          data.coverage.polygons.map((polygon) => {
-            const shape = api.polygon(polygon);
-            // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
-            shape.isInStroke = () => false;
-            shape.select = () => {};
-            return shape;
-          }),
-        );
         setReady(true);
         updateUrl();
       }).pipe(
@@ -594,7 +574,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                 setMessage(
                   error instanceof AtlasDataError
                     ? error.message
-                    : "A weekly layer could not be loaded. Please try again.",
+                    : "A snapshot layer could not be loaded. Please try again.",
                 );
                 setReady(false);
               }),
@@ -605,7 +585,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       disposed = true;
       cancel();
     };
-  }, [comparisonId, initialized, attempt, mode]);
+  }, [snapshotId, initialized, attempt, mode]);
 
   useEffect(() => {
     coverageVisible.current = details && mode === "spherex" && ready;
@@ -613,39 +593,25 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   }, [details, mode, ready]);
 
   useEffect(() => {
-    layers.current.forEach((layer, index) =>
-      layer.setOpacity(mode === "spherex" && ready && selected === index ? 1 : 0),
-    );
-    if (mode === "spherex" && ready) outline.current?.show();
-    else outline.current?.hide();
-  }, [selected, ready, mode]);
-  useEffect(() => {
-    if (!blinking || !ready || mode === "explore") return;
-    const cancel = Effect.runCallback(
-      Effect.sync(() => {
-        if (!document.hidden) setSelected((value) => 1 - value);
-      }).pipe(Effect.delay("1 second"), Effect.forever),
-    );
-    return () => cancel();
-  }, [blinking, ready, mode]);
+    layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && ready ? 1 : 0));
+  }, [ready, mode]);
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
       choices.current = {
         freq: search.freq || WAVELENGTHS[0],
-        comparison: search.comparison,
+        snapshot: search.snapshot,
         mode: search.mode,
         labels: search.labels,
       };
       setLabels(search.labels);
       setMode(search.mode);
-      setBlinking(false);
       setDetails(false);
       camera.current = search;
       map.current?.gotoRaDec(search.ra, search.dec);
       map.current?.setFoV(search.fov);
       setFreq(search.freq || WAVELENGTHS[0]);
-      setComparisonId(search.comparison);
+      setSnapshotId(search.snapshot);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -653,7 +619,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
 
   const switchMode = (value: MapSearch["mode"]) => {
     setMode(value);
-    setBlinking(false);
     setDetails(false);
   };
   const zoom = (factor: number) => map.current?.setFoV(Math.max(0.01, Math.min(180, camera.current.fov * factor)));
@@ -687,22 +652,35 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     }
   };
   const pickWavelength = (value: string) => {
-    setBlinking(false);
+    setPendingSnapshot(undefined);
     setFreq(value);
-    const next = chooseComparison(catalog, value);
-    setComparisonId(next?.id);
-    choices.current = { ...choices.current, freq: value, comparison: next?.id };
+    const next = chooseSnapshot(catalog, value, undefined, snapshot?.cutoff_at);
+    setSnapshotId(next?.id);
+    choices.current = { ...choices.current, freq: value, snapshot: next?.id };
     if (!next) {
       setReady(false);
-      setComparison(null);
-      pair.current = null;
+      setSnapshot(null);
+      frame.current = null;
       layers.current.forEach((layer) => layer.setOpacity(0));
-      outline.current?.removeAll();
       setViewportCoverage(0);
-      setMessage("No ready weekly comparison for this wavelength. The reference background remains available.");
+      setMessage("No atlas snapshot for this wavelength. The reference background remains available.");
     }
     updateUrl();
   };
+  const timeline = catalog.snapshots
+    .filter((row) => row.freq === freq)
+    .sort((a, b) => a.cutoff_at.localeCompare(b.cutoff_at));
+  const index = Math.max(
+    0,
+    timeline.findIndex(
+      (row) =>
+        row.id === (pendingSnapshot || snapshotId) ||
+        (!pendingSnapshot &&
+          snapshot &&
+          DateTime.toEpochMillis(DateTime.makeUnsafe(row.cutoff_at)) ===
+            DateTime.toEpochMillis(DateTime.makeUnsafe(snapshot.cutoff_at))),
+    ),
+  );
   const menu = (
     heading: string,
     label: string,
@@ -903,7 +881,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     <Button
                       variant="outline"
                       size="icon"
-                      aria-label="Comparison details"
+                      aria-label="Snapshot details"
                       aria-expanded={details}
                       onClick={() => setDetails((value) => !value)}
                     >
@@ -911,7 +889,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                    {details ? "Hide comparison details" : "Show comparison details"}
+                    {details ? "Hide snapshot details" : "Show snapshot details"}
                   </TooltipContent>
                 </Tooltip>
               )}
@@ -976,7 +954,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
               <PopoverHeader>
                 <PopoverTitle id="analysis-title">SPHEREx Analysis</PopoverTitle>
                 <PopoverDescription id="analysis-description">
-                  Choose a region, wavelength, and comparison period.
+                  Choose a region and wavelength. Move through observation dates with the timeline slider.
                 </PopoverDescription>
               </PopoverHeader>
               <FieldGroup>
@@ -1000,20 +978,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     name: value,
                     action: () => pickWavelength(value),
                   })),
-                )}
-                {menu(
-                  "Period",
-                  comparison
-                    ? `${weekLabel(comparison.weeks[0].start)} → ${weekLabel(comparison.weeks[1].start)}`
-                    : "Weekly Comparisons",
-                  catalog.comparisons
-                    .filter((row) => row.freq === freq)
-                    .map((row) => ({
-                      id: row.id,
-                      name: `${weekLabel(row.weeks[0].start)} → ${weekLabel(row.weeks[1].start)}`,
-                      action: () => setComparisonId(row.id),
-                    })),
-                  !catalog.comparisons.some((row) => row.freq === freq),
                 )}
               </FieldGroup>
             </PopoverContent>
@@ -1053,26 +1017,28 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           }
         }}
       >
-        <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
-          {pointer
-            ? "Click an object, or press Enter to identify the center. Escape cancels."
-            : "Select a map label or search suggestion to see its details."}
-        </p>
-        {objectMessage && (
-          <p role="status" aria-live="polite" className="px-5 py-4 text-sm">
-            {objectMessage}
+        <ScrollArea className="max-h-[inherit]" type="always">
+          <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
+            {pointer
+              ? "Click an object, or press Enter to identify the center. Escape cancels."
+              : "Select a map label or search suggestion to see its details."}
           </p>
-        )}
-        {object && (!details || mode !== "spherex") && (
-          <AtlasObjectDetails
-            key={`${object.name}-${object.ra}-${object.dec}`}
-            object={object}
-            onClose={() => {
-              clearObject();
-              container.current?.focus({ preventScroll: true });
-            }}
-          />
-        )}
+          {objectMessage && (
+            <p role="status" aria-live="polite" className="px-5 py-4 text-sm">
+              {objectMessage}
+            </p>
+          )}
+          {object && (!details || mode !== "spherex") && (
+            <AtlasObjectDetails
+              key={`${object.name}-${object.ra}-${object.dec}`}
+              object={object}
+              onClose={() => {
+                clearObject();
+                container.current?.focus({ preventScroll: true });
+              }}
+            />
+          )}
+        </ScrollArea>
       </section>
       <p role="status" className="sr-only">
         {object ? `${object.name} details opened.` : ""}
@@ -1091,85 +1057,66 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         </div>
       )}
       {mode === "spherex" && details && (
-        <aside className="atlas-details" aria-label="Comparison Evidence">
+        <aside className="atlas-details" aria-label="Snapshot Evidence">
           <ScrollArea className="h-full" type="always">
             <div className="atlas-details-content p-5">
               <div className="atlas-details-heading">
-                <h2>Weekly Comparison Details</h2>
+                <h2>Atlas Snapshot Details</h2>
                 <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={() => setDetails(false)}>
                   <XIcon />
                 </Button>
               </div>
-              {comparison ? (
+              {snapshot ? (
                 <>
                   <dl>
                     <div>
-                      <dt>Shared Viewport Coverage</dt>
+                      <dt>Viewport Coverage</dt>
                       <dd>≈{(viewportCoverage * 100).toFixed(1)}%</dd>
                     </div>
                     <div>
                       <dt>Wavelength Bounds</dt>
-                      <dd>{comparison.wavelength_limits_um.join("–")} µm</dd>
+                      <dd>{snapshot.wavelength_limits_um.join("–")} µm</dd>
                     </div>
                     <div>
-                      <dt>Shared Brightness Scale</dt>
-                      <dd>{comparison.brightness_scale.map((value) => value.toPrecision(5)).join("–")} MJy/sr</dd>
-                    </div>
-                    <div>
-                      <dt>Accepted Patches</dt>
-                      <dd>{comparison.registration.accepted.length}</dd>
-                    </div>
-                    <div>
-                      <dt>Excluded Patches</dt>
-                      <dd>{comparison.registration.rejected.length}</dd>
-                    </div>
-                    <div>
-                      <dt>Maximum Residual</dt>
-                      <dd>
-                        {Math.max(...comparison.registration.accepted.map((patch) => patch.pixels)).toFixed(2)} native
-                        pixels
-                      </dd>
+                      <dt>Brightness Scale</dt>
+                      <dd>{snapshot.brightness_scale.map((value) => value.toPrecision(5)).join("–")} MJy/sr</dd>
                     </div>
                   </dl>
-                  {comparison.weeks.map((week, index) => (
-                    <section key={week.start}>
-                      <h3>
-                        Week {index ? "B" : "A"}: {weekLabel(week.start)}
-                      </h3>
-                      <p>
-                        {week.start} through {week.end} (exclusive).
-                      </p>
-                      <p>{week.input_count} contributing source revisions.</p>
-                      <p>
-                        Measured Wavelength: {week.wavelength_range_um.map((value) => value.toFixed(6)).join("–")} µm.
-                      </p>
-                      <p>Bandwidth: {week.bandwidth_range_um.map((value) => value.toFixed(6)).join("–")} µm.</p>
-                      <details>
-                        <summary>Exact Observation Times</summary>
-                        <ul>
-                          {week.observations.map((source) => (
-                            <li key={`${source.source_id}/${source.processing_version}`}>
-                              {source.observed_at}
-                              <br />
-                              {source.processing_version}
-                              <br />
-                              {source.source_id}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </section>
-                  ))}
+                  <section>
+                    <h3>Latest Available Through {dateLabel(snapshot.cutoff_at)}</h3>
+                    <p>
+                      {snapshot.first_observed_at} through {snapshot.cutoff_at}.
+                    </p>
+                    <p>{snapshot.input_count} source revisions, newest valid image at each pixel.</p>
+                    <p>
+                      Measured Wavelength: {snapshot.wavelength_range_um.map((value) => value.toFixed(6)).join("–")} µm.
+                    </p>
+                    <p>Bandwidth: {snapshot.bandwidth_range_um.map((value) => value.toFixed(6)).join("–")} µm.</p>
+                    <details>
+                      <summary>Exact Observation Times</summary>
+                      <ul>
+                        {snapshot.observations.map((source) => (
+                          <li key={`${source.source_id}/${source.processing_version}`}>
+                            {source.observed_at}
+                            <br />
+                            {source.processing_version}
+                            <br />
+                            {source.source_id}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  </section>
                   <ul>
-                    {comparison.warnings.map((warning) => (
+                    {snapshot.warnings.map((warning) => (
                       <li key={warning}>{warning}</li>
                     ))}
                   </ul>
                 </>
               ) : (
-                <p className="mt-4">Weekly imagery is being prepared. Bookmarks navigate the same full-sky map.</p>
+                <p className="mt-4">SPHEREx imagery is being prepared. Bookmarks navigate the same full-sky map.</p>
               )}
-              <p>Reference Background: DSS2 Color (DSS, STScI, CDS). It stays unchanged during comparisons.</p>
+              <p>Reference Background: DSS2 Color (DSS, STScI, CDS). It shows where SPHEREx has no valid coverage.</p>
               <p className="mt-3">
                 <a href="https://aladin.cds.unistra.fr/AladinLite/" target="_blank" rel="noreferrer">
                   Aladin Lite 3.8.2, CDS
@@ -1186,42 +1133,42 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         </aside>
       )}
       {mode === "spherex" && (
-        <ButtonGroup className="map-timeline" aria-label="Weekly Timeline">
-          {[0, 1].map((index) => (
-            <Button
-              key={index}
-              variant="outline"
-              className="aria-pressed:bg-muted"
-              disabled={!ready}
-              aria-pressed={selected === index}
-              onClick={() => {
-                setBlinking(false);
-                setSelected(index);
-              }}
-            >
-              {index ? "B" : "A"}: {comparison ? weekLabel(comparison.weeks[index].start) : "No Week"}
-            </Button>
-          ))}
-          <Button
-            variant="outline"
-            size="icon"
-            disabled={!ready}
-            aria-label={blinking ? "Pause blink" : "Start blink"}
-            aria-pressed={blinking}
-            onClick={() => setBlinking(!blinking)}
-          >
-            {blinking ? <PauseIcon /> : <PlayIcon />}
-          </Button>
-        </ButtonGroup>
+        <section
+          className="map-timeline bg-background border-input flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border p-4"
+          aria-label="SPHEREx Timeline"
+        >
+          <label id="timeline-label">
+            {timeline[index] ? `As of ${dateLabel(timeline[index].cutoff_at)}` : "No SPHEREx Imagery Yet"}
+          </label>
+          <Slider
+            aria-label="Observation date"
+            aria-valuetext={timeline[index] ? dateLabel(timeline[index].cutoff_at) : "No imagery"}
+            min={0}
+            max={Math.max(1, timeline.length - 1)}
+            step={1}
+            value={[index]}
+            disabled={timeline.length < 2}
+            onValueChange={([value]) => setPendingSnapshot(timeline[value]?.id)}
+            onValueCommit={([value]) => {
+              setPendingSnapshot(undefined);
+              if (timeline[value]) {
+                choices.current.snapshot = timeline[value].id;
+                setSnapshotId(timeline[value].id);
+                updateUrl();
+              }
+            }}
+          />
+          <p className="text-muted-foreground text-xs">Newest available image per pixel up to this date.</p>
+        </section>
       )}
 
       <p id="map-instructions" className="sr-only">
         Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Places
-        move the camera without changing the weekly comparison. Search by object name or constellation name or
+        move the camera without changing the atlas snapshot. Search by object name or constellation name or
         abbreviation. Identify Object looks up a clicked position through SIMBAD. Escape cancels identification and
         closes object details. Click or tap a visible label to open its details without moving the camera. Layers
         controls star, galaxy, celestial object, and constellation names. The Constellations option also shows lines
-        connecting the stars. Only shared coverage blinks.
+        connecting the stars. Use the timeline slider to view the newest available imagery up to a date.
       </p>
     </main>
   );

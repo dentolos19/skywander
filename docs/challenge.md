@@ -28,11 +28,11 @@ The initial proposal was a guided time explorer for people without astronomy exp
 
 ## Current Product Direction
 
-The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent atlas map, weekly SPHEREx pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
+The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent atlas map, SPHEREx snapshot pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
 
 - Explore the reference sky and identify known stars, deep-sky objects, and constellations.
-- Switch to SPHEREx Analysis, choose a wavelength and weekly period, and move between region bookmarks.
-- Blink or switch manually between registered weekly mosaics within shared coverage.
+- Switch to SPHEREx Analysis, choose a wavelength and snapshot date, and move between region bookmarks.
+- Move the date slider through cumulative images that retain the latest valid pixel available by each cutoff.
 - Inspect source observation times, wavelengths, quality warnings, and provenance.
 - Share the exact comparison revision, camera, mode, and label visibility.
 
@@ -46,7 +46,7 @@ Automatic motion detection and candidate ranking remain outside scope. Known-obj
 
 ## Data Approach and Evidence
 
-The implemented data path uses IRSA SIA discovery, anonymous public S3 FITS sections, locally preserved cutouts and calibration tables, native pixel wavelength/quality masks, inverse-variance weekly mosaics, registered shared patches, and private HiPS layers. Catalog publication follows completed uploads. Wavelength varies across a SPHEREx image, so arbitrary exposures are not automatically comparable. Different processing versions of one exposure are not distinct observation dates, and predicted object positions are not detections. See [ADR 0008](adr/0008-weekly-sky-map.md) and [the pipeline guide](../scripts/README.md).
+The implemented data path uses IRSA SIA discovery, anonymous public S3 FITS sections, locally preserved cutouts and calibration tables, native pixel wavelength/quality masks, latest-valid daily snapshots, retained inverse-variance weekly mosaics and registered shared patches, and private HiPS layers. Catalog publication follows completed uploads. Wavelength varies across a SPHEREx image, so arbitrary exposures are not automatically comparable. Different processing versions of one exposure are not distinct observation dates, and predicted object positions are not detections. See [ADR 0008](adr/0008-weekly-sky-map.md) and [the pipeline guide](../scripts/README.md).
 
 The original QR2 D1 seed pair near RA 270°, Dec +66.5607°, observed August 15, 2025 and April 15, 2026, remains historical input rather than the current atlas fixture. The [2025 source](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W33_2C/l2b-v20-2025-267/1/level2_2025W33_2C_0253_1D1_spx_l2b-v20-2025-267.fits) and [2026 source](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2026W16_1A/l2b-v24-2026-110/1/level2_2026W16_1A_0482_1D1_spx_l2b-v24-2026-110.fits) remain linked for provenance. Their visible motion was not established. The October 9 local bootstrap instead produced July 20/July 27, 2026 weekly comparisons from QR3 data, with 27.3% shared coverage at 0.910 µm and 25.9% at 0.931 µm. Neither result establishes motion.
 
@@ -75,3 +75,5 @@ The team still needs to:
 ## Sources
 
 - [Official Planet X and SPHEREx Challenge](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/), published September 17, 2026.
+
+The current map displays the latest valid SPHEREx image at each position, with a date slider for historical cumulative views. These maps mix exposure times and do not establish motion. Retained pair APIs remain available. See [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md).

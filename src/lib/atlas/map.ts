@@ -1,5 +1,5 @@
 import type { Aladin } from "aladin-lite";
-import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
+import { DateTime, Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
 import { Pair, Timestamp } from "#/lib/manifest";
 
@@ -66,10 +66,41 @@ export const ComparisonSummary = Schema.Struct({
   coverage: Schema.Finite,
 });
 export type ComparisonSummary = typeof ComparisonSummary.Type;
+export const SnapshotSummary = Schema.Struct({
+  id: Uuid,
+  freq: Schema.String,
+  cutoff_at: Timestamp,
+  coverage: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+});
+export type SnapshotSummary = typeof SnapshotSummary.Type;
+export const SnapshotMetadata = Schema.Struct({
+  cutoff_at: Timestamp,
+  first_observed_at: Timestamp,
+  input_count: Schema.Int.check(Schema.isGreaterThan(0)),
+  observations: Week.schema.fields.observations,
+  brightness_scale: Pair,
+  coverage: Coverage,
+  wavelength_limits_um: Pair,
+  wavelength_range_um: Pair,
+  bandwidth_range_um: Pair,
+  warnings: Schema.mutable(Schema.Array(Schema.String)),
+  tiles: Schema.Record(
+    Schema.String.check(Schema.isPattern(/^[3-6]$/)),
+    Schema.mutable(Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
+  ),
+});
+export const MapSnapshot = Schema.Struct({
+  ...SnapshotMetadata.fields,
+  id: Uuid,
+  freq: Schema.String,
+  layer: Schema.String,
+});
+export type MapSnapshot = typeof MapSnapshot.Type;
 export const MapCatalog = Schema.Struct({
   bookmarks: Schema.mutable(Schema.Array(Bookmark)),
   wavelengths: Schema.mutable(Schema.Array(Schema.String)),
   comparisons: Schema.mutable(Schema.Array(ComparisonSummary)),
+  snapshots: Schema.mutable(Schema.Array(SnapshotSummary)),
 });
 export type MapCatalog = typeof MapCatalog.Type;
 export const ComparisonMetadata = Schema.StructWithRest(
@@ -141,6 +172,7 @@ const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LAB
   Schema.withDecodingDefault(Effect.succeed(LABEL_KINDS.join(","))),
 );
 const MapSearchInput = Schema.Struct({
+  snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   comparison: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
@@ -164,6 +196,21 @@ export function chooseComparison(catalog: MapCatalog, freq?: string, id?: string
   return id
     ? catalog.comparisons.find((row) => row.id === id)
     : catalog.comparisons.find((row) => !freq || row.freq === freq);
+}
+
+export function chooseSnapshot(catalog: MapCatalog, freq?: string, id?: string, cutoff?: string) {
+  if (id) return catalog.snapshots.find((row) => row.id === id);
+  const limit = cutoff ? DateTime.toEpochMillis(DateTime.makeUnsafe(cutoff)) : Infinity;
+  const rows = catalog.snapshots
+    .filter(
+      (row) => (!freq || row.freq === freq) && DateTime.toEpochMillis(DateTime.makeUnsafe(row.cutoff_at)) <= limit,
+    )
+    .sort(
+      (a, b) =>
+        DateTime.toEpochMillis(DateTime.makeUnsafe(b.cutoff_at)) -
+        DateTime.toEpochMillis(DateTime.makeUnsafe(a.cutoff_at)),
+    );
+  return rows[0];
 }
 
 export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
