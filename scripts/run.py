@@ -17,7 +17,14 @@ from align import Rejected, registration_offset
 from astropy.io import fits
 from cache import fetch_cached_fits
 from config import dataset_id, load_config
-from database import connect, existing_ids, group_lock, keep_alive, reference_row, save_row
+from database import (
+    connect,
+    existing_ids,
+    group_lock,
+    keep_alive,
+    reference_row,
+    save_row,
+)
 from discover import discover
 from inspect_fits import fetch_fits
 from logger import get_logger
@@ -30,7 +37,16 @@ for name in ("botocore", "boto3", "s3transfer"):
     logging.getLogger(name).setLevel(logging.WARNING)
 
 
-def process_group(connection, storage, region, wavelength, products, directory, counts, cache_directory=None):
+def process_group(
+    connection,
+    storage,
+    region,
+    wavelength,
+    products,
+    directory,
+    counts,
+    cache_directory=None,
+):
     cache_directory = cache_directory or directory / "cache"
     grid_id = wavelength["grid_id"]
     with group_lock(connection, grid_id):
@@ -54,7 +70,9 @@ def process_group(connection, storage, region, wavelength, products, directory, 
             product_directory.mkdir(exist_ok=True)
             source_path = product_directory / "source.fits"
             try:
-                hit = fetch_cached_fits(product, source_path, region, cache_directory, fetch_fits)
+                hit = fetch_cached_fits(
+                    product, source_path, region, cache_directory, fetch_fits
+                )
                 metric = "cache_hits" if hit else "cache_misses"
                 counts[metric] = counts.get(metric, 0) + 1
                 prepared = prepare(source_path, region, wavelength)
@@ -64,8 +82,12 @@ def process_group(connection, storage, region, wavelength, products, directory, 
                     reference_image = prepared["image"]
                     reference_id = product["id"]
                 offset = registration_offset(reference_image, prepared["image"])
-                prepared["metadata"]["quality"]["registration_offset_pixels"] = offset["pixels"]
-                prepared["metadata"]["quality"]["registration_shift_pixels"] = offset["shift"]
+                prepared["metadata"]["quality"]["registration_offset_pixels"] = offset[
+                    "pixels"
+                ]
+                prepared["metadata"]["quality"]["registration_shift_pixels"] = offset[
+                    "shift"
+                ]
                 prepared["metadata"]["quality"]["reference_id"] = reference_id
                 accepted.append((product, prepared, source_path, product_directory))
             except Rejected as error:
@@ -88,8 +110,12 @@ def process_group(connection, storage, region, wavelength, products, directory, 
                 logger.error("Processing failed for %s: %s", product["id"], error)
         if not accepted:
             return
-        scale = baseline or brightness_scale([prepared["image"] for _, prepared, _, _ in accepted])
-        for index, (product, prepared, source_path, product_directory) in enumerate(accepted):
+        scale = baseline or brightness_scale(
+            [prepared["image"] for _, prepared, _, _ in accepted]
+        )
+        for index, (product, prepared, source_path, product_directory) in enumerate(
+            accepted
+        ):
             try:
                 metadata = prepared["metadata"]
                 metadata["display_scale"] = scale
@@ -97,7 +123,10 @@ def process_group(connection, storage, region, wavelength, products, directory, 
                 preview = render_preview(prepared["image"], scale, product_directory)
                 aligned = save_aligned(prepared, product_directory / "aligned.fits")
                 keys = publish_products(
-                    storage, product, wavelength, {"source": source_path, "aligned": aligned, "preview": preview}
+                    storage,
+                    product,
+                    wavelength,
+                    {"source": source_path, "aligned": aligned, "preview": preview},
                 )
                 save_row(connection, product, region, wavelength, metadata, keys=keys)
                 counts["published"] += 1
@@ -143,14 +172,28 @@ def run(config, connection, storage, directory, cache_directory=None):
             except Exception as error:  # noqa: BLE001
                 # Each failed product remains retryable; a failed job preserves published rows.
                 counts["failed"] += 1
-                logger.error("Discovery failed for %s/%s: %s", region["id"], wavelength["id"], error)
-    pending.sort(key=lambda item: (item[2]["observed_at"], item[2]["source_id"], item[2]["revision"]))
+                logger.error(
+                    "Discovery failed for %s/%s: %s",
+                    region["id"],
+                    wavelength["id"],
+                    error,
+                )
+    pending.sort(
+        key=lambda item: (
+            item[2]["observed_at"],
+            item[2]["source_id"],
+            item[2]["revision"],
+        )
+    )
     selected_sources = set()
     batches = defaultdict(list)
     definitions = {}
     for region, wavelength, product in pending:
         identity = (region["id"], product["source_id"], product["processing_version"])
-        if identity not in selected_sources and len(selected_sources) >= config["max_products"]:
+        if (
+            identity not in selected_sources
+            and len(selected_sources) >= config["max_products"]
+        ):
             counts["deferred"] += 1
             continue
         selected_sources.add(identity)
@@ -162,10 +205,21 @@ def run(config, connection, storage, directory, cache_directory=None):
         group_directory = directory / key
         group_directory.mkdir()
         try:
-            process_group(connection, storage, region, wavelength, products, group_directory, counts, cache_directory)
+            process_group(
+                connection,
+                storage,
+                region,
+                wavelength,
+                products,
+                group_directory,
+                counts,
+                cache_directory,
+            )
         except Exception as error:  # noqa: BLE001
             counts["failed"] += 1
-            logger.error("Group failed for %s/%s: %s", region["id"], wavelength["id"], error)
+            logger.error(
+                "Group failed for %s/%s: %s", region["id"], wavelength["id"], error
+            )
     logger.info("Run summary: %s", json.dumps(counts, sort_keys=True))
     return counts
 
@@ -173,7 +227,9 @@ def run(config, connection, storage, directory, cache_directory=None):
 def report(counts, directory):
     processed = counts.get("assessed", counts["published"]) + counts["rejected"]
     catchup = counts["failed"] == 0 and counts["deferred"] > 0 and processed > 0
-    (directory / "atlas-summary.json").write_text(json.dumps(counts, indent=2, sort_keys=True) + "\n")
+    (directory / "atlas-summary.json").write_text(
+        json.dumps(counts, indent=2, sort_keys=True) + "\n"
+    )
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a") as file:
@@ -191,7 +247,9 @@ def report(counts, directory):
         else:
             status = "Processing complete. New publications and total ready products are reported separately."
         with open(summary, "a") as file:
-            file.write(f"## Atlas Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n")
+            file.write(
+                f"## Atlas Pipeline\n\n{status}\n\n| Metric | Count |\n| --- | ---: |\n"
+            )
             for name, count in sorted(counts.items()):
                 file.write(f"| {name} | {count} |\n")
     if catchup:
@@ -200,8 +258,14 @@ def report(counts, directory):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path(__file__).with_name("config.toml"))
-    parser.add_argument("--observations", action="store_true", help="Run the retained individual-observation pipeline")
+    parser.add_argument(
+        "--config", type=Path, default=Path(__file__).with_name("config.toml")
+    )
+    parser.add_argument(
+        "--observations",
+        action="store_true",
+        help="Run the retained individual-observation pipeline",
+    )
     args = parser.parse_args()
     config = load_config(args.config)
     storage = storage_client()
@@ -215,9 +279,13 @@ def main():
         if "atlas" in config and not args.observations:
             from atlas_run import run_atlas
 
-            counts = run_atlas(config, connection, storage, Path(work), scratch / "atlas-cache")
+            counts = run_atlas(
+                config, connection, storage, Path(work), scratch / "atlas-cache"
+            )
         else:
-            counts = run(config, connection, storage, Path(work), scratch / "atlas-cache")
+            counts = run(
+                config, connection, storage, Path(work), scratch / "atlas-cache"
+            )
     report(counts, scratch)
     return 1 if counts["failed"] else 0
 

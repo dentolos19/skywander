@@ -36,7 +36,9 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
     path = directory / "source.fits"
     groups = {}
     try:
-        hit = fetch_cached_fits(product, path, atlas, cache, partial(fetch_fits, atlas=True))
+        hit = fetch_cached_fits(
+            product, path, atlas, cache, partial(fetch_fits, atlas=True)
+        )
         counts["cache_hits" if hit else "cache_misses"] += 1
         source = prepare_source(path, atlas)
         if week_start(source["observed_at"]) != week_start(product["observed_at"]):
@@ -49,7 +51,11 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
                 write_arrays(fragment_path, arrays, source["target"])
                 key = f"{version}/sources/{identity}/{wave['id']}/fragment.fits"
                 upload_file(storage, fragment_path, key)
-                groups[wave["id"]] = {"status": "accepted", "key": key, "valid_pixels": int(arrays["count"].sum())}
+                groups[wave["id"]] = {
+                    "status": "accepted",
+                    "key": key,
+                    "valid_pixels": int(arrays["count"].sum()),
+                }
             except Rejected as error:
                 groups[wave["id"]] = {"status": "rejected", "reason": str(error)}
         metadata = {
@@ -67,7 +73,10 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
     except Rejected as error:
         observed_at = product["observed_at"]
         metadata = {
-            "groups": {wave["id"]: {"status": "rejected", "reason": str(error)} for wave in atlas["wavelengths"]},
+            "groups": {
+                wave["id"]: {"status": "rejected", "reason": str(error)}
+                for wave in atlas["wavelengths"]
+            },
             "source_metadata": product["source_metadata"],
             "revision": product["revision"],
         }
@@ -75,7 +84,14 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
         connection.execute(
             """INSERT INTO atlas_sources (id, atlas_version, source_id, processing_version, observed_at, metadata)
                               VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
-            (identity, version, product["source_id"], product["processing_version"], observed_at, Jsonb(metadata)),
+            (
+                identity,
+                version,
+                product["source_id"],
+                product["processing_version"],
+                observed_at,
+                Jsonb(metadata),
+            ),
         )
     if any(group["status"] == "accepted" for group in metadata["groups"].values()):
         counts["assessed"] += 1
@@ -95,17 +111,26 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
     weeks = {}
     for product in products:
         week = week_start(product["observed_at"])
-        weeks.setdefault(week, []).append(revision_id(version, product["source_id"], product["processing_version"]))
+        weeks.setdefault(week, []).append(
+            revision_id(version, product["source_id"], product["processing_version"])
+        )
     wcs, _ = make_output_wcs(atlas)
     now = datetime.now(UTC)
     ready_weeks = {}
     for week, ids in sorted(weeks.items()):
         if week < atlas["start"] or week + timedelta(days=7) > min(now, atlas["end"]):
-            logger.info("Week %s excluded: incomplete UTC week in the configured range", week.date())
+            logger.info(
+                "Week %s excluded: incomplete UTC week in the configured range",
+                week.date(),
+            )
             continue
         missing = sum(identity not in rows for identity in ids)
         logger.info(
-            "Week %s: %s/%s source revisions assessed, %s pending", week.date(), len(ids) - missing, len(ids), missing
+            "Week %s: %s/%s source revisions assessed, %s pending",
+            week.date(),
+            len(ids) - missing,
+            len(ids),
+            missing,
         )
         if missing:
             counts["weeks_pending"] += 1
@@ -123,16 +148,29 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
                 ):
                     continue
                 previous = preferred.get(row["source_id"])
-                if previous is None or row["metadata"]["revision"] > previous["metadata"]["revision"]:
+                if (
+                    previous is None
+                    or row["metadata"]["revision"] > previous["metadata"]["revision"]
+                ):
                     preferred[row["source_id"]] = row
             sources = sorted(preferred.values(), key=lambda row: str(row["id"]))
             if not sources:
-                logger.info("Week %s/%s excluded: no accepted contributions", week.date(), wave["id"])
+                logger.info(
+                    "Week %s/%s excluded: no accepted contributions",
+                    week.date(),
+                    wave["id"],
+                )
                 continue
             identity = revision_id(
-                version, wave["id"], week.isoformat(), sorted(ids), [str(row["id"]) for row in sources]
+                version,
+                wave["id"],
+                week.isoformat(),
+                sorted(ids),
+                [str(row["id"]) for row in sources],
             )
-            existing = connection.execute("SELECT * FROM atlas_mosaics WHERE id=%s", (identity,)).fetchone()
+            existing = connection.execute(
+                "SELECT * FROM atlas_mosaics WHERE id=%s", (identity,)
+            ).fetchone()
             if existing:
                 ready.append(existing)
                 continue
@@ -140,7 +178,9 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             def fragments(sources=sources, wave=wave):
                 for row in sources:
                     path = directory / "input.fits"
-                    download_reference(storage, row["metadata"]["groups"][wave["id"]]["key"], path)
+                    download_reference(
+                        storage, row["metadata"]["groups"][wave["id"]]["key"], path
+                    )
                     yield read_arrays(path)
 
             arrays = mosaic(fragments())
@@ -160,7 +200,10 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
                 ],
                 "valid_fraction": float((arrays["weight"] > 0).mean()),
                 "input_count": len(sources),
-                "geometry": {key: atlas[key] for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")},
+                "geometry": {
+                    key: atlas[key]
+                    for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")
+                },
             }
             import numpy as np
 
@@ -172,13 +215,24 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
                 float(np.nanmin(arrays["bandwidth"])),
                 float(np.nanmax(arrays["bandwidth"])),
             ]
-            metadata["coverage_count_range"] = [int(arrays["count"].min()), int(arrays["count"].max())]
+            metadata["coverage_count_range"] = [
+                int(arrays["count"].min()),
+                int(arrays["count"].max()),
+            ]
             upload_file(storage, path, key)
             with connection.transaction():
                 connection.execute(
                     """INSERT INTO atlas_mosaics (id,atlas_version,freq,week_start,week_end,object_key,metadata)
                      VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
-                    (identity, version, wave["id"], week, week + timedelta(days=7), key, Jsonb(metadata)),
+                    (
+                        identity,
+                        version,
+                        wave["id"],
+                        week,
+                        week + timedelta(days=7),
+                        key,
+                        Jsonb(metadata),
+                    ),
                 )
             ready.append(
                 {
@@ -191,18 +245,35 @@ def build_weeks(connection, storage, atlas, version, products, directory, counts
             )
             counts["mosaics"] += 1
         for a, b in itertools.pairwise(ready):
-            identity = revision_id(version, wave["id"], str(a["id"]), str(b["id"]), TILE_ENCODING_VERSION)
-            if connection.execute("SELECT id FROM atlas_comparisons WHERE id=%s", (identity,)).fetchone():
+            identity = revision_id(
+                version, wave["id"], str(a["id"]), str(b["id"]), TILE_ENCODING_VERSION
+            )
+            if connection.execute(
+                "SELECT id FROM atlas_comparisons WHERE id=%s", (identity,)
+            ).fetchone():
                 continue
             try:
-                publish_pair(connection, storage, atlas, wave, version, identity, a, b, directory, wcs)
+                publish_pair(
+                    connection,
+                    storage,
+                    atlas,
+                    wave,
+                    version,
+                    identity,
+                    a,
+                    b,
+                    directory,
+                    wcs,
+                )
                 counts["published"] += 1
             except Rejected as error:
                 logger.info("Comparison %s excluded: %s", identity, error)
                 counts["unsuitable_pairs"] += 1
 
 
-def publish_pair(connection, storage, atlas, wave, version, identity, a, b, directory, wcs):
+def publish_pair(
+    connection, storage, atlas, wave, version, identity, a, b, directory, wcs
+):
     parts = []
     for row in (a, b):
         path = directory / "comparison.fits"
@@ -219,7 +290,9 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
         else brightness_scale([part["image"][shared] for part in parts])
     )
     pair_dir = directory / identity
-    paths, tiles = export_hips(parts[0]["image"], parts[1]["image"], shared, wcs, scale, pair_dir, identity)
+    paths, tiles = export_hips(
+        parts[0]["image"], parts[1]["image"], shared, wcs, scale, pair_dir, identity
+    )
     prefix = f"{version}/comparisons/{identity}"
     assets = []
     for files in paths.values():
@@ -229,7 +302,11 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
             assets.append(relative)
     metadata = {
         "weeks": [
-            {"start": row["week_start"].isoformat(), "end": row["week_end"].isoformat(), **row["metadata"]}
+            {
+                "start": row["week_start"].isoformat(),
+                "end": row["week_end"].isoformat(),
+                **row["metadata"],
+            }
             for row in (a, b)
         ],
         "brightness_scale": scale,
@@ -252,7 +329,11 @@ def publish_pair(connection, storage, atlas, wave, version, identity, a, b, dire
                               VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
             (identity, version, wave["id"], a["id"], b["id"], prefix, Jsonb(metadata)),
         )
-    logger.info("Published weekly comparison %s, shared atlas coverage %.2f%%", identity, shared.mean() * 100)
+    logger.info(
+        "Published weekly comparison %s, shared atlas coverage %.2f%%",
+        identity,
+        shared.mean() * 100,
+    )
 
 
 def run_atlas(config, connection, storage, directory, cache):
@@ -295,36 +376,62 @@ def run_atlas(config, connection, storage, directory, cache):
         try:
             for wave in atlas["wavelengths"]:
                 for product in discover(atlas, wave):
-                    products[(product["source_id"], product["processing_version"])] = product
+                    products[(product["source_id"], product["processing_version"])] = (
+                        product
+                    )
         except Exception:
             # Partial discovery cannot certify a completed week.
             logger.exception("Atlas discovery failed")
             counts["failed"] += 1
             logger.info("Atlas summary: %s", json.dumps(counts, sort_keys=True))
             return counts
-        products = sorted(products.values(), key=lambda row: (row["observed_at"], row["source_id"], row["revision"]))
+        products = sorted(
+            products.values(),
+            key=lambda row: (row["observed_at"], row["source_id"], row["revision"]),
+        )
         counts["discovered"] = len(products)
         known = {
             str(row["id"])
-            for row in connection.execute("SELECT id FROM atlas_sources WHERE atlas_version=%s", (version,))
+            for row in connection.execute(
+                "SELECT id FROM atlas_sources WHERE atlas_version=%s", (version,)
+            )
         }
-        pending = [p for p in products if revision_id(version, p["source_id"], p["processing_version"]) not in known]
+        pending = [
+            p
+            for p in products
+            if revision_id(version, p["source_id"], p["processing_version"])
+            not in known
+        ]
         counts["skipped"] = len(products) - len(pending)
         counts["deferred"] = max(0, len(pending) - config["max_products"])
         for product in pending[: config["max_products"]]:
             try:
-                assess(connection, storage, atlas, version, product, directory, cache, counts)
+                assess(
+                    connection,
+                    storage,
+                    atlas,
+                    version,
+                    product,
+                    directory,
+                    cache,
+                    counts,
+                )
             except Exception:
                 logger.exception("Atlas assessment failed for %s", product["source_id"])
                 counts["failed"] += 1
         try:
-            build_snapshots(connection, storage, atlas, version, products, directory, counts)
-            build_weeks(connection, storage, atlas, version, products, directory, counts)
+            build_snapshots(
+                connection, storage, atlas, version, products, directory, counts
+            )
+            build_weeks(
+                connection, storage, atlas, version, products, directory, counts
+            )
         except Exception:
             logger.exception("Atlas publication failed; previous products retained")
             counts["failed"] += 1
         counts["comparisons_ready"] = connection.execute(
-            "SELECT count(*) AS n FROM atlas_comparisons WHERE atlas_version=%s", (version,)
+            "SELECT count(*) AS n FROM atlas_comparisons WHERE atlas_version=%s",
+            (version,),
         ).fetchone()["n"]
     logger.info("Atlas summary: %s", json.dumps(counts, sort_keys=True))
     return counts

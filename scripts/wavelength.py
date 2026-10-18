@@ -18,7 +18,9 @@ def wavelength_maps(hdul):
     spectral = spectral_wcs(header, hdul)
     y, x = np.indices(hdul["IMAGE"].data.shape)
     wavelength, bandwidth = spectral.pixel_to_world(x, y)
-    return wavelength.to_value(u.um).astype(np.float32), bandwidth.to_value(u.um).astype(np.float32)
+    return wavelength.to_value(u.um).astype(np.float32), bandwidth.to_value(
+        u.um
+    ).astype(np.float32)
 
 
 def wavelength_at_position(hdul, ra, dec):

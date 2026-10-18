@@ -23,17 +23,27 @@ ARRAYS = ("image", "weight", "observed", "count", "wavelength", "bandwidth")
 
 def week_start(timestamp):
     timestamp = timestamp.astimezone(UTC)
-    return timestamp.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=timestamp.weekday())
+    return timestamp.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+        days=timestamp.weekday()
+    )
 
 
 def revision_id(*values):
-    return str(uuid5(NAMESPACE_URL, json.dumps(["tekong-atlas", ATLAS_VERSION, *values], sort_keys=True)))
+    return str(
+        uuid5(
+            NAMESPACE_URL,
+            json.dumps(["tekong-atlas", ATLAS_VERSION, *values], sort_keys=True),
+        )
+    )
 
 
 def atlas_version(atlas):
     keys = ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")
     return hashlib.sha256(
-        json.dumps([ATLAS_VERSION, {k: atlas[k] for k in keys}, atlas["wavelengths"]], sort_keys=True).encode()
+        json.dumps(
+            [ATLAS_VERSION, {k: atlas[k] for k in keys}, atlas["wavelengths"]],
+            sort_keys=True,
+        ).encode()
     ).hexdigest()[:24]
 
 
@@ -44,7 +54,9 @@ def prepare_source(path, atlas):
             unit = u.Unit(hdu.header["BUNIT"]).to(u.MJy / u.sr)
             data = hdu.data.astype(np.float32) * unit
             flags = hdul["FLAGS"].data
-            variance_unit = u.Unit(hdul["VARIANCE"].header["BUNIT"]).to((u.MJy / u.sr) ** 2)
+            variance_unit = u.Unit(hdul["VARIANCE"].header["BUNIT"]).to(
+                (u.MJy / u.sr) ** 2
+            )
             variance = hdul["VARIANCE"].data.astype(np.float32) * variance_unit
             if (
                 data.ndim != 2
@@ -67,10 +79,23 @@ def prepare_source(path, atlas):
             ra, dec = wcs.all_pix2world(x, y, 0)
             target, shape = make_output_wcs(atlas)
             tx, ty = target.all_world2pix(ra, dec, 0)
-            inside = (tx >= -0.5) & (tx < shape[1] - 0.5) & (ty >= -0.5) & (ty < shape[0] - 0.5)
+            inside = (
+                (tx >= -0.5)
+                & (tx < shape[1] - 0.5)
+                & (ty >= -0.5)
+                & (ty < shape[0] - 0.5)
+            )
             spectral = np.isfinite(waves) & np.isfinite(widths) & (widths > 0)
-            bad = ~np.isfinite(data) | ~np.isfinite(variance) | (variance <= 0) | ((flags & QUALITY_BAD_MASK) != 0)
-            headers = {h.name: [[c.keyword, c.value, c.comment] for c in h.header.cards] for h in hdul}
+            bad = (
+                ~np.isfinite(data)
+                | ~np.isfinite(variance)
+                | (variance <= 0)
+                | ((flags & QUALITY_BAD_MASK) != 0)
+            )
+            headers = {
+                h.name: [[c.keyword, c.value, c.comment] for c in h.header.cards]
+                for h in hdul
+            }
             oy, ox = np.indices(shape)
             ora, odec = target.all_pix2world(ox, oy, 0)
             sx, sy = wcs.all_world2pix(ora, odec, 0, quiet=True)
@@ -112,7 +137,9 @@ def fragment(source, wavelength):
     coordinates = source["coordinates"]
 
     def sample(values, order=1):
-        return map_coordinates(values, coordinates, order=order, mode="grid-constant", cval=0)
+        return map_coordinates(
+            values, coordinates, order=order, mode="grid-constant", cval=0
+        )
 
     norm = sample(valid.astype(np.float32))
     nearest = sample(valid.astype(np.float32), order=0) > 0.5
@@ -120,7 +147,10 @@ def fragment(source, wavelength):
     def align(values):
         numerator = sample(np.where(valid, values, 0))
         return np.divide(
-            numerator, norm, out=np.full(source["shape"], np.nan, dtype=np.float32), where=nearest & (norm > 0)
+            numerator,
+            norm,
+            out=np.full(source["shape"], np.nan, dtype=np.float32),
+            where=nearest & (norm > 0),
         )
 
     image = align(source["data"])
@@ -141,14 +171,23 @@ def fragment(source, wavelength):
         usable = inside & valid[yy, xx]
         norm += np.where(usable, coefficient, 0)
         numerator += np.where(usable, coefficient**2 * source["variance"][yy, xx], 0)
-    variance = np.divide(numerator, norm**2, out=np.full(source["shape"], np.nan), where=(norm > 0) & nearest)
+    variance = np.divide(
+        numerator,
+        norm**2,
+        out=np.full(source["shape"], np.nan),
+        where=(norm > 0) & nearest,
+    )
     usable = np.isfinite(image) & np.isfinite(variance) & (variance > 0)
     if not usable.any():
         raise Rejected("No valid wavelength-selected pixels on the atlas grid")
     return {
         "image": np.where(usable, image, np.nan),
-        "weight": np.divide(1, variance, out=np.zeros(source["shape"]), where=usable).astype(np.float32),
-        "observed": (sample(selected.astype(np.float32), order=0) > 0.5).astype(np.uint8),
+        "weight": np.divide(
+            1, variance, out=np.zeros(source["shape"]), where=usable
+        ).astype(np.float32),
+        "observed": (sample(selected.astype(np.float32), order=0) > 0.5).astype(
+            np.uint8
+        ),
         "count": usable.astype(np.uint16),
         "wavelength": np.where(usable, align(source["waves"]), np.nan),
         "bandwidth": np.where(usable, align(source["widths"]), np.nan),
@@ -171,7 +210,10 @@ def mosaic(fragments):
         result["count"] += part["count"]
     for key in ("image", "wavelength", "bandwidth"):
         result[key] = np.divide(
-            result[key], result["weight"], out=np.full(shape, np.nan), where=result["weight"] > 0
+            result[key],
+            result["weight"],
+            out=np.full(shape, np.nan),
+            where=result["weight"] > 0,
         ).astype(np.float32)
     result["weight"] = result["weight"].astype(np.float32)
     result["observed"] = result["observed"].astype(np.uint8)
@@ -218,7 +260,11 @@ def compare(a, b, patch_size=256):
                 rejected.append({"x": x, "y": y, "reason": str(error)})
     if not shared.any():
         raise Rejected("No measurable, registered shared patches")
-    return shared, {"accepted": accepted, "rejected": rejected, "native_pixel_limit": 0.5}
+    return shared, {
+        "accepted": accepted,
+        "rejected": rejected,
+        "native_pixel_limit": 0.5,
+    }
 
 
 def write_arrays(path, arrays, wcs):
@@ -226,7 +272,11 @@ def write_arrays(path, arrays, wcs):
     hdus = [fits.PrimaryHDU()]
     for key in arrays:
         hdu = fits.CompImageHDU(
-            arrays[key], header=header, name=key.upper(), compression_type="GZIP_2", quantize_level=0
+            arrays[key],
+            header=header,
+            name=key.upper(),
+            compression_type="GZIP_2",
+            quantize_level=0,
         )
         if key == "image":
             hdu.header["BUNIT"] = "MJy/sr"
@@ -239,7 +289,10 @@ def write_arrays(path, arrays, wcs):
         hdus.append(hdu)
     hdus.append(
         fits.CompImageHDU(
-            np.isfinite(arrays["image"]).astype(np.uint8), header=header, name="VALID", compression_type="GZIP_2"
+            np.isfinite(arrays["image"]).astype(np.uint8),
+            header=header,
+            name="VALID",
+            compression_type="GZIP_2",
         )
     )
     fits.HDUList(hdus).writeto(path, overwrite=True, checksum=True)

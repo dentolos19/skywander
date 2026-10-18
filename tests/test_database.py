@@ -22,7 +22,10 @@ from psycopg.pq import TransactionStatus
 class DatabaseTests(unittest.TestCase):
     def test_neon_direct_endpoint(self):
         for host, expected in (
-            ("ep-atlas-pooler.us-east-1.aws.neon.tech", "ep-atlas.us-east-1.aws.neon.tech"),
+            (
+                "ep-atlas-pooler.us-east-1.aws.neon.tech",
+                "ep-atlas.us-east-1.aws.neon.tech",
+            ),
             ("ep-atlas.us-east-1.aws.neon.tech", "ep-atlas.us-east-1.aws.neon.tech"),
             ("pooler.example.com", "pooler.example.com"),
             (
@@ -31,8 +34,13 @@ class DatabaseTests(unittest.TestCase):
             ),
             ("127.0.0.1", "127.0.0.1"),
         ):
-            with self.subTest(host=host), patch("psycopg.Connection.connect") as factory:
-                connect(f"postgresql://user:password@{host}:5432/atlas?sslmode=require&connect_timeout=10")
+            with (
+                self.subTest(host=host),
+                patch("psycopg.Connection.connect") as factory,
+            ):
+                connect(
+                    f"postgresql://user:password@{host}:5432/atlas?sslmode=require&connect_timeout=10"
+                )
                 params = conninfo_to_dict(factory.call_args.args[0])
                 self.assertEqual(params["host"], expected)
                 self.assertEqual(params["dbname"], "atlas")
@@ -75,7 +83,10 @@ class DatabaseTests(unittest.TestCase):
     def test_closed_session_preserves_original_error(self):
         connection = MagicMock(closed=False)
         error = OperationalError("SSL connection has been closed unexpectedly")
-        with self.assertRaises(OperationalError) as caught, group_lock(connection, "atlas/test"):
+        with (
+            self.assertRaises(OperationalError) as caught,
+            group_lock(connection, "atlas/test"),
+        ):
             connection.closed = True
             raise error
         self.assertIs(caught.exception, error)
@@ -98,12 +109,21 @@ class DatabaseIntegration(unittest.TestCase):
             "sky_mosaics": "atlas_mosaics",
             "atlas_sources": "atlas_sources",
         }
-        with connect(self.url) as connection, connection.transaction(force_rollback=True):
+        with (
+            connect(self.url) as connection,
+            connection.transaction(force_rollback=True),
+        ):
             schema = f"rename_test_{uuid4().hex}"
-            connection.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-            connection.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+            connection.execute(
+                sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema))
+            )
+            connection.execute(
+                sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema))
+            )
             for name in ("20261008141729_strange_lake", "20261009055706_illegal_bucky"):
-                connection.execute((root / "migrations" / name / "migration.sql").read_text())
+                connection.execute(
+                    (root / "migrations" / name / "migration.sql").read_text()
+                )
             connection.execute("""
                 INSERT INTO sky (id,region_id,grid_id,freq,observed_at,observation_id,source_id,detector,
                     collection,processing_version,processing_order,status,source_url,metadata,rejection_reason)
@@ -125,33 +145,55 @@ class DatabaseIntegration(unittest.TestCase):
             before = {}
             for old in pairs:
                 before[old] = (
-                    connection.execute("SELECT %s::regclass::oid AS oid", (old,)).fetchone()["oid"],
                     connection.execute(
-                        sql.SQL("SELECT to_jsonb(t) AS row FROM {} t ORDER BY id").format(sql.Identifier(old))
+                        "SELECT %s::regclass::oid AS oid", (old,)
+                    ).fetchone()["oid"],
+                    connection.execute(
+                        sql.SQL(
+                            "SELECT to_jsonb(t) AS row FROM {} t ORDER BY id"
+                        ).format(sql.Identifier(old))
                     ).fetchall(),
                 )
             constraints = connection.execute(
-                "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid", (schema,)
+                "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid",
+                (schema,),
             ).fetchall()
             indexes = connection.execute(
                 "SELECT indexrelid FROM pg_index WHERE indrelid IN (SELECT oid FROM pg_class WHERE relnamespace=%s::regnamespace) ORDER BY indexrelid",
                 (schema,),
             ).fetchall()
-            connection.execute((root / "migrations/20261017083935_renamed_atlas_tables/migration.sql").read_text())
+            connection.execute(
+                (
+                    root
+                    / "migrations/20261017083935_renamed_atlas_tables/migration.sql"
+                ).read_text()
+            )
             for old, new in pairs.items():
                 oid, rows = before[old]
-                self.assertEqual(connection.execute("SELECT %s::regclass::oid AS oid", (new,)).fetchone()["oid"], oid)
                 self.assertEqual(
                     connection.execute(
-                        sql.SQL("SELECT to_jsonb(t) AS row FROM {} t ORDER BY id").format(sql.Identifier(new))
+                        "SELECT %s::regclass::oid AS oid", (new,)
+                    ).fetchone()["oid"],
+                    oid,
+                )
+                self.assertEqual(
+                    connection.execute(
+                        sql.SQL(
+                            "SELECT to_jsonb(t) AS row FROM {} t ORDER BY id"
+                        ).format(sql.Identifier(new))
                     ).fetchall(),
                     rows,
                 )
                 if old != new:
-                    self.assertIsNone(connection.execute("SELECT to_regclass(%s) AS old", (old,)).fetchone()["old"])
+                    self.assertIsNone(
+                        connection.execute(
+                            "SELECT to_regclass(%s) AS old", (old,)
+                        ).fetchone()["old"]
+                    )
             self.assertEqual(
                 connection.execute(
-                    "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid", (schema,)
+                    "SELECT oid FROM pg_constraint WHERE connamespace=%s::regnamespace ORDER BY oid",
+                    (schema,),
                 ).fetchall(),
                 constraints,
             )
@@ -176,17 +218,27 @@ class DatabaseIntegration(unittest.TestCase):
             with self.assertRaises(OperationalError):
                 idle.execute("SELECT 1")
         grid = "atlas/idle-test"
-        key = int.from_bytes(hashlib.sha256(grid.encode()).digest()[:8], "big", signed=True)
+        key = int.from_bytes(
+            hashlib.sha256(grid.encode()).digest()[:8], "big", signed=True
+        )
         with connect(self.url) as connection, connect(self.url) as other:
             connection.execute("SET idle_session_timeout = '500ms'")
             with patch("database.KEEPALIVE_INTERVAL", 0.05), keep_alive(connection):
                 with group_lock(connection, grid):
                     time.sleep(0.8)
-                    self.assertEqual(connection.execute("SELECT 1 AS value").fetchone()["value"], 1)
-                    self.assertFalse(
-                        other.execute("SELECT pg_try_advisory_lock(%s) AS locked", (key,)).fetchone()["locked"]
+                    self.assertEqual(
+                        connection.execute("SELECT 1 AS value").fetchone()["value"], 1
                     )
-                self.assertTrue(other.execute("SELECT pg_try_advisory_lock(%s) AS locked", (key,)).fetchone()["locked"])
+                    self.assertFalse(
+                        other.execute(
+                            "SELECT pg_try_advisory_lock(%s) AS locked", (key,)
+                        ).fetchone()["locked"]
+                    )
+                self.assertTrue(
+                    other.execute(
+                        "SELECT pg_try_advisory_lock(%s) AS locked", (key,)
+                    ).fetchone()["locked"]
+                )
                 other.execute("SELECT pg_advisory_unlock(%s)", (key,))
 
     def test_terminated_session_fails(self):
@@ -198,7 +250,9 @@ class DatabaseIntegration(unittest.TestCase):
             keep_alive(connection),
             group_lock(connection, "atlas/terminated-test"),
         ):
-            other.execute("SELECT pg_terminate_backend(%s)", (connection.info.backend_pid,))
+            other.execute(
+                "SELECT pg_terminate_backend(%s)", (connection.info.backend_pid,)
+            )
             deadline = time.monotonic() + 1
             while not connection.closed and time.monotonic() < deadline:
                 time.sleep(0.01)

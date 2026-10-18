@@ -26,13 +26,17 @@ def get_logger(name: str) -> logging.Logger:
     # Console handler: INFO level
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
-    console_formatter = logging.Formatter("[%(asctime)s] %(levelname)s %(message)s", datefmt="%H:%M:%S")
+    console_formatter = logging.Formatter(
+        "[%(asctime)s] %(levelname)s %(message)s", datefmt="%H:%M:%S"
+    )
     console_handler.setFormatter(console_formatter)
 
     # File handler: DEBUG level (more verbose), with date prefix
     file_handler = logging.FileHandler(log_file, encoding="utf-8")
     file_handler.setLevel(logging.DEBUG)
-    file_formatter = logging.Formatter("[%(asctime)s] %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
+    file_formatter = logging.Formatter(
+        "[%(asctime)s] %(levelname)s %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+    )
     file_handler.setFormatter(file_formatter)
 
     logger.addHandler(console_handler)

@@ -16,16 +16,30 @@ REGISTRATION_LIMIT = 0.5
 
 
 def fingerprint(region, wavelength):
-    geometry = {key: region[key] for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")}
+    geometry = {
+        key: region[key]
+        for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")
+    }
     wavelength = {key: wavelength[key] for key in ("id", "min_um", "max_um")}
-    rules = {"quality_limit": QUALITY_LIMIT, "coverage_min": COVERAGE_MIN, "registration_limit": REGISTRATION_LIMIT}
+    rules = {
+        "quality_limit": QUALITY_LIMIT,
+        "coverage_min": COVERAGE_MIN,
+        "registration_limit": REGISTRATION_LIMIT,
+    }
     return hashlib.sha256(
-        json.dumps([PIPELINE_VERSION, geometry, wavelength, rules], sort_keys=True).encode()
+        json.dumps(
+            [PIPELINE_VERSION, geometry, wavelength, rules], sort_keys=True
+        ).encode()
     ).hexdigest()[:24]
 
 
 def dataset_id(grid_id, product):
-    return str(uuid5(NAMESPACE_URL, f"tekong/{grid_id}/{product['source_id']}/{product['processing_version']}"))
+    return str(
+        uuid5(
+            NAMESPACE_URL,
+            f"tekong/{grid_id}/{product['source_id']}/{product['processing_version']}",
+        )
+    )
 
 
 def load_config(path=None, now=None):
@@ -33,7 +47,10 @@ def load_config(path=None, now=None):
     now = now or datetime.now(UTC)
     with open(path, "rb") as file:
         config = tomllib.load(file)
-    if type(config.get("max_products")) is not int or not 1 <= config["max_products"] <= 100:
+    if (
+        type(config.get("max_products")) is not int
+        or not 1 <= config["max_products"] <= 100
+    ):
         raise ValueError("max_products must be an integer from 1 to 100")
     regions = config.get("regions", [])
     if not regions:
@@ -41,7 +58,10 @@ def load_config(path=None, now=None):
     ids = set()
     definitions = [*regions, *([config["atlas"]] if "atlas" in config else [])]
     for order, region in enumerate(definitions):
-        if not re.fullmatch(r"[\w.-]{1,64}", region.get("id", "")) or region["id"] in ids:
+        if (
+            not re.fullmatch(r"[\w.-]{1,64}", region.get("id", ""))
+            or region["id"] in ids
+        ):
             raise ValueError("Region IDs must be unique path-safe names")
         ids.add(region["id"])
         if not isinstance(region.get("name"), str) or not region["name"]:
@@ -54,10 +74,20 @@ def load_config(path=None, now=None):
             ("pixel_scale_arcsec", 0, 60),
         ):
             value = region.get(key)
-            if type(value) not in (int, float) or not math.isfinite(value) or not lower <= value <= upper:
+            if (
+                type(value) not in (int, float)
+                or not math.isfinite(value)
+                or not lower <= value <= upper
+            ):
                 raise ValueError(f"Invalid {key} in {region['id']}")
-        if region["ra"] == 360 or region["size_deg"] == 0 or region["pixel_scale_arcsec"] == 0:
-            raise ValueError("RA must be below 360; field size and pixel scale must be positive")
+        if (
+            region["ra"] == 360
+            or region["size_deg"] == 0
+            or region["pixel_scale_arcsec"] == 0
+        ):
+            raise ValueError(
+                "RA must be below 360; field size and pixel scale must be positive"
+            )
         side = round(region["size_deg"] * 3600 / region["pixel_scale_arcsec"])
         if not 8 <= side <= 2048:
             raise ValueError("Output grid must be between 8 and 2048 pixels per side")
@@ -72,7 +102,11 @@ def load_config(path=None, now=None):
         region["start"] = datetime.combine(region["start_date"], time.min, UTC)
         end = region.get("end_date")
         # An explicit end date includes that whole UTC observation day.
-        region["end"] = min(datetime.combine(end, time.min, UTC) + timedelta(days=1), now) if end else now
+        region["end"] = (
+            min(datetime.combine(end, time.min, UTC) + timedelta(days=1), now)
+            if end
+            else now
+        )
         if region["end"] <= region["start"]:
             raise ValueError("Date range must include observations before the run time")
         wavelength_ids = set()
@@ -86,8 +120,13 @@ def load_config(path=None, now=None):
             bounds = [wavelength.get("min_um"), wavelength.get("max_um")]
             if any(type(v) not in (int, float) or not math.isfinite(v) for v in bounds):
                 raise ValueError("Wavelength bounds must be finite numbers")
-            if not 0.75 <= bounds[0] < bounds[1] <= 5.1 or bounds[1] - bounds[0] > 0.00500001:
-                raise ValueError("Wavelength groups must span at most 0.005 micrometers within 0.75–5.1")
+            if (
+                not 0.75 <= bounds[0] < bounds[1] <= 5.1
+                or bounds[1] - bounds[0] > 0.00500001
+            ):
+                raise ValueError(
+                    "Wavelength groups must span at most 0.005 micrometers within 0.75–5.1"
+                )
             wavelength["grid_id"] = fingerprint(region, wavelength)
             wavelength["order"] = wavelength_order
         region["order"] = order

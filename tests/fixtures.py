@@ -12,11 +12,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def configuration():
-    config = load_config(ROOT / "scripts/config.toml", now=datetime(2026, 10, 8, tzinfo=UTC))
+    config = load_config(
+        ROOT / "scripts/config.toml", now=datetime(2026, 10, 8, tzinfo=UTC)
+    )
     config.pop("atlas", None)
     region = config["regions"][0]
     config["regions"] = [region]
-    region.update(id="synthetic-qa", name="Synthetic QA Field", size_deg=0.1, pixel_scale_arcsec=6)
+    region.update(
+        id="synthetic-qa", name="Synthetic QA Field", size_deg=0.1, pixel_scale_arcsec=6
+    )
     wavelength = region["wavelengths"][0]
     wavelength.pop("grid_id")
     wavelength["grid_id"] = fingerprint(region, wavelength)
@@ -35,7 +39,13 @@ def observation(index=0, detector="SPHEREx-D1", version=27):
         "observed_at": datetime(2026, 7, 20, 3, tzinfo=UTC) + timedelta(days=index),
         "source_metadata": {
             "synthetic": True,
-            "cloud_access": {"aws": {"bucket_name": "nasa-irsa-spherex", "key": key, "region": "us-east-1"}},
+            "cloud_access": {
+                "aws": {
+                    "bucket_name": "nasa-irsa-spherex",
+                    "key": key,
+                    "region": "us-east-1",
+                }
+            },
         },
     }
 
@@ -50,7 +60,9 @@ def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shif
     data = np.full(shape, 10, dtype=np.float32)
     # A fixed atlas scene; moving the input grid moves every source by the same amount.
     for cx, cy, amplitude in zip(
-        rng.uniform(side * 0.3, side * 0.7, 18), rng.uniform(side * 0.3, side * 0.7, 18), rng.uniform(10, 100, 18)
+        rng.uniform(side * 0.3, side * 0.7, 18),
+        rng.uniform(side * 0.3, side * 0.7, 18),
+        rng.uniform(10, 100, 18),
     ):
         data += amplitude * np.exp(-((x - cx - shift) ** 2 + (y - cy - shift) ** 2) / 3)
     flags = np.zeros(shape, dtype=np.int32)
@@ -59,7 +71,9 @@ def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shif
     if source_flag:
         flags[:] = 1 << 21
     header = wcs.to_header()
-    header["DATE-OBS"] = (observed_at or observation()["observed_at"]).isoformat().replace("+00:00", "")
+    header["DATE-OBS"] = (
+        (observed_at or observation()["observed_at"]).isoformat().replace("+00:00", "")
+    )
     header["BUNIT"] = "MJy/sr"
     for key, value in {
         "WCSAXESW": 2,
@@ -96,6 +110,11 @@ def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shif
         name="WCS-WAVE",
     )
     fits.HDUList(
-        [fits.PrimaryHDU(), fits.ImageHDU(data, header=header, name="IMAGE"), fits.ImageHDU(flags, name="FLAGS"), wave]
+        [
+            fits.PrimaryHDU(),
+            fits.ImageHDU(data, header=header, name="IMAGE"),
+            fits.ImageHDU(flags, name="FLAGS"),
+            wave,
+        ]
     ).writeto(path, overwrite=True)
     return path

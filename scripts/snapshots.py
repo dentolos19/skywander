@@ -26,8 +26,12 @@ def update_latest(result: dict | None, part: dict, timestamp: float) -> dict:
         for key in ("image", "wavelength", "bandwidth"):
             result[key][:] = np.nan
         result["observed_at"] = np.full(part["image"].shape, np.nan, dtype=np.float64)
-    valid = np.isfinite(part["image"]) & np.isfinite(part["weight"]) & (part["weight"] > 0)
-    newer = valid & (~np.isfinite(result["observed_at"]) | (timestamp > result["observed_at"]))
+    valid = (
+        np.isfinite(part["image"]) & np.isfinite(part["weight"]) & (part["weight"] > 0)
+    )
+    newer = valid & (
+        ~np.isfinite(result["observed_at"]) | (timestamp > result["observed_at"])
+    )
     for key in ARRAYS:
         result[key][newer] = part[key][newer]
     result["observed_at"][newer] = timestamp
@@ -49,11 +53,19 @@ def build_snapshots(
     ).fetchall()
     known = {str(row["id"]) for row in rows}
     pending = [
-        p["observed_at"] for p in products if revision_id(version, p["source_id"], p["processing_version"]) not in known
+        p["observed_at"]
+        for p in products
+        if revision_id(version, p["source_id"], p["processing_version"]) not in known
     ]
     # Do not publish a day while a discovered source from that day or earlier is unassessed.
     boundary = min(pending).date() if pending else datetime.max.date()
-    dates = sorted({p["observed_at"].date() for p in products if p["observed_at"].date() < boundary})
+    dates = sorted(
+        {
+            p["observed_at"].date()
+            for p in products
+            if p["observed_at"].date() < boundary
+        }
+    )
     wcs, _ = make_output_wcs(atlas)
     for wave in atlas["wavelengths"]:
         preferred = {}
@@ -63,9 +75,14 @@ def build_snapshots(
             if row["metadata"]["groups"][wave["id"]]["status"] != "accepted":
                 continue
             previous = preferred.get(row["source_id"])
-            if previous is None or row["metadata"]["revision"] > previous["metadata"]["revision"]:
+            if (
+                previous is None
+                or row["metadata"]["revision"] > previous["metadata"]["revision"]
+            ):
                 preferred[row["source_id"]] = row
-        sources = sorted(preferred.values(), key=lambda row: (row["observed_at"], row["source_id"]))
+        sources = sorted(
+            preferred.values(), key=lambda row: (row["observed_at"], row["source_id"])
+        )
         plans = []
         for day in dates:
             inputs = [row for row in sources if row["observed_at"].date() <= day]
@@ -80,7 +97,8 @@ def build_snapshots(
                 [str(row["id"]) for row in inputs],
             )
             existing = connection.execute(
-                "SELECT object_prefix,metadata FROM atlas_snapshots WHERE id=%s", (identity,)
+                "SELECT object_prefix,metadata FROM atlas_snapshots WHERE id=%s",
+                (identity,),
             ).fetchone()
             plans.append((identity, inputs, existing))
         result = None
@@ -92,7 +110,9 @@ def build_snapshots(
                 continue
             if result is None and previous:
                 path = directory / "previous-snapshot.fits"
-                download_reference(storage, f"{previous['object_prefix']}/aligned.fits", path)
+                download_reference(
+                    storage, f"{previous['object_prefix']}/aligned.fits", path
+                )
                 result = read_arrays(path)
                 from astropy.io import fits
 
@@ -103,14 +123,34 @@ def build_snapshots(
                 if str(row["id"]) in applied:
                     continue
                 path = directory / "snapshot-input.fits"
-                download_reference(storage, row["metadata"]["groups"][wave["id"]]["key"], path)
-                result = update_latest(result, read_arrays(path), row["observed_at"].timestamp())
+                download_reference(
+                    storage, row["metadata"]["groups"][wave["id"]]["key"], path
+                )
+                result = update_latest(
+                    result, read_arrays(path), row["observed_at"].timestamp()
+                )
                 applied.add(str(row["id"]))
             if result is None:
                 continue
-            publish_snapshot(connection, storage, atlas, version, wave, identity, inputs, result, wcs, directory)
+            publish_snapshot(
+                connection,
+                storage,
+                atlas,
+                version,
+                wave,
+                identity,
+                inputs,
+                result,
+                wcs,
+                directory,
+            )
             counts["snapshots"] += 1
-            logger.info("Published snapshot %s/%s through %s", identity, wave["id"], inputs[-1]["observed_at"])
+            logger.info(
+                "Published snapshot %s/%s through %s",
+                identity,
+                wave["id"],
+                inputs[-1]["observed_at"],
+            )
     counts["snapshots_ready"] = connection.execute(
         "SELECT count(*) AS n FROM atlas_snapshots WHERE atlas_version=%s", (version,)
     ).fetchall()[0]["n"]
@@ -133,7 +173,11 @@ def publish_snapshot(
         "SELECT metadata FROM atlas_snapshots WHERE atlas_version=%s AND freq=%s ORDER BY created_at,id LIMIT 1",
         (version, wave["id"]),
     ).fetchone()
-    scale = baseline["metadata"]["brightness_scale"] if baseline else brightness_scale([arrays["image"][mask]])
+    scale = (
+        baseline["metadata"]["brightness_scale"]
+        if baseline
+        else brightness_scale([arrays["image"][mask]])
+    )
     root = directory / identity
     root.mkdir(parents=True, exist_ok=True)
     aligned = root / "aligned.fits"
@@ -160,9 +204,18 @@ def publish_snapshot(
         "coverage": coverage(mask, wcs),
         "tiles": tiles,
         "wavelength_limits_um": [wave["min_um"], wave["max_um"]],
-        "wavelength_range_um": [float(np.nanmin(arrays["wavelength"])), float(np.nanmax(arrays["wavelength"]))],
-        "bandwidth_range_um": [float(np.nanmin(arrays["bandwidth"])), float(np.nanmax(arrays["bandwidth"]))],
-        "geometry": {key: atlas[key] for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")},
+        "wavelength_range_um": [
+            float(np.nanmin(arrays["wavelength"])),
+            float(np.nanmax(arrays["wavelength"])),
+        ],
+        "bandwidth_range_um": [
+            float(np.nanmin(arrays["bandwidth"])),
+            float(np.nanmax(arrays["bandwidth"])),
+        ],
+        "geometry": {
+            key: atlas[key]
+            for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")
+        },
         "warnings": [
             "Pixels come from different observation times, each using the newest valid source up to the cutoff.",
             "Unobserved pixels remain transparent. Wavelength varies across the field. This visualization does not detect motion.",
@@ -172,5 +225,12 @@ def publish_snapshot(
     with connection.transaction():
         connection.execute(
             "INSERT INTO atlas_snapshots (id,atlas_version,freq,cutoff_at,object_prefix,metadata) VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
-            (identity, version, wave["id"], inputs[-1]["observed_at"], prefix, Jsonb(metadata)),
+            (
+                identity,
+                version,
+                wave["id"],
+                inputs[-1]["observed_at"],
+                prefix,
+                Jsonb(metadata),
+            ),
         )

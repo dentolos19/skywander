@@ -14,9 +14,16 @@ MAX_CACHE_BYTES = 2 * 1024**3
 
 
 def cutout_key(product, region):
-    geometry = {key: region[key] for key in ("ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")}
-    identity = [product[key] for key in ("source_id", "source_url", "processing_version")]
-    return hashlib.sha256(json.dumps([PIPELINE_VERSION, geometry, identity], sort_keys=True).encode()).hexdigest()
+    geometry = {
+        key: region[key]
+        for key in ("ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")
+    }
+    identity = [
+        product[key] for key in ("source_id", "source_url", "processing_version")
+    ]
+    return hashlib.sha256(
+        json.dumps([PIPELINE_VERSION, geometry, identity], sort_keys=True).encode()
+    ).hexdigest()
 
 
 def digest(path):
@@ -36,7 +43,9 @@ def prune(directory):
 
 
 def fetch_cached_fits(product, destination, region, directory, fetch):
-    cloud_location(product["source_metadata"].get("cloud_access"), product["source_url"])
+    cloud_location(
+        product["source_metadata"].get("cloud_access"), product["source_url"]
+    )
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     cached = directory / f"{cutout_key(product, region)}.fits"
@@ -61,7 +70,9 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
             try:
                 fetch(product, partial, region)
                 if not 0 < partial.stat().st_size <= MAX_FITS_BYTES:
-                    raise ValueError("Cached cutout exceeds the download size limit or is empty")
+                    raise ValueError(
+                        "Cached cutout exceeds the download size limit or is empty"
+                    )
                 content_hash = digest(partial)
                 partial.replace(cached)
                 checksum.write_text(content_hash)
@@ -71,5 +82,7 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
         cached.touch()
         shutil.copyfile(cached, destination)
         prune(directory)
-    logging.getLogger("run").info("Source cache %s: %s", "hit" if hit else "miss", product["source_id"])
+    logging.getLogger("run").info(
+        "Source cache %s: %s", "hit" if hit else "miss", product["source_id"]
+    )
     return hit

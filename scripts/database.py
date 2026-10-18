@@ -45,7 +45,9 @@ def keep_alive(connection):
 
 @contextmanager
 def group_lock(connection, grid_id):
-    key = int.from_bytes(hashlib.sha256(grid_id.encode()).digest()[:8], "big", signed=True)
+    key = int.from_bytes(
+        hashlib.sha256(grid_id.encode()).digest()[:8], "big", signed=True
+    )
     connection.execute("SELECT pg_advisory_lock(%s)", (key,))
     try:
         yield
@@ -56,7 +58,10 @@ def group_lock(connection, grid_id):
 
 def existing_ids(connection, grid_id):
     return {
-        str(row["id"]) for row in connection.execute("SELECT id FROM atlas_observations WHERE grid_id = %s", (grid_id,))
+        str(row["id"])
+        for row in connection.execute(
+            "SELECT id FROM atlas_observations WHERE grid_id = %s", (grid_id,)
+        )
     }
 
 
@@ -67,7 +72,9 @@ def reference_row(connection, grid_id):
     ).fetchone()
 
 
-def save_row(connection, product, region, wavelength, metadata, keys=None, rejection=None):
+def save_row(
+    connection, product, region, wavelength, metadata, keys=None, rejection=None
+):
     keys = keys or {}
     revision = product["revision"]
     order = revision[0] * 10_000_000 + revision[1] * 1000 + revision[2]
@@ -107,7 +114,11 @@ def connect(url):
     import psycopg
 
     host = conninfo_to_dict(url).get("host", "")
-    if isinstance(host, str) and host.partition(".")[0].endswith("-pooler") and host.endswith(".neon.tech"):
+    if (
+        isinstance(host, str)
+        and host.partition(".")[0].endswith("-pooler")
+        and host.endswith(".neon.tech")
+    ):
         # Session advisory locks require Neon's direct endpoint.
         url = make_conninfo(url, host=host.replace("-pooler.", ".", 1))
     return psycopg.Connection[dict].connect(url, autocommit=True, row_factory=dict_row)

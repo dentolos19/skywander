@@ -37,44 +37,78 @@ class WorkflowTests(unittest.TestCase):
                 counts = {"published": 0, "comparisons_ready": 0, **counts}
                 with (
                     self.subTest(counts=counts),
-                    patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}),
+                    patch.dict(
+                        os.environ,
+                        {
+                            "GITHUB_OUTPUT": str(output),
+                            "GITHUB_STEP_SUMMARY": str(summary),
+                        },
+                    ),
                 ):
                     output.write_text("previous=value\n")
                     summary.write_text("Previous summary.\n")
                     report(counts, directory)
-                    self.assertEqual(output.read_text(), f"previous=value\ncatchup={str(expected).lower()}\n")
-                    self.assertEqual(json.loads((directory / "atlas-summary.json").read_text()), counts)
+                    self.assertEqual(
+                        output.read_text(),
+                        f"previous=value\ncatchup={str(expected).lower()}\n",
+                    )
+                    self.assertEqual(
+                        json.loads((directory / "atlas-summary.json").read_text()),
+                        counts,
+                    )
                     self.assertIn("Previous summary.", summary.read_text())
-                    self.assertIn(f"| deferred | {counts['deferred']} |", summary.read_text())
+                    self.assertIn(
+                        f"| deferred | {counts['deferred']} |", summary.read_text()
+                    )
                     if counts["failed"]:
                         self.assertIn("Catch-up stopped", summary.read_text())
                     elif not counts["deferred"]:
-                        self.assertIn("no suitable weekly comparison", summary.read_text())
+                        self.assertIn(
+                            "no suitable weekly comparison", summary.read_text()
+                        )
 
     def test_ready_catalog_rerun(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
             directory = Path(temp)
             summary = directory / "summary"
-            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": ""}):
+            with patch.dict(
+                os.environ, {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": ""}
+            ):
                 report(
-                    {"assessed": 0, "rejected": 0, "published": 0, "deferred": 0, "failed": 0, "comparisons_ready": 2},
+                    {
+                        "assessed": 0,
+                        "rejected": 0,
+                        "published": 0,
+                        "deferred": 0,
+                        "failed": 0,
+                        "comparisons_ready": 2,
+                    },
                     directory,
                 )
             self.assertIn("Processing complete", summary.read_text())
             self.assertIn("| comparisons_ready | 2 |", summary.read_text())
 
     def test_workflow_publication_guards(self):
-        workflow = yaml.load((ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader)
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+        )
         self.assertFalse((ROOT / ".github/workflows/pipeline.yml").exists())
         self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
         self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
-        self.assertEqual(set(workflow["on"]["workflow_dispatch"]["inputs"]), {"generate"})
+        self.assertEqual(
+            set(workflow["on"]["workflow_dispatch"]["inputs"]), {"generate"}
+        )
         generate_input = workflow["on"]["workflow_dispatch"]["inputs"]["generate"]
         self.assertEqual(generate_input["type"], "boolean")
         self.assertEqual(generate_input["default"], "false")
-        self.assertEqual(workflow["permissions"], {"actions": "write", "contents": "read"})
+        self.assertEqual(
+            workflow["permissions"], {"actions": "write", "contents": "read"}
+        )
         self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
-        self.assertEqual(workflow["concurrency"]["group"], "${{ github.workflow }}-${{ github.ref_name }}")
+        self.assertEqual(
+            workflow["concurrency"]["group"],
+            "${{ github.workflow }}-${{ github.ref_name }}",
+        )
         deploy = workflow["jobs"]["deploy"]
         self.assertEqual(deploy["if"], "${{ !inputs.generate }}")
         self.assertEqual(deploy["environment"], "Production")
@@ -83,24 +117,41 @@ class WorkflowTests(unittest.TestCase):
         job = workflow["jobs"]["generate"]
         self.assertEqual(job["needs"], "deploy")
         self.assertEqual(
-            job["if"], "${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}"
+            job["if"],
+            "${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}",
         )
         self.assertEqual(job["environment"], "Production")
         self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
         self.assertNotIn("timeout-minutes", job)
         for current in (deploy, job):
-            dependency_cache = next(step for step in current["steps"] if step["name"] == "Cache Bun Dependencies")
+            dependency_cache = next(
+                step
+                for step in current["steps"]
+                if step["name"] == "Cache Bun Dependencies"
+            )
             self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
             self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
             self.assertEqual(
                 dependency_cache["with"]["key"],
                 "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
             )
-            self.assertEqual(dependency_cache["with"]["restore-keys"], "bun-${{ runner.os }}-${{ runner.arch }}-")
-            setup_uv = next(step for step in current["steps"] if step["name"] == "Setup uv")
+            self.assertEqual(
+                dependency_cache["with"]["restore-keys"],
+                "bun-${{ runner.os }}-${{ runner.arch }}-",
+            )
+            setup_uv = next(
+                step for step in current["steps"] if step["name"] == "Setup uv"
+            )
             self.assertEqual(setup_uv["with"]["enable-cache"], "true")
-            install = next(step for step in current["steps"] if step.get("run") in ("just install", "just deploy"))
-            self.assertLess(current["steps"].index(dependency_cache), current["steps"].index(install))
+            install = next(
+                step
+                for step in current["steps"]
+                if step.get("run") in ("just install", "just deploy")
+            )
+            self.assertLess(
+                current["steps"].index(dependency_cache),
+                current["steps"].index(install),
+            )
         steps = job["steps"]
         migrate = next(step for step in steps if step["name"] == "Migrate Database")
         pipeline = next(step for step in steps if step.get("id") == "pipeline")
@@ -108,24 +159,39 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(steps.index(migrate), steps.index(pipeline))
         self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
         cache = next(step for step in steps if step.get("id") == "source-cache")
-        self.assertEqual(cache["with"]["path"].splitlines(), [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"])
+        self.assertEqual(
+            cache["with"]["path"].splitlines(),
+            [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"],
+        )
         self.assertEqual(
             cache["with"]["key"],
             "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}",
         )
-        self.assertEqual(cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-")
+        self.assertEqual(
+            cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-"
+        )
         self.assertLess(steps.index(cache), steps.index(pipeline))
         save = next(step for step in steps if step["name"] == "Save Cutouts")
         self.assertEqual(save["uses"], "actions/cache/save@v4")
         self.assertEqual(save["with"]["path"], cache["with"]["path"])
-        self.assertEqual(save["with"]["key"], "${{ steps.source-cache.outputs.cache-primary-key }}")
+        self.assertEqual(
+            save["with"]["key"], "${{ steps.source-cache.outputs.cache-primary-key }}"
+        )
         self.assertLess(steps.index(pipeline), steps.index(save))
         continuation = steps[-1]
-        self.assertEqual(continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'")
-        self.assertEqual(continuation["run"], 'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true')
+        self.assertEqual(
+            continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'"
+        )
+        self.assertEqual(
+            continuation["run"],
+            'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true',
+        )
         self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(steps[-2]["name"], "Save Cutouts")
-        self.assertEqual(steps[-2]["if"], "always() && !cancelled() && steps.source-cache.outcome == 'success'")
+        self.assertEqual(
+            steps[-2]["if"],
+            "always() && !cancelled() && steps.source-cache.outcome == 'success'",
+        )
 
     @unittest.skipUnless(shutil.which("just"), "Requires Just")
     def test_local_services_skip_ci(self):
@@ -134,7 +200,9 @@ class WorkflowTests(unittest.TestCase):
             log = directory / "commands"
             for command in ("docker", "bun", "uv"):
                 path = directory / command
-                path.write_text('#!/bin/sh\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$WORKFLOW_TEST_LOG"\n')
+                path.write_text(
+                    '#!/bin/sh\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$WORKFLOW_TEST_LOG"\n'
+                )
                 path.chmod(0o755)
             for ci in (None, "false", "true"):
                 environment = {
@@ -145,22 +213,45 @@ class WorkflowTests(unittest.TestCase):
                 environment.pop("CI", None)
                 if ci is not None:
                     environment["CI"] = ci
-                for recipe in ("compose", "decompose", "migrate", "test", "start", "generate"):
+                for recipe in (
+                    "compose",
+                    "decompose",
+                    "migrate",
+                    "test",
+                    "start",
+                    "generate",
+                ):
                     with self.subTest(ci=ci, recipe=recipe):
                         log.write_text("")
                         subprocess.run(
-                            ["just", "--no-dotenv", "--justfile", str(ROOT / "Justfile"), recipe],
+                            [
+                                "just",
+                                "--no-dotenv",
+                                "--justfile",
+                                str(ROOT / "Justfile"),
+                                recipe,
+                            ],
                             env=environment,
                             check=True,
                             capture_output=True,
                             text=True,
                         )
-                        docker = [line for line in log.read_text().splitlines() if line.startswith("docker ")]
+                        docker = [
+                            line
+                            for line in log.read_text().splitlines()
+                            if line.startswith("docker ")
+                        ]
                         expected = []
                         if ci != "true":
                             if recipe != "decompose":
                                 expected.append("docker compose up --detach --wait")
-                            if recipe in ("decompose", "start", "generate", "migrate", "test"):
+                            if recipe in (
+                                "decompose",
+                                "start",
+                                "generate",
+                                "migrate",
+                                "test",
+                            ):
                                 expected.append("docker compose down")
                         self.assertEqual(docker, expected)
 

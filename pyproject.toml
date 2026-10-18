@@ -21,8 +21,5 @@ dependencies = [
 [dependency-groups]
 dev = ["fonttools", "ruff", "ty"]
 
-[tool.ruff]
-line-length = 120
-
 [tool.ty.environment]
 extra-paths = ["./scripts"]

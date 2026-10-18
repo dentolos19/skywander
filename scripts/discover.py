@@ -54,9 +54,13 @@ def query_window(region, wavelength, start, end):
         raise RuntimeError("IRSA returned an invalid SIA query result")
     if "OVERFLOW" in statuses:
         if (end - start).total_seconds() <= 1:
-            raise RuntimeError("SIA overflow cannot be resolved within a one-second window")
+            raise RuntimeError(
+                "SIA overflow cannot be resolved within a one-second window"
+            )
         middle = start + (end - start) / 2
-        return query_window(region, wavelength, start, middle) + query_window(region, wavelength, middle, end)
+        return query_window(region, wavelength, start, middle) + query_window(
+            region, wavelength, middle, end
+        )
     table = parse_single_table(io.BytesIO(data)).to_table(use_names_over_ids=True)
     return [{key: json_value(row[key]) for key in table.colnames} for row in table]
 
@@ -65,26 +69,43 @@ def discover(region, wavelength):
     rows = []
     start = region["start"]
     while start < region["end"]:
-        month = datetime(start.year + (start.month == 12), start.month % 12 + 1, 1, tzinfo=UTC)
+        month = datetime(
+            start.year + (start.month == 12), start.month % 12 + 1, 1, tzinfo=UTC
+        )
         end = min(month, region["end"])
         logging.getLogger("run").info(
-            "Discovering %s/%s: %s to %s", region["id"], wavelength["id"], start.date(), end.date()
+            "Discovering %s/%s: %s to %s",
+            region["id"],
+            wavelength["id"],
+            start.date(),
+            end.date(),
         )
         rows.extend(query_window(region, wavelength, start, end))
         start = end
     products = {}
     for row in rows:
         url = row.get("access_url")
-        if not url or row.get("access_format") not in ("image/fits", "application/fits", "application/x-fits"):
+        if not url or row.get("access_format") not in (
+            "image/fits",
+            "application/fits",
+            "application/x-fits",
+        ):
             raise ValueError("SIA product is missing a supported FITS URL")
         cloud_location(row.get("cloud_access"), url)
         version = re.search(r"/(l2b(?:_retry)?-v(\d+)-(\d{4})-(\d+))/", url)
         source_id = row.get("obs_publisher_did")
-        if not version or not source_id or not row.get("obs_id") or not row.get("energy_bandpassname"):
+        if (
+            not version
+            or not source_id
+            or not row.get("obs_id")
+            or not row.get("energy_bandpassname")
+        ):
             raise ValueError(
                 f"SIA identity missing: url={url}, id={source_id}, observation={row.get('obs_id')}, detector={row.get('energy_bandpassname')}"
             )
-        observed_at = Time(float(row["t_min"]), format="mjd", scale="utc").to_datetime(timezone=UTC)
+        observed_at = Time(float(row["t_min"]), format="mjd", scale="utc").to_datetime(
+            timezone=UTC
+        )
         if not region["start"] <= observed_at < region["end"]:
             continue
         key = (source_id, version.group(1))
@@ -99,5 +120,10 @@ def discover(region, wavelength):
             "source_metadata": row,
         }
     return sorted(
-        products.values(), key=lambda product: (product["observed_at"], product["source_id"], product["revision"])
+        products.values(),
+        key=lambda product: (
+            product["observed_at"],
+            product["source_id"],
+            product["revision"],
+        ),
     )

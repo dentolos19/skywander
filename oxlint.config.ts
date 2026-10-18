@@ -1,5 +1,3 @@
 import { defineConfig } from "oxlint";
 
-export default defineConfig({
-  plugins: ["typescript", "react", "eslint"],
-});
+export default defineConfig({});

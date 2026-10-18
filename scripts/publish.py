@@ -17,14 +17,21 @@ from botocore.exceptions import (
 )
 from inspect_fits import MAX_FITS_BYTES
 
-CONTENT_TYPES = {".fits": "application/fits", ".png": "image/png", ".json": "application/json", "": "text/plain"}
+CONTENT_TYPES = {
+    ".fits": "application/fits",
+    ".png": "image/png",
+    ".json": "application/json",
+    "": "text/plain",
+}
 
 
 def storage_client():
     endpoint = os.environ["AWS_ENDPOINT_URL_S3"]
     key = os.environ["AWS_ACCESS_KEY_ID"]
     secret = os.environ["AWS_SECRET_ACCESS_KEY"]
-    if not endpoint.startswith(("http://127.0.0.1:", "http://localhost:")) and (key == "tekong" or secret == "tekong"):
+    if not endpoint.startswith(("http://127.0.0.1:", "http://localhost:")) and (
+        key == "tekong" or secret == "tekong"
+    ):
         raise ValueError("Production storage requires real AWS credentials")
     return boto3.client(
         "s3",
@@ -55,7 +62,11 @@ def retry_storage(operation):
             IncompleteReadError,
             ConnectTimeoutError,
         ) as error:
-            status = error.response["ResponseMetadata"]["HTTPStatusCode"] if isinstance(error, ClientError) else None
+            status = (
+                error.response["ResponseMetadata"]["HTTPStatusCode"]
+                if isinstance(error, ClientError)
+                else None
+            )
             if attempt == 2 or (status is not None and status < 500 and status != 429):
                 raise
             time.sleep(2**attempt)

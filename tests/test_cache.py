@@ -28,7 +28,13 @@ class SourceCacheTests(unittest.TestCase):
         self.temp.cleanup()
 
     def download(self, product=None, output="source.fits"):
-        return fetch_cached_fits(product or self.product, self.directory / output, self.region, self.cache, self.fetch)
+        return fetch_cached_fits(
+            product or self.product,
+            self.directory / output,
+            self.region,
+            self.cache,
+            self.fetch,
+        )
 
     def test_persistent_hit_after_work_directory_is_removed(self):
         self.assertFalse(self.download())
@@ -41,13 +47,23 @@ class SourceCacheTests(unittest.TestCase):
     def test_identity_separates_geometry_detector_revision_and_processing_rules(self):
         initial = cutout_key(self.product, self.region)
         for key in ("ra", "dec", "size_deg", "pixel_scale_arcsec"):
-            self.assertNotEqual(initial, cutout_key(self.product, {**self.region, key: self.region[key] + 0.01}))
-        self.assertNotEqual(initial, cutout_key(observation(detector="SPHEREx-D2"), self.region))
+            self.assertNotEqual(
+                initial,
+                cutout_key(self.product, {**self.region, key: self.region[key] + 0.01}),
+            )
+        self.assertNotEqual(
+            initial, cutout_key(observation(detector="SPHEREx-D2"), self.region)
+        )
         self.assertNotEqual(initial, cutout_key(observation(version=28), self.region))
         with patch("cache.PIPELINE_VERSION", "changed"):
             self.assertNotEqual(initial, cutout_key(self.product, self.region))
         # Band and date changes reuse pixels; prepare rechecks calibration and timestamps.
-        changed = {**self.region, "name": "Renamed", "wavelengths": [], "end": self.region["start"]}
+        changed = {
+            **self.region,
+            "name": "Renamed",
+            "wavelengths": [],
+            "end": self.region["start"],
+        }
         self.assertEqual(initial, cutout_key(self.product, changed))
 
     def test_corrupt_missing_marker_and_partial_files_are_not_hits(self):
@@ -87,8 +103,15 @@ class SourceCacheTests(unittest.TestCase):
             self.assertTrue(self.download())
             self.download(observation(2))
             self.assertEqual(len(list(self.cache.glob("*.fits"))), 2)
-            self.assertFalse((self.cache / f"{cutout_key(observation(1), self.region)}.fits").exists())
-        with patch("cache.MAX_FITS_BYTES", 1), self.assertRaisesRegex(ValueError, "size limit"):
+            self.assertFalse(
+                (
+                    self.cache / f"{cutout_key(observation(1), self.region)}.fits"
+                ).exists()
+            )
+        with (
+            patch("cache.MAX_FITS_BYTES", 1),
+            self.assertRaisesRegex(ValueError, "size limit"),
+        ):
             self.download()
         self.assertFalse(list(self.cache.glob("*.part")))
 
@@ -101,9 +124,14 @@ class SourceCacheTests(unittest.TestCase):
 
     def test_concurrent_requests_share_one_complete_download(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(lambda index: self.download(output=f"source-{index}.fits"), range(2)))
+            results = list(
+                pool.map(
+                    lambda index: self.download(output=f"source-{index}.fits"), range(2)
+                )
+            )
         self.assertEqual(sorted(results), [False, True])
         self.assertEqual(self.fetch.call_count, 1)
         self.assertEqual(
-            (self.directory / "source-0.fits").read_bytes(), (self.directory / "source-1.fits").read_bytes()
+            (self.directory / "source-0.fits").read_bytes(),
+            (self.directory / "source-1.fits").read_bytes(),
         )

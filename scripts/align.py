@@ -24,9 +24,18 @@ def make_output_wcs(region):
 
 def align_image(data, source_wcs, output_wcs, shape):
     valid = np.isfinite(data)
-    aligned, footprint = reproject_interp((np.where(valid, data, 0), source_wcs), output_wcs, shape_out=shape)
-    weights, _ = reproject_interp((valid.astype(float), source_wcs), output_wcs, shape_out=shape)
-    mask, _ = reproject_interp((valid.astype(float), source_wcs), output_wcs, shape_out=shape, order="nearest-neighbor")
+    aligned, footprint = reproject_interp(
+        (np.where(valid, data, 0), source_wcs), output_wcs, shape_out=shape
+    )
+    weights, _ = reproject_interp(
+        (valid.astype(float), source_wcs), output_wcs, shape_out=shape
+    )
+    mask, _ = reproject_interp(
+        (valid.astype(float), source_wcs),
+        output_wcs,
+        shape_out=shape,
+        order="nearest-neighbor",
+    )
     # Normalize good neighbors without expanding holes or filling masked source pixels.
     usable = (footprint > 0) & (mask > 0.5) & (weights > 0)
     np.divide(aligned, weights, out=aligned, where=usable)
@@ -45,10 +54,14 @@ def registration_offset(reference, image):
             raise Rejected("Registration is unmeasurable in a flat image")
         # Both images use the same mask; retain stars and subtract only the background.
         images.append(np.where(valid, data - np.median(values), 0))
-    shift, error, _ = phase_cross_correlation(*images, upsample_factor=20, normalization=None)
+    shift, error, _ = phase_cross_correlation(
+        *images, upsample_factor=20, normalization=None
+    )
     offset = float(np.linalg.norm(shift))
     if not np.isfinite(offset) or not np.isfinite(error):
         raise Rejected("Registration could not be measured")
     if offset > REGISTRATION_LIMIT:
-        raise Rejected(f"Residual registration {offset:.2f} pixels exceeds {REGISTRATION_LIMIT}")
+        raise Rejected(
+            f"Residual registration {offset:.2f} pixels exceeds {REGISTRATION_LIMIT}"
+        )
     return {"pixels": offset, "shift": shift.tolist()}
