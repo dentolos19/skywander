@@ -62,6 +62,12 @@ World Coordinate System information mapping pixels to celestial coordinates or m
 **Suitable**:
 An observation or comparison patch that passes the applicable calibration, wavelength, quality, coverage, and registration checks. The recorded thresholds support visualization and do not certify scientific equivalence.
 
+**Moving-object region**:
+A configured region with `moving_objects = true`. Each usable exposure becomes its own frame, which may cover only part of the region, so known asteroids and comets can be followed between exposure times. Default runs process these regions after the atlas. See [ADR 0022](docs/adr/0022-moving-object-regions.md).
+
+**Known-object prediction**:
+A JPL Small-Body Identification API position for a known asteroid or comet at a frame's mid-exposure time, computed from SPHEREx's recorded position. A prediction is reference information, not a detection, and it does not create a candidate.
+
 **Known celestial object**:
 Reference catalog information from bundled labels or CDS/SIMBAD lookups. Identification, constellation figures, and Wikipedia descriptions do not establish a detection in SPHEREx imagery.
 

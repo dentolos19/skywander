@@ -28,6 +28,7 @@
 - Catalog tables use `atlas_`: `atlas_observations`, `atlas_sources`, `atlas_bookmarks`, `atlas_mosaics`, and `atlas_comparisons`. Retain prior migration history and use renames to preserve existing data. See [ADR 0014](adr/0014-atlas-table-names.md).
 - Read and write version-rooted atlas assets exclusively in private Neon bucket `atlas`; use `main` for retained `sky/` assets. Atlas keys begin `<version>/`, with no redundant `atlas/` directory. Preserve app URLs and dataset identities. Never fall back between buckets. Missing assets, authentication, network, and service errors retain their existing behavior. Use path-style SigV4 requests. See [ADR 0016](adr/0016-strict-storage-buckets.md), [ADR 0017](adr/0017-root-atlas-keys.md), and [the storage contract](specs.md#atlas-storage-buckets).
 - `candidates` is an empty list for the October prototype. Do not fabricate detections.
+- Moving-object frames store JPL predictions in `metadata.known_objects`. Present them as predicted positions of known objects, never as SPHEREx detections or candidates. A failed lookup leaves the frame unpublished. See [ADR 0022](adr/0022-moving-object-regions.md).
 - The map uses immutable cumulative snapshots with per-pixel observation times, latest-valid replacement, and a daily cutoff slider. Never fill absent data with fabricated pixels or later observations. Retained weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
 - Keep `frameA`/`frameB` observation links and legacy `labels=objects`/`labels=other` links compatible when changing viewer contracts.
 - Python publication holds session advisory locks through one direct database session. Keep idle sessions active; a lost session must fail the run without reconnecting and losing its locks.
@@ -45,6 +46,7 @@
 - **Keep bits** (not bad): 21 SOURCE (known stars/SSOs, normal at 30–40%), 12 FULLSAMPLE (informational), 23 GHOST_FPA (unused)
 - Source: SPHEREx Explanatory Supplement v2.0, Table 16.
 - Suitability check uses `quality_bad_pct` (bad bits only), threshold 10%. Total `flagged_pct` recorded for reference only.
+- Moving-object regions keep 1 OVERFLOW and 19 OUTLIER, which SPHEREx sets on the cores of bright and moving sources. All other quality-bad bits stay masked. See [ADR 0022](adr/0022-moving-object-regions.md).
 - Caveat: BLOOM (26), SNOWBALL (27), HALO (28) only exist in pipeline ≥6.5.3 (data after 2025-12-15). Frames before that cutoff are under-flagged for these artifacts — note in manifest `quality_flags`.
 
 ## CI/CD

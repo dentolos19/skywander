@@ -1,16 +1,44 @@
 """Bounded, verified source cutouts retained across pipeline runs."""
 
-import fcntl
 import hashlib
 import json
 import logging
 import shutil
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from config import PIPELINE_VERSION
 from inspect_fits import MAX_FITS_BYTES, cloud_location
 
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
+
 MAX_CACHE_BYTES = 2 * 1024**3
+
+
+@contextmanager
+def exclusive_lock(path):
+    with path.open("a+b") as lock:
+        if sys.platform == "win32":
+            # Windows locks a byte range; LK_LOCK gives up after ten one-second retries.
+            lock.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:
+                    continue
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
 
 def cutout_key(product, region):
@@ -51,8 +79,7 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
     cached = directory / f"{cutout_key(product, region)}.fits"
     checksum = cached.with_suffix(".sha256")
     # Separate local runs may share the cache while holding different catalog locks.
-    with (directory / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with exclusive_lock(directory / ".lock"):
         for partial in directory.glob("*.part"):
             partial.unlink()
         prune(directory)

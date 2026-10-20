@@ -48,3 +48,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0019](0019-replace-active-workflows.md) | Generation-only dispatch with `generate=true` and cancellation of active workflow runs. |
 | [0020](0020-latest-valid-atlas-snapshots.md) | Latest-valid-pixel atlas snapshots and a daily timeline slider, integrated from the image-pipeline branch. |
 | [0021](0021-branch-workflow-concurrency.md) | Workflow-and-branch concurrency with cancellation of active runs in the same branch. |
+| [0022](0022-moving-object-regions.md) | Opt-in moving-object regions with partial exposure frames and JPL known-object predictions. |

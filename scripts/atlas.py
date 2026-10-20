@@ -48,7 +48,7 @@ def atlas_version(atlas):
 
 
 def prepare_source(path, atlas):
-    with fits.open(path) as hdul:
+    with fits.open(path, memmap=False) as hdul:
         try:
             hdu = hdul["IMAGE"]
             unit = u.Unit(hdu.header["BUNIT"]).to(u.MJy / u.sr)
@@ -299,5 +299,5 @@ def write_arrays(path, arrays, wcs):
 
 
 def read_arrays(path):
-    with fits.open(path) as hdul:
+    with fits.open(path, memmap=False) as hdul:
         return {key: hdul[key.upper()].data.copy() for key in ARRAYS}

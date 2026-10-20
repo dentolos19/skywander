@@ -72,6 +72,13 @@ def reference_row(connection, grid_id):
     ).fetchone()
 
 
+def published_frames(connection, grid_id):
+    return connection.execute(
+        "SELECT id, aligned_key FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY observed_at, id",
+        (grid_id,),
+    ).fetchall()
+
+
 def save_row(
     connection, product, region, wavelength, metadata, keys=None, rejection=None
 ):

@@ -116,7 +116,7 @@ def build_snapshots(
                 result = read_arrays(path)
                 from astropy.io import fits
 
-                with fits.open(path) as hdul:
+                with fits.open(path, memmap=False) as hdul:
                     result["observed_at"] = hdul["OBSERVED_AT"].data.copy()
                 applied = set(previous["metadata"]["input_revisions"])
             for row in inputs:

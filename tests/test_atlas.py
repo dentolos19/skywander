@@ -51,7 +51,7 @@ def atlas_config():
 
 def source_file(path, region, observed_at):
     make_fits(path, region, observed_at=observed_at)
-    with fits.open(path) as hdul:
+    with fits.open(path, memmap=False) as hdul:
         output = fits.HDUList([h.copy() for h in hdul])
         output.append(
             fits.ImageHDU(
@@ -60,7 +60,7 @@ def source_file(path, region, observed_at):
                 name="VARIANCE",
             )
         )
-        output.writeto(path, overwrite=True)
+    output.writeto(path, overwrite=True)
 
 
 class AtlasTest(unittest.TestCase):

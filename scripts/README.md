@@ -8,7 +8,7 @@ Python modules and configuration live directly in `scripts/`. Python test suites
 
 ## Atlas Products
 
-The default run publishes cumulative daily snapshots for one navigable atlas map and maintains weekly comparison products for the retained APIs. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. The three region entries remain as bookmarks and as configuration for the retained individual-observation pipeline.
+The default run publishes cumulative daily snapshots for one navigable atlas map and maintains weekly comparison products for the retained APIs. `atlas` defines a 3° square TAN footprint around the North Ecliptic Pole, with both `0.910um` and `0.931um` available throughout the footprint. Region entries become bookmarks and configure the retained individual-observation pipeline. Regions marked `moving_objects = true` are also processed in every default run; see [Moving-Object Regions](#moving-object-regions).
 
 ```text
 Complete SIA Discovery → Deduplicated Source Revisions → Public S3 FITS And Verified Cache
@@ -44,7 +44,7 @@ The pipeline and app use `atlas` exclusively for atlas reads. An atlas asset sto
 
 Individual observation assessments use `atlas_observations`, renamed from `sky`. The same migration renames the former `sky_mosaics`, `sky_comparisons`, and `sky_bookmarks` tables in place. Apply migrations before running this pipeline against an older schema. IDs, metadata, source revisions, object keys, and existing comparisons are preserved. Pause older ingestion jobs and coordinate the production migration with Worker deployment; the old code cannot query the renamed tables. See [ADR 0014](../docs/adr/0014-atlas-table-names.md).
 
-Increment `SNAPSHOT_VERSION` in `scripts/snapshots.py` when snapshot composition rules change. Run `uv run python scripts/run.py` for the atlas and `uv run python scripts/run.py --observations` for the retained observation pipeline. Configurations without an atlas still run the observation pipeline. Increment `SNAPSHOT_VERSION` in `scripts/snapshots.py` when snapshot composition rules change. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
+Increment `SNAPSHOT_VERSION` in `scripts/snapshots.py` when snapshot composition rules change. Run `uv run python scripts/run.py` for the atlas and moving-object regions, `uv run python scripts/run.py --observations` for the retained observation pipeline across every region, and `uv run python scripts/run.py --region <id>` for only the named regions without the atlas. Configurations without an atlas still run the observation pipeline. Increment `ATLAS_VERSION` in `scripts/atlas.py` when atlas processing rules change; wavelength and geometry changes also create separate compatible versions.
 
 The Python pipeline uses a persistent Postgres session for publication locks. For Neon, it converts a pooled `DATABASE_URL` hostname to the corresponding direct endpoint, preserving the credentials and connection parameters. This affects only Python ingestion. A query every 30 seconds keeps the session active during discovery, downloads, and image processing. A lost session fails the run instead of reconnecting without its locks; rerun the workflow to resume from committed assessments. See [Neon's pooling restrictions](https://neon.com/docs/connect/connection-pooling) and [idle compute behavior](https://neon.com/docs/connect/connection-latency).
 
@@ -54,15 +54,16 @@ See [ADR 0008](../docs/adr/0008-weekly-sky-map.md) for the weekly map decision a
 
 Edit `scripts/config.toml`. Three fields are configured in the northern deep survey, each with a 0.3° square field, 6.2 arcseconds per output pixel, collection `spherex_qr3_deep`, and observations from August 1, 2025. The two additional fields are separate patches near the North Ecliptic Pole.
 
-| Region                   | ICRS RA | ICRS Dec | Wavelength Group | Accepted Center Wavelengths |
-| ------------------------ | ------- | -------- | ---------------- | --------------------------- |
-| North Ecliptic Pole      | 270°    | 66.5607° | `0.910um`        | 0.9075–0.9125 µm.           |
-| Northern Deep Field West | 269.5°  | 66.7°    | `0.910um`        | 0.9075–0.9125 µm.           |
-| Northern Deep Field East | 270.5°  | 66.4°    | `0.931um`        | 0.9285–0.9335 µm.           |
+| Region                   | ICRS RA | ICRS Dec | Wavelength Group | Accepted Center Wavelengths    |
+| ------------------------ | ------- | -------- | ---------------- | ------------------------------ |
+| North Ecliptic Pole      | 270°    | 66.5607° | `0.910um`        | 0.9075–0.9125 µm.              |
+| Northern Deep Field West | 269.5°  | 66.7°    | `0.910um`        | 0.9075–0.9125 µm.              |
+| Northern Deep Field East | 270.5°  | 66.4°    | `0.931um`        | 0.9285–0.9335 µm.              |
+| Asteroid 29 Amphitrite   | 237.58° | −27.57°  | `0.75-1.15um`    | 0.75–1.15 µm (moving objects). |
 
-The east field uses a different band because native spectral calibration changes with position on the detector. Comparisons remain within each field and wavelength group.
+The east field uses a different band because native spectral calibration changes with position on the detector. Comparisons remain within each field and wavelength group. The Amphitrite entry is a 1° moving-object region in collection `spherex_qr3`, limited to August 5–11, 2026.
 
-Each region defines a unique path-safe ID, name, coordinates, field size, pixel scale, QR3 collection, dates, and wavelength groups. Dates are unquoted TOML dates. An explicit end date includes that entire UTC day; an omitted end date uses the run time. Groups may span at most 0.005 µm. Output dimensions must be between 8 and 2048 pixels per side. `max_products` limits each run to at most 100 new source products, oldest first.
+Each region defines a unique path-safe ID, name, coordinates, field size, pixel scale, QR3 collection, dates, and wavelength groups. Dates are unquoted TOML dates. An explicit end date includes that entire UTC day; an omitted end date uses the run time. Groups may span at most 0.005 µm, or 1.5 µm in a region with `moving_objects = true`. Output dimensions must be between 8 and 2048 pixels per side. `max_products` limits each run to at most 100 new source products, oldest first.
 
 Geometry, collection, wavelength settings, quality/registration thresholds, and the pipeline version define a compatible grid fingerprint. Dates and display names do not change that identity. Increment `PIPELINE_VERSION` in `scripts/config.py` when changing processing algorithms; existing published versions remain available.
 
@@ -79,7 +80,7 @@ Configured Regions → Monthly IRSA SIA Queries → New Source Revisions
 2. **Download**: Validate SIA `cloud_access` against the source archive path, allowing only `nasa-irsa-spherex` in `us-east-1` under `qr3/level2/`. Read anonymously from the fixed public AWS endpoint, independently of private storage credentials. Astropy reads FITS sections through S3 byte-range requests, cropping a bounding rectangle around the rotated output field with interpolation neighbors. Preserve every extension and calibration table, and slice both celestial and native spectral WCS. Check the center wavelength before reading image pixels. The IRSA cutout service is no longer used; SIA still supplies discovery metadata. TLS verification, bounded timeouts, three transient-failure attempts, and a 200 MiB source/cutout size limit remain. Downloads, intermediates, and logs live under `.tmp/`. Partial reads can transfer more than the final cutout because of FITS layout and caching; see [Astropy's cloud FITS documentation](https://docs.astropy.org/en/stable/io/fits/usage/cloud.html).
 3. **Validate**: Require an exact observation timestamp, calibrated image units, celestial WCS, native spectral WCS, and readable integer quality flags. Astropy evaluates the `W` spectral WCS and its QR3 control-point tables. Exclude celestial SIP distortion from the spectral WCS before construction, as explained in [IRSA's spectral WCS tutorial](https://caltech-ipac.github.io/irsa-tutorials/spherex-intro/#id-8b-spectral-wcs); retain it for spatial coordinates. Reject more than 10% missing or quality-bad pixels in the cutout, excluding informational `SOURCE` flags. Mask unusable pixels before reprojection and require at least 90% valid output coverage.
 4. **Align**: Reproject onto a fixed TAN grid with north up and east left. Use normalized bilinear interpolation of valid pixels, and propagate the source validity mask by nearest-neighbor projection. Invalid pixels remain transparent; their missing values do not spread to otherwise valid neighbors. The first published observation persists as the registration reference. Subpixel phase correlation must be measurable, have at least 90% common valid coverage, and show at most 0.5 output pixels of residual shift. An unmeasurable or unsuitable observation gets a rejected catalog row with its reason and no viewer assets.
-5. **Render**: Derive shared linear brightness limits from the first accepted batch's second and 98th percentiles. Persist them with the reference and reuse them for subsequent runs. PNGs contain grayscale pixels and transparent invalid areas. Aligned FITS contain `IMAGE` in MJy/sr, `VALID`, `WAVELENGTH`, `BANDWIDTH`, and output WCS; the original multi-extension source is preserved separately.
+5. **Render**: Derive shared linear brightness limits from the first accepted batch's first and 99th percentiles. Persist them with the reference and reuse them for subsequent runs. PNGs contain grayscale pixels and transparent invalid areas. Aligned FITS contain `IMAGE` in MJy/sr, `VALID`, `WAVELENGTH`, `BANDWIDTH`, and output WCS; the original multi-extension source is preserved separately.
 6. **Publish**: Acquire a Postgres advisory lock per compatible region/wavelength group. Upload all three products before a parameterized catalog insert/upsert. Transient failures remain retryable and fail the job. Failed replacements preserve previous published rows. Rejected revisions remain assessed until source revision or processing rules change. Partial uploads may leave unreferenced objects; they never become viewer rows.
 
 Retained individual-observation objects in bucket `main` use UTC observation dates:
@@ -90,15 +91,64 @@ sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/aligned.fits
 sky/YYYY-MM-DD/<dataset-uuid>/<wavelength-group>/preview-<sha256>.png
 ```
 
+Moving-object regions follow these steps with the partial-coverage rules and predictions in [Moving-Object Regions](#moving-object-regions).
+
 Dataset UUIDs incorporate compatible grid identity, detector-aware upstream product identity, processing revision, and pipeline version. Original observation IDs remain separate. A processing-release date never replaces an observation timestamp. The catalog keeps all published revisions; default selection prefers the newest accepted revision of each source exposure.
 
 Geometric alignment does not establish identical wavelength at every pixel. Metadata retains center wavelength/bandwidth, the wavelength range, source headers, coverage, quality results, registration reference/shift, output WCS, and brightness limits. The viewer displays spectral and background warnings. No zodiacal-light subtraction or motion detection is performed. These thresholds are initial visualization defaults, not scientific certification.
+
+## Moving-Object Regions
+
+A moving-object region publishes every usable SPHEREx exposure of a small field as its own frame, with JPL's predicted positions of known asteroids and comets in that frame. The frames show an object moving between exposure times. They are not composites, and the predictions are reference information rather than detections. See [ADR 0022](../docs/adr/0022-moving-object-regions.md) and the [specification](../docs/specs.md#moving-object-regions).
+
+To add a region:
+
+1. Choose a known object that SPHEREx imaged. Asteroids stay near the ecliptic; the North Ecliptic Pole fields have almost none. SPHEREx points about 90° from the Sun, so an object is observed when its solar elongation is near 90°. As of October 20, 2026, collection `spherex_qr3` covered July 20 to about September 6, 2026. Use [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) for the object's track, then confirm overlapping exposures with an IRSA SIA query for those dates.
+2. Center a region of at most 1° on the part of the track SPHEREx observed, and limit `start_date`/`end_date` to that visit.
+3. Set `moving_objects = true` and add one wavelength group covering a detector band. Detector D1's filter reaches about 1.13 µm, so `0.75`–`1.15` µm keeps every D1 exposure.
+
+```toml
+[[regions]]
+id = "amphitrite"
+name = "Asteroid 29 Amphitrite"
+ra = 237.58
+dec = -27.57
+size_deg = 1.0
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3"
+start_date = 2026-08-05
+end_date = 2026-08-11
+moving_objects = true
+
+[[regions.wavelengths]]
+id = "0.75-1.15um"
+min_um = 0.75
+max_um = 1.15
+```
+
+Run one region locally without the atlas:
+
+```sh
+just migrate
+just generate --region amphitrite
+```
+
+Processing differs from other observations as follows:
+
+- `OVERFLOW` and `OUTLIER` pixels are kept, because SPHEREx sets them on the cores of bright and moving sources; masking them left a hole where Amphitrite was. All other quality-bad bits, including cosmic-ray `TRANSIENT`, stay masked.
+- A frame needs at least 25% valid region coverage and the region center inside the exposure. SPHEREx sweeps across the field, so partial frames are normal; uncovered sky stays transparent.
+- Registration compares each frame with the combined coverage of earlier accepted frames. It needs at least 10% overlap and at most 0.5 pixels of residual shift. The widest exposure anchors a new region. A frame without enough overlap waits for later frames; if none bridge it, it is deferred to the next run rather than rejected.
+- Before upload, each frame asks the [JPL Small-Body Identification API](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) for known objects brighter than V 19 at the mid-exposure time, using SPHEREx's recorded geocentric position and velocity. Results are stored under `metadata.known_objects` with pixel positions on the frame and a `covered` flag that is false when the exposure did not observe that position. A JPL failure leaves the frame unpublished and retryable. One lookup took about 27 seconds during local validation.
+- Frames use the observation keys in bucket `main` and appear in `/api/sky/groups` and `/api/sky/observations`. Until the map gains moving-object controls, compare two frames with `/?region=<id>&freq=<group>&frameA=<uuid>&frameB=<uuid>`.
+- Default runs report these frames as `frames_published`, `frames_rejected`, `frames_deferred`, and `frames_failed`. Failures and deferrals also count toward the run's `failed` and `deferred` totals, which control catch-up.
+
+Each frame stores its source cutout, aligned FITS, and preview. Measure a region's storage before adding many more.
 
 ## Source Cache
 
 The command-line pipeline retains source cutouts and SHA-256 hashes in `.tmp/atlas-cache/` across runs. Keys include source identity, detector, upstream processing revision and URL, field geometry, pixel scale, collection, and pipeline version. Overlapping wavelength groups with identical geometry can share a cutout; date ranges and display names do not invalidate cached pixels. Calibration, timestamps, quality, alignment, and registration are checked again when a cutout is processed.
 
-Every hit verifies the file size and content hash. Corrupt entries, missing hash files, and interrupted partial downloads are discarded and fetched again. A filesystem lock protects cache reads, writes, and eviction across local processes. Completed cutouts are copied into the current run's work directory before use. The cache retains at most 2 GiB of FITS data, evicting least recently used entries. Removing `.tmp/atlas-cache/` safely forces fresh downloads.
+Every hit verifies the file size and content hash. Corrupt entries, missing hash files, and interrupted partial downloads are discarded and fetched again. A filesystem lock protects cache reads, writes, and eviction across local processes. It uses `fcntl` on Linux and macOS and `msvcrt` byte-range locking on Windows, so the pipeline also runs natively on Windows. Completed cutouts are copied into the current run's work directory before use. The cache retains at most 2 GiB of FITS data, evicting least recently used entries. Removing `.tmp/atlas-cache/` safely forces fresh downloads.
 
 Discovery results are not cached: every run queries the complete date range so late releases and changed source revisions remain discoverable. Published and rejected assessments still skip processing through the database. Summaries include `cache_hits` and `cache_misses` for completed source-cutout acquisitions; unsuitable bands rejected before downloading pixels are counted as rejected assessments instead.
 
@@ -141,7 +191,7 @@ bunx tsc --noEmit
 bun run build
 ```
 
-Integration tests require migrated local services and reject remote endpoints. They use a temporary Postgres table and delete their S3 fixtures. Tests cover configuration/identity, late releases, overflow/error handling, retries, public S3 location validation, rotated local cutouts, calibration-table preservation, quality masks, native spectral WCS, common-grid alignment, registration thresholds, PNG transparency, persistent brightness/reference settings, reruns, upload/catalog failures, rejected replacements, locks, selection validation, paging, and compatible comparisons. Cache tests cover reuse across work directories, geometry/detector/revision/version invalidation, corruption, incomplete downloads, retry recovery, size limits, least recently used eviction, and source allowlist validation on hits. Database session tests cover Neon direct-host conversion, idle heartbeats, lock lifetime, and terminated sessions without reconnection.
+Integration tests require migrated local services and reject remote endpoints. They use a temporary Postgres table and delete their S3 fixtures. Tests cover configuration/identity, late releases, overflow/error handling, retries, public S3 location validation, rotated local cutouts, calibration-table preservation, quality masks, native spectral WCS, common-grid alignment, registration thresholds, PNG transparency, persistent brightness/reference settings, reruns, upload/catalog failures, rejected replacements, locks, selection validation, paging, and compatible comparisons. Cache tests cover reuse across work directories, geometry/detector/revision/version invalidation, corruption, incomplete downloads, retry recovery, size limits, least recently used eviction, and source allowlist validation on hits. Database session tests cover Neon direct-host conversion, idle heartbeats, lock lifetime, and terminated sessions without reconnection. Moving-object tests cover region configuration, JPL request and response handling, partial-coverage registration, deferral, routing, `--region`, and catch-up counts without network access.
 
 Run summaries report discovered, skipped, rejected, published, deferred, and failed counts. Discovery counts represent region/wavelength assignments; the run cap counts new region/source revisions, sharing downloads across overlapping groups. SIA wavelength filtering describes the whole detector, so many discovered products legitimately fail the center-wavelength check. Deferred products are assessed in later runs; known rejected revisions are skipped. A successful run can publish zero new observations, and the viewer requires two published times in one compatible group. Empty discovery and unsuitable products produce explicit successful summaries. Transient processing, discovery, or publication errors produce a nonzero exit status.
 

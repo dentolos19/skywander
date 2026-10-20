@@ -368,7 +368,13 @@ def run_atlas(config, connection, storage, directory, cache):
                 (
                     region["id"],
                     region["name"],
-                    Jsonb({"ra": region["ra"], "dec": region["dec"], "fov": 0.6}),
+                    Jsonb(
+                        {
+                            "ra": region["ra"],
+                            "dec": region["dec"],
+                            "fov": max(0.6, region["size_deg"] * 1.2),
+                        }
+                    ),
                     region["order"],
                 ),
             )

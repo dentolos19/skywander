@@ -35,6 +35,9 @@ The [specifications](specs.md) define the current scope and implementation. The 
 - Move the date slider through cumulative images that retain the latest valid pixel available by each cutoff.
 - Inspect source observation times, wavelengths, quality warnings, and provenance.
 - Share the exact comparison revision, camera, mode, and label visibility.
+- Follow a known asteroid across individual SPHEREx exposures in a moving-object region, with JPL-predicted positions labelled as predictions.
+
+Each team member may configure moving-object regions for objects SPHEREx imaged. The first region follows main-belt asteroid 29 Amphitrite during its August 5–11, 2026 QR3 visit. The pipeline publishes those frames and predictions; the map's moving-object controls are planned viewer work. See [ADR 0022](adr/0022-moving-object-regions.md).
 
 The web app runs on Cloudflare Workers. One GitHub Actions workflow has separate deployment and ingestion jobs. Python discovery and processing runs after every `main` push/manual deployment and through manual generation-only runs, with no scheduled trigger. Dependency downloads and verified source cutouts are cached across runs. Postgres stores the catalog. Private Neon buckets hold immutable FITS and HiPS assets: `atlas` for version-rooted atlas products and `main` for retained individual observations. Local validation has produced weekly comparisons at two wavelengths in a 3° northern atlas. Production rollout and the $20 monthly cost cap require separate verification.
 
@@ -68,7 +71,7 @@ The team still needs to:
 
 - Verify production publication and recovery using two completed weeks with real shared coverage.
 - Complete the two-minute user test and physical-device gesture checks.
-- Establish a defensible moving example if one is available.
+- Publish and present a defensible moving example. October 20 local validation found 29 Amphitrite at JPL-predicted positions in 12 SPHEREx frames; catalog publication and viewer presentation remain open.
 - Calibrate quality and registration thresholds on real examples, including artifacts that mimic change.
 - Measure GitHub Actions processing, database, and storage costs within the monthly cap.
 

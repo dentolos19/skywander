@@ -235,7 +235,7 @@ class PipelineTests(PipelineCase):
         other.mkdir()
         second = mpimg.imread(render_preview(image, [0, 10], other))
         np.testing.assert_array_equal(pixels, second)
-        self.assertEqual(brightness_scale([np.arange(100.0)]), [1.98, 97.02])
+        self.assertEqual(brightness_scale([np.arange(100.0)]), [0.99, 98.01])
 
     def test_complete_discovery_and_late_releases(self):
         row = {

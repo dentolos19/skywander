@@ -28,6 +28,7 @@ from database import (
 from discover import discover
 from inspect_fits import fetch_fits
 from logger import get_logger
+from moving_objects import process_moving_group
 from process import prepare, save_aligned
 from publish import download_reference, publish_products, storage_client
 from render_preview import brightness_scale, render_preview
@@ -58,7 +59,7 @@ def process_group(
             baseline = metadata["display_scale"]
             reference_path = directory / "reference.fits"
             download_reference(storage, reference["aligned_key"], reference_path)
-            with fits.open(reference_path) as hdul:
+            with fits.open(reference_path, memmap=False) as hdul:
                 reference_image = hdul["IMAGE"].data.copy()
             reference_id = str(reference["id"])
         accepted = []
@@ -205,7 +206,10 @@ def run(config, connection, storage, directory, cache_directory=None):
         group_directory = directory / key
         group_directory.mkdir()
         try:
-            process_group(
+            process = (
+                process_moving_group if region.get("moving_objects") else process_group
+            )
+            process(
                 connection,
                 storage,
                 region,
@@ -224,8 +228,21 @@ def run(config, connection, storage, directory, cache_directory=None):
     return counts
 
 
+def combine_counts(atlas, frames):
+    """Report moving-object frames beside atlas counts; both gate failure and catch-up."""
+    counts = {**atlas, **{f"frames_{key}": value for key, value in frames.items()}}
+    counts["failed"] += frames["failed"]
+    counts["deferred"] += frames["deferred"]
+    return counts
+
+
 def report(counts, directory):
-    processed = counts.get("assessed", counts["published"]) + counts["rejected"]
+    processed = (
+        counts.get("assessed", counts["published"])
+        + counts["rejected"]
+        + counts.get("frames_published", 0)
+        + counts.get("frames_rejected", 0)
+    )
     catchup = counts["failed"] == 0 and counts["deferred"] > 0 and processed > 0
     (directory / "atlas-summary.json").write_text(
         json.dumps(counts, indent=2, sort_keys=True) + "\n"
@@ -266,8 +283,21 @@ def main():
         action="store_true",
         help="Run the retained individual-observation pipeline",
     )
+    parser.add_argument(
+        "--region",
+        action="append",
+        help="Process only this configured region, without the atlas; repeat for more",
+    )
     args = parser.parse_args()
     config = load_config(args.config)
+    if args.region:
+        unknown = set(args.region) - {region["id"] for region in config["regions"]}
+        if unknown:
+            parser.error(f"Unknown region: {', '.join(sorted(unknown))}")
+        config = {
+            **config,
+            "regions": [r for r in config["regions"] if r["id"] in args.region],
+        }
     storage = storage_client()
     scratch = Path.cwd() / ".tmp"
     scratch.mkdir(exist_ok=True)
@@ -276,12 +306,28 @@ def main():
         keep_alive(connection),
         tempfile.TemporaryDirectory(prefix="atlas-", dir=scratch) as work,
     ):
-        if "atlas" in config and not args.observations:
+        if "atlas" in config and not args.observations and not args.region:
             from atlas_run import run_atlas
 
             counts = run_atlas(
                 config, connection, storage, Path(work), scratch / "atlas-cache"
             )
+            moving = [
+                region for region in config["regions"] if region.get("moving_objects")
+            ]
+            if moving:
+                frames = Path(work) / "moving-objects"
+                frames.mkdir()
+                counts = combine_counts(
+                    counts,
+                    run(
+                        {**config, "regions": moving},
+                        connection,
+                        storage,
+                        frames,
+                        scratch / "atlas-cache",
+                    ),
+                )
         else:
             counts = run(
                 config, connection, storage, Path(work), scratch / "atlas-cache"

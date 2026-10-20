@@ -14,8 +14,10 @@ from inspect_fits import QUALITY_BAD_MASK
 from wavelength import wavelength_at_position, wavelength_maps
 
 
-def prepare(path, region, wavelength):
-    with fits.open(path) as hdul:
+def prepare(
+    path, region, wavelength, coverage_min=COVERAGE_MIN, bad_mask=QUALITY_BAD_MASK
+):
+    with fits.open(path, memmap=False) as hdul:
         try:
             image = hdul["IMAGE"]
             flags = hdul["FLAGS"].data
@@ -45,7 +47,7 @@ def prepare(path, region, wavelength):
                     "Observation timestamp is outside the configured date range"
                 )
             missing = ~np.isfinite(data)
-            bad = (flags & QUALITY_BAD_MASK) != 0
+            bad = (flags & bad_mask) != 0
             missing_pct = float(missing.mean() * 100)
             bad_pct = float(bad.mean() * 100)
             if (missing | bad).mean() * 100 > QUALITY_LIMIT:
@@ -78,9 +80,9 @@ def prepare(path, region, wavelength):
             output_wcs, shape = make_output_wcs(region)
             aligned = align_image(data, source_wcs, output_wcs, shape)
             valid = np.isfinite(aligned)
-            if valid.mean() < COVERAGE_MIN:
+            if valid.mean() < coverage_min:
                 raise Rejected(
-                    f"Valid coverage {valid.mean():.1%} after masking and reprojection is below 90%"
+                    f"Valid coverage {valid.mean():.1%} after masking and reprojection is below {coverage_min:.0%}"
                 )
             aligned_wave = align_image(waves, source_wcs, output_wcs, shape)
             aligned_bandwidth = align_image(bandwidths, source_wcs, output_wcs, shape)
@@ -117,7 +119,8 @@ def prepare(path, region, wavelength):
             "wavelength_order": wavelength["order"],
             "wavelength_limits_um": [wavelength["min_um"], wavelength["max_um"]],
             "quality_limit_pct": QUALITY_LIMIT,
-            "common_coverage_min": COVERAGE_MIN,
+            "quality_bad_mask": bad_mask,
+            "common_coverage_min": coverage_min,
             "registration_limit_pixels": REGISTRATION_LIMIT,
         },
         "image": {

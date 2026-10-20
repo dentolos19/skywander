@@ -45,6 +45,25 @@ id = "0.931um"
 min_um = 0.9285
 max_um = 0.9335
 
+# Main-belt asteroid 29 Amphitrite (V ~10.9) crosses this field in QR3 exposures from August 5–11, 2026.
+[[regions]]
+id = "amphitrite"
+name = "Asteroid 29 Amphitrite"
+ra = 237.58
+dec = -27.57
+size_deg = 1.0
+pixel_scale_arcsec = 6.2
+collection = "spherex_qr3"
+start_date = 2026-08-05
+end_date = 2026-08-11
+moving_objects = true
+
+# Detector D1's linear variable filter reaches about 1.13 um at its long-wavelength edge.
+[[regions.wavelengths]]
+id = "0.75-1.15um"
+min_um = 0.75
+max_um = 1.15
+
 [atlas]
 id = "northern-atlas"
 name = "Northern Atlas"

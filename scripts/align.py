@@ -43,10 +43,10 @@ def align_image(data, source_wcs, output_wcs, shape):
     return aligned.astype(np.float32)
 
 
-def registration_offset(reference, image):
+def registration_offset(reference, image, coverage_min=COVERAGE_MIN):
     valid = np.isfinite(reference) & np.isfinite(image)
-    if valid.mean() < COVERAGE_MIN:
-        raise Rejected("Less than 90% common valid coverage")
+    if valid.mean() < coverage_min:
+        raise Rejected(f"Less than {coverage_min:.0%} common valid coverage")
     images = []
     for data in (reference, image):
         values = data[valid]

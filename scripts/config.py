@@ -13,6 +13,17 @@ PIPELINE_VERSION = "4"
 QUALITY_LIMIT = 10.0
 COVERAGE_MIN = 0.9
 REGISTRATION_LIMIT = 0.5
+WAVELENGTH_GROUP_LIMIT_UM = 0.005
+# Moving-object frames keep each whole exposure; D4, the widest detector band, spans 1.4 um.
+MOVING_WAVELENGTH_GROUP_LIMIT_UM = 1.5
+# SPHEREx sweeps across a moving-object region, so most exposures cover only part of it.
+MOVING_COVERAGE_MIN = 0.25
+# Registration compares a frame with sky already covered by earlier accepted frames.
+MOVING_OVERLAP_MIN = 0.1
+# OVERFLOW (1) marks >=5% nonlinearity in bright cores and OUTLIER (19) can mark a source absent
+# from the static sky; masking them removes the moving object itself.
+MOVING_RETAINED_FLAG_BITS = (1, 19)
+KNOWN_OBJECT_VMAG_LIMIT = 19.0
 
 
 def fingerprint(region, wavelength):
@@ -26,11 +37,20 @@ def fingerprint(region, wavelength):
         "coverage_min": COVERAGE_MIN,
         "registration_limit": REGISTRATION_LIMIT,
     }
-    return hashlib.sha256(
-        json.dumps(
-            [PIPELINE_VERSION, geometry, wavelength, rules], sort_keys=True
-        ).encode()
-    ).hexdigest()[:24]
+    identity = [PIPELINE_VERSION, geometry, wavelength, rules]
+    if region.get("moving_objects"):
+        # Moving-object frames use partial-coverage rules and include known-object predictions.
+        identity.append(
+            {
+                "coverage_min": MOVING_COVERAGE_MIN,
+                "overlap_min": MOVING_OVERLAP_MIN,
+                "retained_flag_bits": list(MOVING_RETAINED_FLAG_BITS),
+                "known_object_vmag_limit": KNOWN_OBJECT_VMAG_LIMIT,
+            }
+        )
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[
+        :24
+    ]
 
 
 def dataset_id(grid_id, product):
@@ -93,6 +113,12 @@ def load_config(path=None, now=None):
             raise ValueError("Output grid must be between 8 and 2048 pixels per side")
         if region.get("collection") not in ("spherex_qr3", "spherex_qr3_deep"):
             raise ValueError("Only SPHEREx QR3 collections are supported")
+        moving = region.get("moving_objects", False)
+        if type(moving) is not bool or (moving and region is config.get("atlas")):
+            raise ValueError("moving_objects must be a boolean on a region")
+        group_limit = (
+            MOVING_WAVELENGTH_GROUP_LIMIT_UM if moving else WAVELENGTH_GROUP_LIMIT_UM
+        )
         for key in ("start_date", "end_date"):
             value = region.get(key)
             if value is not None and type(value) is not date:
@@ -122,10 +148,10 @@ def load_config(path=None, now=None):
                 raise ValueError("Wavelength bounds must be finite numbers")
             if (
                 not 0.75 <= bounds[0] < bounds[1] <= 5.1
-                or bounds[1] - bounds[0] > 0.00500001
+                or bounds[1] - bounds[0] > group_limit + 1e-8
             ):
                 raise ValueError(
-                    "Wavelength groups must span at most 0.005 micrometers within 0.75–5.1"
+                    f"Wavelength groups in {region['id']} must span at most {group_limit} micrometers within 0.75–5.1"
                 )
             wavelength["grid_id"] = fingerprint(region, wavelength)
             wavelength["order"] = wavelength_order
