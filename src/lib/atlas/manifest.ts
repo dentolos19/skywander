@@ -3,9 +3,17 @@ import { Effect } from "effect";
 
 import type { Manifest } from "#/lib/manifest";
 
-import { getAtlasGroups, getAtlasManifest, getAtlasObservations, resolveGroup } from "./catalog.server";
+import {
+  getAtlasGroups,
+  getAtlasManifest,
+  getAtlasObservations,
+  getAtlasTrack,
+  getAtlasTracks,
+  resolveGroup,
+} from "./catalog.server";
 import { atlasRuntime } from "./runtime.server";
 import { parseSelection } from "./selection";
+import { parseTrackSelection, type Track, type TrackSummary } from "./track";
 import type { AtlasGroup, AtlasPage } from "./types";
 
 type ManifestResult = {
@@ -42,6 +50,35 @@ export const loadAtlasManifest = createServerFn({ method: "GET" })
         Effect.catchCause(() =>
           Effect.logError("Atlas manifest request failed.").pipe(
             Effect.as(unavailable("Observations are temporarily unavailable.")),
+          ),
+        ),
+      ),
+    ),
+  );
+
+type TrackResult = { track: Track | null; error: string | null; tracks: TrackSummary[] };
+
+export const loadAtlasTrack = createServerFn({ method: "GET" })
+  .validator(parseTrackSelection)
+  .handler(({ data }) =>
+    atlasRuntime.runPromise(
+      Effect.gen(function* () {
+        const tracks = yield* getAtlasTracks();
+        return yield* getAtlasTrack(data, tracks).pipe(
+          Effect.map((track): TrackResult => ({ track, error: null, tracks })),
+          Effect.catchTag("AtlasDataError", (error) => Effect.succeed({ track: null, error: error.message, tracks })),
+        );
+      }).pipe(
+        Effect.catchTag("AtlasDataError", (error) =>
+          Effect.succeed<TrackResult>({ track: null, error: error.message, tracks: [] }),
+        ),
+        Effect.catchCause(() =>
+          Effect.logError("Atlas track request failed.").pipe(
+            Effect.as<TrackResult>({
+              track: null,
+              error: "Moving-object frames are temporarily unavailable.",
+              tracks: [],
+            }),
           ),
         ),
       ),

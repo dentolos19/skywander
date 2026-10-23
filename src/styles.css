@@ -169,6 +169,180 @@
   background-position: center;
   background-size: 80px 80px;
 }
+/* Track frames fit the viewport so an object's whole path across the region stays visible. */
+.atlas-track .atlas-field {
+  width: min(100vw, 100svh);
+}
+.atlas-track-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.atlas-track-path {
+  fill: none;
+  stroke: #7dd3fc40;
+  stroke-width: 1px;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+[data-focused] > .atlas-track-path {
+  stroke: #7dd3fcb3;
+}
+.atlas-track-step {
+  fill: #7dd3fc59;
+}
+.atlas-track-ring {
+  fill: none;
+  stroke: #fbbf24;
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.atlas-track-ring[data-covered] {
+  stroke-dasharray: none;
+}
+.atlas-track-label {
+  fill: #fde68a;
+  stroke: #030816;
+  paint-order: stroke;
+  dominant-baseline: middle;
+}
+g:not([data-focused]) > .atlas-track-ring,
+g:not([data-focused]) > .atlas-track-label {
+  opacity: 0.6;
+}
+.atlas-track-timeline {
+  position: absolute;
+  z-index: 10;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+}
+.atlas-details .atlas-track-objects {
+  padding-left: 0;
+  list-style: none;
+  color: inherit;
+}
+.atlas-track-objects li {
+  padding: 10px;
+  border: 1px solid #263650;
+  border-radius: 10px;
+}
+.atlas-track-objects li[data-focused] {
+  border-color: #fbbf24;
+}
+.atlas-track-objects li > button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  text-align: left;
+}
+.atlas-track-objects li > button span,
+.atlas-track-objects p {
+  color: #a7b6cb;
+}
+.atlas-track-objects p {
+  margin: 6px 0;
+}
+.atlas-stage[data-identifying] {
+  cursor: crosshair;
+}
+/* Identification sits above the timeline below the header; it closes with Escape or its button. */
+.map-objects.atlas-track-identify {
+  z-index: 15;
+  top: 84px;
+  max-height: calc(100svh - 100px);
+}
+.atlas-cutout {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: #030816;
+  image-rendering: pixelated;
+}
+.atlas-track-filmstrip ol {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #263650 transparent;
+}
+.atlas-track-filmstrip button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 10px;
+  color: #a7b6cb;
+  white-space: nowrap;
+}
+.atlas-track-filmstrip button[aria-current="true"] {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+.atlas-track-filmstrip .atlas-cutout,
+.atlas-track-compare .atlas-cutout {
+  /* A ring at the tile center marks the predicted position without covering it. */
+  outline: 1px solid #263650;
+}
+.atlas-cutout-note {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #030816cc;
+  color: #fbbf24;
+}
+.atlas-track-compare {
+  margin: 8px 0;
+}
+.atlas-track-compare > div {
+  display: flex;
+  gap: 8px;
+}
+.atlas-track-compare > div > * {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: #a7b6cb;
+}
+.atlas-track-compare figcaption {
+  margin-top: 6px;
+  color: #a7b6cb;
+}
+.atlas-details h4 {
+  margin-top: 10px;
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .map-objects.atlas-track-identify {
+    top: 140px;
+    bottom: auto;
+    max-height: calc(100svh - 420px);
+  }
+}
+@media (min-width: 641px) {
+  .atlas-track-timeline[data-details] {
+    left: calc(50% - 163px);
+  }
+}
 .atlas-image-status {
   position: absolute;
   z-index: 5;

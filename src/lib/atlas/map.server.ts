@@ -4,6 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { query } from "#/lib/database/database.server";
 import { Timestamp } from "#/lib/manifest";
 
+import { getAtlasTracks } from "./catalog.server";
 import { AtlasDataError } from "./errors";
 import {
   BOOKMARKS,
@@ -40,7 +41,7 @@ const SnapshotRow = Schema.Struct({
 });
 
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
-  const [bookmarks, pairs, snapshots] = yield* Effect.all(
+  const [bookmarks, pairs, snapshots, tracks] = yield* Effect.all(
     [
       query(sql`SELECT id,name,position FROM atlas_bookmarks ORDER BY display_order,id`, Bookmark),
       query(
@@ -62,6 +63,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
             FROM atlas_snapshots s ORDER BY s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date,s.created_at DESC,s.id DESC`,
         SnapshotSummary,
       ),
+      getAtlasTracks(),
     ],
     { concurrency: "unbounded" },
   );
@@ -86,6 +88,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
     bookmarks: bookmarks.length ? bookmarks : BOOKMARKS,
     wavelengths: WAVELENGTHS,
     snapshots: snapshots.sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at)),
+    tracks,
     comparisons: neighboring.map((row) => ({
       id: row.id,
       freq: row.freq,

@@ -7,7 +7,9 @@ import {
   Grid2X2Icon,
   InfoIcon,
   LayersIcon,
+  LocateFixedIcon,
   MinusIcon,
+  OrbitIcon,
   PlusIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
@@ -29,7 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
-import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "#/components/ui/field";
 import {
   Popover,
   PopoverContent,
@@ -62,6 +64,7 @@ import {
 } from "#/lib/atlas/map";
 import { identifyObject, resolveObject, type AtlasObject } from "#/lib/atlas/objects";
 import { atlasSuggestions } from "#/lib/atlas/suggestions";
+import { pixelToWorld, Track, trackPaths, trackQuery } from "#/lib/atlas/track";
 
 function dateLabel(start: string) {
   return new Date(start).toLocaleDateString("en-US", {
@@ -79,6 +82,8 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const layers = useRef<Survey[]>([]);
   const layerNames = useRef<string[]>([]);
   const constellationLines = useRef<Overlay | null>(null);
+  const trackLines = useRef<Overlay | null>(null);
+  const trackMarkers = useRef<Catalog | null>(null);
   const camera = useRef<Camera>(initial);
   const frame = useRef<MapSnapshot | null>(null);
   const coverageVisible = useRef(false);
@@ -99,6 +104,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     wavelengths: WAVELENGTHS,
     comparisons: [],
     snapshots: [],
+    tracks: [],
   });
   const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
@@ -595,6 +601,94 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && ready ? 1 : 0));
   }, [ready, mode]);
+
+  // Moving-object regions and their predicted paths are places on the map in SPHEREx Analysis.
+  useEffect(() => {
+    const view = map.current,
+      api = library.current;
+    if (!initialized || !view || !api) return;
+    if (mode !== "spherex" || !catalog.tracks.length) {
+      trackLines.current?.hide();
+      trackMarkers.current?.hide();
+      return;
+    }
+    const cancel = Effect.runCallback(
+      Effect.forEach(
+        catalog.tracks,
+        (entry) => getJson(Track, `/api/sky/track?${trackQuery(entry)}`, "Moving-object tracks are unavailable."),
+        { concurrency: 2 },
+      ).pipe(
+        Effect.tap((tracks) =>
+          Effect.sync(() => {
+            if (!trackLines.current) {
+              trackLines.current = api.graphicOverlay({ name: "Moving Objects", color: "#fbbf24", lineWidth: 2 });
+              view.addOverlay(trackLines.current);
+            }
+            if (!trackMarkers.current) {
+              trackMarkers.current = api.catalog({
+                name: "Moving-Object Tracks",
+                color: "#fbbf24",
+                displayLabel: true,
+                labelColumn: "name",
+                labelColor: "#fde68a",
+                labelFont: "13px sans-serif",
+                shape: "circle",
+                sourceSize: 14,
+                onClick: (source: { data: { href: string } }) => {
+                  if (!identifying.current) window.location.assign(source.data.href);
+                },
+              });
+              view.addCatalog(trackMarkers.current);
+            }
+            const readOnly = <T extends { isInStroke(): boolean; select(): void }>(shape: T) => {
+              // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
+              shape.isInStroke = () => false;
+              shape.select = () => {};
+              return shape;
+            };
+            trackLines.current.removeAll();
+            trackMarkers.current.removeAll();
+            for (const track of tracks) {
+              const { width, height } = track.image;
+              const corners = [
+                [-0.5, -0.5],
+                [width - 0.5, -0.5],
+                [width - 0.5, height - 0.5],
+                [-0.5, height - 0.5],
+              ].map(([x, y]) => {
+                const corner = pixelToWorld(track.image, x, y);
+                return [corner.ra, corner.dec] as [number, number];
+              });
+              const paths = trackPaths(track.frames).filter((path) => path.points.length > 1);
+              trackLines.current.addFootprints([
+                readOnly(api.polygon(corners, { color: "#7dd3fc", lineWidth: 1, opacity: 0.6 })),
+                ...paths.map((path, index) =>
+                  readOnly(
+                    api.polyline(
+                      path.points.map((point) => [point.ra, point.dec]),
+                      { color: index ? "#7dd3fc" : "#fbbf24", lineWidth: index ? 1 : 2, opacity: 0.9 },
+                    ),
+                  ),
+                ),
+              ]);
+              const end = paths[0]?.points.at(-1) ?? track.region;
+              trackMarkers.current.addSources([
+                api.source(end.ra, end.dec, {
+                  name: `${track.region.name} · ${track.frames.length} exposures`,
+                  href: `/track?${trackQuery({ region: track.region.id ?? "", freq: track.freq, grid: track.grid })}`,
+                }),
+              ]);
+            }
+            trackLines.current.show();
+            trackMarkers.current.show();
+          }),
+        ),
+        // The reference map stays usable without track overlays.
+        Effect.catch(() => Effect.void),
+      ),
+    );
+    return () => cancel();
+  }, [mode, initialized, catalog.tracks]);
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
@@ -979,6 +1073,33 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     action: () => pickWavelength(value),
                   })),
                 )}
+                <Field>
+                  <FieldTitle>Moving Objects</FieldTitle>
+                  {catalog.tracks.map((entry) => (
+                    <ButtonGroup key={entry.grid} className="w-full">
+                      <Button variant="outline" className="min-w-0 flex-1 justify-start" asChild>
+                        <a href={`/track?${trackQuery(entry)}`}>
+                          <OrbitIcon />
+                          <span className="truncate">{entry.name}</span>
+                          <span className="text-muted-foreground ml-auto text-xs">{entry.count} frames</span>
+                        </a>
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Show ${entry.name} on the map`}
+                        onClick={() => fly({ ra: entry.ra, dec: entry.dec, fov: Math.min(180, entry.size_deg * 2.5) })}
+                      >
+                        <LocateFixedIcon />
+                      </Button>
+                    </ButtonGroup>
+                  ))}
+                  <FieldDescription>
+                    {catalog.tracks.length
+                      ? "Open a track to step through individual SPHEREx exposures with JPL-predicted positions, or show its region and predicted path on the map."
+                      : "No moving-object frames have been published yet."}
+                  </FieldDescription>
+                </Field>
               </FieldGroup>
             </PopoverContent>
           </Popover>

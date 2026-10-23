@@ -29,5 +29,6 @@ def render_preview(image, scale, directory):
     plt.imsave(path, rgba, origin="lower")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()[:24]
     output = directory / f"preview-{digest}.png"
-    path.rename(output)
+    # replace() overwrites an identical earlier render on Windows as well as POSIX.
+    path.replace(output)
     return output

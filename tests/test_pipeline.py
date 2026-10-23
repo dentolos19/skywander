@@ -231,6 +231,8 @@ class PipelineTests(PipelineCase):
         self.assertEqual(pixels[0, 0, 3], 0)
         self.assertEqual(pixels[1, 1, 0], 1)
         self.assertIn("preview-", path.name)
+        # A retry in the same work directory re-renders the same content-hashed file.
+        self.assertEqual(render_preview(image, [0, 10], self.directory), path)
         other = self.directory / "next"
         other.mkdir()
         second = mpimg.imread(render_preview(image, [0, 10], other))

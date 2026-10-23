@@ -4,6 +4,7 @@ import { DateTime, Effect, Predicate, Schema, SchemaGetter, SchemaParser } from 
 import { Pair, Timestamp } from "#/lib/manifest";
 
 import { parseSelection, Uuid } from "./selection";
+import { TrackSummary } from "./track";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 3.6 };
 export const BOOKMARKS = [
@@ -101,6 +102,7 @@ export const MapCatalog = Schema.Struct({
   wavelengths: Schema.mutable(Schema.Array(Schema.String)),
   comparisons: Schema.mutable(Schema.Array(ComparisonSummary)),
   snapshots: Schema.mutable(Schema.Array(SnapshotSummary)),
+  tracks: Schema.mutable(Schema.Array(TrackSummary)),
 });
 export type MapCatalog = typeof MapCatalog.Type;
 export const ComparisonMetadata = Schema.StructWithRest(

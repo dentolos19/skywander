@@ -68,6 +68,9 @@ A configured region with `moving_objects = true`. Each usable exposure becomes i
 **Known-object prediction**:
 A JPL Small-Body Identification API position for a known asteroid or comet at a frame's mid-exposure time, computed from SPHEREx's recorded position. A prediction is reference information, not a detection, and it does not create a candidate.
 
+**Track**:
+All published frames of one moving-object region and wavelength group, in exposure order, shown at `/track` with each known object's predicted positions joined into a path. Its changes view subtracts the median of the frames to make moving sources stand out; it is a visualization, not a detection. See [ADR 0023](docs/adr/0023-moving-object-track-viewer.md).
+
 **Known celestial object**:
 Reference catalog information from bundled labels or CDS/SIMBAD lookups. Identification, constellation figures, and Wikipedia descriptions do not establish a detection in SPHEREx imagery.
 

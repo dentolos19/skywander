@@ -112,6 +112,11 @@ export function AtlasMenu({
                 coverage initially spans the northern area around the North Ecliptic Pole.
               </p>
               <p>
+                Moving Objects, in the Analysis panel, steps through individual SPHEREx exposures of a known asteroid.
+                Rings mark positions predicted by NASA/JPL, and the changes view hides the stationary stars so moving
+                sources stand out.
+              </p>
+              <p>
                 These temporal composites are visualizations. They do not automatically detect motion or confirm new
                 astronomical objects. Open the info panel for observation times, wavelength measurements, and quality
                 details.

@@ -139,7 +139,7 @@ Processing differs from other observations as follows:
 - A frame needs at least 25% valid region coverage and the region center inside the exposure. SPHEREx sweeps across the field, so partial frames are normal; uncovered sky stays transparent.
 - Registration compares each frame with the combined coverage of earlier accepted frames. It needs at least 10% overlap and at most 0.5 pixels of residual shift. The widest exposure anchors a new region. A frame without enough overlap waits for later frames; if none bridge it, it is deferred to the next run rather than rejected.
 - Before upload, each frame asks the [JPL Small-Body Identification API](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) for known objects brighter than V 19 at the mid-exposure time, using SPHEREx's recorded geocentric position and velocity. Results are stored under `metadata.known_objects` with pixel positions on the frame and a `covered` flag that is false when the exposure did not observe that position. A JPL failure leaves the frame unpublished and retryable. One lookup took about 27 seconds during local validation.
-- Frames use the observation keys in bucket `main` and appear in `/api/sky/groups` and `/api/sky/observations`. Until the map gains moving-object controls, compare two frames with `/?region=<id>&freq=<group>&frameA=<uuid>&frameB=<uuid>`.
+- Frames use the observation keys in bucket `main` and appear in `/api/sky/groups` and `/api/sky/observations`. Open `/track?region=<id>` to step through every frame with its predictions, or reach it from **Moving Objects** in the map's SPHEREx Analysis panel. Explicit `/?region=<id>&freq=<group>&frameA=<uuid>&frameB=<uuid>` links still compare two frames. See [ADR 0023](../docs/adr/0023-moving-object-track-viewer.md).
 - Default runs report these frames as `frames_published`, `frames_rejected`, `frames_deferred`, and `frames_failed`. Failures and deferrals also count toward the run's `failed` and `deferred` totals, which control catch-up.
 
 Each frame stores its source cutout, aligned FITS, and preview. Measure a region's storage before adding many more.
@@ -203,6 +203,7 @@ Run summaries report discovered, skipped, rejected, published, deferred, and fai
 | `/api/sky/observations?region=…&freq=…&grid=…&cursor=…`      | Preferred revisions in pages of 50, with an opaque UUID cursor.                               |
 | `/api/sky/manifest?region=…&freq=…&grid=…&frameA=…&frameB=…` | Database-derived selected pair; rejects unpublished, incompatible, or same-time observations. |
 | `/api/sky/frames/<dataset-uuid>`                             | Looks up a published row and streams its preview through the authenticated S3 reader.         |
+| `/api/sky/track?region=…&freq=…&grid=…`                      | Up to 100 preferred moving-object frames in exposure order, each with its JPL predictions.    |
 
 For retained individual-observation links, the default group is the first configured group with two accepted observation times; its two newest distinct times form the initial pair. Groups with fewer than two observations show an unavailable state. Selectors retain exact dataset IDs in the URL. The viewer preserves blink, pan, zoom, timeline switching, and evidence details. Accepted comparisons use status `valid`; that status is not a motion result. The pipeline no longer uploads manifest JSON.
 

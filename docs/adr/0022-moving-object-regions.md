@@ -36,7 +36,7 @@ This reuses a catalog that already preserves per-exposure source files, aligned 
 
 ## Consequences
 
-- Moving-object frames appear in the existing observation catalog, so the explicit `frameA`/`frameB` viewer can compare two of them now. The map's moving-object views and API exposure of predictions are follow-up viewer work.
+- Moving-object frames appear in the existing observation catalog, so the explicit `frameA`/`frameB` viewer can compare two of them now. The map's moving-object views and API exposure of predictions are follow-up viewer work; [ADR 0023](0023-moving-object-track-viewer.md) adds them.
 - Each lookup took about 27 seconds during local validation, which adds to ingestion time. The 100-source cap applies separately to the atlas and to moving-object regions.
 - Each frame stores its source cutout, aligned image, and preview. Measure storage per region against the monthly budget before adding many regions.
 - Retained `OUTLIER` pixels can also show genuine artifacts, and `OVERFLOW` cores are mildly nonlinear. Frames are for visual tracking, not photometry.

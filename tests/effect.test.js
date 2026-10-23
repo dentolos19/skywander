@@ -42,7 +42,7 @@ test("a failed parallel catalog query interrupts its siblings and closes all con
   execute.mockRejectedValueOnce(new Error("private connection details"));
   execute.mockImplementationOnce(() => new Promise(() => {}));
   await expect(run(getMapCatalog())).rejects.toThrow("temporarily unavailable");
-  expect(end).toHaveBeenCalledTimes(3);
+  expect(end).toHaveBeenCalledTimes(4);
 });
 
 test("malformed database rows fail validation after the connection closes", async () => {

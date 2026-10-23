@@ -157,8 +157,10 @@ test("coverage follows TAN coordinates at wrapping longitudes and polar centers"
 });
 
 test("empty catalog still returns bookmarks and public API responses omit storage prefixes", async () => {
-  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
-  expect((await run(getMapCatalog())).bookmarks).toEqual(BOOKMARKS);
+  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+  const empty = await run(getMapCatalog());
+  expect(empty.bookmarks).toEqual(BOOKMARKS);
+  expect(empty.tracks).toEqual([]);
   execute.mockResolvedValueOnce([row]);
   const pair = await run(getMapComparison(id));
   expect(pair.layers).toEqual([`/api/sky/hips/${id}/a`, `/api/sky/hips/${id}/b`]);
@@ -176,10 +178,11 @@ test("catalog queries start together instead of waiting for bookmarks", async ()
         }),
     )
     .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([])
     .mockResolvedValueOnce([]);
   const pending = run(getMapCatalog());
   await Promise.resolve();
-  expect(execute).toHaveBeenCalledTimes(3);
+  expect(execute).toHaveBeenCalledTimes(4);
   release([]);
   expect((await pending).bookmarks).toEqual(BOOKMARKS);
 });
@@ -213,7 +216,11 @@ test("late weeks replace catalog bridges while immutable comparison links remain
   const bridge = make(start, endDate, "1"),
     first = make(start, middle, "2"),
     second = make(middle, endDate, "3");
-  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([bridge, first, second]).mockResolvedValueOnce([]);
+  execute
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([bridge, first, second])
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([]);
   const catalog = await run(getMapCatalog());
   expect(catalog.comparisons).toHaveLength(2);
   expect(catalog.comparisons.map((pair) => pair.id)).not.toContain(bridge.id);
@@ -276,4 +283,21 @@ test("snapshot assets require publication and never expose storage keys", async 
   await expect(run(getSnapshotResource(id, "../aligned.fits"))).rejects.toThrow("Invalid map resource");
   execute.mockResolvedValueOnce([]);
   await expect(run(getMapSnapshot(id))).rejects.toThrow("not available");
+});
+
+test("catalog lists moving-object tracks for the analysis panel", async () => {
+  const track = {
+    region: "amphitrite",
+    name: "Asteroid 29 Amphitrite",
+    freq: "0.75-1.15um",
+    grid: "grid",
+    count: 17,
+    first_observed_at: "2026-08-05T01:00:00.000000Z",
+    last_observed_at: "2026-08-11T01:00:00.000000Z",
+    ra: 237.58,
+    dec: -27.57,
+    size_deg: 1,
+  };
+  execute.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([track]);
+  expect((await run(getMapCatalog())).tracks).toEqual([track]);
 });

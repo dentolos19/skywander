@@ -35,7 +35,7 @@ declare module "aladin-lite" {
     aladin(element: HTMLElement, options: Record<string, unknown>): Aladin;
     imageHiPS(url: string, options?: Record<string, unknown>): Survey;
     graphicOverlay(options: Record<string, unknown>): Overlay;
-    polygon(points: [number, number][]): { isInStroke(): boolean; select(): void };
+    polygon(points: [number, number][], options?: Record<string, unknown>): { isInStroke(): boolean; select(): void };
     polyline(points: [number, number][], options?: Record<string, unknown>): { isInStroke(): boolean; select(): void };
     catalog(options: Record<string, unknown>): Catalog;
     source(ra: number, dec: number, data?: Record<string, unknown>): unknown;

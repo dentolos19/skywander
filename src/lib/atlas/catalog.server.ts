@@ -7,6 +7,7 @@ import { Timestamp, type Manifest } from "#/lib/manifest";
 import { AtlasDataError } from "./errors";
 import { parseAtlasManifest } from "./manifest.server";
 import { Uuid } from "./selection";
+import { KnownObjects, MAX_TRACK_FRAMES, Track, TrackSummary, type TrackFrame, type TrackSelection } from "./track";
 import { AtlasGroup, AtlasMetadata, type AtlasPage, type AtlasSelection } from "./types";
 
 const CatalogRow = Schema.Struct({
@@ -209,4 +210,130 @@ export const getAtlasPreview = Effect.fn("getAtlasPreview")(function* (id: strin
   if (!row || !row.preview_key.startsWith(`sky/`) || row.preview_key.split("/").includes(".."))
     return yield* new AtlasDataError({ message: "This observation was not found.", status: 404 });
   return row.preview_key;
+});
+
+const TrackRow = Schema.Struct({
+  ...CatalogRow.fields,
+  metadata: Schema.StructWithRest(
+    Schema.Struct({
+      ...AtlasMetadata.schema.fields,
+      quality: Schema.StructWithRest(
+        Schema.Struct({
+          ...AtlasMetadata.schema.fields.quality.schema.fields,
+          valid_fraction: Schema.Finite,
+          registration_offset_pixels: Schema.optional(Schema.Finite),
+        }),
+        [Schema.Record(Schema.String, Schema.Unknown)],
+      ),
+      known_objects: KnownObjects,
+    }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+});
+type TrackRow = typeof TrackRow.Type;
+
+// Only moving-object frames carry JPL predictions, so they identify track groups.
+export const getAtlasTracks = Effect.fn("getAtlasTracks")(function* (): Effect.fn.Return<
+  TrackSummary[],
+  AtlasDataError,
+  Database
+> {
+  const rows = yield* query(
+    sql`
+    WITH preferred AS (
+      SELECT DISTINCT ON (region_id, freq, grid_id, source_id) * FROM atlas_observations
+      WHERE status = 'published' AND metadata->'known_objects' IS NOT NULL
+      ORDER BY region_id, freq, grid_id, source_id, processing_order DESC, created_at DESC, id DESC
+    )
+    SELECT region_id as region, freq, grid_id as grid, min(metadata->'region'->>'name') as name, count(*)::int as count,
+           to_char(min(observed_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as first_observed_at,
+           to_char(max(observed_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as last_observed_at,
+           min((metadata->'region'->>'ra')::float8) as ra, min((metadata->'region'->>'dec')::float8) as dec,
+           min((metadata->'region'->>'size_deg')::float8) as size_deg
+    FROM preferred GROUP BY region_id, freq, grid_id
+    ORDER BY min((metadata->'region'->>'order')::int), region_id,
+             min(COALESCE((metadata->'processing'->>'wavelength_order')::int, 0)), freq, max(created_at) DESC, grid_id
+  `,
+    TrackSummary,
+  );
+  return Array.from(rows);
+});
+
+const calibration = (row: TrackRow) =>
+  JSON.stringify([row.metadata.image, row.metadata.display_scale, row.metadata.quality.reference_id]);
+
+export const getAtlasTrack = Effect.fn("getAtlasTrack")(function* (
+  selection: TrackSelection = {},
+  suppliedTracks?: TrackSummary[],
+): Effect.fn.Return<Track, AtlasDataError, Database> {
+  const summary = (suppliedTracks || (yield* getAtlasTracks())).find(
+    (entry) =>
+      (!selection.region || entry.region === selection.region) &&
+      (!selection.freq || entry.freq === selection.freq) &&
+      (!selection.grid || entry.grid === selection.grid),
+  );
+  if (!summary)
+    return yield* new AtlasDataError({
+      message: "No moving-object frames have been published for this region and wavelength.",
+      status: 404,
+    });
+  const rows = Array.from(
+    yield* query(
+      sql`
+      WITH preferred AS (
+        SELECT DISTINCT ON (source_id) * FROM atlas_observations WHERE status = 'published'
+        AND region_id = ${summary.region} AND freq = ${summary.freq} AND grid_id = ${summary.grid}
+        AND metadata->'known_objects' IS NOT NULL
+        ORDER BY source_id, processing_order DESC, created_at DESC, id DESC
+      )
+      SELECT ${observationColumns} FROM preferred ORDER BY observed_at, id LIMIT ${MAX_TRACK_FRAMES + 1}
+    `,
+      TrackRow,
+    ),
+  );
+  if (!rows.length)
+    return yield* new AtlasDataError({
+      message: "No moving-object frames have been published for this region and wavelength.",
+      status: 404,
+    });
+  const warnings: string[] = [];
+  if (rows.length > MAX_TRACK_FRAMES) {
+    rows.length = MAX_TRACK_FRAMES;
+    warnings.push(`Showing the first ${MAX_TRACK_FRAMES} frames of this region.`);
+  }
+  // Frames share one grid, brightness scale, and registration anchor; keep the majority if a revision differs.
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(calibration(row), (counts.get(calibration(row)) ?? 0) + 1);
+  const shared = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  const frames = rows.filter((row) => calibration(row) === shared);
+  if (frames.length < rows.length)
+    warnings.push(`${rows.length - frames.length} frames use a different calibration and are hidden.`);
+  const [anchor] = frames;
+  return yield* Schema.decodeUnknownEffect(Track)({
+    version: "1",
+    region: anchor.metadata.region,
+    freq: summary.freq,
+    grid: summary.grid,
+    image: anchor.metadata.image,
+    display_scale: anchor.metadata.display_scale,
+    source: anchor.metadata.known_objects.source,
+    vmag_limit: anchor.metadata.known_objects.vmag_limit,
+    frames: frames.map((row): TrackFrame => ({
+      id: row.id,
+      source_id: row.sourceId,
+      obs_date: row.observedAt,
+      predicted_at: row.metadata.known_objects.predicted_at,
+      observer: row.metadata.known_objects.observer,
+      wavelength_um: row.metadata.wavelength_um,
+      bandwidth_um: row.metadata.bandwidth_um,
+      release_version: row.processingVersion,
+      preview_url: `/api/sky/frames/${row.id}`,
+      source_url: row.sourceUrl,
+      valid_fraction: row.metadata.quality.valid_fraction,
+      registration_offset_pixels: row.metadata.quality.registration_offset_pixels ?? null,
+      quality_flags: row.metadata.warnings,
+      known_objects: row.metadata.known_objects.objects,
+    })),
+    warnings,
+  }).pipe(Effect.mapError(() => new AtlasDataError({ message: "The moving-object catalog is invalid.", status: 502 })));
 });
