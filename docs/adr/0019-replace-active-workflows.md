@@ -1,6 +1,6 @@
 # 0019: Replace active workflow runs with newer runs
 
-Status: Accepted. The concurrency group scope is superseded by [0021](0021-branch-workflow-concurrency.md); cancellation and the generation-only input contract remain accepted.
+Status: Accepted for active cancellation and publication safeguards. The concurrency group scope is superseded by [0021](0021-branch-workflow-concurrency.md); the generation-only input contract is superseded by [0023](0023-separate-generation-workflow.md).
 Date: 2026-10-17
 Supersedes: Active-run preservation and the old generation-only input contract in [0015](0015-combined-release-workflow.md). Event triggers and dependency caches from [0018](0018-event-driven-ingestion.md) remain.
 
@@ -25,6 +25,6 @@ New work can interrupt deployment or ingestion. Interrupted uploads may leave un
 ## References
 
 - [Workflow](../../.github/workflows/deploy.yml).
-- [Release specification](../specs.md#combined-release-workflow).
+- [Release specification](../specs.md#deployment-and-generation-workflows).
 - [Operations and CLI examples](../../scripts/README.md#automation-and-rollout).
 - [Workflow checks](../../tests/test_workflow.py).

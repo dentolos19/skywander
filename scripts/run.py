@@ -24,6 +24,7 @@ from database import (
     keep_alive,
     reference_row,
     save_row,
+    waiting_ids,
 )
 from discover import discover
 from inspect_fits import fetch_fits
@@ -162,12 +163,19 @@ def run(config, connection, storage, directory, cache_directory=None):
         for wavelength in region["wavelengths"]:
             try:
                 known = existing_ids(connection, wavelength["grid_id"])
+                waiting = (
+                    waiting_ids(connection, wavelength["grid_id"])
+                    if region.get("moving_objects")
+                    else set()
+                )
                 products = discover(region, wavelength)
                 counts["discovered"] += len(products)
                 for product in products:
                     product["id"] = dataset_id(wavelength["grid_id"], product)
                     if product["id"] in known:
                         counts["skipped"] += 1
+                    elif product["id"] in waiting:
+                        counts["deferred"] += 1
                     else:
                         pending.append((region, wavelength, product))
             except Exception as error:  # noqa: BLE001
@@ -242,6 +250,8 @@ def report(counts, directory):
         + counts["rejected"]
         + counts.get("frames_published", 0)
         + counts.get("frames_rejected", 0)
+        + counts.get("waiting", 0)
+        + counts.get("frames_waiting", 0)
     )
     catchup = counts["failed"] == 0 and counts["deferred"] > 0 and processed > 0
     (directory / "atlas-summary.json").write_text(

@@ -41,11 +41,14 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0012](0012-workflow-timeouts.md)                     | Workflow timeouts omitted; replaces the custom limit in 0011.                                   |
 | [0013](0013-dedicated-atlas-bucket.md)                | Dedicated private Neon atlas bucket; fallback superseded by 0016.                               |
 | [0014](0014-atlas-table-names.md)                     | Atlas catalog table names with a data-preserving rename migration.                              |
-| [0015](0015-combined-release-workflow.md)             | Combined deployment/ingestion workflow and CI-safe local services.                              |
+| [0015](0015-combined-release-workflow.md)             | CI-safe local services; combined workflow superseded by 0023.                                    |
 | [0016](0016-strict-storage-buckets.md)                | Strict bucket routing following the requested remote data reset.                                |
 | [0017](0017-root-atlas-keys.md) | Atlas version directories at the bucket root, with existing objects and references moved together. |
 | [0018](0018-event-driven-ingestion.md) | Push/manual ingestion without a schedule, retaining catch-up and reusable caches. |
-| [0019](0019-replace-active-workflows.md) | Generation-only dispatch with `generate=true` and cancellation of active workflow runs. |
+| [0019](0019-replace-active-workflows.md) | Active workflow cancellation; generation-only input superseded by 0023. |
 | [0020](0020-latest-valid-atlas-snapshots.md) | Latest-valid-pixel atlas snapshots and a daily timeline slider, integrated from the image-pipeline branch. |
 | [0021](0021-branch-workflow-concurrency.md) | Workflow-and-branch concurrency with cancellation of active runs in the same branch. |
 | [0022](0022-moving-object-regions.md) | Opt-in moving-object regions with partial exposure frames and JPL known-object predictions. |
+| [0023](0023-separate-generation-workflow.md) | Independent deployment and generation workflows with generation-only catch-up. |
+| [0024](0024-anchor-relative-registration.md) | Anchor-relative moving-object coverage and comparison evidence. |
+| [0025](0025-moving-frame-retries.md) | Persistent coverage-dependent retries that preserve capped ingestion progress. |

@@ -5,11 +5,12 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from align import Rejected, registration_offset
+from align import Rejected, make_output_wcs, registration_offset, shift_image
 from astropy.io import fits
 from cache import fetch_cached_fits
 from config import MOVING_COVERAGE_MIN, MOVING_OVERLAP_MIN, MOVING_RETAINED_FLAG_BITS
 from database import (
+    defer_frame,
     existing_ids,
     group_lock,
     published_frames,
@@ -76,6 +77,7 @@ def process_moving_group(
         root = reference_row(connection, grid_id)
         baseline = root["metadata"]["display_scale"] if root else None
         reference_id = str(root["id"]) if root else None
+        wcs, _ = make_output_wcs(region)
         # One exposure rarely overlaps every other one, so register against all accepted coverage.
         covered = None
         for index, row in enumerate(published_frames(connection, grid_id)):
@@ -83,7 +85,10 @@ def process_moving_group(
             download_reference(storage, row["aligned_key"], path)
             with fits.open(path, memmap=False) as hdul:
                 covered = extend_coverage(
-                    covered, hdul["IMAGE"].data.astype(np.float32)
+                    covered,
+                    shift_image(
+                        hdul["IMAGE"].data.astype(np.float32), wcs, row["shift"]
+                    ),
                 )
             path.unlink()
         prepared_frames = []
@@ -141,11 +146,14 @@ def process_moving_group(
                     reject(product, error)
                     continue
                 reference_id = reference_id or product["id"]
-                covered = extend_coverage(covered, image)
+                # Reference pixels share the anchor's coordinates; published arrays stay on their WCS grid.
+                covered = extend_coverage(
+                    covered, shift_image(image, wcs, offset["shift"])
+                )
                 quality = prepared["metadata"]["quality"]
                 quality["registration_offset_pixels"] = offset["pixels"]
                 quality["registration_shift_pixels"] = offset["shift"]
-                quality["registration_reference"] = "accepted-coverage"
+                quality["registration_reference"] = "anchor-coverage"
                 quality["reference_id"] = reference_id
                 prepared["metadata"]["warnings"] += [
                     f"This exposure covers {quality['valid_fraction']:.0%} of the region; uncovered sky is transparent.",
@@ -157,6 +165,8 @@ def process_moving_group(
             waiting = remaining
         for product, *_ in waiting:
             # Later exposures may bridge this frame to accepted coverage.
+            defer_frame(connection, grid_id, product["id"])
+            counts["waiting"] = counts.get("waiting", 0) + 1
             counts["deferred"] += 1
             logger.info("Deferred %s: no overlap with accepted coverage", product["id"])
         if not accepted:

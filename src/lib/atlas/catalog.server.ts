@@ -149,6 +149,11 @@ export const getAtlasManifest = Effect.fn("getAtlasManifest")(function* (
     });
   }
   const [a, b] = rows.map((row) => row.metadata);
+  if ([a, b].some((metadata) => metadata.quality.registration_reference === "accepted-coverage"))
+    return yield* new AtlasDataError({
+      message: "These moving-object observations need reprocessing before their alignment can be verified.",
+      status: 400,
+    });
   if (
     JSON.stringify(a.image) !== JSON.stringify(b.image) ||
     JSON.stringify(a.display_scale) !== JSON.stringify(b.display_scale) ||

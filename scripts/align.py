@@ -65,3 +65,11 @@ def registration_offset(reference, image, coverage_min=COVERAGE_MIN):
             f"Residual registration {offset:.2f} pixels exceeds {REGISTRATION_LIMIT}"
         )
     return {"pixels": offset, "shift": shift.tolist()}
+
+
+def shift_image(data: np.ndarray, wcs: WCS, shift: list[float]) -> np.ndarray:
+    if not any(shift):
+        return data
+    source = wcs.deepcopy()
+    source.wcs.crpix -= np.asarray(shift)[::-1]
+    return align_image(data, source, wcs, data.shape)

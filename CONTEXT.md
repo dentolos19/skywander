@@ -48,7 +48,7 @@ One execution of discovery, source assessment, calibration, rendering, and publi
 **Catch-up**:
 Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a published map; check snapshot readiness separately.
 
-`deploy.yml` has separate deployment and ingestion jobs. Every `main` push and manual release deploys first, then ingests. Manual `generate=true` runs only ingest; there is no scheduled trigger. Both jobs reuse Bun and uv dependency caches, and ingestion restores/saves the verified source cache before catch-up. Catch-up selects generation-only runs. The workflow-name concurrency group cancels active runs when newer runs start; its default queue can replace older pending runs. Local Justfile commands start required services; `CI=true` skips Compose.
+`deploy.yml` deploys and migrates; `generate.yml` independently migrates and ingests. Both run on `main` pushes or their own manual dispatch, with no schedule or manual inputs. Both reuse Bun and uv dependency caches, and generation restores/saves the verified source cache before dispatching catch-up to `generate.yml` on the same branch. Runs use separate workflow-and-branch concurrency groups with active cancellation, so generation and deployment do not cancel one another. The default queue can replace older pending runs in each group. Both workflows still share Production resources. Local Justfile commands start required services; `CI=true` skips Compose. See [ADR 0023](docs/adr/0023-separate-generation-workflow.md).
 
 **Cutout**:
 A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.
@@ -64,6 +64,8 @@ An observation or comparison patch that passes the applicable calibration, wavel
 
 **Moving-object region**:
 A configured region with `moving_objects = true`. Each usable exposure becomes its own frame, which may cover only part of the region, so known asteroids and comets can be followed between exposure times. Default runs process these regions after the atlas. See [ADR 0022](docs/adr/0022-moving-object-regions.md).
+
+Moving-object registration evidence shares one anchor ([ADR 0024](docs/adr/0024-anchor-relative-registration.md)). Frames waiting for more overlap have coverage-dependent retry records in `atlas_frame_retries`, so later bridging exposures can enter capped runs ([ADR 0025](docs/adr/0025-moving-frame-retries.md)).
 
 **Known-object prediction**:
 A JPL Small-Body Identification API position for a known asteroid or comet at a frame's mid-exposure time, computed from SPHEREx's recorded position. A prediction is reference information, not a detection, and it does not create a candidate.

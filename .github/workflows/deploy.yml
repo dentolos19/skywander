@@ -4,14 +4,7 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      generate:
-        description: Generate Only
-        default: false
-        required: false
-        type: boolean
 permissions:
-  actions: write
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
@@ -19,7 +12,6 @@ concurrency:
 jobs:
   deploy:
     name: Deploy Worker
-    if: ${{ !inputs.generate }}
     environment: Production
     runs-on: ubuntu-latest
     env:
@@ -62,73 +54,3 @@ jobs:
 
       - name: Migrate Database
         run: just migrate
-
-  generate:
-    name: Generate Atlas
-    needs: deploy
-    if: ${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
-    environment: Production
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
-      AWS_REGION: ${{ secrets.AWS_REGION }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Cache Bun Dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          enable-cache: true
-
-      - name: Setup Just
-        uses: extractions/setup-just@v4
-
-      - name: Install Dependencies
-        run: just install
-
-      - name: Migrate Database
-        run: just migrate
-
-      - name: Restore Cutouts
-        id: source-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .tmp/atlas-cache/*.fits
-            .tmp/atlas-cache/*.sha256
-          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: atlas-cutouts-v1-${{ runner.os }}-
-
-      - name: Run Pipeline
-        id: pipeline
-        run: uv run --locked python scripts/run.py
-
-      - name: Save Cutouts
-        if: always() && !cancelled() && steps.source-cache.outcome == 'success'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            .tmp/atlas-cache/*.fits
-            .tmp/atlas-cache/*.sha256
-          key: ${{ steps.source-cache.outputs.cache-primary-key }}
-
-      - name: Continue Catch-Up
-        if: success() && steps.pipeline.outputs.catchup == 'true'
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true

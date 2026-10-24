@@ -57,6 +57,16 @@ export const atlasSources = pgTable(
   (table) => [uniqueIndex("atlas_source_revision_idx").on(table.atlasVersion, table.sourceId, table.processingVersion)],
 );
 
+export const atlasFrameRetries = pgTable(
+  "atlas_frame_retries",
+  {
+    id: uuid().primaryKey(),
+    gridId: text("grid_id").notNull(),
+    coverageCount: bigint("coverage_count", { mode: "number" }).notNull(),
+  },
+  (table) => [index("atlas_frame_retries_grid_idx").on(table.gridId)],
+);
+
 export const atlasMosaic = pgTable(
   "atlas_mosaics",
   {

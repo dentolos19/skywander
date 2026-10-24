@@ -1,6 +1,7 @@
 # 0021: Group workflow runs by branch
 
 Status: Accepted. Hosted behavior is unverified.
+Workflow amendment: [0023](0023-separate-generation-workflow.md) applies the same grouping to independent deployment and generation workflows, replacing the generation-only input contract.
 Date: 2026-10-17
 Supersedes: The workflow-only group scope in [0019](0019-replace-active-workflows.md).
 
@@ -23,5 +24,5 @@ Branches can run concurrently while targeting the same Production resources. A c
 ## References
 
 - [Release specification](../specs.md#automatic-ingestion-catch-up).
-- [Workflow](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py).
+- [Deployment](../../.github/workflows/deploy.yml), [generation](../../.github/workflows/generate.yml), and [tests](../../tests/test_workflow.py).
 - [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

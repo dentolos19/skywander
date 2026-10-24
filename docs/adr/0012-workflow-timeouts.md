@@ -22,6 +22,6 @@ The job can run beyond its former custom limit, consuming more runner time. Plat
 
 ## References
 
-- [Combined release workflow](../../.github/workflows/deploy.yml).
+- [Deployment](../../.github/workflows/deploy.yml) and [generation](../../.github/workflows/generate.yml).
 - [Catch-up specification](../specs.md#automatic-ingestion-catch-up).
 - [Workflow tests](../../tests/test_workflow.py).

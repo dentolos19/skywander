@@ -24,7 +24,7 @@ Archive updates appear after the next push or manual run, rather than on a timer
 
 ## References
 
-- [Workflow specification](../specs.md#combined-release-workflow).
+- [Workflow specification](../specs.md#deployment-and-generation-workflows).
 - [Pipeline cache operations](../../scripts/README.md#source-cache).
 - [Workflow tests](../../tests/test_workflow.py) and [source cache tests](../../tests/test_cache.py).
 - [GitHub cache action examples](https://github.com/actions/cache/blob/main/examples.md#bun).

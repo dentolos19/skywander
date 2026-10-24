@@ -2,8 +2,8 @@
 
 Status: Accepted. Automatic continuation and comparisons at both wavelengths verified in Production on 2026-10-12. The custom job timeout is superseded by [ADR 0012](0012-workflow-timeouts.md); the other decisions remain accepted.
 Date: 2026-10-12
-Current input and cancellation policy: [ADR 0019](0019-replace-active-workflows.md).
-Workflow amendment: [ADR 0015](0015-combined-release-workflow.md) moves continuation to `deploy.yml` with a pipeline-only input and a separate ingestion job.
+Current workflow and dispatch policy: [ADR 0023](0023-separate-generation-workflow.md). Cancellation follows [ADR 0019](0019-replace-active-workflows.md), with group scope from [ADR 0021](0021-branch-workflow-concurrency.md).
+Workflow history: [ADR 0015](0015-combined-release-workflow.md) moved continuation to `deploy.yml`; [ADR 0023](0023-separate-generation-workflow.md) replaces that target with independent `generate.yml` dispatch without inputs.
 Supersedes: None. Extends the ingestion operations for [ADR 0008](0008-weekly-sky-map.md).
 
 ## Context
@@ -36,6 +36,6 @@ Failure or cancellation stops continuation; a new manual run resumes from commit
 
 - [Catch-up implementation and checks](../specs.md#automatic-ingestion-catch-up).
 - [Pipeline operations](../../scripts/README.md#automation-and-rollout).
-- [Current workflow](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py).
+- [Current workflow](../../.github/workflows/generate.yml) and [tests](../../tests/test_workflow.py).
 - [Session ownership](0010-session-bound-pipeline-publication.md).
 - [GitHub workflow triggering](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).

@@ -3,6 +3,8 @@
 Status: Accepted. Implemented and validated locally against real SPHEREx and JPL data; database/storage publication and production rollout are unverified.
 Date: 2026-10-20
 Supersedes: None. Extends the retained observation catalog in [0007](0007-automated-sky-catalog.md) and keeps the detection policy in [0001](0001-no-automated-detection-for-october.md).
+Registration amendment: [0024](0024-anchor-relative-registration.md) supersedes the evolving registration reference with anchor-relative coverage.
+Retry amendment: [0025](0025-moving-frame-retries.md) supersedes unrecorded cross-run deferral with coverage-dependent retry records.
 
 ## Context
 

@@ -1,5 +1,6 @@
 """Moving-object regions and JPL known small-body predictions."""
 
+import copy
 import math
 import os
 import shutil
@@ -46,6 +47,7 @@ from moving_objects import (
 )
 from process import prepare
 from run import combine_counts, main, process_group, report, run
+from scipy.ndimage import gaussian_filter, shift
 
 FIELDS = [
     "Object name",
@@ -399,7 +401,7 @@ class MovingObjectRunTests(unittest.TestCase):
                 hdul["IMAGE"].header["CRPIX1"] += crpix_error
         return path
 
-    def process(self, frames, predict=None, save=None, published=()):
+    def process(self, frames, predict=None, save=None, published=(), root=None):
         """Run the moving-object group with synthetic frames keyed by observation ID."""
         counts = dict.fromkeys(
             ("skipped", "rejected", "published", "failed", "deferred"), 0
@@ -418,7 +420,7 @@ class MovingObjectRunTests(unittest.TestCase):
         with (
             patch("moving_objects.group_lock"),
             patch("moving_objects.existing_ids", return_value=set()),
-            patch("moving_objects.reference_row", return_value=None),
+            patch("moving_objects.reference_row", return_value=root),
             patch("moving_objects.published_frames", return_value=list(published)),
             patch(
                 "moving_objects.fetch_fits",
@@ -546,7 +548,7 @@ class MovingObjectRunTests(unittest.TestCase):
                 self.assertGreaterEqual(quality["valid_fraction"], MOVING_COVERAGE_MIN)
                 self.assertLess(quality["valid_fraction"], 0.9)
                 self.assertLess(quality["registration_offset_pixels"], 0.5)
-                self.assertEqual(quality["registration_reference"], "accepted-coverage")
+                self.assertEqual(quality["registration_reference"], "anchor-coverage")
                 self.assertEqual(
                     quality["reference_id"],
                     published["west"]["quality"]["reference_id"],
@@ -579,6 +581,152 @@ class MovingObjectRunTests(unittest.TestCase):
         self.assertEqual(
             (counts["published"], counts["rejected"], counts["deferred"]), (1, 2, 1)
         )
+
+    def test_registration_drift_cannot_accumulate_through_a_bridge(self):
+        self.region["size_deg"] = 256 / 600
+        path = make_fits(self.directory / "scene.fits", self.region)
+        base = prepare(path, self.region, self.wavelength)
+        scene = gaussian_filter(np.random.default_rng(42).normal(size=(256, 256)), 1.5)
+        images = [scene.copy(), shift(scene, (0, 0.4)), shift(scene, (0, 0.8))]
+        images[0][:, 132:] = np.nan
+        images[1][:, :100] = np.nan
+        images[1][:, 210:] = np.nan
+        images[2][:, :124] = np.nan
+        prepared = []
+        for image in images:
+            frame = copy.deepcopy(base)
+            frame["image"] = image
+            frame["metadata"]["quality"]["valid_fraction"] = float(
+                np.isfinite(image).mean()
+            )
+            prepared.append(frame)
+        with patch("moving_objects.prepare", side_effect=prepared):
+            counts, _, saved = self.process(
+                dict.fromkeys(("anchor", "bridge", "drift"), path)
+            )
+        self.assertEqual((counts["published"], counts["rejected"]), (2, 1))
+        rejected = [
+            kwargs["rejection"] for _, _, kwargs in saved if kwargs.get("rejection")
+        ]
+        self.assertRegex(rejected[0], "Residual registration")
+
+        # A rerun must build the same anchor-relative reference from stored frames.
+        root = {"id": "anchor", "metadata": {"display_scale": [0, 100]}}
+        rows = [
+            {"aligned_key": "anchor", "shift": [0, 0]},
+            {"aligned_key": "bridge", "shift": [0, -0.3]},
+        ]
+
+        def download(_storage, key, destination):
+            fits.HDUList(
+                [
+                    fits.PrimaryHDU(),
+                    fits.ImageHDU(images[key == "bridge"], name="IMAGE"),
+                ]
+            ).writeto(destination)
+
+        with (
+            patch("moving_objects.prepare", return_value=prepared[2]),
+            patch("moving_objects.download_reference", side_effect=download),
+        ):
+            counts, _, saved = self.process({"drift": path}, published=rows, root=root)
+        self.assertEqual((counts["published"], counts["rejected"]), (0, 1))
+
+    def test_capped_runs_reach_a_bridge_before_retrying_waiting_frames(self):
+        frames = {
+            "west": self.partial("west", -0.04, 0.08),
+            "east": self.partial("east", 0.03, 0.06),
+            "center": self.partial("center", 0.0, 0.045),
+        }
+        products = [observation(index) for index in range(3)]
+        for product, name in zip(products, frames):
+            product["observation_id"] = name
+            product["id"] = dataset_id(self.wavelength["grid_id"], product)
+        rows, deferred, uploaded = {}, {}, {}
+
+        def save(_connection, product, _region, _wave, metadata, **keys):
+            rows[product["id"]] = {
+                "id": product["id"],
+                "metadata": copy.deepcopy(metadata),
+                "aligned_key": product["id"],
+                "shift": metadata["quality"]["registration_shift_pixels"],
+            }
+
+        def publish(_storage, product, _wave, paths):
+            uploaded[product["id"]] = paths["aligned"].read_bytes()
+            return {"source": "s", "aligned": product["id"], "preview": "p"}
+
+        def defer(_connection, _grid, frame_id):
+            deferred[frame_id] = len(rows)
+
+        results = []
+        with (
+            patch("run.discover", return_value=products),
+            patch("run.existing_ids", side_effect=lambda *_: set(rows)),
+            patch(
+                "run.waiting_ids",
+                side_effect=lambda *_: {
+                    key for key, count in deferred.items() if count >= len(rows)
+                },
+            ),
+            patch("moving_objects.group_lock"),
+            patch("moving_objects.existing_ids", side_effect=lambda *_: set(rows)),
+            patch(
+                "moving_objects.reference_row",
+                side_effect=lambda *_: next(iter(rows.values()), None),
+            ),
+            patch(
+                "moving_objects.published_frames",
+                side_effect=lambda *_: list(rows.values()),
+            ),
+            patch(
+                "moving_objects.download_reference",
+                side_effect=lambda _, key, path: path.write_bytes(uploaded[key]),
+            ),
+            patch(
+                "moving_objects.fetch_fits",
+                side_effect=lambda product, path, _: shutil.copyfile(
+                    frames[product["observation_id"]], path
+                ),
+            ),
+            patch("moving_objects.predict_known_objects", return_value={"objects": []}),
+            patch("moving_objects.publish_products", side_effect=publish),
+            patch("moving_objects.save_row", side_effect=save),
+            patch("moving_objects.defer_frame", side_effect=defer),
+        ):
+            for index in range(5):
+                directory = self.directory / f"run-{index}"
+                directory.mkdir()
+                results.append(
+                    run(
+                        {"regions": [self.region], "max_products": 1},
+                        MagicMock(),
+                        MagicMock(),
+                        directory,
+                    )
+                )
+        self.assertEqual([item["published"] for item in results], [1, 0, 1, 1, 0])
+        self.assertEqual(results[1]["waiting"], 1)
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(results[-1]["deferred"], 0)
+        output = self.directory / "output"
+        with patch.dict(
+            os.environ, {"GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": ""}
+        ):
+            report(results[1], self.directory)
+        self.assertEqual(output.read_text(), "catchup=true\n")
+        output.unlink()
+        with patch.dict(
+            os.environ, {"GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": ""}
+        ):
+            report(
+                combine_counts(
+                    {"failed": 0, "deferred": 0, "published": 0, "rejected": 0},
+                    results[1],
+                ),
+                self.directory,
+            )
+        self.assertEqual(output.read_text(), "catchup=true\n")
 
     def test_legacy_regions_do_not_request_predictions(self):
         self.region["moving_objects"] = False

@@ -4,6 +4,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from threading import Event
+from typing import Any
 
 from psycopg import OperationalError
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -74,9 +75,29 @@ def reference_row(connection, grid_id):
 
 def published_frames(connection, grid_id):
     return connection.execute(
-        "SELECT id, aligned_key FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY observed_at, id",
+        "SELECT id, aligned_key, metadata->'quality'->'registration_shift_pixels' AS shift FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY observed_at, id",
         (grid_id,),
     ).fetchall()
+
+
+def waiting_ids(connection: Any, grid_id: str) -> set[str]:
+    return {
+        str(row["id"])
+        for row in connection.execute(
+            """SELECT id FROM atlas_frame_retries WHERE grid_id = %s AND coverage_count >=
+            (SELECT count(*) FROM atlas_observations WHERE grid_id = %s AND status = 'published')""",
+            (grid_id, grid_id),
+        )
+    }
+
+
+def defer_frame(connection: Any, grid_id: str, frame_id: str) -> None:
+    connection.execute(
+        """INSERT INTO atlas_frame_retries (id, grid_id, coverage_count)
+        SELECT %s, %s, count(*) FROM atlas_observations WHERE grid_id = %s AND status = 'published'
+        ON CONFLICT (id) DO UPDATE SET coverage_count = EXCLUDED.coverage_count""",
+        (frame_id, grid_id, grid_id),
+    )
 
 
 def save_row(

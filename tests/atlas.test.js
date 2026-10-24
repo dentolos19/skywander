@@ -114,6 +114,23 @@ test("manifest rejects incompatible scales, reference grids, dates, and pair res
   }
 });
 
+test("moving-object comparisons require anchor-relative shifts", async () => {
+  const a = row(1);
+  const b = row(2);
+  a.metadata.quality.registration_reference = "accepted-coverage";
+  b.metadata.quality.registration_reference = "accepted-coverage";
+  execute.mockResolvedValueOnce([a, b]);
+  await expect(run(getAtlasManifest({ frameA: a.id, frameB: b.id }, [group]))).rejects.toThrow("reprocessing");
+  a.metadata.quality.registration_reference = "anchor-coverage";
+  b.metadata.quality.registration_reference = "anchor-coverage";
+  b.metadata.quality.registration_shift_pixels = [0, 0.8];
+  execute.mockResolvedValueOnce([a, b]);
+  await expect(run(getAtlasManifest({ frameA: a.id, frameB: b.id }, [group]))).rejects.toThrow("alignment tolerance");
+  b.metadata.quality.registration_shift_pixels = [0, 0.4];
+  execute.mockResolvedValueOnce([a, b]);
+  expect((await run(getAtlasManifest({ frameA: a.id, frameB: b.id }, [group]))).comparison.suitable).toBe(true);
+});
+
 test("unpublished frames and unsafe preview paths cannot be streamed", async () => {
   execute.mockResolvedValueOnce([]);
   await expect(run(getAtlasPreview(id(1)))).rejects.toThrow("not found");

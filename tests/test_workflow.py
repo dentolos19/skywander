@@ -89,38 +89,44 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("| comparisons_ready | 2 |", summary.read_text())
 
     def test_workflow_publication_guards(self):
-        workflow = yaml.load(
+        deployment = yaml.load(
             (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
         )
+        generation = yaml.load(
+            (ROOT / ".github/workflows/generate.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
         self.assertFalse((ROOT / ".github/workflows/pipeline.yml").exists())
-        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
-        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertNotEqual(deployment["name"], generation["name"])
+        for workflow in (deployment, generation):
+            self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
+            self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+            self.assertFalse(workflow["on"]["workflow_dispatch"])
+            self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
+            self.assertEqual(
+                workflow["concurrency"]["group"],
+                "${{ github.workflow }}-${{ github.ref_name }}",
+            )
+        self.assertEqual(deployment["permissions"], {"contents": "read"})
         self.assertEqual(
-            set(workflow["on"]["workflow_dispatch"]["inputs"]), {"generate"}
+            generation["permissions"], {"actions": "write", "contents": "read"}
         )
-        generate_input = workflow["on"]["workflow_dispatch"]["inputs"]["generate"]
-        self.assertEqual(generate_input["type"], "boolean")
-        self.assertEqual(generate_input["default"], "false")
-        self.assertEqual(
-            workflow["permissions"], {"actions": "write", "contents": "read"}
-        )
-        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
-        self.assertEqual(
-            workflow["concurrency"]["group"],
-            "${{ github.workflow }}-${{ github.ref_name }}",
-        )
-        deploy = workflow["jobs"]["deploy"]
-        self.assertEqual(deploy["if"], "${{ !inputs.generate }}")
+        self.assertEqual(set(deployment["jobs"]), {"deploy"})
+        self.assertEqual(set(generation["jobs"]), {"generate"})
+        deploy = deployment["jobs"]["deploy"]
+        self.assertNotIn("if", deploy)
         self.assertEqual(deploy["environment"], "Production")
         self.assertNotIn("timeout-minutes", deploy)
         self.assertIn("just deploy", [step.get("run") for step in deploy["steps"]])
-        job = workflow["jobs"]["generate"]
-        self.assertEqual(job["needs"], "deploy")
-        self.assertEqual(
-            job["if"],
-            "${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}",
+        self.assertIn("just migrate", [step.get("run") for step in deploy["steps"]])
+        self.assertFalse(
+            any("workflow run" in step.get("run", "") for step in deploy["steps"])
         )
+        job = generation["jobs"]["generate"]
+        self.assertNotIn("needs", job)
+        self.assertNotIn("if", job)
         self.assertEqual(job["environment"], "Production")
+        self.assertNotIn("CLOUDFLARE_ACCOUNT_ID", job["env"])
         self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
         self.assertNotIn("timeout-minutes", job)
         for current in (deploy, job):
@@ -184,7 +190,7 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             continuation["run"],
-            'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true',
+            'gh workflow run generate.yml --ref "$GITHUB_REF_NAME"',
         )
         self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(steps[-2]["name"], "Save Cutouts")

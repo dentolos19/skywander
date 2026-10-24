@@ -42,6 +42,7 @@ def fingerprint(region, wavelength):
         # Moving-object frames use partial-coverage rules and include known-object predictions.
         identity.append(
             {
+                "registration_version": 2,
                 "coverage_min": MOVING_COVERAGE_MIN,
                 "overlap_min": MOVING_OVERLAP_MIN,
                 "retained_flag_bits": list(MOVING_RETAINED_FLAG_BITS),

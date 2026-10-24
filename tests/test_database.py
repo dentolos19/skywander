@@ -100,6 +100,59 @@ class DatabaseIntegration(unittest.TestCase):
         if urlparse(self.url).hostname not in ("127.0.0.1", "localhost"):
             self.fail("Session tests require local Postgres")
 
+    def test_waiting_frames_resume_only_after_publication_in_their_grid(self):
+        from database import defer_frame, save_row, waiting_ids
+        from fixtures import configuration, observation
+
+        region = configuration()["regions"][0]
+        wavelength = region["wavelengths"][0]
+        grid = wavelength["grid_id"]
+        frame_id = str(uuid4())
+        with connect(self.url) as connection:
+            for table in ("atlas_observations", "atlas_frame_retries"):
+                connection.execute(
+                    f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"
+                )
+            defer_frame(connection, grid, frame_id)
+            self.assertEqual(waiting_ids(connection, grid), {frame_id})
+            self.assertEqual(waiting_ids(connection, "other-grid"), set())
+            save_row(
+                connection,
+                {**observation(), "id": str(uuid4())},
+                region,
+                wavelength,
+                {},
+                rejection="quality",
+            )
+            self.assertEqual(waiting_ids(connection, grid), {frame_id})
+            keys = {"source": "s", "aligned": "a", "preview": "p"}
+            save_row(
+                connection,
+                {**observation(1), "id": str(uuid4())},
+                region,
+                {**wavelength, "grid_id": "other-grid"},
+                {},
+                keys=keys,
+            )
+            self.assertEqual(waiting_ids(connection, grid), {frame_id})
+            save_row(
+                connection,
+                {**observation(2), "id": str(uuid4())},
+                region,
+                wavelength,
+                {},
+                keys=keys,
+            )
+            self.assertEqual(waiting_ids(connection, grid), set())
+            defer_frame(connection, grid, frame_id)
+            self.assertEqual(waiting_ids(connection, grid), {frame_id})
+            self.assertEqual(
+                connection.execute(
+                    "SELECT count(*) AS n FROM atlas_frame_retries"
+                ).fetchone()["n"],
+                1,
+            )
+
     def test_atlas_rename_preserves_rows_and_relationships(self):
         root = Path(__file__).resolve().parents[1]
         pairs = {
