@@ -32,7 +32,7 @@ const SimbadResponse = Schema.Struct({
 
 export type AtlasObject = typeof ObjectSchema.Type;
 
-export const resolveObject = Effect.fn("resolveObject")(function* (api: typeof A, name: string) {
+export const resolveObject = Effect.fn("resolveObject")(function* (api: Pick<typeof A, "Utils">, name: string) {
   const objectName = yield* Schema.decodeUnknownEffect(Schema.String)(name).pipe(
     Effect.map((value) => value.trim()),
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.NonEmptyString)),

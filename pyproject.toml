@@ -15,7 +15,7 @@ dependencies = [
   "scikit-image>=0.25",
   "s3fs>=2025.12.0",
   "astropy-healpix>=2.0.1",
-  "pillow>=12.3.0",
+  "pillow>=13.0.0",
 ]
 
 [dependency-groups]

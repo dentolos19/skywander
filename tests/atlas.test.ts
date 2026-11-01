@@ -7,7 +7,11 @@ const { parseSelection } = await import("../src/lib/atlas/selection");
 const { getAtlasManifest, getAtlasObservations, getAtlasPreview, resolveGroup } =
   await import("../src/lib/atlas/catalog.server");
 const group = { region: "test", name: "Test Field", freq: "0.910um", grid: "grid", count: 52, order: 0 };
-const id = (index) => `00000000-0000-5000-8000-${String(index).padStart(12, "0")}`;
+const id = (index: number) => `00000000-0000-5000-8000-${String(index).padStart(12, "0")}`;
+const quality: { registration_shift_pixels: number[]; reference_id: string; registration_reference?: string } = {
+  registration_shift_pixels: [0, 0],
+  reference_id: id(1),
+};
 const metadata = {
   region: { id: "test", name: "Test Field", ra: 270, dec: 66.5607, order: 0 },
   image: {
@@ -24,11 +28,11 @@ const metadata = {
   wavelength_range_um: [0.909, 0.911],
   ra_range: [269.9, 270.1],
   dec_range: [66.5, 66.6],
-  quality: { registration_shift_pixels: [0, 0], reference_id: id(1) },
+  quality,
   display_scale: [10, 100],
   warnings: ["Wavelength varies across the field."],
 };
-const row = (index) => ({
+const row = (index: number) => ({
   id: id(index),
   observedAt: new Date(Date.UTC(2026, 6, index, 3)).toISOString(),
   sourceId: `exposure-${index}/D1`,
@@ -106,7 +110,7 @@ test("manifest rejects incompatible scales, reference grids, dates, and pair res
     (b) => {
       b.metadata.quality.registration_shift_pixels = [0.45, 0.45];
     },
-  ]) {
+  ] satisfies ((value: ReturnType<typeof row>) => void)[]) {
     const b = row(2);
     change(b);
     execute.mockResolvedValueOnce([row(1), b]);

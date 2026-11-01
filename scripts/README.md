@@ -188,9 +188,9 @@ just compose
 ATLAS_INTEGRATION=1 uv run --env-file .env python -m unittest discover -s tests -v
 uv run ruff check scripts tests
 uv run ty check scripts tests
-bun run test
-bunx oxlint
-bunx tsc --noEmit
+bun test tests/*.test.ts
+bun lint
+bun check --no-script
 bun run build
 ```
 
@@ -227,11 +227,11 @@ The updated root-layout code has not been deployed or pushed by this task. Deplo
 
 The pipeline writes `.tmp/atlas-summary.json` and a GitHub job summary with assessment, backlog, week, and publication counts. Check `snapshots_ready` for analysis availability. `comparisons_ready` describes retained weekly pairs. Once the backlog is drained, zero ready snapshots means no accepted source could form a daily snapshot; inspect assessment exclusions. Zero ready weekly comparisons separately means no suitable pair passed its registration checks. Automatic catch-up can consume several hours of runner time and repeats archive discovery. Measure production processing/storage costs against the project's budget. Local CLI runs report progress but do not dispatch workflows.
 
-Deployment and ingestion use separate workflows. Deployment runs `just deploy`, then `just migrate`; generation migrates before processing. The deploy recipe validates and uploads all five app settings as Cloudflare secrets before deploying; it does not run migrations or ingestion itself. Failure or cancellation in one workflow does not change the other workflow's status. Both share Production resources, so incompatible schema changes still need coordinated rollout. Use production credentials, not the local template values.
+Deployment and ingestion use separate workflows. Deployment runs `just deploy`, which migrates before uploading; generation migrates before processing. The deploy recipe validates the selected environment file and supplies it as the Worker secrets file during `cf deploy`; it runs the existing migration recipe with the same environment selector and skips local Docker, then uploads only if migration succeeds. It does not run ingestion. Keep Cloudflare account/API credentials outside the file because every file key becomes a Worker secret. Failure or cancellation in one workflow does not change the other workflow's status. Both share Production resources, so incompatible schema changes still need coordinated rollout. Use production credentials, not the local template values.
 
 Complete these steps before the first production atlas run:
 
-1. Ensure the production schema is current. Ingestion migrates before processing; the deployment workflow migrates after deploying. Apply `just migrate` explicitly when needed before making schema-dependent Worker code live.
+1. Ensure the production schema is current. Ingestion migrates before processing; `just deploy` migrates before uploading the Worker. Migration failure stops deployment. Schema changes must remain compatible with the running Worker and generation until rollout completes; see [ADR 0027](../docs/adr/0027-migrate-before-deployment.md).
 2. Deploy the map and manually run ingestion until two completed weeks have accepted shared coverage with no deferred inputs.
 3. Verify navigation, both comparison layers, blinking, evidence, and failure recovery in production before further push/manual ingestion.
 

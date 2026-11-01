@@ -1,10 +1,11 @@
 import { afterEach, expect, mock, test } from "bun:test";
 
+import type { Coverage, MapCatalog, MapSearch } from "../src/lib/atlas/map";
 import { execute, end, run } from "./database";
 const { BOOKMARKS, LABEL_KINDS, chooseComparison, coverageAt, parseMapSearch, resourcePath, worldAt } =
   await import("../src/lib/atlas/map");
 const { getMapCatalog, getMapComparison, getMapResource } = await import("../src/lib/atlas/map.server");
-const otherKinds = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
+const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
 const row = {
   id,
@@ -60,14 +61,14 @@ test("map URLs wrap longitude and validate camera and immutable IDs", () => {
     expect(() => parseMapSearch(input)).toThrow();
   const legacy = parseMapSearch({ frameA: id, frameB: id.replace(/1$/, "2") });
   expect(legacy.frameA).toBe(id);
-  expect(legacy.labels).toEqual(LABEL_KINDS);
+  expect(legacy.labels).toEqual([...LABEL_KINDS]);
 });
 
 test("shareable labels default to all, accept selected kinds, and allow none", () => {
   const defaults = parseMapSearch({}).labels;
-  expect(defaults).toEqual(LABEL_KINDS);
+  expect(defaults).toEqual([...LABEL_KINDS]);
   defaults.pop();
-  expect(parseMapSearch({}).labels).toEqual(LABEL_KINDS);
+  expect(parseMapSearch({}).labels).toEqual([...LABEL_KINDS]);
   expect(parseMapSearch({ labels: "stars,constellations" }).labels).toEqual(["stars", "constellations"]);
   expect(parseMapSearch({ labels: "" }).labels).toEqual([]);
   expect(parseMapSearch({ labels: "stars,galaxies" }).labels).toEqual(["stars", "galaxies"]);
@@ -109,14 +110,18 @@ test("map modes default to free exploration and validate explicit analysis links
 });
 
 test("comparison defaults stay in one wavelength and explicit old links remain addressable", () => {
-  const catalog = {
+  const week = { start: "2026-07-20T00:00:00Z", end: "2026-07-27T00:00:00Z", input_count: 1 };
+  const catalog: MapCatalog = {
+    bookmarks: [],
+    wavelengths: [],
+    snapshots: [],
     comparisons: [
-      { id, freq: "0.931um" },
-      { id: "other", freq: "0.910um" },
+      { id, freq: "0.931um", weeks: [week, week], coverage: 0.5 },
+      { id: "other", freq: "0.910um", weeks: [week, week], coverage: 0.5 },
     ],
   };
-  expect(chooseComparison(catalog, "0.910um").id).toBe("other");
-  expect(chooseComparison(catalog, "0.910um", id).id).toBe(id);
+  expect(chooseComparison(catalog, "0.910um")?.id).toBe("other");
+  expect(chooseComparison(catalog, "0.910um", id)?.id).toBe(id);
   expect(chooseComparison(catalog, "0.910um", "missing")).toBeUndefined();
 });
 
@@ -133,7 +138,7 @@ test("HiPS paths reject traversal, invalid layers, directory mismatch and out-of
 });
 
 test("off-projection pixels cannot crash coverage or keyboard navigation", () => {
-  const view = { pix2world: mock(() => [270, 66.5607]) };
+  const view = { pix2world: mock((): [number, number] | undefined => [270, 66.5607]) };
   expect(worldAt(view, 10, 20)).toEqual([270, 66.5607]);
   expect(view.pix2world).toHaveBeenCalledWith(10, 20);
   view.pix2world.mockImplementation(() => {
@@ -149,7 +154,10 @@ test("off-projection pixels cannot crash coverage or keyboard navigation", () =>
 });
 
 test("coverage follows TAN coordinates at wrapping longitudes and polar centers", () => {
-  const coverage = { crpix: [10.5, 10.5], crval: [359.9, 89], cdelt: [-0.01, 0.01], shape: [20, 20], mask_size: 2 };
+  const coverage: Coverage = {
+    crpix: [10.5, 10.5], crval: [359.9, 89], cdelt: [-0.01, 0.01], shape: [20, 20], mask_size: 2,
+    mask: "/////w==", polygons: [], atlas_fraction: 1,
+  };
   const pixels = new Uint8Array([255, 255, 255, 255]);
   expect(coverageAt(coverage, 359.9, 89, pixels)).toBe(1);
   expect(coverageAt(coverage, -0.1, 89, pixels)).toBe(1);
@@ -162,16 +170,16 @@ test("empty catalog still returns bookmarks and public API responses omit storag
   execute.mockResolvedValueOnce([row]);
   const pair = await run(getMapComparison(id));
   expect(pair.layers).toEqual([`/api/sky/hips/${id}/a`, `/api/sky/hips/${id}/b`]);
-  expect(pair.object_prefix).toBeUndefined();
-  expect(pair.assets).toBeUndefined();
+  expect(pair).not.toHaveProperty("object_prefix");
+  expect(pair).not.toHaveProperty("assets");
 });
 
 test("catalog queries start together instead of waiting for bookmarks", async () => {
-  let release;
+  let release: (value: unknown[]) => void = () => { throw new Error("Query did not start."); };
   execute
     .mockImplementationOnce(
       () =>
-        new Promise((resolve) => {
+        new Promise<unknown[]>((resolve) => {
           release = resolve;
         }),
     )
@@ -196,7 +204,7 @@ test("resources require a committed comparison and an uploaded asset", async () 
 });
 
 test("late weeks replace catalog bridges while immutable comparison links remain valid", async () => {
-  const make = (a, b, suffix) => ({
+  const make = (a: string, b: string, suffix: string) => ({
     ...row,
     id: id.replace(/1$/, suffix),
     metadata: {
@@ -239,11 +247,11 @@ test("snapshot URLs, latest defaults, and historical wavelength changes", async 
   const first = { id, freq: "0.910um", cutoff_at: "2026-07-21T00:00:00Z", coverage: 0.5 };
   const last = { ...first, id: id.replace(/1$/, "2"), cutoff_at: "2026-07-23T00:00:00Z", coverage: 0.9 };
   const other = { ...first, id: id.replace(/1$/, "3"), freq: "0.931um" };
-  const catalog = { snapshots: [first, last, other] };
-  expect(chooseSnapshot(catalog, "0.910um").id).toBe(last.id);
-  expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-23T00:00:00+00:00").id).toBe(last.id);
-  expect(chooseSnapshot(catalog, "0.931um", undefined, last.cutoff_at).id).toBe(other.id);
-  expect(chooseSnapshot(catalog, undefined, first.id).id).toBe(first.id);
+  const catalog: MapCatalog = { bookmarks: [], wavelengths: [], comparisons: [], snapshots: [first, last, other] };
+  expect(chooseSnapshot(catalog, "0.910um")?.id).toBe(last.id);
+  expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-23T00:00:00+00:00")?.id).toBe(last.id);
+  expect(chooseSnapshot(catalog, "0.931um", undefined, last.cutoff_at)?.id).toBe(other.id);
+  expect(chooseSnapshot(catalog, undefined, first.id)?.id).toBe(first.id);
   expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-20T00:00:00Z")).toBeUndefined();
 });
 
@@ -262,9 +270,9 @@ test("snapshot assets require publication and never expose storage keys", async 
   execute.mockResolvedValueOnce([snapshot]);
   const result = await run(getMapSnapshot(id));
   expect(result.layer).toBe(`/api/sky/tiles/${id}`);
-  expect(result.object_prefix).toBeUndefined();
-  expect(result.assets).toBeUndefined();
-  expect(result.weeks).toBeUndefined();
+  expect(result).not.toHaveProperty("object_prefix");
+  expect(result).not.toHaveProperty("assets");
+  expect(result).not.toHaveProperty("weeks");
   for (const object_prefix of [`atlas/${snapshot.object_prefix}`, `../${snapshot.object_prefix}`, row.object_prefix]) {
     execute.mockResolvedValueOnce([{ ...snapshot, object_prefix }]);
     await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");

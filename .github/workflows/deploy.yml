@@ -1,4 +1,5 @@
 name: Cloudflare Deployment
+run-name: Cloudflare Deployment
 on:
   push:
     branches:
@@ -9,14 +10,15 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 jobs:
   deploy:
     name: Deploy Worker
     environment: Production
     runs-on: ubuntu-latest
     env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
@@ -49,8 +51,14 @@ jobs:
       - name: Setup Just
         uses: extractions/setup-just@v4
 
+      - name: Download Secrets
+        uses: SpicyPizza/create-envfile@v2.0
+        with:
+          envkey_AWS_ACCESS_KEY_ID: ${{ toJSON(secrets.AWS_ACCESS_KEY_ID) }}
+          envkey_AWS_ENDPOINT_URL_S3: ${{ toJSON(secrets.AWS_ENDPOINT_URL_S3) }}
+          envkey_AWS_REGION: ${{ toJSON(secrets.AWS_REGION) }}
+          envkey_AWS_SECRET_ACCESS_KEY: ${{ toJSON(secrets.AWS_SECRET_ACCESS_KEY) }}
+          envkey_DATABASE_URL: ${{ toJSON(secrets.DATABASE_URL) }}
+
       - name: Deploy Worker
         run: just deploy
-
-      - name: Migrate Database
-        run: just migrate

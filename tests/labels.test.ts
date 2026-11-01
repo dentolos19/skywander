@@ -98,7 +98,7 @@ test("classifies objects by catalog type rather than words in their names", () =
     ["asterisms", "Cr 399", "Asterism"],
     ["clouds", "M24", "Star Cloud"],
     ["doubles", "M40", "Double Star"],
-  ]) {
+  ] as const) {
     const index = ATLAS_LABELS[kind].findIndex(([name]) => name.endsWith(` · ${id}`) || name === id);
     expect(index).toBeGreaterThanOrEqual(0);
     expect(labelObject(kind, index).type).toBe(type);

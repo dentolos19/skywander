@@ -26,4 +26,4 @@ Previously published asset links become unavailable after the reset. The map's r
 ## References
 
 - [Storage contract](../specs.md#atlas-storage-buckets).
-- [Python storage](../../scripts/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.js).
+- [Python storage](../../scripts/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.ts).

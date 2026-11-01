@@ -1,7 +1,9 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 import { Effect, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
+
+import { mockFetch } from "./http";
 
 const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/atlas/object-info");
 const { labelObject, ATLAS_LABELS } = await import("../src/lib/atlas/labels");
@@ -17,7 +19,8 @@ const summary = {
   extract: "A nearby galaxy. It belongs to the Local Group. A third sentence. A fourth sentence.",
   thumbnail: { source: thumbnail },
 };
-const run = (effect, fetch) => Effect.runPromise(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
+const run = (fetch: typeof globalThis.fetch) =>
+  Effect.runPromise(getObjectInfo(galaxy).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
 
 test("maps catalog objects, aliases, and constellation regions to astronomy articles", () => {
   expect(articleTitle(galaxy)).toBe("Messier 31");
@@ -41,9 +44,9 @@ test("maps catalog objects, aliases, and constellation regions to astronomy arti
 });
 
 test("loads plain text and a bounded gallery with per-image source credits", async () => {
-  const fetch = mock(async (input, options) => {
-    expect(new Headers(options.headers).has("b3")).toBe(false);
-    expect(new Headers(options.headers).has("traceparent")).toBe(false);
+  const fetch = mockFetch(async (input, options) => {
+    expect(new Headers(options?.headers).has("b3")).toBe(false);
+    expect(new Headers(options?.headers).has("traceparent")).toBe(false);
     return Response.json(
       String(input).includes("/summary/")
         ? summary
@@ -58,7 +61,9 @@ test("loads plain text and a bounded gallery with per-image source credits", asy
           },
     );
   });
-  const result = await run(getObjectInfo(galaxy), fetch);
+  const result = await run(fetch);
+  expect(result).not.toBeNull();
+  if (!result) throw new Error("Object information was missing.");
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(result.images).toHaveLength(4);
   expect(result.images[0]).toEqual({
@@ -70,11 +75,11 @@ test("loads plain text and a bounded gallery with per-image source credits", asy
 });
 
 test("keeps the article thumbnail if gallery loading fails and rejects unsafe image URLs", async () => {
-  const failure = mock(async (input) =>
+  const failure = mockFetch(async (input) =>
     String(input).includes("/summary/") ? Response.json(summary) : new Response("offline", { status: 503 }),
   );
-  expect((await run(getObjectInfo(galaxy), failure)).images[0].url).toBe(thumbnail);
-  const unsafe = mock(async (input) =>
+  expect((await run(failure))?.images[0]?.url).toBe(thumbnail);
+  const unsafe = mockFetch(async (input) =>
     Response.json(
       String(input).includes("/summary/")
         ? summary
@@ -90,7 +95,7 @@ test("keeps the article thumbnail if gallery loading fails and rejects unsafe im
           },
     ),
   );
-  expect((await run(getObjectInfo(galaxy), unsafe)).images[0].url).toBe(thumbnail);
+  expect((await run(unsafe))?.images[0]?.url).toBe(thumbnail);
 });
 
 test("omits missing, malformed, disambiguation, and unrelated articles", async () => {
@@ -101,25 +106,25 @@ test("omits missing, malformed, disambiguation, and unrelated articles", async (
     Response.json({ type: "standard", title: 123 }),
     Response.json({ ...summary, thumbnail: { source: "javascript:bad()" } }),
   ]) {
-    const fetch = mock(async () => response.clone());
-    expect(await run(getObjectInfo(galaxy), fetch)).toBeNull();
+    const fetch = mockFetch(async () => response.clone());
+    expect(await run(fetch)).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
   }
 });
 
 test("interrupting object enrichment aborts its request", async () => {
-  let signal;
-  let started;
-  const ready = new Promise((resolve) => {
+  let signal: AbortSignal | null | undefined;
+  let started: () => void = () => { throw new Error("Request did not start."); };
+  const ready = new Promise<void>((resolve) => {
     started = resolve;
   });
-  const fetch = mock((_url, options) => {
-    signal = options.signal;
+  const fetch = mockFetch((_url, options) => {
+    signal = options?.signal;
     started();
-    return new Promise(() => {});
+    return new Promise<Response>(() => {});
   });
   const fiber = Effect.runFork(getObjectInfo(galaxy).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
   await ready;
   await Effect.runPromise(Fiber.interrupt(fiber));
-  expect(signal.aborted).toBe(true);
+  expect(signal?.aborted).toBe(true);
 });

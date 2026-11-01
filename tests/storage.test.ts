@@ -12,11 +12,11 @@ afterAll(() => fetch.mockRestore());
 
 afterEach(() => {
   fetch.mockReset();
-  for (const key of Object.keys(env)) delete env[key];
+  for (const key of Object.keys(env)) Reflect.deleteProperty(env, key);
   Object.assign(env, original);
 });
 
-const read = (key) => {
+const read = (key: string) => {
   Object.assign(env, {
     AWS_ACCESS_KEY_ID: "test",
     AWS_ENDPOINT_URL_S3: "https://storage.example/",

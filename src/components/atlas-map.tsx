@@ -13,7 +13,7 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
@@ -127,7 +127,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
 
-  function fly(position: Camera) {
+  const fly = useCallback((position: Camera) => {
     const view = map.current;
     if (!view) return;
     view.stopAnimation();
@@ -138,7 +138,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       view.animateToRaDec(position.ra, position.dec, 1);
       view.zoomToFoV(position.fov, 1);
     }
-  }
+  }, []);
 
   const clearObject = () => {
     objectCancel.current?.();
@@ -149,7 +149,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     setObjectBusy(false);
     setObjectMessage("");
   };
-  const lookupObject = (lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
+  const lookupObject = useCallback((lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
     objectCancel.current?.();
     objectMarker.current?.removeAll();
     identifying.current = false;
@@ -190,11 +190,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         ),
       ),
     );
-  };
-  const lookupPosition = (ra: number, dec: number) => {
+  }, [fly]);
+  const lookupPosition = useCallback((ra: number, dec: number) => {
     const view = map.current;
     if (view) lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
-  };
+  }, [lookupObject]);
   const selectSuggestion = (found: AtlasObject) => {
     setQuery(found.name);
     setSuggestionsOpen(false);
@@ -453,7 +453,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
-  }, []);
+  }, [lookupObject, lookupPosition]);
 
   useEffect(() => {
     if (mode === "explore") return;

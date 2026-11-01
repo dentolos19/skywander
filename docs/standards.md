@@ -10,8 +10,8 @@
 
 ## TypeScript (src/)
 
-- `oxlint` + `oxfmt` — already configured in `package.json`.
-- `tsc --noEmit` must pass before merge.
+- `bun lint`, `bun fmt`, and `bun check --no-script` provide the TypeScript checks.
+- `bun check --no-script` must pass before merge.
 - All manifest field names use snake_case to match Python output exactly.
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
 
@@ -53,7 +53,7 @@
 ## CI/CD
 
 - TypeScript checks and the production build validate viewer changes.
-- `deploy.yml` deploys the Worker and then migrates; `generate.yml` independently migrates and ingests. Both run on `main` pushes or their own manual dispatch, with no schedule or manual inputs. `just deploy` uploads all five server settings as secrets before deployment; direct invocation does not migrate. See [ADR 0023](adr/0023-separate-generation-workflow.md).
+- `deploy.yml` runs `just deploy`, which migrates before uploading the Worker; `generate.yml` independently migrates and ingests. Both run on `main` pushes or their own manual dispatch, with no schedule or manual inputs. `just deploy` supplies the selected environment file to `cf deploy` as the Worker secret file; direct invocation also migrates and stops on migration failure. See [ADR 0023](adr/0023-separate-generation-workflow.md), [ADR 0026](adr/0026-cloudflare-cli.md), and [ADR 0027](adr/0027-migrate-before-deployment.md).
 - Ingestion does not depend on deployment. It migrates before processing and runs `uv run --locked python scripts/run.py` with at most 100 new source revisions. Keep custom timeouts omitted per [ADR 0012](adr/0012-workflow-timeouts.md).
 - Both jobs use `Production`. Runs are grouped by workflow and branch with `cancel-in-progress: true`; a newer run cancels active work in the same workflow and branch. Deployment and generation do not cancel one another. See [ADR 0021](adr/0021-branch-workflow-concurrency.md). Preserve upload-before-publication and resumable committed assessments. See [ADR 0019](adr/0019-replace-active-workflows.md). With the default pending queue, a newer pending run can replace an older pending run in its group. Give Cloudflare credentials only to deployment, and Actions write permission only to generation; both need Contents read permission. Cache Bun downloads by OS, architecture, and `bun.lock`, and retain uv dependency caching. Restore and save only public source cutouts and hashes in the source cache, with a unique snapshot per run attempt and an OS restore prefix.
 - After a successful batch commits assessments and leaves deferred inputs, ingestion dispatches another run on the same branch using `GITHUB_TOKEN` with Actions write permission. Save the cache first. Canceled runs skip cache saving. Failure, cancellation, a drained backlog, or no progress stops catch-up; manual dispatch resumes from committed assessments. Follow [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) and its [specification](specs.md#automatic-ingestion-catch-up).

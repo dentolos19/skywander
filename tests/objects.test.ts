@@ -1,13 +1,17 @@
 import { expect, mock, test } from "bun:test";
 
+import type A from "aladin-lite";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
+
+import { mockFetch } from "./http";
 
 const { identifyObject, resolveObject } = await import("../src/lib/atlas/objects");
 const { AtlasDataError } = await import("../src/lib/atlas/errors");
 const { CONSTELLATIONS, CONSTELLATION_LINES } = await import("../src/lib/atlas/constellations");
 
-const apiWithResolver = (resolveAstronomicalName) => ({ Utils: { Sesame: { resolveAstronomicalName } } });
+type ResolveName = typeof A.Utils.Sesame.resolveAstronomicalName;
+const apiWithResolver = (resolveAstronomicalName: ResolveName) => ({ Utils: { Sesame: { resolveAstronomicalName } } });
 
 test("resolves all 88 constellation names and abbreviations without Sesame", async () => {
   const resolver = mock(() => {
@@ -48,7 +52,7 @@ test("accepts constellation case, accents, spacing, and displayed Serpens and Co
 
 test("constellation search views enclose every figure vertex, including RA wrap and polar figures", () => {
   expect(CONSTELLATIONS).toHaveLength(88);
-  expect(new Set(CONSTELLATIONS.map(([, abbreviation]) => abbreviation))).toEqual(
+  expect(new Set<string>(CONSTELLATIONS.map(([, abbreviation]) => abbreviation))).toEqual(
     new Set(Object.keys(CONSTELLATION_LINES)),
   );
   for (const [, abbreviation, ra, dec, fov] of CONSTELLATIONS) {
@@ -66,7 +70,7 @@ test("constellation search views enclose every figure vertex, including RA wrap 
 });
 
 test("keeps names containing a constellation name in the astronomical object resolver", async () => {
-  const resolver = mock((name, success) => {
+  const resolver = mock<ResolveName>((name, success) => {
     expect(name).toBe("Orion Nebula");
     success({ ra: 83.822, dec: -5.391 });
   });
@@ -79,7 +83,7 @@ test("keeps names containing a constellation name in the astronomical object res
 });
 
 test("resolves a named object and validates the returned coordinates", async () => {
-  const resolveAstronomicalName = mock((name, success) => {
+  const resolveAstronomicalName = mock<ResolveName>((name, success) => {
     expect(name).toBe("Sirius");
     success({ ra: 101.287, dec: -16.716 });
   });
@@ -90,7 +94,7 @@ test("resolves a named object and validates the returned coordinates", async () 
 });
 
 test("rejects an empty name and an invalid Sesame position", async () => {
-  const resolver = mock((_name, success) => success({ ra: 361, dec: 0 }));
+  const resolver = mock<ResolveName>((_name, success) => success({ ra: 361, dec: 0 }));
   await expect(Effect.runPromise(resolveObject(apiWithResolver(resolver), "  "))).rejects.toThrow(
     "Enter a celestial object name.",
   );
@@ -101,8 +105,8 @@ test("rejects an empty name and an invalid Sesame position", async () => {
 });
 
 test("distinguishes an unresolved name from a Sesame service failure", async () => {
-  const notFound = apiWithResolver(mock((_name, _success, error) => error("coo not found")));
-  const unavailable = apiWithResolver(mock((_name, _success, error) => error(new Error("offline"))));
+  const notFound = apiWithResolver(mock<ResolveName>((_name, _success, error) => error("coo not found")));
+  const unavailable = apiWithResolver(mock<ResolveName>((_name, _success, error) => error(new Error("offline"))));
   await expect(Effect.runPromise(resolveObject(notFound, "Unknown star"))).rejects.toThrow("No known object matched");
   await expect(Effect.runPromise(resolveObject(unavailable, "Sirius"))).rejects.toThrow(
     "lookup service is unavailable",
@@ -110,8 +114,8 @@ test("distinguishes an unresolved name from a Sesame service failure", async () 
 });
 
 test("ignores a Sesame response that arrives after interruption", async () => {
-  let success;
-  const resolver = mock((_name, onSuccess) => {
+  let success: Parameters<ResolveName>[1] = () => { throw new Error("Resolver did not start."); };
+  const resolver = mock<ResolveName>((_name, onSuccess) => {
     success = onSuccess;
   });
   const fiber = Effect.runFork(resolveObject(apiWithResolver(resolver), "Sirius"));
@@ -123,10 +127,10 @@ test("ignores a Sesame response that arrives after interruption", async () => {
 });
 
 test("identifies the nearest SIMBAD object in the requested cone", async () => {
-  let requestedUrl;
-  const fetch = mock(async (url, options) => {
-    requestedUrl = url;
-    const headers = new Headers(options.headers);
+  let requestedUrl = "";
+  const fetch = mockFetch(async (url, options) => {
+    requestedUrl = String(url);
+    const headers = new Headers(options?.headers);
     expect(headers.has("traceparent")).toBe(false);
     expect(headers.has("b3")).toBe(false);
     return Response.json({
@@ -146,15 +150,15 @@ test("identifies the nearest SIMBAD object in the requested cone", async () => {
 });
 
 test("returns null when SIMBAD has no object in the cone", async () => {
-  const fetch = mock(async () => Response.json({ metadata: [], data: [] }));
+  const fetch = mockFetch(async () => Response.json({ metadata: [], data: [] }));
   await expect(
     Effect.runPromise(identifyObject(0, 0, 0.01).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch))),
   ).resolves.toBeNull();
 });
 
 test("rejects invalid coordinates and malformed SIMBAD rows", async () => {
-  const fetch = mock(async () => Response.json({ metadata: [], data: [["Sirius", 361, 0, null, null, 0]] }));
-  const identify = (ra, dec, radius) =>
+  const fetch = mockFetch(async () => Response.json({ metadata: [], data: [["Sirius", 361, 0, null, null, 0]] }));
+  const identify = (ra: number, dec: number, radius: number) =>
     Effect.runPromise(identifyObject(ra, dec, radius).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
   const inputError = await identify(Number.NaN, 0, 0.01).catch((error) => error);
   const radiusError = await identify(0, 0, 1.01).catch((error) => error);
@@ -167,22 +171,22 @@ test("rejects invalid coordinates and malformed SIMBAD rows", async () => {
 });
 
 test("reports SIMBAD request failures and aborts interrupted requests", async () => {
-  const failedFetch = mock(async () => {
+  const failedFetch = mockFetch(async () => {
     throw new Error("private network details");
   });
   await expect(
     Effect.runPromise(identifyObject(0, 0, 0.01).pipe(Effect.provideService(FetchHttpClient.Fetch, failedFetch))),
   ).rejects.toThrow("SIMBAD could not identify");
 
-  let signal;
-  const pendingFetch = mock((_url, options) => {
-    signal = options.signal;
-    return new Promise(() => {});
+  let signal: AbortSignal | null | undefined;
+  const pendingFetch = mockFetch((_url, options) => {
+    signal = options?.signal;
+    return new Promise<Response>(() => {});
   });
   const fiber = Effect.runFork(
     identifyObject(0, 0, 0.01).pipe(Effect.provideService(FetchHttpClient.Fetch, pendingFetch)),
   );
   await Promise.resolve();
   await Effect.runPromise(Fiber.interrupt(fiber));
-  expect(signal.aborted).toBe(true);
+  expect(signal?.aborted).toBe(true);
 });

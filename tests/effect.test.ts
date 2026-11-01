@@ -5,6 +5,7 @@ import { Cause, Effect, Exit, Fiber, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { database, end, execute, run } from "./database";
+import { mockFetch } from "./http";
 
 const { query } = await import("../src/lib/database/database.server");
 const { getJson, preload } = await import("../src/lib/atlas/client");
@@ -80,7 +81,7 @@ test("HTTP errors retain domain status codes and unexpected defects stay private
 });
 
 test("storage can be substituted without opening a network connection", async () => {
-  const read = mock((key) => Effect.succeed(new Response(key)));
+  const read = mock((key: string) => Effect.succeed(new Response(key)));
   const response = await runResponse(
     readAtlasObject("sky/test/preview.png").pipe(Effect.provideService(AtlasStorage, { read })),
   );
@@ -89,7 +90,7 @@ test("storage can be substituted without opening a network connection", async ()
 });
 
 test("browser HTTP responses are schema checked and failures retain the UI message", async () => {
-  const fetch = mock(async () => Response.json({ observations: [], nextCursor: null }));
+  const fetch = mockFetch(async () => Response.json({ observations: [], nextCursor: null }));
   const load = () =>
     Effect.runPromise(
       getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
@@ -104,10 +105,10 @@ test("browser HTTP responses are schema checked and failures retain the UI messa
 });
 
 test("interrupting browser requests aborts fetch", async () => {
-  let signal;
-  const fetch = mock((_url, options) => {
-    signal = options.signal;
-    return new Promise(() => {});
+  let signal: AbortSignal | null | undefined;
+  const fetch = mockFetch((_url, options) => {
+    signal = options?.signal;
+    return new Promise<Response>(() => {});
   });
   const fiber = Effect.runFork(
     getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
@@ -116,15 +117,15 @@ test("interrupting browser requests aborts fetch", async () => {
   );
   await Promise.resolve();
   await Effect.runPromise(Fiber.interrupt(fiber));
-  expect(signal.aborted).toBe(true);
+  expect(signal?.aborted).toBe(true);
 });
 
 test("preloaded image bitmaps close after decoding", async () => {
   const close = mock(() => {});
-  globalThis.createImageBitmap = mock(async () => ({ close }));
+  globalThis.createImageBitmap = mock(async () => ({ width: 1, height: 1, close }));
   await Effect.runPromise(
     preload("https://example.test/tile.png").pipe(
-      Effect.provideService(FetchHttpClient.Fetch, async () => new Response(new Uint8Array([1]))),
+      Effect.provideService(FetchHttpClient.Fetch, mockFetch(async () => new Response(new Uint8Array([1])))),
     ),
   );
   expect(close).toHaveBeenCalledTimes(1);

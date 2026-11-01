@@ -11,10 +11,15 @@ export function getDatabase() {
   return drizzle({ client: postgres(databaseUrl, { prepare: false, max: 1 }) });
 }
 
+type QueryConnection = {
+  execute: (statement: SQL) => PromiseLike<Iterable<unknown>>;
+  $client: { end: (options: { timeout: number }) => PromiseLike<void> };
+};
+
 export class Database extends Context.Service<
   Database,
   {
-    connect: Effect.Effect<ReturnType<typeof getDatabase>, AtlasDataError>;
+    connect: Effect.Effect<QueryConnection, AtlasDataError>;
   }
 >()("tekong/database/Database") {
   static readonly layer = Layer.succeed(

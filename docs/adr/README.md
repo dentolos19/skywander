@@ -52,3 +52,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0023](0023-separate-generation-workflow.md) | Independent deployment and generation workflows with generation-only catch-up. |
 | [0024](0024-anchor-relative-registration.md) | Anchor-relative moving-object coverage and comparison evidence. |
 | [0025](0025-moving-frame-retries.md) | Persistent coverage-dependent retries that preserve capped ingestion progress. |
+| [0026](0026-cloudflare-cli.md) | Cloudflare CLI configuration and deployment with an app-only secrets file. |
+| [0027](0027-migrate-before-deployment.md) | Apply database migrations inside the deploy recipe before uploading the Worker. |

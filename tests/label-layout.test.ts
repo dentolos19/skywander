@@ -4,7 +4,10 @@ const { labelAt, labelLayout } = await import("../src/lib/atlas/label-layout");
 const { LABEL_KINDS } = await import("../src/lib/atlas/map");
 const { ATLAS_LABELS } = await import("../src/lib/atlas/labels");
 
-const viewAt = (point, size = [200, 160]) => ({ world2pix: mock(() => point), getSize: () => size });
+const viewAt = (point: [number, number] | null, size: [number, number] = [200, 160]) => ({
+  world2pix: mock(() => point),
+  getSize: () => size,
+});
 
 test("prioritizes constellation and deep-sky names over nearby stars", () => {
   const view = viewAt([80, 80]);
@@ -30,13 +33,14 @@ test("hidden categories do not reserve collision boxes", () => {
 test("culls off-projection, non-finite, and out-of-viewport labels", () => {
   const southern = ATLAS_LABELS.constellations.find(([, , dec]) => dec < 0);
   expect(southern).toBeDefined();
+  if (!southern) throw new Error("Expected a southern constellation.");
   const [name, ra, dec] = southern;
   const view = {
-    world2pix: mock((candidateRa, candidateDec) => {
+    world2pix: mock((candidateRa: number, candidateDec: number): [number, number] | null => {
       if (candidateRa !== ra || candidateDec !== dec) return null;
       return [80, 80];
     }),
-    getSize: () => [200, 160],
+    getSize: (): [number, number] => [200, 160],
   };
   const { visible } = labelLayout(view, ["constellations"], () => 20);
   const index = ATLAS_LABELS.constellations.findIndex((label) => label[0] === name);
@@ -57,9 +61,9 @@ test("culls off-projection, non-finite, and out-of-viewport labels", () => {
 });
 
 test("returns empty layers for invalid view sizes or no selected kinds", () => {
-  expect(labelLayout(viewAt([80, 80], [0, 160]), [...LABEL_KINDS], () => 20).visible).toEqual(
-    Object.fromEntries(LABEL_KINDS.map((kind) => [kind, new Set()])),
-  );
+  const { visible } = labelLayout(viewAt([80, 80], [0, 160]), [...LABEL_KINDS], () => 20);
+  expect(Object.keys(visible)).toEqual([...LABEL_KINDS]);
+  expect(Object.values(visible).every((set) => set.size === 0)).toBe(true);
   expect(labelLayout(viewAt([80, 80]), [], () => 20).visible.stars.size).toBe(0);
 });
 
