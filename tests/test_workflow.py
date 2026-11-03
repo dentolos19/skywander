@@ -101,8 +101,19 @@ class WorkflowTests(unittest.TestCase):
         for workflow in (deployment, generation):
             self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
             self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
-            self.assertFalse(workflow["on"]["workflow_dispatch"])
-            self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
+            if workflow is deployment:
+                self.assertFalse(workflow["on"]["workflow_dispatch"])
+            else:
+                self.assertEqual(
+                    workflow["on"]["workflow_dispatch"]["inputs"]["workload"][
+                        "options"
+                    ],
+                    ["all", "atlas", "moving"],
+                )
+            self.assertEqual(
+                workflow["concurrency"]["cancel-in-progress"],
+                "true" if workflow is deployment else "false",
+            )
             self.assertEqual(
                 workflow["concurrency"]["group"],
                 "${{ github.workflow }}-${{ github.ref_name }}",
@@ -185,7 +196,10 @@ class WorkflowTests(unittest.TestCase):
         pipeline = next(step for step in steps if step.get("id") == "pipeline")
         self.assertNotIn("just deploy", [step.get("run") for step in steps])
         self.assertLess(steps.index(migrate), steps.index(pipeline))
-        self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
+        self.assertIn(
+            "uv run --locked python scripts/run.py --${{ matrix.workload }}-only",
+            pipeline["run"],
+        )
         cache = next(step for step in steps if step.get("id") == "source-cache")
         self.assertEqual(
             cache["with"]["path"].splitlines(),
@@ -193,7 +207,7 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             cache["with"]["key"],
-            "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}",
+            "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.workload }}",
         )
         self.assertEqual(
             cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-"
@@ -212,7 +226,7 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             continuation["run"],
-            'gh workflow run generate.yml --ref "$GITHUB_REF_NAME"',
+            'gh workflow run generate.yml --ref "$GITHUB_REF_NAME" -f workload="${{ matrix.workload }}"',
         )
         self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
         self.assertEqual(steps[-2]["name"], "Save Cutouts")

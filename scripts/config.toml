@@ -83,3 +83,14 @@ max_um = 0.9125
 id = "0.931um"
 min_um = 0.9285
 max_um = 0.9335
+
+# Adjacent bounded cells share the map and wavelength controls.
+[[atlas.cells]]
+id = "northern-atlas-west"
+ra = 262.9
+dec = 66.5607
+
+[[atlas.cells]]
+id = "northern-atlas-east"
+ra = 277.1
+dec = 66.5607

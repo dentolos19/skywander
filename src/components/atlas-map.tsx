@@ -13,7 +13,7 @@ import {
   SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
@@ -45,23 +45,23 @@ import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
 import { AtlasDataError } from "#/lib/atlas/errors";
 import { labelAt, labelLayout } from "#/lib/atlas/label-layout";
-import { labelObject, LABEL_LAYERS, ATLAS_LABELS } from "#/lib/atlas/labels";
+import { ATLAS_LABELS, LABEL_LAYERS, labelObject } from "#/lib/atlas/labels";
 import {
   BOOKMARKS,
-  WAVELENGTHS,
-  INITIAL_CAMERA,
-  PROJECTION_FOV,
-  LABEL_KINDS,
+  type Camera,
   chooseSnapshot,
   coverageAt,
-  worldAt,
-  parseMapSearch,
-  type Camera,
+  INITIAL_CAMERA,
+  LABEL_KINDS,
   MapCatalog,
-  MapSnapshot,
   type MapSearch,
+  MapSnapshot,
+  parseMapSearch,
+  PROJECTION_FOV,
+  WAVELENGTHS,
+  worldAt,
 } from "#/lib/atlas/map";
-import { identifyObject, resolveObject, type AtlasObject } from "#/lib/atlas/objects";
+import { type AtlasObject, identifyObject, resolveObject } from "#/lib/atlas/objects";
 import { atlasSuggestions } from "#/lib/atlas/suggestions";
 
 function dateLabel(start: string) {
@@ -152,52 +152,59 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     setObjectBusy(false);
     setObjectMessage("");
   };
-  const lookupObject = useCallback((lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
-    objectCancel.current?.();
-    objectMarker.current?.removeAll();
-    identifying.current = false;
-    setPointer(false);
-    setObject(null);
-    setObjectBusy(true);
-    setObjectMessage(move ? "Searching the atlas…" : "Identifying the object…");
-    objectCancel.current = Effect.runCallback(
-      lookup.pipe(
-        Effect.tap((found) =>
-          Effect.sync(() => {
-            setObjectBusy(false);
-            setObject(found);
-            setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
-            if (found && found.type !== "Constellation" && library.current)
-              objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
-            if (found && move) {
-              const [width, height] = map.current?.getSize() ?? [1, 1];
-              fly({
-                ...found,
-                fov: found.fov
-                  ? Math.min(180, found.fov * Math.max(1, width / Math.max(1, height)))
-                  : Math.min(camera.current.fov, 3.6),
-              });
-            }
-          }),
+  const lookupObject = useCallback(
+    (lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
+      objectCancel.current?.();
+      objectMarker.current?.removeAll();
+      identifying.current = false;
+      setPointer(false);
+      setObject(null);
+      setObjectBusy(true);
+      setObjectMessage(move ? "Searching the atlas…" : "Identifying the object…");
+      objectCancel.current = Effect.runCallback(
+        lookup.pipe(
+          Effect.tap((found) =>
+            Effect.sync(() => {
+              setObjectBusy(false);
+              setObject(found);
+              setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
+              if (found && found.type !== "Constellation" && library.current)
+                objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
+              if (found && move) {
+                const [width, height] = map.current?.getSize() ?? [1, 1];
+                fly({
+                  ...found,
+                  fov: found.fov
+                    ? Math.min(180, found.fov * Math.max(1, width / Math.max(1, height)))
+                    : Math.min(camera.current.fov, 3.6),
+                });
+              }
+            }),
+          ),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : Effect.sync(() => {
+                  setObjectBusy(false);
+                  const error = Cause.squash(cause);
+                  setObjectMessage(
+                    error instanceof AtlasDataError ? error.message : "Object lookup failed. Please try again.",
+                  );
+                }),
+          ),
         ),
-        Effect.catchCause((cause) =>
-          Cause.hasInterruptsOnly(cause)
-            ? Effect.void
-            : Effect.sync(() => {
-                setObjectBusy(false);
-                const error = Cause.squash(cause);
-                setObjectMessage(
-                  error instanceof AtlasDataError ? error.message : "Object lookup failed. Please try again.",
-                );
-              }),
-        ),
-      ),
-    );
-  }, [fly]);
-  const lookupPosition = useCallback((ra: number, dec: number) => {
-    const view = map.current;
-    if (view) lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
-  }, [lookupObject]);
+      );
+    },
+    [fly],
+  );
+  const lookupPosition = useCallback(
+    (ra: number, dec: number) => {
+      const view = map.current;
+      if (view)
+        lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
+    },
+    [lookupObject],
+  );
   const selectSuggestion = (found: AtlasObject) => {
     setQuery(found.name);
     setSuggestionsOpen(false);
@@ -483,7 +490,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     if (!initialized || !snapshotId || mode === "explore") return;
-    if (frame.current?.id === snapshotId && layers.current.length === 1) return;
+    if (frame.current?.id === snapshotId && layers.current.length > 0) return;
     let disposed = false;
     // oxlint-disable-next-line react/set-state-in-effect -- Synchronize readiness with asynchronously replaced external image layers.
     setReady(false);
@@ -508,15 +515,15 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             pixels.map((pixel) => `Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.png`),
           ),
         ];
-        const queue = [data.layer].flatMap((root) => resources.map((path) => `${root}/${path}`));
+        const queue = (data.layers ?? [data.layer]).flatMap((root) => resources.map((path) => `${root}/${path}`));
         yield* Effect.forEach(queue, preload, { concurrency: 6, discard: true });
         if (disposed) return;
         for (const name of layerNames.current) view.removeImageLayer(name);
         layerNames.current = [];
         const layerId = crypto.randomUUID();
-        const names = [data.layer].map((_, index) => `snapshot-${data.id}-${index}-${layerId}`);
+        const names = (data.layers ?? [data.layer]).map((_, index) => `snapshot-${data.id}-${index}-${layerId}`);
         const images = yield* Effect.forEach(
-          [data.layer],
+          data.layers ?? [data.layer],
           (url, index) =>
             Effect.callback<Survey, AtlasDataError>((resume, signal) => {
               const image = api.imageHiPS(new URL(url, window.location.origin).href, {
@@ -648,7 +655,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     applyProjection(value, fov >= PROJECTION_FOV[choices.current.projection] ? PROJECTION_FOV[value] : fov);
   };
   const zoom = (factor: number) =>
-    map.current?.setFoV(Math.max(0.01, Math.min(PROJECTION_FOV[choices.current.projection], camera.current.fov * factor)));
+    map.current?.setFoV(
+      Math.max(0.01, Math.min(PROJECTION_FOV[choices.current.projection], camera.current.fov * factor)),
+    );
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
@@ -738,7 +747,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     </Field>
   );
   return (
-    <main className="dark atlas-map text-foreground relative h-svh overflow-hidden bg-[#030816]">
+    <main className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground">
       <h1 className="sr-only">Space Tekong Atlas Map</h1>
       <div
         ref={container}
@@ -823,10 +832,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             }}
             aria-describedby="object-instructions"
             disabled={!initialized}
-            className="bg-background border-input focus-visible:border-ring focus-visible:ring-ring/50 h-8 w-full min-w-0 rounded-lg border px-3 text-base outline-none focus-visible:ring-[3px] disabled:opacity-50 sm:text-sm"
+            className="h-8 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:text-sm"
           />
           {showSuggestions && (
-            <div className="bg-background absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border shadow-lg">
+            <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border bg-background shadow-lg">
               <ul
                 id="atlas-suggestions"
                 ref={suggestionList}
@@ -842,15 +851,15 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     aria-selected={activeSuggestion === index}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => selectSuggestion(found)}
-                    className="hover:bg-muted aria-selected:bg-muted cursor-pointer rounded-md px-3 py-2 text-sm"
+                    className="cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-muted aria-selected:bg-muted"
                   >
                     <span className="block break-words">{found.name}</span>
-                    <span className="text-muted-foreground block text-xs">{found.type}</span>
+                    <span className="block text-xs text-muted-foreground">{found.type}</span>
                   </li>
                 ))}
               </ul>
               {!suggestions.length && (
-                <p role="status" className="text-muted-foreground p-3 text-xs">
+                <p role="status" className="p-3 text-xs text-muted-foreground">
                   No catalog suggestions. Press Enter to search by name.
                 </p>
               )}
@@ -1171,7 +1180,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       )}
       {mode === "spherex" && (
         <section
-          className="map-timeline bg-background border-input flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border p-4"
+          className="map-timeline flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-input bg-background p-4"
           aria-label="SPHEREx Timeline"
         >
           <label id="timeline-label">
@@ -1195,7 +1204,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
               }
             }}
           />
-          <p className="text-muted-foreground text-xs">Newest available image per pixel up to this date.</p>
+          <p className="text-xs text-muted-foreground">Newest available image per pixel up to this date.</p>
         </section>
       )}
 

@@ -26,7 +26,7 @@ from database import (
     save_row,
     waiting_ids,
 )
-from discover import discover
+from discover import discover, discovery_session
 from inspect_fits import fetch_fits
 from logger import get_logger
 from moving_objects import process_moving_group
@@ -298,6 +298,16 @@ def main():
         action="append",
         help="Process only this configured region, without the atlas; repeat for more",
     )
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--atlas-only", action="store_true", help="Process atlas cells only"
+    )
+    modes.add_argument(
+        "--moving-only", action="store_true", help="Process moving-object regions only"
+    )
+    parser.add_argument(
+        "--weekly", action="store_true", help="Rebuild retained weekly products"
+    )
     args = parser.parse_args()
     config = load_config(args.config)
     if args.region:
@@ -308,16 +318,24 @@ def main():
             **config,
             "regions": [r for r in config["regions"] if r["id"] in args.region],
         }
+    config["weekly"] = args.weekly
+    if args.moving_only:
+        config = {
+            **config,
+            "regions": [r for r in config["regions"] if r.get("moving_objects")],
+        }
+        config.pop("atlas", None)
     storage = storage_client()
     scratch = Path.cwd() / ".tmp"
     scratch.mkdir(exist_ok=True)
     with (
         connect(os.environ["DATABASE_URL"]) as connection,
         keep_alive(connection),
+        discovery_session(connection),
         tempfile.TemporaryDirectory(prefix="atlas-", dir=scratch) as work,
     ):
         if "atlas" in config and not args.observations and not args.region:
-            from atlas_run import run_atlas
+            from cells import run_cells as run_atlas
 
             counts = run_atlas(
                 config, connection, storage, Path(work), scratch / "atlas-cache"
@@ -325,7 +343,7 @@ def main():
             moving = [
                 region for region in config["regions"] if region.get("moving_objects")
             ]
-            if moving:
+            if moving and not args.atlas_only:
                 frames = Path(work) / "moving-objects"
                 frames.mkdir()
                 counts = combine_counts(

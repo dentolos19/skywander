@@ -163,7 +163,10 @@ class SnapshotIntegration(unittest.TestCase):
                     )
                     for asset in row["metadata"]["assets"]:
                         storage.head_object(
-                            Bucket="atlas", Key=f"{row['object_prefix']}/{asset}"
+                            Bucket="atlas",
+                            Key=row["metadata"]
+                            .get("asset_keys", {})
+                            .get(asset, f"{row['object_prefix']}/{asset}"),
                         )
                 late = observation(0, version=28)
                 assess(

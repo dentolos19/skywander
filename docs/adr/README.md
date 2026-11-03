@@ -57,3 +57,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0028](0028-all-sky-default-view.md) | Aitoff all-sky default and reset view with a 360° camera URL limit. |
 | [0029](0029-dss2-mast-mirror.md) | Direct MAST mirror for the DSS2 Color reference background. |
 | [0030](0030-selectable-map-projection.md) | Selectable spherical and all-sky projections, persisted in shared URLs. |
+| [0031](0031-resumable-discovery.md) | Durable complete-window discovery and fixed refresh horizons. |
+| [0032](0032-committed-registration.md) | Committed moving-reference pixels, replay order and disposable checkpoints. |
+| [0033](0033-independent-generation-workloads.md) | Preserved generation, independent workloads and explicit weekly maintenance. |
+| [0034](0034-bounded-atlas-cells.md) | Bounded cell layers, stable bands and shared immutable PNGs. |

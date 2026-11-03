@@ -1,6 +1,7 @@
 # 0018: Run atlas ingestion on releases and manual requests
 
 Status: Accepted. Current dispatch input and cancellation policy follow [ADR 0019](0019-replace-active-workflows.md).
+Amendment: Relevant generation defaults are superseded by [the November 3 decision](0031-resumable-discovery.md); original rationale remains below.
 Date: 2026-10-17
 Supersedes: The scheduled trigger retained by [0015](0015-combined-release-workflow.md). Separate jobs, safe publication, and catch-up remain.
 

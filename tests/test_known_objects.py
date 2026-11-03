@@ -458,6 +458,41 @@ class MovingObjectRunTests(unittest.TestCase):
             )
         return counts, upload, saved
 
+    def test_failed_bridge_never_extends_the_reference(self):
+        self.region["size_deg"] = 256 / 600
+        path = make_fits(self.directory / "bridge-scene.fits", self.region)
+        base = prepare(path, self.region, self.wavelength)
+        scene = gaussian_filter(np.random.default_rng(42).normal(size=(256, 256)), 1.5)
+        images = [scene.copy() for _ in range(3)]
+        images[0][:, 140:] = np.nan
+        images[1][:, :100] = np.nan
+        images[1][:, 210:] = np.nan
+        images[2][:, :190] = np.nan
+        prepared = []
+        for image in images:
+            frame = copy.deepcopy(base)
+            frame["image"] = image
+            frame["metadata"]["quality"]["valid_fraction"] = float(
+                np.isfinite(image).mean()
+            )
+            prepared.append(frame)
+        calls = []
+
+        def predict(*_):
+            calls.append(True)
+            if len(calls) == 2:
+                raise TimeoutError("JPL unavailable for bridge")
+            return {"objects": []}
+
+        with patch("moving_objects.prepare", side_effect=prepared):
+            counts, _, saved = self.process(
+                dict.fromkeys(("anchor", "bridge", "dependent"), path), predict=predict
+            )
+        self.assertEqual(
+            (counts["published"], counts["failed"], counts["deferred"]), (1, 1, 1)
+        )
+        self.assertEqual([name for name, _, _ in saved], ["anchor"])
+
     def test_predictions_are_saved_with_each_published_frame(self):
         predictions = {
             "source": "test",

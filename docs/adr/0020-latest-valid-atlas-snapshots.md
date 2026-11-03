@@ -1,6 +1,7 @@
 # 0020: Latest Valid Atlas Snapshots With a Date Slider
 
 Status: Accepted. Local implementation; production rollout is not yet verified.
+Amendment: Relevant generation defaults are superseded by [the November 3 decision](0034-bounded-atlas-cells.md); original rationale remains below.
 Date: 2026-10-15
 Integration: Renumbered from the feature branch’s ADR 0012 on 2026-10-17 to preserve main’s existing decision numbers.
 Supersedes: Default weekly comparison display and shared-only coverage in [0008](0008-weekly-sky-map.md). Its spherical camera, bookmarks, reference background, and retained comparison products remain.

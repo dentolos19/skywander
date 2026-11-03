@@ -1,5 +1,10 @@
 # Planet X and SPHEREx
 
+## Atlas expansion update — November 3, 2026
+
+The local implementation expands SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength. Immutable daily manifests display their layers together; source observation times and invalid pixels remain explicit. Resumable discovery and independent moving/atlas workloads reduce restart coupling. Broader usable coverage still depends on actual accepted SPHEREx measurements. Cell overlaps use deterministic layer precedence, not an instantaneous or globally timestamp-arbitrated exposure. Production publication and operating costs remain separate rollout work. See the [processing specification](specs.md#resumable-atlas-processing).
+
+
 ## Official Challenge
 
 Tekong is pursuing the NASA Space Apps challenge [Planet X and SPHEREx](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/).

@@ -41,6 +41,7 @@ from scipy.ndimage import shift
 
 def atlas_config():
     config = configuration()
+    config["weekly"] = True
     region = copy.deepcopy(config["regions"][0])
     region["start"] = datetime(2026, 7, 20, tzinfo=UTC)
     region["end"] = datetime(2026, 8, 17, tzinfo=UTC)
@@ -285,6 +286,7 @@ class AtlasIntegration(unittest.TestCase):
                 "atlas_comparisons",
                 "atlas_bookmarks",
                 "atlas_snapshots",
+                "atlas_refreshes",
             ):
                 connection.execute(
                     f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"

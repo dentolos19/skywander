@@ -12,7 +12,7 @@ from atlas import ARRAYS, read_arrays, revision_id, write_arrays
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from publish import download_reference, upload_file
+from publish import download_reference, upload_file, upload_tile
 from render_preview import brightness_scale
 
 SNAPSHOT_VERSION = 1
@@ -61,11 +61,18 @@ def build_snapshots(
     boundary = min(pending).date() if pending else datetime.max.date()
     dates = sorted(
         {
-            p["observed_at"].date()
-            for p in products
-            if p["observed_at"].date() < boundary
+            row["observed_at"].date()
+            for row in rows
+            if row["observed_at"].date() < boundary
         }
     )
+    existing_rows = {
+        str(row["id"]): row
+        for row in connection.execute(
+            "SELECT id,object_prefix,metadata FROM atlas_snapshots WHERE atlas_version=%s",
+            (version,),
+        )
+    }
     wcs, _ = make_output_wcs(atlas)
     for wave in atlas["wavelengths"]:
         preferred = {}
@@ -96,10 +103,7 @@ def build_snapshots(
                 wave["id"],
                 [str(row["id"]) for row in inputs],
             )
-            existing = connection.execute(
-                "SELECT object_prefix,metadata FROM atlas_snapshots WHERE id=%s",
-                (identity,),
-            ).fetchone()
+            existing = existing_rows.get(identity)
             plans.append((identity, inputs, existing))
         result = None
         applied = set()
@@ -170,8 +174,8 @@ def publish_snapshot(
 ) -> None:
     mask = np.isfinite(arrays["image"]) & (arrays["weight"] > 0)
     baseline = connection.execute(
-        "SELECT metadata FROM atlas_snapshots WHERE atlas_version=%s AND freq=%s ORDER BY created_at,id LIMIT 1",
-        (version, wave["id"]),
+        "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
+        (wave["id"], version, atlas.get("parent_id", atlas["id"])),
     ).fetchone()
     scale = (
         baseline["metadata"]["brightness_scale"]
@@ -185,8 +189,13 @@ def publish_snapshot(
     paths, tiles = export_hips(arrays["image"], None, mask, wcs, scale, root, identity)
     files = [aligned, *paths["a"]]
     prefix = f"{version}/snapshots/{identity}"
+    asset_keys = {}
     for path in files:
-        upload_file(storage, path, f"{prefix}/{path.relative_to(root).as_posix()}")
+        relative = path.relative_to(root).as_posix()
+        if path.suffix == ".png":
+            asset_keys[relative] = upload_tile(storage, path, version)
+        else:
+            upload_file(storage, path, f"{prefix}/{relative}")
     metadata = {
         "cutoff_at": inputs[-1]["observed_at"].isoformat(),
         "first_observed_at": inputs[0]["observed_at"].isoformat(),
@@ -212,15 +221,20 @@ def publish_snapshot(
             float(np.nanmin(arrays["bandwidth"])),
             float(np.nanmax(arrays["bandwidth"])),
         ],
+        "cell_product": bool(atlas.get("parent_id")),
         "geometry": {
-            key: atlas[key]
-            for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")
+            **{
+                key: atlas[key]
+                for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")
+            },
+            "parent_id": atlas.get("parent_id", atlas["id"]),
         },
         "warnings": [
             "Pixels come from different observation times, each using the newest valid source up to the cutoff.",
             "Unobserved pixels remain transparent. Wavelength varies across the field. This visualization does not detect motion.",
         ],
         "assets": sorted(path.relative_to(root).as_posix() for path in files),
+        "asset_keys": asset_keys,
     }
     with connection.transaction():
         connection.execute(

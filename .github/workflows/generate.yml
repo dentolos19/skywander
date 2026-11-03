@@ -1,18 +1,39 @@
 name: Atlas Generation
+run-name: Atlas Generation
 on:
   push:
     branches:
       - main
+    paths:
+      - "scripts/**"
+      - "migrations/**"
+      - "src/lib/database/schema.ts"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "bun.lock"
+      - "Justfile"
+      - ".python-version"
+      - ".github/workflows/generate.yml"
   workflow_dispatch:
+    inputs:
+      workload:
+        description: Work to resume
+        type: choice
+        default: all
+        options: [all, atlas, moving]
 permissions:
   contents: read
   actions: write
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   generate:
-    name: Generate Atlas
+    strategy:
+      fail-fast: false
+      matrix:
+        workload: ${{ fromJSON(inputs.workload == 'atlas' && '["atlas"]' || inputs.workload == 'moving' && '["moving"]' || '["atlas","moving"]') }}
+    name: Generate ${{ matrix.workload }}
     environment: Production
     runs-on: ubuntu-latest
     env:
@@ -56,12 +77,17 @@ jobs:
           path: |
             .tmp/atlas-cache/*.fits
             .tmp/atlas-cache/*.sha256
-          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.workload }}
           restore-keys: atlas-cutouts-v1-${{ runner.os }}-
 
-      - name: Run Pipeline
+      - name: Generate Atlas
         id: pipeline
-        run: uv run --locked python scripts/run.py
+        run: |
+          for attempt in 1 2 3; do
+            uv run --locked python scripts/run.py --${{ matrix.workload }}-only && break
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 30))"
+          done
 
       - name: Save Cutouts
         if: always() && !cancelled() && steps.source-cache.outcome == 'success'
@@ -72,9 +98,9 @@ jobs:
             .tmp/atlas-cache/*.sha256
           key: ${{ steps.source-cache.outputs.cache-primary-key }}
 
-      - name: Continue Catch-Up
+      - name: Continue Pipeline
         if: success() && steps.pipeline.outputs.catchup == 'true'
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run generate.yml --ref "$GITHUB_REF_NAME"
+        run: gh workflow run generate.yml --ref "$GITHUB_REF_NAME" -f workload="${{ matrix.workload }}"

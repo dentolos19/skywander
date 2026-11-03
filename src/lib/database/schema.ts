@@ -67,6 +67,18 @@ export const atlasFrameRetries = pgTable(
   (table) => [index("atlas_frame_retries_grid_idx").on(table.gridId)],
 );
 
+export const atlasDiscoveryWindow = pgTable("atlas_discovery_windows", {
+  id: text().primaryKey(),
+  rows: jsonb().notNull(),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const atlasRefresh = pgTable("atlas_refreshes", {
+  id: text().primaryKey(),
+  cutoff: timestamp({ withTimezone: true }).notNull(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
 export const atlasMosaic = pgTable(
   "atlas_mosaics",
   {

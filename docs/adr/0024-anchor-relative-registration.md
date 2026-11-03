@@ -1,6 +1,7 @@
 # 0024: Anchor-relative moving-object registration
 
 Status: Accepted. Implemented locally; production reprocessing is unverified.
+Amendment: Relevant generation defaults are superseded by [the November 3 decision](0032-committed-registration.md); original rationale remains below.
 Date: 2026-10-24
 Supersedes: The registration-reference contract in [0022](0022-moving-object-regions.md).
 

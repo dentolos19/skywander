@@ -6,16 +6,16 @@ import { Timestamp } from "#/lib/manifest";
 
 import { AtlasDataError } from "./errors";
 import {
-  BOOKMARKS,
-  WAVELENGTHS,
-  resourcePath,
   Bookmark,
+  BOOKMARKS,
   ComparisonMetadata,
-  SnapshotMetadata,
-  SnapshotSummary,
-  type MapSnapshot,
   type MapCatalog,
   type MapComparison,
+  type MapSnapshot,
+  resourcePath,
+  SnapshotMetadata,
+  SnapshotSummary,
+  WAVELENGTHS,
 } from "./map";
 import { Uuid } from "./selection";
 
@@ -59,7 +59,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* () {
         sql`SELECT DISTINCT ON (s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date) s.id,s.freq,
             to_char(s.cutoff_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff_at,
             (s.metadata->'coverage'->>'atlas_fraction')::float8 AS coverage
-            FROM atlas_snapshots s ORDER BY s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date,s.created_at DESC,s.id DESC`,
+            FROM atlas_snapshots s WHERE coalesce((s.metadata->>'cell_product')::boolean,false)=false ORDER BY s.freq,(s.cutoff_at AT TIME ZONE 'UTC')::date,s.created_at DESC,s.id DESC`,
         SnapshotSummary,
       ),
     ],
@@ -114,20 +114,45 @@ const snapshotRow = Effect.fn("snapshotRow")(function* (id: string) {
 export const getMapSnapshot = Effect.fn("getMapSnapshot")(function* (id: string) {
   const row = yield* snapshotRow(id);
   const { assets: _assets, ...metadata } = row.metadata;
-  return { ...metadata, id: row.id, freq: row.freq, layer: `/api/sky/tiles/${id}` } satisfies MapSnapshot;
+  return {
+    ...metadata,
+    id: row.id,
+    freq: row.freq,
+    layer: `/api/sky/tiles/${metadata.cell_snapshots?.[0] ?? id}`,
+    layers: metadata.cell_snapshots?.map((cell) => `/api/sky/tiles/${cell}`),
+  } satisfies MapSnapshot;
 });
 
 export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (id: string, path: string) {
   if (!resourcePath("a", path)) return yield* new AtlasDataError({ message: "Invalid map resource.", status: 404 });
-  const row = yield* snapshotRow(id);
+  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
+    Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
+  );
+  const [row] = yield* query(
+    sql`SELECT id,object_prefix,metadata->'assets' AS assets,coalesce(metadata->'asset_keys','{}'::jsonb) AS asset_keys FROM atlas_snapshots WHERE id=${id}::uuid`,
+    Schema.Struct({
+      id: Uuid,
+      object_prefix: Schema.String,
+      assets: Schema.Array(Schema.String),
+      asset_keys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    }),
+  );
+  if (!row) return yield* new AtlasDataError({ message: "This atlas snapshot is not available.", status: 404 });
   if (
     !/^[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
     !row.object_prefix.endsWith(`/snapshots/${row.id}`)
   )
     return yield* new AtlasDataError({ message: "Invalid map assets.", status: 503 });
-  if (!row.metadata.assets.includes(`a/${path}`)) {
+  if (!row.assets.includes(`a/${path}`)) {
     if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
     return yield* new AtlasDataError({ message: "Map resource was not published.", status: 404 });
+  }
+  const shared = row.asset_keys?.[`a/${path}`];
+  if (shared) {
+    const version = row.object_prefix.split("/")[0];
+    if (!new RegExp(`^${version}/tiles/[a-f0-9]{64}\\.png$`).test(shared))
+      return yield* new AtlasDataError({ message: "Invalid shared tile.", status: 503 });
+    return shared;
   }
   return `${row.object_prefix}/a/${path}`;
 });

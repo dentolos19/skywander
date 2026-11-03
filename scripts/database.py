@@ -75,7 +75,7 @@ def reference_row(connection, grid_id):
 
 def published_frames(connection, grid_id):
     return connection.execute(
-        "SELECT id, aligned_key, metadata->'quality'->'registration_shift_pixels' AS shift FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY observed_at, id",
+        "SELECT id, aligned_key, metadata->'quality'->'registration_shift_pixels' AS shift FROM atlas_observations WHERE grid_id = %s AND status = 'published' ORDER BY (metadata->'quality'->>'registration_order')::bigint NULLS FIRST, created_at, id",
         (grid_id,),
     ).fetchall()
 

@@ -1,5 +1,6 @@
 """Private S3 assets; the database is updated only after all uploads."""
 
+import hashlib
 import os
 import time
 from contextlib import closing
@@ -83,6 +84,21 @@ def upload_file(client, path, key):
             )
 
     retry_storage(upload)
+
+
+def upload_tile(client, path, version):
+    """Immutable shared tiles can be reused across daily snapshot manifests."""
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    key = f"{version}/tiles/{digest}.png"
+    try:
+        response = retry_storage(lambda: client.head_object(Bucket="atlas", Key=key))
+        if response["ContentLength"] != path.stat().st_size:
+            raise ValueError("Shared tile size mismatch")
+    except ClientError as error:
+        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+            raise
+        upload_file(client, path, key)
+    return key
 
 
 def download_reference(client, key, path):

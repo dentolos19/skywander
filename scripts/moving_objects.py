@@ -1,13 +1,16 @@
 """Partial exposure frames with known-object predictions for moving-object regions."""
 
+import hashlib
+import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from align import Rejected, make_output_wcs, registration_offset, shift_image
 from astropy.io import fits
-from cache import fetch_cached_fits
+from cache import exclusive_lock, fetch_cached_fits
 from config import MOVING_COVERAGE_MIN, MOVING_OVERLAP_MIN, MOVING_RETAINED_FLAG_BITS
 from database import (
     defer_frame,
@@ -80,17 +83,36 @@ def process_moving_group(
         wcs, _ = make_output_wcs(region)
         # One exposure rarely overlaps every other one, so register against all accepted coverage.
         covered = None
-        for index, row in enumerate(published_frames(connection, grid_id)):
-            path = directory / f"published-{index}.fits"
-            download_reference(storage, row["aligned_key"], path)
-            with fits.open(path, memmap=False) as hdul:
-                covered = extend_coverage(
-                    covered,
-                    shift_image(
-                        hdul["IMAGE"].data.astype(np.float32), wcs, row["shift"]
-                    ),
-                )
-            path.unlink()
+        rows = published_frames(connection, grid_id)
+        checkpoint = cache_directory / f"registration-{grid_id}.fits"
+        checksum = checkpoint.with_suffix(".sha256")
+        signature = hashlib.sha256(
+            json.dumps(rows, sort_keys=True, default=str).encode()
+        ).hexdigest()
+        cache_directory.mkdir(parents=True, exist_ok=True)
+        with exclusive_lock(cache_directory / ".lock"):
+            if (
+                rows
+                and checkpoint.exists()
+                and checksum.exists()
+                and hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+                == checksum.read_text()
+            ):
+                with fits.open(checkpoint, memmap=False) as hdul:
+                    if hdul[0].header.get("REFHASH") == signature:
+                        covered = hdul[0].data.copy()
+        if covered is None:
+            for index, row in enumerate(rows):
+                path = directory / f"published-{index}.fits"
+                download_reference(storage, row["aligned_key"], path)
+                with fits.open(path, memmap=False) as hdul:
+                    covered = extend_coverage(
+                        covered,
+                        shift_image(
+                            hdul["IMAGE"].data.astype(np.float32), wcs, row["shift"]
+                        ),
+                    )
+                path.unlink()
         prepared_frames = []
         for product in products:
             if product["id"] in known:
@@ -127,14 +149,22 @@ def process_moving_group(
             prepared_frames.sort(
                 key=lambda item: -item[1]["metadata"]["quality"]["valid_fraction"]
             )
-        accepted, waiting = [], prepared_frames
+        scale = baseline or (
+            brightness_scale([p[1]["image"] for p in prepared_frames])
+            if prepared_frames
+            else None
+        )
+        sequence = len(rows)
+        waiting = prepared_frames
         while waiting:
             remaining = []
-            for item in waiting:
-                product, prepared = item[0], item[1]
+            progressed = False
+            for product, prepared, source_path, product_directory in waiting:
                 image = prepared["image"]
                 if covered is not None and overlap(covered, image) < MOVING_OVERLAP_MIN:
-                    remaining.append(item)
+                    remaining.append(
+                        (product, prepared, source_path, product_directory)
+                    )
                     continue
                 try:
                     offset = registration_offset(
@@ -144,69 +174,87 @@ def process_moving_group(
                     )
                 except Rejected as error:
                     reject(product, error)
+                    progressed = True
                     continue
-                reference_id = reference_id or product["id"]
-                # Reference pixels share the anchor's coordinates; published arrays stay on their WCS grid.
-                covered = extend_coverage(
-                    covered, shift_image(image, wcs, offset["shift"])
-                )
-                quality = prepared["metadata"]["quality"]
-                quality["registration_offset_pixels"] = offset["pixels"]
-                quality["registration_shift_pixels"] = offset["shift"]
-                quality["registration_reference"] = "anchor-coverage"
-                quality["reference_id"] = reference_id
-                prepared["metadata"]["warnings"] += [
-                    f"This exposure covers {quality['valid_fraction']:.0%} of the region; uncovered sky is transparent.",
-                    RETAINED_FLAGS_WARNING,
-                ]
-                accepted.append(item)
-            if len(remaining) == len(waiting):
+                try:
+                    metadata = prepared["metadata"]
+                    quality = metadata["quality"]
+                    quality.update(
+                        {
+                            "registration_offset_pixels": offset["pixels"],
+                            "registration_shift_pixels": offset["shift"],
+                            "registration_reference": "anchor-coverage",
+                            "reference_id": reference_id or product["id"],
+                            "registration_order": sequence,
+                        }
+                    )
+                    metadata["display_scale"] = scale
+                    metadata["source_metadata"] = product["source_metadata"]
+                    metadata["known_objects"] = predict_known_objects(
+                        source_path, region
+                    )
+                    mark_coverage(
+                        metadata["known_objects"]["objects"], np.isfinite(image)
+                    )
+                    metadata["warnings"] += [
+                        PREDICTION_WARNING,
+                        RETAINED_FLAGS_WARNING,
+                        f"This exposure covers {quality['valid_fraction']:.0%} of the region; uncovered sky is transparent.",
+                    ]
+                    preview = render_preview(image, scale, product_directory)
+                    aligned = save_aligned(prepared, product_directory / "aligned.fits")
+                    keys = publish_products(
+                        storage,
+                        product,
+                        wavelength,
+                        {"source": source_path, "aligned": aligned, "preview": preview},
+                    )
+                    save_row(
+                        connection, product, region, wavelength, metadata, keys=keys
+                    )
+                    # Only committed frames may supply registration pixels to another frame.
+                    covered = extend_coverage(
+                        covered, shift_image(image, wcs, offset["shift"])
+                    )
+                    reference_id = reference_id or product["id"]
+                    sequence += 1
+                    counts["published"] += 1
+                    progressed = True
+                    logger.info(
+                        "Published %s with %s known objects",
+                        product["id"],
+                        len(metadata["known_objects"]["objects"]),
+                    )
+                except Exception as error:  # noqa: BLE001
+                    counts["failed"] += 1
+                    logger.error("Publication failed for %s: %s", product["id"], error)
+            if not progressed:
+                waiting = remaining
                 break
             waiting = remaining
         for product, *_ in waiting:
-            # Later exposures may bridge this frame to accepted coverage.
             defer_frame(connection, grid_id, product["id"])
             counts["waiting"] = counts.get("waiting", 0) + 1
             counts["deferred"] += 1
-            logger.info("Deferred %s: no overlap with accepted coverage", product["id"])
-        if not accepted:
-            return
-        scale = baseline or brightness_scale(
-            [prepared["image"] for _, prepared, _, _ in accepted]
-        )
-        for index, (product, prepared, source_path, product_directory) in enumerate(
-            accepted
-        ):
+            logger.info(
+                "Deferred %s: no overlap with committed coverage", product["id"]
+            )
+        if covered is not None:
+            signature = hashlib.sha256(
+                json.dumps(
+                    published_frames(connection, grid_id), sort_keys=True, default=str
+                ).encode()
+            ).hexdigest()
             try:
-                metadata = prepared["metadata"]
-                metadata["display_scale"] = scale
-                metadata["source_metadata"] = product["source_metadata"]
-                # Rows are immutable, so a failed lookup leaves the frame retryable.
-                metadata["known_objects"] = predict_known_objects(source_path, region)
-                mark_coverage(
-                    metadata["known_objects"]["objects"],
-                    np.isfinite(prepared["image"]),
-                )
-                metadata["warnings"].append(PREDICTION_WARNING)
-                preview = render_preview(prepared["image"], scale, product_directory)
-                aligned = save_aligned(prepared, product_directory / "aligned.fits")
-                keys = publish_products(
-                    storage,
-                    product,
-                    wavelength,
-                    {"source": source_path, "aligned": aligned, "preview": preview},
-                )
-                save_row(connection, product, region, wavelength, metadata, keys=keys)
-                counts["published"] += 1
-                logger.info(
-                    "Published %s with %s known objects",
-                    product["id"],
-                    len(metadata["known_objects"]["objects"]),
-                )
-            except Exception as error:  # noqa: BLE001
-                counts["failed"] += 1
-                logger.error("Publication failed for %s: %s", product["id"], error)
-                # A new group cannot publish rows pointing to an unpublished reference.
-                if not root and product["id"] == reference_id:
-                    counts["deferred"] += len(accepted) - index - 1
-                    break
+                with exclusive_lock(cache_directory / ".lock"):
+                    temporary = checkpoint.with_suffix(".part")
+                    header = fits.Header({"REFHASH": signature})
+                    fits.PrimaryHDU(covered, header=header).writeto(
+                        temporary, overwrite=True
+                    )
+                    os.replace(temporary, checkpoint)
+                    checksum.write_text(
+                        hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+                    )
+            except OSError as error:
+                logger.warning("Registration cache unavailable: %s", error)

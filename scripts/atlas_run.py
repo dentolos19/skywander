@@ -3,6 +3,7 @@
 import itertools
 import json
 import logging
+import time
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -41,8 +42,8 @@ def assess(connection, storage, atlas, version, product, directory, cache, count
         )
         counts["cache_hits" if hit else "cache_misses"] += 1
         source = prepare_source(path, atlas)
-        if week_start(source["observed_at"]) != week_start(product["observed_at"]):
-            raise Rejected("SIA and FITS observation weeks disagree")
+        if source["observed_at"].date() != product["observed_at"].date():
+            raise Rejected("SIA and FITS observation days disagree")
         observed_at = source["observed_at"]
         for wave in atlas["wavelengths"]:
             try:
@@ -361,6 +362,25 @@ def run_atlas(config, connection, storage, directory, cache):
         )
     }
     with group_lock(connection, f"atlas/{version}"):
+        # Freeze the discovery horizon across capped batches and interrupted attempts.
+        refresh = connection.execute(
+            "SELECT cutoff FROM atlas_refreshes WHERE id=%s AND finished_at IS NULL",
+            (version,),
+        ).fetchone()
+        if refresh:
+            atlas = {**atlas, "end": min(atlas["end"], refresh["cutoff"])}
+        else:
+            connection.execute(
+                "INSERT INTO atlas_refreshes (id,cutoff) VALUES (%s,%s) ON CONFLICT(id) DO UPDATE SET cutoff=EXCLUDED.cutoff,finished_at=NULL",
+                (version, atlas["end"]),
+            )
+        for table, metric in (
+            ("atlas_snapshots", "snapshots_ready"),
+            ("atlas_comparisons", "comparisons_ready"),
+        ):
+            counts[metric] = connection.execute(
+                f"SELECT count(*) AS n FROM {table} WHERE atlas_version=%s", (version,)
+            ).fetchone()["n"]
         for region in config["regions"]:
             connection.execute(
                 """INSERT INTO atlas_bookmarks (id,name,position,display_order) VALUES (%s,%s,%s,%s)
@@ -378,6 +398,7 @@ def run_atlas(config, connection, storage, directory, cache):
                     region["order"],
                 ),
             )
+        discovery_started = time.monotonic()
         products = {}
         try:
             for wave in atlas["wavelengths"]:
@@ -395,6 +416,11 @@ def run_atlas(config, connection, storage, directory, cache):
             products.values(),
             key=lambda row: (row["observed_at"], row["source_id"], row["revision"]),
         )
+        logger.info(
+            "Discovery completed in %.1fs: %s source revisions",
+            time.monotonic() - discovery_started,
+            len(products),
+        )
         counts["discovered"] = len(products)
         known = {
             str(row["id"])
@@ -408,9 +434,23 @@ def run_atlas(config, connection, storage, directory, cache):
             if revision_id(version, p["source_id"], p["processing_version"])
             not in known
         ]
+        if pending:
+            logger.info(
+                "Pending revisions: %s; oldest observation: %s",
+                len(pending),
+                pending[0]["observed_at"].isoformat(),
+            )
         counts["skipped"] = len(products) - len(pending)
         counts["deferred"] = max(0, len(pending) - config["max_products"])
-        for product in pending[: config["max_products"]]:
+        selected = config.get("_selected", set())
+        batch = []
+        for product in pending:
+            key = (product["source_id"], product["processing_version"])
+            if key in selected or len(selected) < config["max_products"]:
+                selected.add(key)
+                batch.append(product)
+        counts["deferred"] = len(pending) - len(batch)
+        for product in batch:
             try:
                 assess(
                     connection,
@@ -429,9 +469,10 @@ def run_atlas(config, connection, storage, directory, cache):
             build_snapshots(
                 connection, storage, atlas, version, products, directory, counts
             )
-            build_weeks(
-                connection, storage, atlas, version, products, directory, counts
-            )
+            if config.get("weekly", False):
+                build_weeks(
+                    connection, storage, atlas, version, products, directory, counts
+                )
         except Exception:
             logger.exception("Atlas publication failed; previous products retained")
             counts["failed"] += 1
@@ -439,5 +480,9 @@ def run_atlas(config, connection, storage, directory, cache):
             "SELECT count(*) AS n FROM atlas_comparisons WHERE atlas_version=%s",
             (version,),
         ).fetchone()["n"]
+        if not counts["failed"] and not counts["deferred"]:
+            connection.execute(
+                "UPDATE atlas_refreshes SET finished_at=now() WHERE id=%s", (version,)
+            )
     logger.info("Atlas summary: %s", json.dumps(counts, sort_keys=True))
     return counts

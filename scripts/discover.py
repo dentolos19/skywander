@@ -1,8 +1,12 @@
 """Complete, bounded SIA discovery, including late archive releases."""
 
+import hashlib
 import io
+import json
 import logging
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from xml.etree import ElementTree
 
@@ -10,6 +14,18 @@ import numpy as np
 from astropy.io.votable import parse_single_table
 from astropy.time import Time
 from inspect_fits import cloud_location, request_bytes
+from psycopg.types.json import Jsonb
+
+discovery_connection = ContextVar("discovery_connection", default=None)
+
+
+@contextmanager
+def discovery_session(connection):
+    token = discovery_connection.set(connection)
+    try:
+        yield
+    finally:
+        discovery_connection.reset(token)
 
 
 def json_value(value):
@@ -33,6 +49,28 @@ def json_value(value):
 
 
 def query_window(region, wavelength, start, end):
+    connection = discovery_connection.get()
+    identity = hashlib.sha256(
+        json.dumps(
+            [
+                region["collection"],
+                region["ra"],
+                region["dec"],
+                region["size_deg"],
+                wavelength["min_um"],
+                wavelength["max_um"],
+                start.isoformat(),
+                end.isoformat(),
+            ]
+        ).encode()
+    ).hexdigest()
+    if connection is not None:
+        previous = connection.execute(
+            "SELECT rows FROM atlas_discovery_windows WHERE id=%s AND fetched_at > now() - interval '24 hours'",
+            (identity,),
+        ).fetchone()
+        if previous:
+            return previous["rows"]
     data = request_bytes(
         "https://irsa.ipac.caltech.edu/SIA",
         {
@@ -62,7 +100,13 @@ def query_window(region, wavelength, start, end):
             region, wavelength, middle, end
         )
     table = parse_single_table(io.BytesIO(data)).to_table(use_names_over_ids=True)
-    return [{key: json_value(row[key]) for key in table.colnames} for row in table]
+    rows = [{key: json_value(row[key]) for key in table.colnames} for row in table]
+    if connection is not None:
+        connection.execute(
+            "INSERT INTO atlas_discovery_windows (id,rows) VALUES (%s,%s) ON CONFLICT(id) DO UPDATE SET rows=EXCLUDED.rows,fetched_at=now()",
+            (identity, Jsonb(rows)),
+        )
+    return rows
 
 
 def discover(region, wavelength):

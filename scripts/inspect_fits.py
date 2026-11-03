@@ -2,6 +2,9 @@
 
 import json
 import time
+from collections import OrderedDict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from urllib.parse import urlparse
 
 import numpy as np
@@ -13,6 +16,20 @@ from astropy.io import fits
 from astropy.wcs import WCS
 from botocore.exceptions import BotoCoreError
 from wavelength import spectral_wcs, wavelength_at_position
+
+source_blocks: ContextVar[OrderedDict | None] = ContextVar(
+    "source_blocks", default=None
+)
+
+
+@contextmanager
+def shared_reads():
+    token = source_blocks.set(OrderedDict())
+    try:
+        yield
+    finally:
+        source_blocks.reset(token)
+
 
 QUALITY_BAD_MASK = sum(
     1 << bit
@@ -186,9 +203,19 @@ def fetch_fits(product, destination, region, *, atlas=False):
     partial = destination.with_suffix(".fits.part")
     for attempt in range(3):
         try:
-            with filesystem.open(uri, "rb") as remote:
+            with filesystem.open(uri, "rb", cache_options={"maxblocks": 4}) as remote:
                 if remote.size > MAX_FITS_BYTES:
                     raise ValueError("Source FITS exceeds the download size limit")
+                blocks = source_blocks.get()
+                if atlas and blocks is not None:
+                    identity = (uri, remote.size, remote.details.get("ETag"))
+                    if identity in blocks:
+                        remote.cache = blocks.pop(identity)
+                        remote.cache.fetcher = remote._fetch_range
+                    blocks[identity] = remote.cache
+                    # Four sources with four 8 MiB blocks bound shared memory to 128 MiB.
+                    while len(blocks) > 4:
+                        blocks.popitem(last=False)
                 with fits.open(remote, memmap=False) as hdul:
                     try:
                         if not atlas:

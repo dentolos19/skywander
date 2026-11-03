@@ -1,5 +1,12 @@
 # Local Development
 
+## Resumable generation update — November 3, 2026
+
+The local implementation now uses resumable discovery windows, independent atlas/moving workloads, committed moving-frame registration, shared PNG assets, and bounded adjacent map cells. Apply the additive discovery migrations locally with `just migrate`; use `just generate --atlas-only`, `--moving-only`, or explicit `--atlas-only --weekly` for retained weekly maintenance. The selected database must be local for development. Production rollout remains pending.
+
+The generation workflow accepts a manual `workload` choice (`all`, `atlas`, `moving`), preserves active processing, and reacts only to relevant source/config/schema/dependency changes. Ordinary viewer deployments remain independent and do not refresh archive data. Old snapshot/observation/comparison URLs retain their meanings; new aggregate snapshots load all referenced cell layers. See [current operations](../scripts/README.md#resumable-generation) and the [processing specification](specs.md#resumable-atlas-processing).
+
+
 ```sh
 cp .env.template .env
 just install

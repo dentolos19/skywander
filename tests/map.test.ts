@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, test } from "bun:test";
 
 import type { Coverage, MapCatalog, MapSearch } from "../src/lib/atlas/map";
-import { execute, end, run } from "./database";
+import { end, execute, run } from "./database";
 const { BOOKMARKS, LABEL_KINDS, chooseComparison, coverageAt, parseMapSearch, resourcePath, worldAt } =
   await import("../src/lib/atlas/map");
 const { getMapCatalog, getMapComparison, getMapResource } = await import("../src/lib/atlas/map.server");
@@ -172,8 +172,14 @@ test("off-projection pixels cannot crash coverage or keyboard navigation", () =>
 
 test("coverage follows TAN coordinates at wrapping longitudes and polar centers", () => {
   const coverage: Coverage = {
-    crpix: [10.5, 10.5], crval: [359.9, 89], cdelt: [-0.01, 0.01], shape: [20, 20], mask_size: 2,
-    mask: "/////w==", polygons: [], atlas_fraction: 1,
+    crpix: [10.5, 10.5],
+    crval: [359.9, 89],
+    cdelt: [-0.01, 0.01],
+    shape: [20, 20],
+    mask_size: 2,
+    mask: "/////w==",
+    polygons: [],
+    atlas_fraction: 1,
   };
   const pixels = new Uint8Array([255, 255, 255, 255]);
   expect(coverageAt(coverage, 359.9, 89, pixels)).toBe(1);
@@ -192,7 +198,9 @@ test("empty catalog still returns bookmarks and public API responses omit storag
 });
 
 test("catalog queries start together instead of waiting for bookmarks", async () => {
-  let release: (value: unknown[]) => void = () => { throw new Error("Query did not start."); };
+  let release: (value: unknown[]) => void = () => {
+    throw new Error("Query did not start.");
+  };
   execute
     .mockImplementationOnce(
       () =>
@@ -276,6 +284,7 @@ test("snapshot assets require publication and never expose storage keys", async 
   const { getMapSnapshot, getSnapshotResource } = await import("../src/lib/atlas/map.server");
   const snapshot = {
     ...row,
+    assets: row.metadata.assets,
     object_prefix: `${"a".repeat(24)}/snapshots/${id}`,
     metadata: {
       ...row.metadata,
@@ -296,6 +305,14 @@ test("snapshot assets require publication and never expose storage keys", async 
   }
   execute.mockResolvedValueOnce([snapshot]);
   expect(await run(getSnapshotResource(id, "properties"))).toBe(`${snapshot.object_prefix}/a/properties`);
+  const png = "Norder6/Dir0/Npix1.png";
+  const tileKey = `${"a".repeat(24)}/tiles/${"b".repeat(64)}.png`;
+  execute.mockResolvedValueOnce([{ ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
+  expect(await run(getSnapshotResource(id, png))).toBe(tileKey);
+  execute.mockResolvedValueOnce([
+    { ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: `other/${tileKey}` } },
+  ]);
+  await expect(run(getSnapshotResource(id, png))).rejects.toThrow("Invalid shared tile");
   execute.mockResolvedValueOnce([snapshot]);
   expect(await run(getSnapshotResource(id, "Norder6/Dir0/Npix1.png"))).toBeNull();
   await expect(run(getSnapshotResource(id, "../aligned.fits"))).rejects.toThrow("Invalid map resource");

@@ -42,7 +42,7 @@ def fingerprint(region, wavelength):
         # Moving-object frames use partial-coverage rules and include known-object predictions.
         identity.append(
             {
-                "registration_version": 2,
+                "registration_version": 3,
                 "coverage_min": MOVING_COVERAGE_MIN,
                 "overlap_min": MOVING_OVERLAP_MIN,
                 "retained_flag_bits": list(MOVING_RETAINED_FLAG_BITS),
@@ -157,4 +157,23 @@ def load_config(path=None, now=None):
             wavelength["grid_id"] = fingerprint(region, wavelength)
             wavelength["order"] = wavelength_order
         region["order"] = order
+    if "atlas" in config:
+        cells = config["atlas"].get("cells", [])
+        cell_ids = {config["atlas"]["id"]}
+        for cell in cells:
+            if (
+                not re.fullmatch(r"[\w.-]{1,48}", cell.get("id", ""))
+                or cell["id"] in cell_ids
+            ):
+                raise ValueError("Atlas cell IDs must be unique path-safe names")
+            cell_ids.add(cell["id"])
+            for key, lower, upper in (("ra", 0, 360), ("dec", -90, 90)):
+                if (
+                    type(cell.get(key)) not in (int, float)
+                    or not math.isfinite(cell[key])
+                    or not lower <= cell[key] <= upper
+                ):
+                    raise ValueError("Invalid atlas cell coordinates")
+            if cell["ra"] == 360:
+                raise ValueError("RA must be below 360")
     return config

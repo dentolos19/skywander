@@ -1,5 +1,10 @@
 # Space Tekong
 
+## Current processing direction — November 3, 2026
+
+Local generation now uses complete query-window checkpoints and frozen refresh horizons in Postgres, independent atlas/moving workloads, and committed moving-reference replay. Atlas processing is partitioned into bounded cell/band versions; east/west cells expand the northern footprint through immutable multi-layer manifests. PNGs are shared by content hash. Old links and published assets remain available. Historical single-grid and every-push cancellation descriptions below are retained context, superseded by [ADRs 0031–0034](docs/adr/0031-resumable-discovery.md). Production rollout remains pending. See [current operations](scripts/README.md#resumable-generation).
+
+
 The feature is Atlas Viewer. Components, internal modules, types, helpers, and comments use Atlas terminology; frontend feature modules live in `src/lib/atlas/`. Legacy URLs, stored observation keys, standard astronomy names, and historical records retain compatibility identifiers.
 
 A public atlas map for exploring known celestial objects and comparing SPHEREx observations across time. Free Exploration is the default. SPHEREx Analysis adds cumulative latest-valid snapshots and a date slider over the static DSS2 Color reference background.
@@ -48,7 +53,7 @@ One execution of discovery, source assessment, calibration, rendering, and publi
 **Catch-up**:
 Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a published map; check snapshot readiness separately.
 
-`deploy.yml` deploys and migrates; `generate.yml` independently migrates and ingests. Both run on `main` pushes or their own manual dispatch, with no schedule or manual inputs. Both reuse Bun and uv dependency caches, and generation restores/saves the verified source cache before dispatching catch-up to `generate.yml` on the same branch. Runs use separate workflow-and-branch concurrency groups with active cancellation, so generation and deployment do not cancel one another. The default queue can replace older pending runs in each group. Both workflows still share Production resources. Local Justfile commands start required services; `CI=true` skips Compose. See [ADR 0023](docs/adr/0023-separate-generation-workflow.md).
+`deploy.yml` deploys and migrates independently. `generate.yml` handles relevant pipeline changes and manual workload refreshes, using independent atlas/moving jobs, persisted discovery windows, fixed horizons and per-workload catch-up. Generation preserves active runs; deployment keeps its own cancellation policy. Both retain dependency and verified source caches. Local Justfile services skip Compose in CI. See [current operations](scripts/README.md#resumable-generation).
 
 **Cutout**:
 A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.

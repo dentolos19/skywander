@@ -1,5 +1,12 @@
 # Project Standards
 
+## Resumable generation contract
+
+The November 3 ADRs [0031–0034](adr/0031-resumable-discovery.md) and [processing specification](specs.md#resumable-atlas-processing) supersede earlier automation and single-grid defaults below. Generation preserves active work, filters push triggers to relevant changes and dispatches per-workload catch-up; deployment keeps its own cancellation policy. Manual data refresh is required when no qualifying push occurs. No scheduled trigger is added.
+
+Never certify partial/failed discovery as complete, persist a reference contribution before publication, expose private object keys in manifests, or delete older published revisions during expansion. Cache reuse has a 24-hour metadata freshness limit; source/reference checksums remain required. Aggregate layers inherit bounded processing geometry and exact per-cell evidence, with deterministic overlap precedence. Weekly rebuilds are explicit maintenance. Additive discovery migrations are required before generation.
+
+
 ## Python (scripts/)
 
 - Type hints on all function signatures.
