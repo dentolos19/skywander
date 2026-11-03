@@ -26,7 +26,7 @@ Never certify partial/failed discovery as complete, persist a reference contribu
 
 - Use `Atlas`/`atlas` for feature identifiers, components, internal modules, CSS classes, comments, and diagnostic messages. Frontend modules live in `src/lib/atlas/`, and components use the `atlas-` prefix.
 - Preserve compatibility identifiers: `/api/sky/` route paths and generated route names, retained observation object keys under `sky/`, and historical migration fixtures and ADR names. Keep scientific terms such as deep-sky/full-sky and standard HiPS names `Allsky.png` and `moc_sky_fraction`.
-- Pipeline work files use `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; integration tests use `ATLAS_INTEGRATION=1`. The renamed `atlas-cutouts-v1` runner cache starts separately from prior cache entries. Old local cache directories are left untouched.
+- Pipeline work files use `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; integration tests use `ATLAS_INTEGRATION=1`. Custom cache keys use `v1-{group}-{dependencies}` with no spaces or dashes in the group. The cutout group is `cutouts`, with workload, run ID, and attempt suffixes; restore prefixes include the workload. This `v1-cutouts` namespace starts separately from prior cache entries. Old local cache directories are left untouched.
 
 ## Catalog Contract
 

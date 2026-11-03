@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       workload:
-        description: Work to resume
+        description: Resumable Work
         type: choice
         default: all
         options: [all, atlas, moving]
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         workload: ${{ fromJSON(inputs.workload == 'atlas' && '["atlas"]' || inputs.workload == 'moving' && '["moving"]' || '["atlas","moving"]') }}
-    name: Generate ${{ matrix.workload }}
+    name: Generate (${{ matrix.workload }})
     environment: Production
     runs-on: ubuntu-latest
     env:
@@ -77,8 +77,8 @@ jobs:
           path: |
             .tmp/atlas-cache/*.fits
             .tmp/atlas-cache/*.sha256
-          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.workload }}
-          restore-keys: atlas-cutouts-v1-${{ runner.os }}-
+          key: v1-cutouts-${{ matrix.workload }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: v1-cutouts-${{ matrix.workload }}-
 
       - name: Generate Atlas
         id: pipeline

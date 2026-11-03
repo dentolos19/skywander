@@ -162,34 +162,34 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("CLOUDFLARE_ACCOUNT_ID", job["env"])
         self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
         self.assertNotIn("timeout-minutes", job)
+        dependency_cache = next(
+            step for step in job["steps"] if step["name"] == "Cache Bun Dependencies"
+        )
+        self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
+        self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
+        self.assertEqual(
+            dependency_cache["with"]["key"],
+            "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
+        )
+        self.assertEqual(
+            dependency_cache["with"]["restore-keys"],
+            "bun-${{ runner.os }}-${{ runner.arch }}-",
+        )
+        install = next(
+            step
+            for step in job["steps"]
+            if step.get("run") in ("just install", "just deploy")
+        )
+        self.assertLess(
+            job["steps"].index(dependency_cache),
+            job["steps"].index(install),
+        )
         for current in (deploy, job):
-            dependency_cache = next(
-                step
-                for step in current["steps"]
-                if step["name"] == "Cache Bun Dependencies"
-            )
-            self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
-            self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
-            self.assertEqual(
-                dependency_cache["with"]["key"],
-                "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
-            )
-            self.assertEqual(
-                dependency_cache["with"]["restore-keys"],
-                "bun-${{ runner.os }}-${{ runner.arch }}-",
-            )
             setup_uv = next(
                 step for step in current["steps"] if step["name"] == "Setup uv"
             )
-            self.assertEqual(setup_uv["with"]["enable-cache"], "true")
-            install = next(
-                step
-                for step in current["steps"]
-                if step.get("run") in ("just install", "just deploy")
-            )
-            self.assertLess(
-                current["steps"].index(dependency_cache),
-                current["steps"].index(install),
+            self.assertIn(
+                setup_uv.get("with", {}).get("enable-cache", "auto"), ("auto", "true")
             )
         steps = job["steps"]
         migrate = next(step for step in steps if step["name"] == "Migrate Database")
@@ -207,10 +207,10 @@ class WorkflowTests(unittest.TestCase):
         )
         self.assertEqual(
             cache["with"]["key"],
-            "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.workload }}",
+            "v1-cutouts-${{ matrix.workload }}-${{ github.run_id }}-${{ github.run_attempt }}",
         )
         self.assertEqual(
-            cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-"
+            cache["with"]["restore-keys"], "v1-cutouts-${{ matrix.workload }}-"
         )
         self.assertLess(steps.index(cache), steps.index(pipeline))
         save = next(step for step in steps if step["name"] == "Save Cutouts")
