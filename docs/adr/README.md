@@ -54,3 +54,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0025](0025-moving-frame-retries.md) | Persistent coverage-dependent retries that preserve capped ingestion progress. |
 | [0026](0026-cloudflare-cli.md) | Cloudflare CLI configuration and deployment with an app-only secrets file. |
 | [0027](0027-migrate-before-deployment.md) | Apply database migrations inside the deploy recipe before uploading the Worker. |
+| [0028](0028-all-sky-default-view.md) | Aitoff all-sky default and reset view with a 360° camera URL limit. |
+| [0029](0029-dss2-mast-mirror.md) | Direct MAST mirror for the DSS2 Color reference background. |
+| [0030](0030-selectable-map-projection.md) | Selectable spherical and all-sky projections, persisted in shared URLs. |

@@ -23,6 +23,7 @@
 
 ## Catalog Contract
 
+- Map camera URLs accept horizontal `fov` values from 0.01° through 360° and `projection=AIT|SIN` (default `AIT`). Cap restored `fov` at the selected projection's maximum: 360° for `AIT`, 180° for `SIN`. Omitted camera values use the all-sky defaults. See [ADR 0028](adr/0028-all-sky-default-view.md) and [ADR 0030](adr/0030-selectable-map-projection.md).
 - The database-derived manifest uses `/api/sky/frames/<dataset-uuid>` preview URLs. See the [observation catalog specification](specs.md#observation-catalog-and-source-contracts) for the contract and [ADR 0007](adr/0007-automated-sky-catalog.md) for its rationale.
 - Catalog rows store private object keys. Upload all assets before publishing the row.
 - Catalog tables use `atlas_`: `atlas_observations`, `atlas_sources`, `atlas_bookmarks`, `atlas_mosaics`, and `atlas_comparisons`. Retain prior migration history and use renames to preserve existing data. See [ADR 0014](adr/0014-atlas-table-names.md).

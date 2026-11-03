@@ -5,7 +5,8 @@ import { Pair, Timestamp } from "#/lib/manifest";
 
 import { parseSelection, Uuid } from "./selection";
 
-export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 3.6 };
+export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
+export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
 export const BOOKMARKS = [
   { id: "north-ecliptic-pole", name: "North Ecliptic Pole", position: { ra: 270, dec: 66.5607, fov: 0.6 } },
   { id: "northern-deep-west", name: "Northern Deep Field West", position: { ra: 269.5, dec: 66.7, fov: 0.6 } },
@@ -172,6 +173,7 @@ const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LAB
   Schema.withDecodingDefault(Effect.succeed(LABEL_KINDS.join(","))),
 );
 const MapSearchInput = Schema.Struct({
+  projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   comparison: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   labels,
@@ -184,12 +186,17 @@ const MapSearchInput = Schema.Struct({
   ),
   ra: cameraNumber(-36000, 36000, INITIAL_CAMERA.ra),
   dec: cameraNumber(-90, 90, INITIAL_CAMERA.dec),
-  fov: cameraNumber(0.01, 180, INITIAL_CAMERA.fov),
+  fov: cameraNumber(0.01, 360, INITIAL_CAMERA.fov),
 });
 export function parseMapSearch(input: Record<string, unknown>) {
   const legacy = parseSelection(input);
   const search = Schema.decodeUnknownSync(MapSearchInput)(input);
-  return { ...legacy, ...search, ra: ((search.ra % 360) + 360) % 360 };
+  return {
+    ...legacy,
+    ...search,
+    ra: ((search.ra % 360) + 360) % 360,
+    fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
+  };
 }
 
 export function chooseComparison(catalog: MapCatalog, freq?: string, id?: string) {

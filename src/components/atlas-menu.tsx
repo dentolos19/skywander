@@ -18,9 +18,13 @@ import {
 export function AtlasMenu({
   mode,
   onModeChange,
+  projection,
+  onProjectionChange,
 }: {
   mode?: "explore" | "spherex";
   onModeChange?: (mode: "explore" | "spherex") => void;
+  projection?: "AIT" | "SIN";
+  onProjectionChange?: (projection: "AIT" | "SIN") => void;
 }) {
   const [about, setAbout] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -42,6 +46,20 @@ export function AtlasMenu({
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="spherex" onSelect={() => onModeChange("spherex")}>
                   SPHEREx Analysis
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {onProjectionChange && (
+            <>
+              <DropdownMenuLabel>Projection</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={projection}>
+                <DropdownMenuRadioItem value="AIT" onSelect={() => onProjectionChange("AIT")}>
+                  All-Sky (Oval)
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="SIN" onSelect={() => onProjectionChange("SIN")}>
+                  Spherical (Circle)
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />

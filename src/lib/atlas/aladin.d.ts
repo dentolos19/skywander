@@ -20,6 +20,7 @@ declare module "aladin-lite" {
     setFoV(fov: number): void;
     zoomToFoV(fov: number, seconds: number): void;
     setFoVRange(min: number, max: number): void;
+    setProjection(projection: "AIT" | "SIN"): void;
     on(event: "positionChanged", callback: (position: { ra: number; dec: number }) => void): void;
     on(event: "zoomChanged", callback: (fov: number) => void): void;
     on(event: "click", callback: (position: { ra: number; dec: number; isDragging: boolean }) => void): void;

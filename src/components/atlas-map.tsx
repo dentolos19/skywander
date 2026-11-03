@@ -50,6 +50,7 @@ import {
   BOOKMARKS,
   WAVELENGTHS,
   INITIAL_CAMERA,
+  PROJECTION_FOV,
   LABEL_KINDS,
   chooseSnapshot,
   coverageAt,
@@ -89,11 +90,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     snapshot: initial.snapshot,
     mode: initial.mode,
     labels: initial.labels,
+    projection: initial.projection,
   });
   const labelCatalogs = useRef<{ id: MapSearch["labels"][number]; catalog: Catalog }[]>([]);
   const layoutLabels = useRef<(() => void) | null>(null);
   const [labels, setLabels] = useState(initial.labels);
   const [mode, setMode] = useState(initial.mode);
+  const [projection, setProjection] = useState(initial.projection);
   const [catalog, setCatalog] = useState<MapCatalog>({
     bookmarks: BOOKMARKS,
     wavelengths: WAVELENGTHS,
@@ -172,7 +175,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                 ...found,
                 fov: found.fov
                   ? Math.min(180, found.fov * Math.max(1, width / Math.max(1, height)))
-                  : Math.min(camera.current.fov, INITIAL_CAMERA.fov),
+                  : Math.min(camera.current.fov, 3.6),
               });
             }
           }),
@@ -279,9 +282,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         const view = api.aladin(element, {
           target: `${camera.current.ra} ${camera.current.dec}`,
           fov: camera.current.fov,
-          survey: "P/DSS2/color",
+          survey: "https://stpubdata.s3.us-east-1.amazonaws.com/mast/skybackgrounds/DSSColor",
           cooFrame: "ICRSd",
-          projection: "SIN",
+          projection: choices.current.projection,
           showZoomControl: false,
           showFullscreenControl: false,
           showLayersControl: false,
@@ -416,7 +419,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           },
           { signal: interactions.signal },
         );
-        view.setFoVRange(0.01, 180);
+        view.setFoVRange(0.01, PROJECTION_FOV[choices.current.projection]);
         const moved = () => {
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
@@ -595,6 +598,23 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && ready ? 1 : 0));
   }, [ready, mode]);
+  const applyProjection = (value: MapSearch["projection"], fov: number) => {
+    const bounded = Math.min(fov, PROJECTION_FOV[value]);
+    choices.current.projection = value;
+    setProjection(value);
+    const view = map.current;
+    if (view) {
+      view.stopAnimation();
+      view.setFoVRange(0.01, PROJECTION_FOV[value]);
+      view.setProjection(value);
+      view.setFoV(bounded);
+    }
+    camera.current = { ...camera.current, fov: bounded };
+    layoutLabels.current?.();
+    updateUrl();
+    updateCoverage();
+  };
+
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
@@ -603,25 +623,32 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         snapshot: search.snapshot,
         mode: search.mode,
         labels: search.labels,
+        projection: search.projection,
       };
       setLabels(search.labels);
       setMode(search.mode);
       setDetails(false);
       camera.current = search;
       map.current?.gotoRaDec(search.ra, search.dec);
-      map.current?.setFoV(search.fov);
+      applyProjection(search.projection, search.fov);
       setFreq(search.freq || WAVELENGTHS[0]);
       setSnapshotId(search.snapshot);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
-  }, []);
+  });
 
   const switchMode = (value: MapSearch["mode"]) => {
     setMode(value);
     setDetails(false);
   };
-  const zoom = (factor: number) => map.current?.setFoV(Math.max(0.01, Math.min(180, camera.current.fov * factor)));
+  const switchProjection = (value: MapSearch["projection"]) => {
+    if (value === choices.current.projection) return;
+    const fov = camera.current.fov;
+    applyProjection(value, fov >= PROJECTION_FOV[choices.current.projection] ? PROJECTION_FOV[value] : fov);
+  };
+  const zoom = (factor: number) =>
+    map.current?.setFoV(Math.max(0.01, Math.min(PROJECTION_FOV[choices.current.projection], camera.current.fov * factor)));
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
@@ -724,7 +751,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         onKeyDown={keys}
       />
       <header className="atlas-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-        <AtlasMenu mode={mode} onModeChange={switchMode} />
+        <AtlasMenu
+          mode={mode}
+          onModeChange={switchMode}
+          projection={projection}
+          onProjectionChange={initialized ? switchProjection : undefined}
+        />
         <form
           role="search"
           aria-label="Object Search"
@@ -988,7 +1020,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Reset view" onClick={() => fly(INITIAL_CAMERA)}>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Reset view"
+                onClick={() => fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] })}
+              >
                 <RotateCcwIcon />
               </Button>
             </TooltipTrigger>

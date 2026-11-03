@@ -34,13 +34,15 @@ The three named regions are camera bookmarks in one atlas map. Both atlas wavele
 
 ## Viewer controls
 
-The main menu switches between Free Exploration, the default, and SPHEREx Analysis without moving the camera. Exploration hides SPHEREx imagery and analysis controls and skips or cancels catalog/snapshot requests. Returning to analysis retains the selected cutoff. The fixed DSS2 Color background is configured in code; the wavelength selector changes only the SPHEREx snapshot.
+New map visits start fully zoomed out at 360° in an Aitoff all-sky projection. Use Menu → Projection to choose All-Sky (Oval) or Spherical (Circle). The circle shows one hemisphere at a time and supports 0.01°–180° zoom; the oval shows the whole sky and supports 0.01°–360°. Switching keeps the center and narrower zoom where possible; fully zoomed-out views stay at the new projection's maximum. Reset keeps the selected projection and returns to its widest view at the initial center.
+
+The main menu switches between Free Exploration, the default, and SPHEREx Analysis without moving the camera. Exploration hides SPHEREx imagery and analysis controls and skips or cancels catalog/snapshot requests. Returning to analysis retains the selected cutoff. The fixed DSS2 Color background is configured in code using the direct MAST mirror URL `https://stpubdata.s3.us-east-1.amazonaws.com/mast/skybackgrounds/DSSColor`, avoiding CDS host discovery and imagery requests; the wavelength selector changes only the SPHEREx snapshot. See [ADR 0029](adr/0029-dss2-mast-mirror.md).
 
 Search sits beside the menu. Layers sits at the bottom-left and opens upward. Analysis appears beside Layers only in SPHEREx Analysis, opening a panel for Region and Wavelength. The previous selection row below search is removed. Regions are camera bookmarks that preserve the current snapshot and wavelength. Identify Object shares the display button group with grid and, in analysis mode, snapshot details. Reset and zoom sit at the bottom-right, with the analysis timeline above them on mobile.
 
 SPHEREx Analysis shows cumulative latest-valid imagery. The date slider starts at the newest snapshot and moves through days with published observations. Each pixel uses its newest valid source through that cutoff, retaining older pixels where newer exposures have holes. Evidence records the range of source times; this is not a single exposure or a motion comparison. Coverage outlines, weekly selectors, and A/B blink controls are removed. Unobserved areas show DSS2. The native reticle and corner logo remain hidden, and About and evidence retain library credits.
 
-Map URLs store `mode`, `snapshot`, `freq`, `ra`, `dec`, `fov`, and `labels`. They restore the exact published snapshot, camera, and enabled label categories. Search markers, open object details, and grid visibility are temporary UI state. Explicit `frameA`/`frameB` links retain the individual-observation viewer.
+Map URLs store `mode`, `snapshot`, `freq`, `ra`, `dec`, `fov`, `projection`, and `labels`. They restore the exact published snapshot, camera, projection, and enabled label categories. `projection=AIT` selects the oval and `projection=SIN` selects the circle; omitted projection defaults to `AIT`, and `fov` is capped at that projection's maximum. Search markers, open object details, and grid visibility are temporary UI state. Explicit `frameA`/`frameB` links retain the individual-observation viewer.
 
 ## Search and object details
 

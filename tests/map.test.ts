@@ -56,8 +56,11 @@ afterEach(() => {
 });
 
 test("map URLs wrap longitude and validate camera and immutable IDs", () => {
+  expect(parseMapSearch({})).toMatchObject({ ra: 270, dec: 66.5607, fov: 360 });
+  expect(parseMapSearch({ fov: "360" }).fov).toBe(360);
+  expect(parseMapSearch({ ra: 12, dec: -20, fov: 3.6 })).toMatchObject({ ra: 12, dec: -20, fov: 3.6 });
   expect(parseMapSearch({ ra: -0.1, dec: 90, fov: 180, comparison: id }).ra).toBeCloseTo(359.9);
-  for (const input of [{ dec: 91 }, { fov: 0 }, { fov: 181 }, { ra: "NaN" }, { comparison: "../secret" }])
+  for (const input of [{ dec: 91 }, { fov: 0 }, { fov: 361 }, { ra: "NaN" }, { comparison: "../secret" }])
     expect(() => parseMapSearch(input)).toThrow();
   const legacy = parseMapSearch({ frameA: id, frameB: id.replace(/1$/, "2") });
   expect(legacy.frameA).toBe(id);
@@ -73,6 +76,20 @@ test("shareable labels default to all, accept selected kinds, and allow none", (
   expect(parseMapSearch({ labels: "" }).labels).toEqual([]);
   expect(parseMapSearch({ labels: "stars,galaxies" }).labels).toEqual(["stars", "galaxies"]);
   expect(() => parseMapSearch({ labels: "stars,planets" })).toThrow();
+});
+
+test("projection links default to all-sky and bound spherical views to a hemisphere", () => {
+  expect(parseMapSearch({}).projection).toBe("AIT");
+  expect(parseMapSearch({ projection: "AIT", fov: 360 })).toMatchObject({ projection: "AIT", fov: 360 });
+  expect(parseMapSearch({ projection: "SIN" })).toMatchObject({ projection: "SIN", fov: 180 });
+  expect(parseMapSearch({ projection: "SIN", fov: 360 }).fov).toBe(180);
+  expect(parseMapSearch({ projection: "SIN", ra: 12, dec: -20, fov: 3.6 })).toMatchObject({
+    projection: "SIN",
+    ra: 12,
+    dec: -20,
+    fov: 3.6,
+  });
+  expect(() => parseMapSearch({ projection: "TAN" })).toThrow();
 });
 
 test("labels accept URL strings and decoded arrays, then deduplicate in canonical order", () => {

@@ -59,6 +59,7 @@ function LegacyViewer() {
               comparison: undefined,
               labels: [...LABEL_KINDS],
               mode: "spherex",
+              projection: "AIT",
               ...selection,
             },
           }),
