@@ -1,43 +1,29 @@
-# Editor configurations
-.vs/
-.idea/
-
-# Build files
+*.d.ts
+*.pdf
+*.tsbuildinfo
+.DS_Store
 .cloudflare/
-.tanstack/
-.wrangler/
+.env*
+.idea/
 .mypy_cache/
 .pytest_cache/
 .ruff_cache/
-__pycache__/
-node_modules/
-.venv/
-dist/
-build/
-out/
-coverage/
-*.tsbuildinfo
-*.d.ts
-
-# User files
-.env*
-!.env*.template
-
-# Project-specific files
-/src/routeTree.gen.ts
-
-# Miscellaneous files
+.tanstack/
 .tmp/
-.DS_Store
+.venv/
+.vs/
+.wrangler/
+/src/routeTree.gen.ts
 Desktop.ini
 Thumbs.db
-!.gitkeep
-
-# SPHEREx PDF docs (large, not source code)
-*.pdf
-
-# Branch summaries and other scratch docs — generated for team communication, not source
+__pycache__/
+build/
+coverage/
+dist/
 docs/branch-summary.md
+node_modules/
+out/
 
-# Handwritten Aladin Lite API declarations are source files.
+!.env*.template
+!.gitkeep
 !src/lib/atlas/aladin.d.ts
