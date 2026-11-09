@@ -28,4 +28,4 @@ On November 9, 2026, a fresh local container received the development CA automat
 
 - [Cloudflare Programmatic Configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 - [Cloudflare Container Local Development](https://developers.cloudflare.com/containers/guides/local-dev/).
-- [Worker Configuration](../../scripts/README.md#configuration).
+- [Worker Configuration](../../src-worker/README.md#configuration).

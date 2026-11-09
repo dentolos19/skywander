@@ -28,5 +28,5 @@ Coverage grows as valid observations accumulate, but unobserved or rejected pixe
 ## References
 
 - [Snapshot specification](../specs.md#latest-valid-atlas-snapshots).
-- [Pipeline operations](../../scripts/README.md#latest-valid-snapshots).
+- [Pipeline operations](../../src-worker/README.md#latest-valid-snapshots).
 - [Viewer usage](../development.md#viewer-controls).

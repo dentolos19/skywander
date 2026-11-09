@@ -1,9 +1,8 @@
 import { afterEach, expect, mock, test } from "bun:test";
 
-import type { Coverage, MapCatalog, MapSearch } from "../src/lib/atlas/map";
+import type { MapCatalog, MapSearch } from "../src/lib/atlas/map";
 import { end, execute, run } from "./database";
-const { LABEL_KINDS, coverageAt, parseMapSearch, resourcePath, worldAt } =
-  await import("../src/lib/atlas/map");
+const { LABEL_KINDS, parseMapSearch, resourcePath, worldAt } = await import("../src/lib/atlas/map");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
@@ -121,7 +120,7 @@ test("HiPS paths reject traversal, invalid layers, directory mismatch and out-of
     expect(resourcePath(layer, path)).toBe(false);
 });
 
-test("off-projection pixels cannot crash coverage or keyboard navigation", () => {
+test("off-projection pixels cannot crash keyboard navigation", () => {
   const view = { pix2world: mock((): [number, number] | undefined => [270, 66.5607]) };
   expect(worldAt(view, 10, 20)).toEqual([270, 66.5607]);
   expect(view.pix2world).toHaveBeenCalledWith(10, 20);
@@ -135,23 +134,6 @@ test("off-projection pixels cannot crash coverage or keyboard navigation", () =>
     throw new Error("WebGL failure");
   });
   expect(() => worldAt(view, 0, 0)).toThrow("WebGL failure");
-});
-
-test("coverage follows TAN coordinates at wrapping longitudes and polar centers", () => {
-  const coverage: Coverage = {
-    crpix: [10.5, 10.5],
-    crval: [359.9, 89],
-    cdelt: [-0.01, 0.01],
-    shape: [20, 20],
-    mask_size: 2,
-    mask: "/////w==",
-    polygons: [],
-    atlas_fraction: 1,
-  };
-  const pixels = new Uint8Array([255, 255, 255, 255]);
-  expect(coverageAt(coverage, 359.9, 89, pixels)).toBe(1);
-  expect(coverageAt(coverage, -0.1, 89, pixels)).toBe(1);
-  expect(coverageAt(coverage, 180, -89, pixels)).toBe(0);
 });
 
 test("catalog requires a region request and rejects unrelated snapshots", async () => {
@@ -191,7 +173,11 @@ test("snapshot assets require publication and never expose storage keys", async 
   expect(result).not.toHaveProperty("object_prefix");
   expect(result).not.toHaveProperty("assets");
   expect(result).not.toHaveProperty("weeks");
-  for (const object_prefix of [`atlas/${snapshot.object_prefix}`, `../${snapshot.object_prefix}`, `${"a".repeat(24)}/comparisons/${id}`]) {
+  for (const object_prefix of [
+    `atlas/${snapshot.object_prefix}`,
+    `../${snapshot.object_prefix}`,
+    `${"a".repeat(24)}/comparisons/${id}`,
+  ]) {
     execute.mockResolvedValueOnce([{ ...snapshot, object_prefix }]);
     await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");
   }

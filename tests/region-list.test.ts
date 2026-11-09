@@ -6,7 +6,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import "./container";
 import { execute, run } from "./database";
 
-const { cancelRegion, listRegions } = await import("../src/lib/atlas/regions.server");
+const { cancelRegion, listRegions, requeueRegion } = await import("../src/lib/atlas/regions.server");
 
 const id = "67492453-5123-59c7-9634-7862b563242b";
 const regionId = "97ed593f-4f01-4b2d-99fe-2850cf6afd63";
@@ -99,4 +99,70 @@ test("cancel revokes an active lease and is idempotent for terminal requests", a
     headers: { Origin: "https://other.example" },
   });
   await expect(run(cancelRegion(otherOrigin, id))).rejects.toThrow("must come from this site");
+});
+
+test("retrying a limited request retains work and enforces attempt quotas", async () => {
+  const dialect = new PgDialect();
+  const originalDev = process.env.DEV;
+  delete process.env.DEV;
+  let state = "limited";
+  let attempts = 1;
+  let quotaBlocked = false;
+  let quotaChecks = 0;
+  let updates = 0;
+  execute.mockImplementation(async (statement: SQL) => {
+    const query = dialect.sqlToQuery(statement);
+    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts }];
+    if (query.sql.includes("WITH events AS MATERIALIZED")) {
+      quotaChecks += 1;
+      const now = Date.now();
+      return [
+        {
+          now_ms: now,
+          midnight_ms: now + 86_400_000,
+          attempts: [],
+          client_attempts: quotaBlocked ? [now, now, now] : [],
+          wakes: [],
+          client_wakes: [],
+        },
+      ];
+    }
+    if (query.sql.includes("SET state='queued'")) {
+      expect(query.sql).toContain("THEN NULL ELSE inventory END");
+      expect(query.sql).toContain("THEN 0 ELSE attempts END");
+      expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts END");
+      expect(query.params.filter((parameter) => parameter === false)).toHaveLength(3);
+      state = "queued";
+      updates += 1;
+      return [];
+    }
+    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("FROM atlas_region_requests r WHERE r.id=")) return [{ ...active, state }];
+    return [];
+  });
+  const request = new Request("https://example.com/api/sky/region-requests/retry", {
+    method: "POST",
+    headers: { Origin: "https://example.com" },
+  });
+  try {
+    const result = await run(requeueRegion(request, id, false));
+    expect(result.status).toBe(202);
+    expect(state).toBe("queued");
+    expect(attempts).toBe(1);
+    expect(quotaChecks).toBe(1);
+    expect(updates).toBe(1);
+
+    state = "limited";
+    quotaBlocked = true;
+    await expect(run(requeueRegion(request, id, false))).rejects.toThrow("hourly region processing limit");
+    expect(state).toBe("limited");
+    expect(updates).toBe(1);
+    attempts = 3;
+    await expect(run(requeueRegion(request, id, false))).rejects.toThrow("retry limit");
+    expect(quotaChecks).toBe(2);
+    expect(updates).toBe(1);
+  } finally {
+    if (originalDev === undefined) delete process.env.DEV;
+    else process.env.DEV = originalDev;
+  }
 });

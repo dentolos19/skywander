@@ -35,7 +35,7 @@ Failure or cancellation stops continuation; a new manual run resumes from commit
 ## References
 
 - [Catch-up implementation and checks](../specs.md#automatic-ingestion-catch-up).
-- [Pipeline operations](../../scripts/README.md#automation-and-rollout).
+- [Pipeline operations](../../src-worker/README.md#automation-and-rollout).
 - Retired workflow: `.github/workflows/generate.yml`; [current workflow checks](../../tests/test_workflow.py) guard its removal.
 - [Session ownership](0010-session-bound-pipeline-publication.md).
 - [GitHub workflow triggering](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).

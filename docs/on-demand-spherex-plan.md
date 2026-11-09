@@ -1,7 +1,7 @@
 # On-Demand SPHEREx Integration Plan
 
 Date: November 9, 2026, Asia/Singapore.
-Status: On-demand viewer controls, APIs, Python worker, and Cloudflare Container configuration are implemented locally as of November 9, 2026. The hosted Atlas Generation workflow is disabled. The GitHub Actions image-generation workflow and its catch-up integration were removed locally; that deletion has not been pushed. The on-demand implementation has not been deployed.
+Status: On-demand viewer controls, APIs, Python worker, and Cloudflare Container configuration are implemented locally as of November 9, 2026. The five-slot concurrent worker pool is implemented locally; concurrent operation has not yet been verified, and the pool has not been rolled out. The hosted Atlas Generation workflow is disabled. The GitHub Actions image-generation workflow and its catch-up integration were removed locally; that deletion has not been pushed. The on-demand implementation has not been deployed.
 
 ## Direction and Confirmed Preferences
 
@@ -12,9 +12,10 @@ The user confirmed on November 9:
 - Reuse the existing private Neon S3-compatible `atlas` bucket. Creating or migrating to AWS S3 is unnecessary.
 - An uncached request may take several minutes. Show background progress and let the visitor continue exploring.
 - Run the on-demand Python processing worker in Cloudflare Containers.
+- Process independent regions in separate containers, with no more than five containers at once.
 - Keep the app public without accounts, with shared active requests and cached regions available in a Regions panel beside Analysis.
 
-The product contract is [ADR 0035](adr/0035-on-demand-spherex-regions.md). The user rejected GitHub Actions as the image-processing backend; [ADR 0036](adr/0036-on-demand-python-jobs.md) retains the prior proposal for history, and [ADR 0037](adr/0037-remove-actions-image-pipeline.md) records the removal. The chosen execution design is [ADR 0038](adr/0038-cloudflare-region-worker.md).
+The product contract is [ADR 0035](adr/0035-on-demand-spherex-regions.md). The user rejected GitHub Actions as the image-processing backend; [ADR 0036](adr/0036-on-demand-python-jobs.md) retains the prior proposal for history, and [ADR 0037](adr/0037-remove-actions-image-pipeline.md) records the removal. The chosen execution design is [ADR 0038](adr/0038-cloudflare-region-worker.md), amended by the five-slot pool in [ADR 0046](adr/0046-bounded-worker-pool.md).
 
 ## Research Findings
 
@@ -33,9 +34,9 @@ Bounded research probes on November 9, 2026 returned QR3 SIA metadata and unsign
 | Area | Reuse | On-Demand Behavior |
 | --- | --- | --- |
 | Viewer | Persistent Aladin instance, ICRS coordinates, AIT/SIN projections, celestial overlays, keyboard selection, house controls. | Region selection and a cached-region overlay/list. |
-| Discovery | `scripts/discover.py`, bounded SIA requests, and frozen refresh inventories. | Validated dynamic geometry, both QR3 collections, dates, and wavelength. |
-| Source Reads | `scripts/inspect_fits.py`, cloud-location validation, unsigned S3 sections, retained calibration evidence. | Store accepted bounded source cutouts in the private cache and keep both endpoint configurations separate. |
-| Processing | `scripts/atlas.py`, `align.py`, `wavelength.py`, `snapshots.py`, `hips.py`. | Process one requested region; retain masks, variance, wavelength, exact times, and provenance. |
+| Discovery | `src-worker/discover.py`, bounded SIA requests, and frozen refresh inventories. | Validated dynamic geometry, both QR3 collections, dates, and wavelength. |
+| Source Reads | `src-worker/inspect_fits.py`, cloud-location validation, unsigned S3 sections, retained calibration evidence. | Store accepted bounded source cutouts in the private cache and keep both endpoint configurations separate. |
+| Processing | `src-worker/atlas.py`, `align.py`, `wavelength.py`, `snapshots.py`, `hips.py`. | Process one requested region; retain masks, variance, wavelength, exact times, and provenance. |
 | Publication | Session locks, immutable version-rooted assets, shared PNGs, uploads before database visibility. | Associate committed snapshots with request and region; fence publication by the current job lease. |
 | Catalog | Existing Postgres and snapshot/tile APIs. | Scope selection and timelines by request so same-day regions remain independently available. |
 | Jobs | Locked Python dependencies and shared scientific modules. | Durable request records and an on-demand queue-draining Python worker hosted in Cloudflare Containers. |
@@ -46,12 +47,12 @@ The former fixed-field orchestrator and its bookmark updates are retired under [
 
 ## Visitor Flow
 
-1. In SPHEREx Analysis mode, **Analysis** opens the on-demand Load SPHEREx form. Select Center On Map activates region selection. Clicking or tapping sets the center; Enter uses the map center. Escape cancels. Identify Object and region selection are mutually exclusive.
+1. In SPHEREx Analysis mode, **Analysis** opens the grouped SPHEREx region form with geometry, UTC observation dates, and wavelength, plus readable request progress and recovery actions. Select Center On Map activates region selection. Clicking or tapping sets the center; Enter uses the map center. Escape cancels. Identify Object and region selection are mutually exclusive.
 2. Show a small square TAN footprint, its ICRS center, angular width, UTC date range, and wavelength preset. The initial width is 0.3°, with an allowed range of 0.05°–1°. Let users edit the center and width without precision pointer dragging.
 3. **Load Region** first checks for an exact compatible cached request. A hit opens immediately; an in-progress match attaches to the same job. Otherwise show Queued, Finding Observations, Reading Data, Processing, and Publishing stages. Center the camera on an explicitly opened request, with a field of view twice its requested width and a 0.1° minimum; passive updates leave the camera alone. Use counts, not invented percentage or finish-time estimates.
-4. When ready, select that region's SPHEREx snapshot and timeline, keeping the reference sky usable throughout. Show exact source observations separately from the cumulative latest-valid image.
-5. **Regions**, beside Analysis, lists shared Processing requests, recent Failed / Canceled work, and Cached imagery without an account. Selecting active or failed/canceled work frames it and opens its status; selecting cached imagery opens its dates and metadata. Visitors can cancel an active shared job from Regions or the selected Analysis panel; the interface says that this stops work for everyone. Refresh the directory while analysis mode is active, even when its panel is closed. **Layers → Cached Regions** only toggles highlighted published footprints. The list provides a keyboard-accessible equivalent of those highlights. Actual valid-pixel coverage can be smaller than the requested footprint. Legacy stored products are not automatically included in the on-demand directory.
-6. Refresh is explicit and on demand. Keep the last published revision visible while a refresh runs or fails. Report when discovery was last completed; cached data is not automatically the latest archive inventory. New requests default to July 23, 2026 only. The form and request status share a bounded ScrollArea below the fixed heading. Limit messages identify the observation, transfer, output, or time boundary that stopped work.
+4. When ready, select that region's SPHEREx snapshot and timeline, keeping the reference sky usable throughout. Source-observation evidence and scientific snapshot metadata remain available through scoped APIs; the viewer no longer includes a separate snapshot-details drawer or viewport-coverage estimator.
+5. **Regions**, beside Analysis, lists shared Processing requests first and Cached imagery next, with each cache entry’s available date count; recent Failed / Canceled work is initially collapsed and expandable. Layers, Analysis, and Regions share a panel anchor above the toolbar's left edge, with a maximum width of 384px, a close control, and viewport-constrained scrolling. Selecting active or failed/canceled work frames it and opens its status; selecting cached imagery opens its dates and timeline. Visitors can cancel an active shared job from Regions or the selected Analysis panel; the interface says that this stops work for everyone. Refresh the directory while analysis mode is active, even when its panel is closed. **Layers → Cached Regions** toggles highlighted published footprints. The list provides a keyboard-accessible equivalent of those highlights. Actual valid-pixel coverage can be smaller than the requested footprint. Legacy stored products are not automatically included in the on-demand directory.
+6. Refresh is explicit and on demand. Keep the last published revision visible while a refresh runs or fails; cached data is not automatically the latest archive inventory. New requests default to July 23, 2026 only. Analysis groups sky-region coordinates and width, UTC observation dates, and wavelength, with readable progress and recovery actions. The form and request status share a bounded ScrollArea below the fixed heading. Limit messages identify the observation, transfer, output, or time boundary that stopped work.
 
 Generate the selected footprint on the celestial sphere from the same TAN geometry used by processing. Query a conservative spherical cap enclosing the square, then crop/reproject precisely. Handle RA wrap, poles, invalid off-projection clicks, and both projections. Do not turn a screen rectangle into a naive RA/Dec box. Pending outlines belong to the current request UI; the shared Cached Regions overlay contains only committed imagery. Empty requests do not become cached image regions.
 
@@ -63,7 +64,7 @@ Initially display one cached region's imagery at a time. Hide the timeline until
 Aladin Selection → Cloudflare API → Postgres Request/Cache Lookup
                                      │ Miss or Explicit Refresh
                                      ▼
-                     Durable Object Wakes Cloudflare Container
+                 Durable Object Pool Wakes Up to Five Containers
                                      ▼
                         Python Worker Claims Durable Jobs
                            │ SIA2: Footprints and Metadata
@@ -75,7 +76,7 @@ Aladin Selection → Cloudflare API → Postgres Request/Cache Lookup
                      Region Catalog → Existing Tile Proxy → Aladin
 ```
 
-Cloudflare serves validated APIs, status, catalogs, and assets. A private singleton Durable Object wakes and supervises a Python Container, which handles astronomy processing outside the viewer's HTTP request. Durable Object alarms provide a mechanism to resume supervision of outstanding work. Containers require a Workers Paid plan. [Cloudflare Containers](https://developers.cloudflare.com/containers/), [Durable Object Alarms](https://developers.cloudflare.com/durable-objects/api/alarms/).
+Cloudflare serves validated APIs, status, catalogs, and assets. A fixed pool of private Durable Objects wakes and supervises up to five Python Containers, which handle astronomy processing outside the viewer's HTTP request. Each container handles one region at a time; excess jobs remain in Postgres. Durable Object alarms provide a mechanism to resume supervision of outstanding work. Containers require a Workers Paid plan. [Cloudflare Containers](https://developers.cloudflare.com/containers/), [Durable Object Alarms](https://developers.cloudflare.com/durable-objects/api/alarms/).
 
 ### Request and Cache Records
 
@@ -91,7 +92,7 @@ A ready exact match reuses its current generation. Refresh obtains a new fenced 
 
 Build every generation from only its frozen inventory's exact source revision identities. Record observed source ETags in the inventory and check them when reading the source. A changed ETag changes the inventory fingerprint and therefore the atlas version, cutout, assessment, fragment, and snapshot-input identities without changing legacy uniqueness or IDs. A local checksum alone does not establish upstream freshness. The source FITS contains the visualization-grade WCS-WAVE calibration; separate science-grade CWAVE/CBAND calibration products are outside this implementation.
 
-Read FITS sections through a separate ETag-keyed cache of 1 MiB source blocks, with at most four blocks per source and four sources retained. Its 16 MiB block-cache bound is distinct from total process memory and the 512 MiB per-request input limit.
+Read FITS sections through a separate ETag-keyed cache of 1 MiB source blocks, with at most four blocks per source and four sources retained. Its 16 MiB block-cache bound per container is distinct from total process memory and the 8 GiB per-request input limit.
 
 Store verified cutouts and processed FITS/HiPS products in `atlas` under the existing version-rooted scheme. Reuse `<version>/snapshots/<snapshot-id>/...` and content-addressed tiles. Introduce an explicitly validated source-cutout subpath under that version; do not repurpose retained `main` observation keys. Catalog APIs expose app-owned URLs and sanitized source provenance, never private keys or arbitrary FITS headers. Store request provenance and the upstream metadata required to reproduce the result.
 
@@ -103,7 +104,7 @@ Store verified cutouts and processed FITS/HiPS products in `atlas` under the exi
 | `GET /api/sky/regions` | Public `regions` and `next_cursor` for published variants with footprints, parameters, state, and snapshots; paginate beyond 100. `processing` contains at most 100 shared active requests, and `failed` contains at most 100 most recently updated failed, limited, or canceled requests, both with sanitized status/counts and last-good snapshots. Refreshing requests may appear in both active and cached lists. No full inventory, client identity, private keys, or tile preloading. |
 | `GET /api/sky/region-requests/<request-id>` | Stage, counts, public failure/empty/limit state, last good generation, and cache freshness. Status reads do not launch work. |
 | `GET /api/sky/region-requests/<request-id>/observations` | Sanitized observation metadata, rejection summaries, and source links scoped to a committed generation, with optional validated generation ID and pagination offset. |
-| `POST /api/sky/region-requests/<request-id>/retry` | Rate-limited in production, idempotent requeue for eligible failed or canceled work; reuses fixed inputs, frozen inventory, and remaining budgets. |
+| `POST /api/sky/region-requests/<request-id>/retry` | Rate-limited in production, idempotent requeue for eligible failed, canceled, or limited work; reuses fixed inputs, frozen inventory, and remaining budgets. |
 | `POST /api/sky/region-requests/<request-id>/cancel` | Same-origin anonymous cancellation marks active work canceled and revokes its lease, preserving inventory, counts, attempts, and the last good generation. Terminal and repeated requests are idempotent. |
 | `POST /api/sky/region-requests/<request-id>/refresh` | Explicit re-discovery; coalesces concurrent refreshes and preserves the last good generation. |
 | `GET /api/sky/map/catalog?request=<request-id>` | Snapshot catalog scoped to the required request's current committed generation; an optional snapshot selects an earlier committed revision of that request. |
@@ -111,17 +112,17 @@ Store verified cutouts and processed FITS/HiPS products in `atlas` under the exi
 
 Shared URLs use `region` and `request`, alongside `snapshot`, `freq`, camera, projection, mode, and labels. On-demand snapshot links require their request identity; older fixed-field snapshot links no longer serve imagery. Reject mismatched explicit region/request/snapshot combinations with a clear recoverable state. Scope the catalog query, `chooseSnapshot`, slider dates, and wavelength switching to the selected request's published generation. Do not globally merge different regions' timelines.
 
-Expose per-observation time, source ID and processing revision, detector, collection provenance, footprint, status, rejection reason, and source link when available. Snapshot metadata supplies aggregate wavelength/bandwidth ranges and coverage. Omit unavailable values rather than inventing precision. Retain spectral maps in processed FITS; point-specific photometry or a new per-click spectral service is outside this version. Paginate detailed observation metadata. “No observations,” “observations with no valid pixels at this wavelength,” “upstream unavailable,” and “work limit reached” are distinct outcomes.
+Expose per-observation time, source ID and processing revision, detector, collection provenance, footprint, status, rejection reason, and source link when available through the scoped observations API. The snapshot metadata API supplies aggregate wavelength/bandwidth ranges and coverage. Omit unavailable values rather than inventing precision. Retain spectral maps in processed FITS; point-specific photometry or a new per-click spectral service is outside this version. Paginate detailed observation metadata. The current viewer does not present a separate snapshot-details drawer or calculate viewport coverage. “No observations,” “observations with no valid pixels at this wavelength,” “upstream unavailable,” and “work limit reached” are distinct outcomes.
 
 ### Background Execution and Recovery
 
-Run the standalone Python queue worker in a Cloudflare Container controlled by a fixed singleton Durable Object. The app commits a validated request before invoking the private `wakeWorker()` helper. The Container listens on port 8080: `POST /wake` starts a queue-draining thread and returns promptly, and `GET /health` reports whether it is busy. These endpoints are for the trusted Durable Object, not a public processing API. The container can stop after idle; do not continuously poll an empty Postgres queue.
+Run the standalone Python queue worker in a fixed pool of up to five Cloudflare Containers controlled by separate Durable Object slots. The app commits a validated request before waking capacity through the private `wakeWorker()` helper. Preserve `atlas-regions` for the original slot and use `atlas-regions-1` through `atlas-regions-4` for the others. Start at most the capacity needed for outstanding work, capped at five. Each Container listens on port 8080: `POST /wake` starts its queue-draining thread and returns promptly, and `GET /health` reports whether it is busy, whether queued or expired-lease work is claimable, and the next unexpired lease expiry. These endpoints are for the trusted Durable Objects, not a public processing API. Each container processes only one job at a time; an idle slot must not keep running merely because another healthy worker has a job. Consume health and wake response bodies so idle container accounting can release them.
 
 At startup, Python combines system trust with the Cloudflare runtime CA when supplied. For networks needing a separate gateway CA, development configuration alone may read the ignored `.tmp/gateway-local-ca.crt` public PEM and forward `ATLAS_DEV_CA_PEM` on each container start. Production configuration omits that binding, Docker excludes the local file, and certificate verification remains enabled. See [ADR 0045](adr/0045-development-container-ca.md).
 
 Workers atomically claim durable rows with `FOR UPDATE SKIP LOCKED`, use expiring leases and a heartbeat on a separate connection, and fence state/publication updates by attempt token. Reuse existing publication locks; do not hold a database transaction during downloads. Recheck the queue at handoff/exit and preserve pending work under duplicate claims or races.
 
-Expired leases become reclaimable, and failures remain visible and retryable. The singleton Durable Object uses alarms to supervise outstanding work and wake the Container again when needed; a retry requeues eligible work and invokes the same private wake path. While work remains, the supervisor checks every 30 seconds, up to a two-hour watch horizon; it stops after three consecutive startup or health-check failures. The Container's idle timeout is two minutes. Limit processing to three attempts and preserve each attempt's accounting. This behavior exists locally and is not yet a deployed recovery guarantee.
+Expired leases become reclaimable, and failures remain visible and retryable. Each Durable Object uses alarms to supervise its slot and wake its Container again when needed; a retry requeues eligible work and invokes the same private wake path. While work remains, the supervisor checks every 30 seconds without a fixed queue-lifetime cutoff; it stops after three consecutive startup or health-check failures. Failed wake RPCs try unused pool slots within the five-slot limit. See [ADR 0049](adr/0049-active-worker-supervision.md). On idle, it may schedule a token-guarded check at the earliest unexpired lease within a 150-second recovery window, then stops the container immediately. The SDK's two-minute inactivity timeout is a fallback; do not continually poll an empty queue. Limit processing to three attempts and preserve each attempt's accounting. The five-slot pool is implemented locally and is not yet a deployed recovery guarantee.
 
 Canceling shared active work atomically marks it canceled and revokes its lease without deleting its prior generation or resetting inventory and resource accounting. The worker parent detects that loss on its roughly 15-second polling cycle, subject to database delay, and gives the child up to five seconds to stop before forcing termination. Publication is fenced so stale workers cannot publish. Retry of a canceled request uses the same frozen inventory and remaining budgets, with the same three-attempt cap. See [ADR 0042](adr/0042-public-region-cancellation.md).
 
@@ -129,13 +130,13 @@ Use application-level work/time budgets. A request that exhausts its budget is n
 
 ### Public Work Limits
 
-Initial local processing limits:
+Current local processing limits ([ADR 0047](adr/0047-region-work-budgets.md)):
 
 - Width 0.3° by default, with a 0.05° minimum and 1° maximum; fixed 6.2 arcseconds/pixel; at most 581 pixels/side at 1°.
 - One existing narrow wavelength preset per request, initially `0.910um` or `0.931um`; no arbitrary broad spectral bands.
 - Date-only inputs covering at most 31 UTC calendar days, normalized to a midnight-aligned half-open interval; at most 31 daily outputs. Start with a known useful historical interval rather than implying recent data must exist.
-- At most 100 distinct source revisions **per complete request**, across both collections, not per batch. Enforce a cumulative 512 MiB input limit and 256 MiB output limit across retries, plus 600 seconds per attempt.
-- One active processor. In production, rolling quotas allow 10 attempts globally per 24 hours and three per client per hour; wake-only retries have separate limits of 20 globally per 24 hours and five per client per hour. Failed processing, refreshes, and retries consume their applicable quota; cache hits remain reads. Quota rejection includes `retry_at` and `Retry-After` for the UI to display the reset in local time. Same-origin checks apply to mutations.
+- At most 1,000 distinct source revisions **per complete request**, across both collections, not per batch. Enforce a cumulative 8 GiB input limit and 2 GiB output limit across retries, plus 1,800 seconds per attempt. Limited requests can Retry with retained inventory and accounting, or explicitly Refresh to rediscover and restart their allowance.
+- Up to five active processors, each handling one job. Additional jobs wait in Postgres. In production, rolling quotas allow 10 attempts globally per 24 hours and three per client per hour; wake-only retries have separate limits of 20 globally per 24 hours and five per client per hour. Failed processing, refreshes, and retries consume their applicable quota; cache hits remain reads. Quota rejection includes `retry_at` and `Retry-After` for the UI to display the reset in local time. Same-origin checks apply to mutations.
 - The trusted server build's `import.meta.env.DEV` bypasses these rolling attempt and wake quotas in development; clients cannot choose this behavior. Source, byte, time, and three-attempt limits remain active for every request. See [ADR 0043](adr/0043-region-quota-scope-and-reset.md).
 
 These limits are not a cost guarantee. Operating cost and production capacity remain unmeasured. IP/session throttles do not replace global accounting.
@@ -143,8 +144,8 @@ These limits are not a cost guarantee. Operating cost and production capacity re
 ## Implementation and Rollout
 
 1. **Durable Requests and Publication**: Region/request schema, canonical identity, leases, quotas, generation associations, and the Python processing entry point are implemented locally.
-2. **API and Worker**: Region/status/retry/refresh routes, Cloudflare Container binding, and singleton Durable Object wake/supervision are implemented locally. Apply the additive migration and configure the Container and its private credentials during rollout.
-3. **Region-Aware Viewer**: The local viewer includes Analysis selection, a public Regions directory for active and cached requests, Layers footprint highlights, and region-scoped evidence and timelines. The preprocessed frame-pair frontend is removed; see [ADR 0041](adr/0041-retire-preprocessed-viewer.md).
+2. **API and Worker**: Region/status/retry/refresh routes, the Cloudflare Container binding, and the five-slot Durable Object pool are implemented locally without a new queue or migration. Apply the existing additive region migrations and configure the Container and its private credentials during rollout.
+3. **Region-Aware Viewer**: The local viewer includes Analysis selection, a public Regions directory for active and cached requests, Layers footprint highlights, and region-scoped timelines. Source evidence remains in the API rather than a viewer drawer. The preprocessed frame-pair frontend is removed; see [ADR 0041](adr/0041-retire-preprocessed-viewer.md).
 4. **Cutover**: The hosted Atlas Generation workflow is disabled; its workflow file and catch-up hooks for fixed atlas **and moving-object** generation have been removed locally but not pushed. Historical database rows and assets remain stored, while their fixed-field CLI and legacy app APIs are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Historical preprocessed snapshots are not registered in the new cached-region list or served by current snapshot routes.
 5. **Rollout**: Deployment of the new API, Container, and migration remains outstanding. No on-demand production rollout is claimed.
 
@@ -154,6 +155,7 @@ Existing calibration and quality masks remain in force when a region has little 
 
 - One real requested field publishes observation metadata and usable imagery; repeating it creates no duplicate job or source processing. A deliberate refresh preserves the prior immutable URLs.
 - Two regions with the same wavelength/day remain independently listed, selected, and shareable. Cache overlays and timelines never imply unobserved pixels are covered.
+- Up to five separate workers claim distinct jobs concurrently; a sixth stays queued until capacity frees. A healthy lease elsewhere does not keep an idle container running, and an expired lease remains recoverable.
 - RA wrap, polar selection, AIT/SIN, off-map clicks, keyboard/touch selection, and Escape work without triggering Identify Object.
 - Duplicate worker claims, expired leases, stale worker publication, or interrupted uploads preserve durable work and the last good generation. Retry requeues eligible work; Durable Object wake and alarm supervision resume it within the bounded attempt limit.
 - Cancel active work from either control, confirm a stale worker cannot publish, and retry canceled work with its existing inventory and limits. Terminal and repeated cancellation retain the completed result.
@@ -163,7 +165,7 @@ Existing calibration and quality masks remain in force when a region has little 
 
 ## Remaining Decisions and Limits
 
-On November 9, a local on-demand request completed with real IRSA/NASA sources and local Postgres/S3Mock, publishing two dated snapshots with 90.13% and 98.57% coverage. The viewer reused the exact cached request and opened both timeline images and source evidence. See the [local region record](development.md#local-on-demand-region-november-9-2026) for its parameters, recovery, and limits.
+On November 9, a local on-demand request completed with real IRSA/NASA sources and local Postgres/S3Mock, publishing two dated snapshots with 90.13% and 98.57% coverage. The viewer reused the exact cached request and opened both timeline images and source evidence in the then-existing details panel. This preceded the five-slot pool and does not establish concurrent pool behavior. See the [local region record](development.md#local-on-demand-region-november-9-2026) for its parameters, recovery, and limits.
 
 The storage provider, Cloudflare Container worker, Durable Object supervision, and tolerance for multi-minute jobs are settled. The local implementation enforces fixed byte/time limits. Operating costs and production rollout readiness remain open.
 
@@ -174,4 +176,4 @@ No per-region latency, operating-cost ceiling, or production readiness is claime
 - [Image Pipeline](thread://01a11b95-eaee-7d13-8151-2b1ae841147c?hostId=local): Prior discovery failures, source caching, publication, and bounded-cell work.
 - [Atlas Viewer](thread://01a19f3e-e31c-79e0-9130-eea9c41acad0?hostId=local): All-sky defaults, projection switching, and reference imagery mirror.
 - [Space Tekong](chatgpt-conversation://6aa17a15-ba78-83ec-b93b-4cd52bbd4577): On-demand SIA/S3 discussion; suggested FastAPI and Parquet assumptions were evaluated against current code and primary sources.
-- [Current Specifications](specs.md), [Pipeline Operations](../scripts/README.md), and related ADRs. The Notion project page was consulted; repository plans remain in this repository under the user's shared-context rules.
+- [Current Specifications](specs.md), [Pipeline Operations](../src-worker/README.md), and related ADRs. The Notion project page was consulted; repository plans remain in this repository under the user's shared-context rules.

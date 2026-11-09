@@ -2,6 +2,6 @@
 !pyproject.toml
 !uv.lock
 !.python-version
-!scripts/
-!scripts/*.py
-!scripts/processing-version.json
+!src-worker/
+!src-worker/*.py
+!src-worker/processing-version.json

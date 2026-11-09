@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as day_time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from typing import Any, cast
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -159,7 +160,7 @@ def prepare_inventory(connection, job, atlas, quota):
         return products, stored["fingerprint"], stored["version"]
     quota.stage("discovering")
     # No discovery session: every explicit refresh obtains fresh complete SIA responses.
-    found = {}
+    found: dict[tuple[str, str], dict[str, Any]] = {}
     for collection in ("spherex_qr3", "spherex_qr3_deep"):
         for product in discover(
             {**atlas, "collection": collection}, atlas["wavelengths"][0]
@@ -523,6 +524,22 @@ def drain(once=False):
                 return
 
 
+def queue_health(connection):
+    row = connection.execute(
+        """SELECT
+          coalesce(bool_or((state='queued' AND attempts<3) OR
+            (state = ANY(%s) AND lease_expires_at<=now())),false) AS outstanding,
+          min(lease_expires_at) FILTER (
+            WHERE state = ANY(%s) AND lease_expires_at>now()
+          ) AS next_expiry
+        FROM atlas_region_requests""",
+        (list(ACTIVE), list(ACTIVE)),
+    ).fetchone()
+    return row["outstanding"], (
+        row["next_expiry"].astimezone(UTC).isoformat() if row["next_expiry"] else None
+    )
+
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -551,7 +568,9 @@ class Server(socketserver.ThreadingTCPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server: Server
+    @property
+    def worker_server(self) -> Server:
+        return cast(Server, self.server)
 
     def respond(self, status, payload):
         data = json.dumps(payload).encode()
@@ -568,16 +587,25 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             with connect(os.environ["DATABASE_URL"]) as connection:
-                row = connection.execute(
-                    "SELECT EXISTS (SELECT 1 FROM atlas_region_requests WHERE state='queued' OR state = ANY(%s)) AS outstanding",
-                    (list(ACTIVE),),
-                ).fetchone()
+                outstanding, next_expiry = queue_health(connection)
             self.respond(
-                200, {"busy": self.server.busy, "outstanding": row["outstanding"]}
+                200,
+                {
+                    "busy": self.worker_server.busy,
+                    "outstanding": outstanding,
+                    "next_expiry": next_expiry,
+                },
             )
         except Exception:
             logger.exception("Region queue health check failed")
-            self.respond(503, {"busy": self.server.busy, "outstanding": True})
+            self.respond(
+                503,
+                {
+                    "busy": self.worker_server.busy,
+                    "outstanding": True,
+                    "next_expiry": None,
+                },
+            )
 
     def do_HEAD(self):
         self.do_GET()
@@ -586,7 +614,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/wake":
             self.respond(404, {"error": "Not found"})
             return
-        self.server.wake()
+        self.worker_server.wake()
         self.respond(202, {"accepted": True})
 
 

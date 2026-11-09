@@ -5,25 +5,36 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import urlparse
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 from cache import cutout_key
 from database import connect
 from fixtures import observation
+from psycopg import sql
 from psycopg.types.json import Jsonb
-from region_budget import Budget, LeaseLost, WorkLimit
+from region_budget import (
+    INPUT_LIMIT,
+    OUTPUT_LIMIT,
+    SOURCE_LIMIT,
+    Budget,
+    LeaseLost,
+    WorkLimit,
+)
 from worker import (
     claim,
     configure_ca,
     finish,
     prepare_inventory,
     publish_generation,
+    queue_health,
     region_config,
     run_one,
 )
@@ -44,11 +55,11 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(connection.execute.call_count, 1)
 
     def test_work_limit_explains_which_boundary_was_reached(self):
-        self.assertIn("100 matching observations", str(WorkLimit("observations")))
+        self.assertIn("1,000 matching observations", str(WorkLimit("observations")))
         self.assertIn("one day", str(WorkLimit("observations")))
-        self.assertIn("512 MiB", str(WorkLimit("input_bytes")))
-        self.assertIn("256 MiB", str(WorkLimit("output_bytes")))
-        self.assertIn("10-minute", str(WorkLimit("time")))
+        self.assertIn("8 GiB", str(WorkLimit("input_bytes")))
+        self.assertIn("2 GiB", str(WorkLimit("output_bytes")))
+        self.assertIn("30-minute", str(WorkLimit("time")))
 
     def test_discovery_deduplicates_both_collections_and_bounds_union(self):
         source = observation()
@@ -67,6 +78,17 @@ class WorkerTest(unittest.TestCase):
             products[0]["collections"], ["spherex_qr3", "spherex_qr3_deep"]
         )
         self.assertEqual(len(products[0]["collection_metadata"]), 2)
+        with (
+            patch(
+                "discover.discover",
+                side_effect=[[observation(i) for i in range(114)], []],
+            ),
+            patch("worker.source_head", return_value='"revision"'),
+        ):
+            products, _, _ = prepare_inventory(
+                None, {"inventory": None, "request_hash": "x"}, atlas, quota
+            )
+        self.assertEqual(len(products), 114)
         conflict = {**observation(1), "source_id": source["source_id"]}
         with (
             patch("discover.discover", side_effect=[[source], [conflict]]),
@@ -79,8 +101,11 @@ class WorkerTest(unittest.TestCase):
             patch(
                 "discover.discover",
                 side_effect=[
-                    [observation(i) for i in range(50)],
-                    [observation(i) for i in range(50, 101)],
+                    [observation(i) for i in range(SOURCE_LIMIT // 2)],
+                    [
+                        observation(i)
+                        for i in range(SOURCE_LIMIT // 2, SOURCE_LIMIT + 1)
+                    ],
                 ],
             ),
             self.assertRaises(WorkLimit),
@@ -173,6 +198,88 @@ class WorkerTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class WorkerIntegration(unittest.TestCase):
+    def test_five_workers_claim_distinct_jobs_and_recover_expired_leases(self):
+        url = os.environ["DATABASE_URL"]
+        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
+        schema = f"worker_claim_{uuid4().hex}"
+        schema_id = sql.Identifier(schema)
+        barrier = Barrier(5)
+        with connect(url) as control:
+            control.execute(sql.SQL("CREATE SCHEMA {}").format(schema_id))
+            try:
+                control.execute(sql.SQL("SET search_path TO {}").format(schema_id))
+                control.execute("""CREATE TABLE atlas_region_requests (
+                    id uuid PRIMARY KEY, state text NOT NULL, lease_token uuid,
+                    lease_expires_at timestamptz, attempts integer NOT NULL,
+                    error text, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
+                jobs = [uuid4() for _ in range(6)]
+                for job in jobs:
+                    control.execute(
+                        """INSERT INTO atlas_region_requests
+                        (id,state,attempts,created_at,updated_at) VALUES (%s,'queued',0,now(),now())""",
+                        (job,),
+                    )
+
+                def take_job():
+                    with connect(url) as connection:
+                        connection.execute(
+                            sql.SQL("SET search_path TO {}").format(schema_id)
+                        )
+                        barrier.wait(timeout=10)
+                        return claim(connection)
+
+                with ThreadPoolExecutor(max_workers=5) as pool:
+                    claimed = list(pool.map(lambda _: take_job(), range(5)))
+                self.assertTrue(all(claimed))
+                self.assertEqual(len({job[0] for job in claimed}), 5)
+                self.assertEqual(len({job[1] for job in claimed}), 5)
+                counts = control.execute(
+                    "SELECT state,count(*) AS n FROM atlas_region_requests GROUP BY state"
+                ).fetchall()
+                self.assertEqual(
+                    {row["state"]: row["n"] for row in counts},
+                    {"queued": 1, "discovering": 5},
+                )
+                self.assertTrue(queue_health(control)[0])
+
+                control.execute(
+                    "UPDATE atlas_region_requests SET state='ready',lease_token=NULL,lease_expires_at=NULL WHERE id=%s",
+                    (claimed[0][0],),
+                )
+                sixth = claim(control)
+                self.assertIsNotNone(sixth)
+                self.assertNotIn(sixth[0], {job[0] for job in claimed})
+                outstanding, next_expiry = queue_health(control)
+                self.assertFalse(outstanding)
+                self.assertIsNotNone(next_expiry)
+
+                control.execute(
+                    "UPDATE atlas_region_requests SET lease_expires_at=now()-interval '1 second' WHERE id=%s",
+                    (sixth[0],),
+                )
+                self.assertTrue(queue_health(control)[0])
+                recovered = claim(control)
+                self.assertEqual(recovered[0], sixth[0])
+                self.assertNotEqual(recovered[1], sixth[1])
+
+                control.execute(
+                    "UPDATE atlas_region_requests SET attempts=3,lease_expires_at=now()-interval '1 second' WHERE id=%s",
+                    (claimed[1][0],),
+                )
+                self.assertTrue(queue_health(control)[0])
+                self.assertIsNone(claim(control))
+                self.assertEqual(
+                    control.execute(
+                        "SELECT state FROM atlas_region_requests WHERE id=%s",
+                        (claimed[1][0],),
+                    ).fetchone()["state"],
+                    "failed",
+                )
+                self.assertFalse(queue_health(control)[0])
+            finally:
+                control.execute("SET search_path TO public")
+                control.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema_id))
+
     def test_canceled_lease_cannot_publish_or_restart(self):
         url = os.environ["DATABASE_URL"]
         self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
@@ -245,16 +352,19 @@ class WorkerIntegration(unittest.TestCase):
                 (request_id, token, Jsonb({}), previous),
             )
             quota = Budget(connection, request_id, token)
-            quota.charge("input_bytes", 10)
+            quota.charge("input_bytes", 512 * 1024**2 + 10)
             with self.assertRaises(WorkLimit):
-                quota.charge("input_bytes", 512 * 1024**2)
+                quota.charge("input_bytes", INPUT_LIMIT)
+            quota.charge("output_bytes", OUTPUT_LIMIT)
+            with self.assertRaises(WorkLimit):
+                quota.charge("output_bytes", 1)
             publish_generation(connection, quota, request_id, token, "new", [], [], 0)
             row = connection.execute(
                 "SELECT * FROM atlas_region_requests WHERE id=%s", (request_id,)
             ).fetchone()
             self.assertEqual(row["state"], "empty")
             self.assertEqual(row["published_generation_id"], previous)
-            self.assertEqual(row["counts"]["input_bytes"], 10)
+            self.assertEqual(row["counts"]["input_bytes"], 512 * 1024**2 + 10)
             with self.assertRaises(LeaseLost):
                 quota.check()
 

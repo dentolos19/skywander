@@ -7,10 +7,10 @@ from contextvars import ContextVar
 from psycopg.types.json import Jsonb
 
 budget = ContextVar("region_budget", default=None)
-SOURCE_LIMIT = 100
-INPUT_LIMIT = 512 * 1024**2
-OUTPUT_LIMIT = 256 * 1024**2
-TIME_LIMIT = 600
+SOURCE_LIMIT = 1_000
+INPUT_LIMIT = 8 * 1024**3
+OUTPUT_LIMIT = 2 * 1024**3
+TIME_LIMIT = 1_800
 
 
 class WorkLimit(Exception):
@@ -19,9 +19,9 @@ class WorkLimit(Exception):
     def __init__(self, reason):
         self.reason = reason
         messages = {
-            "observations": f"More than {SOURCE_LIMIT} matching observations were found. Try a shorter date range, starting with one day.",
-            "input_bytes": f"Reading this region reached the {INPUT_LIMIT // 1024**2} MiB data limit. Choose a smaller region or shorter date range.",
-            "output_bytes": f"The processed imagery reached the {OUTPUT_LIMIT // 1024**2} MiB cache limit. Choose a smaller region or shorter date range.",
+            "observations": f"More than {SOURCE_LIMIT:,} matching observations were found. Try a shorter date range, starting with one day.",
+            "input_bytes": f"Reading this region reached the {INPUT_LIMIT // 1024**3} GiB data limit. Choose a smaller region or shorter date range.",
+            "output_bytes": f"The processed imagery reached the {OUTPUT_LIMIT // 1024**3} GiB cache limit. Choose a smaller region or shorter date range.",
             "time": f"Processing reached the {TIME_LIMIT // 60}-minute time limit. Try a smaller region or shorter date range.",
         }
         super().__init__(messages[reason])

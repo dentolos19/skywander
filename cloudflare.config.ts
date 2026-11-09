@@ -6,9 +6,10 @@ import * as entrypoint from "./src/server.ts" with { type: "cf-worker" };
 
 const worker = defineContainer({
   name: "tekong-worker",
-  image: { dockerfile: "./Dockerfile.worker" },
+  image: { dockerfile: "./src-worker/Dockerfile", buildContext: "." },
   instanceType: "basic",
-  maxInstances: 1,
+  // shortcut: Keep in sync with WORKER_LIMIT until cf dev can share the runtime module.
+  maxInstances: 5,
 });
 
 export default defineConfig(({ mode }) => ({

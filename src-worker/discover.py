@@ -4,13 +4,14 @@ import io
 import logging
 import re
 from datetime import UTC, datetime
+from typing import Any
 from xml.etree import ElementTree
 
 import numpy as np
 from astropy.io.votable import parse_single_table
 from astropy.time import Time
 from inspect_fits import cloud_location, request_bytes
-from region_budget import WorkLimit
+from region_budget import SOURCE_LIMIT, WorkLimit
 
 
 def json_value(value):
@@ -46,7 +47,7 @@ def query_window(region, wavelength, start, end):
         {
             "BAND": f"{wavelength['min_um'] * 1e-6} {wavelength['max_um'] * 1e-6}",
             "COLLECTION": region["collection"],
-            "MAXREC": region.get("_request_limit", 100) + 1,
+            "MAXREC": region.get("_request_limit", SOURCE_LIMIT) + 1,
             "POS": f"CIRCLE {region['ra']} {region['dec']} {width / 2**0.5}",
             "TIME": f"{Time(start).mjd} {Time(end).mjd}",
         },
@@ -64,7 +65,7 @@ def query_window(region, wavelength, start, end):
         raise WorkLimit("observations")
     table = parse_single_table(io.BytesIO(data)).to_table(use_names_over_ids=True)
     rows = [{key: json_value(row[key]) for key in table.colnames} for row in table]
-    if len(rows) > region.get("_request_limit", 100):
+    if len(rows) > region.get("_request_limit", SOURCE_LIMIT):
         raise WorkLimit("observations")
     return rows
 
@@ -86,7 +87,7 @@ def discover(region, wavelength):
         )
         rows.extend(query_window(region, wavelength, start, end))
         start = end
-    products = {}
+    products: dict[tuple[str, str], dict[str, Any]] = {}
     for row in rows:
         url = row.get("access_url")
         if not url or row.get("access_format") not in (

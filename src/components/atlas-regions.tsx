@@ -1,22 +1,16 @@
 import { Effect, Schema } from "effect";
-import { MapPinnedIcon, SlidersHorizontalIcon } from "lucide-react";
+import { SlidersHorizontalIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
+import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
+import { AtlasPanel } from "#/components/atlas-panel";
 import { Button } from "#/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "#/components/ui/popover";
-import { ScrollArea } from "#/components/ui/scroll-area";
+import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { getJson } from "#/lib/atlas/client";
 import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
-const stages: Record<RegionRequest["state"], string> = {
+export const stages: Record<RegionRequest["state"], string> = {
   queued: "Waiting For Processor To Start",
   discovering: "Finding Observations",
   reading: "Reading Source Data",
@@ -28,7 +22,6 @@ const stages: Record<RegionRequest["state"], string> = {
   limited: "Work Limit Reached",
   canceled: "Canceled",
 };
-const fieldClass = "h-8 w-full rounded-lg border border-input bg-background px-2 text-base sm:text-sm";
 const statusMessage = "Region information is temporarily unavailable. Please try again.";
 
 export function regionRequestError(data: unknown) {
@@ -294,197 +287,37 @@ export function AtlasRegions({
             <SlidersHorizontalIcon /> Analysis
           </Button>
         </PopoverTrigger>
-        <PopoverContent
-          className="dark h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-80 max-w-[calc(100vw-2rem)] overflow-hidden p-4"
-          align="start"
-          side="top"
-          collisionPadding={16}
+        <AtlasPanel
+          className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+          title="Load SPHEREx"
+          closeLabel="Close Analysis"
+          description="Choose a center, width, dates, and wavelength. Uncached regions may take several minutes."
           onCloseAutoFocus={(event) => {
             if (selecting) event.preventDefault();
           }}
         >
-          <PopoverHeader className="shrink-0">
-            <PopoverTitle>Load SPHEREx</PopoverTitle>
-            <PopoverDescription>
-              Choose a center, width, dates, and wavelength. Uncached regions may take several minutes.
-            </PopoverDescription>
-          </PopoverHeader>
-          <ScrollArea className="min-h-0 flex-1" type="always">
-            <form className="flex flex-col gap-3 pr-3" onSubmit={(event) => void submit(event)}>
-              {job && (
-                <div className="rounded-lg border p-3 text-sm" aria-live="polite">
-                  <p>
-                    <strong>{stages[job.state]}.</strong>
-                  </p>
-                  {Object.keys(job.counts).length > 0 && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {Object.entries(job.counts)
-                        .map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`)
-                        .join(" · ")}
-                    </p>
-                  )}
-                  {job.error && <p className="mt-1">{job.error}</p>}
-                  {!terminal.has(job.state) && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Processing is shared; canceling stops it for everyone.
-                    </p>
-                  )}
-                  <div className="mt-2 flex gap-2">
-                    {(job.state === "failed" ||
-                      job.state === "canceled" ||
-                      (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000)) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void restart("retry")}
-                      >
-                        Retry
-                      </Button>
-                    )}
-                    {!terminal.has(job.state) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || Boolean(directory.canceling)}
-                        onClick={() => void directory.cancel(job.id)}
-                      >
-                        {directory.canceling === job.id ? "Canceling…" : "Cancel Processing"}
-                      </Button>
-                    )}
-                    {(job.state === "ready" ||
-                      job.state === "empty" ||
-                      job.state === "failed" ||
-                      job.state === "canceled") && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => void restart("refresh")}
-                      >
-                        Refresh
-                      </Button>
-                    )}
-                  </div>
-                  {directory.cancelError?.id === job.id && (
-                    <p className="mt-2" role="alert">
-                      {directory.cancelError.message}
-                    </p>
-                  )}
-                </div>
-              )}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpen(false);
-                  onSelectMap();
-                }}
-              >
-                Select Center On Map
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                Click or tap the sky, or focus the map and press Enter. Escape cancels.
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex flex-col gap-1">
-                  RA (Degrees)
-                  <input
-                    className={fieldClass}
-                    type="number"
-                    min="0"
-                    max="360"
-                    step="any"
-                    value={ra}
-                    onChange={(event) => setRa(event.target.value)}
-                    onBlur={preview}
-                    required
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  Dec (Degrees)
-                  <input
-                    className={fieldClass}
-                    type="number"
-                    min="-90"
-                    max="90"
-                    step="any"
-                    value={dec}
-                    onChange={(event) => setDec(event.target.value)}
-                    onBlur={preview}
-                    required
-                  />
-                </label>
-              </div>
-              <label className="flex flex-col gap-1">
-                Region Width (Degrees)
-                <input
-                  className={fieldClass}
-                  type="number"
-                  min="0.05"
-                  max="1"
-                  step="0.01"
-                  value={width}
-                  onChange={(event) => setWidth(event.target.value)}
-                  onBlur={preview}
-                  required
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="flex min-w-0 flex-col gap-1">
-                  Start Date (UTC)
-                  <input
-                    className={fieldClass}
-                    type="date"
-                    value={start}
-                    onChange={(event) => setStart(event.target.value)}
-                    required
-                  />
-                </label>
-                <label className="flex min-w-0 flex-col gap-1">
-                  End Date (UTC)
-                  <input
-                    className={fieldClass}
-                    type="date"
-                    value={end}
-                    onChange={(event) => setEnd(event.target.value)}
-                    required
-                  />
-                </label>
-              </div>
-              <label className="flex flex-col gap-1">
-                Wavelength
-                <select
-                  className={fieldClass}
-                  value={freq}
-                  onChange={(event) => setFreq(event.target.value as RegionInput["freq"])}
-                >
-                  <option value="0.910um">0.910 µm</option>
-                  <option value="0.931um">0.931 µm</option>
-                </select>
-              </label>
-              <p className="text-xs text-muted-foreground">
-                The outline shows the requested field; actual valid-pixel coverage may be smaller.
-              </p>
-              <Button type="submit" disabled={busy}>
-                Load Region
-              </Button>
-              {statusError && (
-                <p role="status" className="text-sm">
-                  {statusError}
-                </p>
-              )}
-              {message && (
-                <p role="alert" className="text-sm">
-                  {message}
-                </p>
-              )}
-            </form>
-          </ScrollArea>
-        </PopoverContent>
+          <AtlasAnalysisPanel
+            active={Boolean(job && !terminal.has(job.state))}
+            busy={busy}
+            cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
+            canceling={directory.canceling}
+            fields={{ ra, dec, width, start, end, freq, setRa, setDec, setWidth, setStart, setEnd, setFreq, preview }}
+            job={job}
+            message={message}
+            onCancel={() => {
+              if (job) void directory.cancel(job.id);
+            }}
+            onRefresh={() => void restart("refresh")}
+            onRetry={() => void restart("retry")}
+            onSelectMap={() => {
+              setOpen(false);
+              onSelectMap();
+            }}
+            onSubmit={(event) => void submit(event)}
+            stage={job ? stages[job.state] : ""}
+            statusError={statusError}
+          />
+        </AtlasPanel>
       </Popover>
       {selecting && (
         <Button variant="outline" aria-label="Cancel region selection" onClick={onCancelSelect}>
@@ -630,170 +463,4 @@ export function useAtlasRegionDirectory(active: boolean) {
     cancel,
     note,
   };
-}
-
-export function AtlasRegionDirectory({
-  initialized,
-  directory,
-  onOpen,
-}: {
-  initialized: boolean;
-  directory: ReturnType<typeof useAtlasRegionDirectory>;
-  onOpen: (value: RegionRequest | CachedRegion) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [visible, setVisible] = useState(10);
-  const { regions, processing, failed, busy, message } = directory;
-  const openRegion = (value: RegionRequest | CachedRegion) => {
-    setOpen(false);
-    onOpen(value);
-  };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized}>
-          <MapPinnedIcon /> Regions
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        className="dark h-[min(36rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-80 max-w-[calc(100vw-2rem)] overflow-hidden p-4"
-        align="start"
-        side="top"
-        collisionPadding={16}
-      >
-        <PopoverHeader className="shrink-0">
-          <PopoverTitle>Regions</PopoverTitle>
-          <PopoverDescription>Requests are shared. Canceling stops processing for everyone.</PopoverDescription>
-        </PopoverHeader>
-        <ScrollArea className="min-h-0 flex-1" type="always">
-          <div className="flex flex-col gap-3 pr-3">
-            <section aria-label="Processing regions">
-              <h3 className="mb-1 font-medium">
-                Processing ({processing.length === 100 ? "100 shown" : processing.length})
-              </h3>
-              {processing.map((job) => (
-                <RegionEntry
-                  key={job.id}
-                  parameters={job.parameters}
-                  status={stages[job.state]}
-                  error={directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
-                  onClick={() => openRegion(job)}
-                  action={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={Boolean(directory.canceling)}
-                      aria-label={`Cancel processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
-                      onClick={() => void directory.cancel(job.id)}
-                    >
-                      {directory.canceling === job.id ? "Canceling…" : "Cancel"}
-                    </Button>
-                  }
-                />
-              ))}
-              {!processing.length && !busy && (
-                <p className="text-xs text-muted-foreground">No regions are processing.</p>
-              )}
-            </section>
-            <section aria-label="Failed or canceled regions">
-              <h3 className="mb-1 font-medium">
-                Failed / Canceled ({failed.length === 100 ? "100 shown" : failed.length})
-              </h3>
-              {failed.map((job) => (
-                <RegionEntry
-                  key={job.id}
-                  parameters={job.parameters}
-                  status={stages[job.state]}
-                  message={job.error ?? undefined}
-                  onClick={() => openRegion(job)}
-                />
-              ))}
-              {!failed.length && !busy && (
-                <p className="text-xs text-muted-foreground">No failed or canceled regions.</p>
-              )}
-            </section>
-            <section aria-label="Cached regions">
-              <h3 className="mb-1 font-medium">Cached ({regions.length})</h3>
-              {regions.slice(0, visible).map((region) => (
-                <RegionEntry
-                  key={region.request_id}
-                  parameters={region.parameters}
-                  status="Ready"
-                  onClick={() => openRegion(region)}
-                />
-              ))}
-              {!regions.length && !busy && <p className="text-xs text-muted-foreground">No cached regions yet.</p>}
-              {visible < regions.length && (
-                <Button
-                  className="mt-2"
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setVisible((count) => count + 10)}
-                >
-                  Load More
-                </Button>
-              )}
-            </section>
-            {busy && (
-              <p className="text-xs text-muted-foreground" role="status">
-                Loading Regions…
-              </p>
-            )}
-            {message && (
-              <p className="text-xs" role="alert">
-                {message}
-              </p>
-            )}
-            {directory.cancelError && !processing.some((job) => job.id === directory.cancelError?.id) && (
-              <p className="text-xs" role="alert">
-                {directory.cancelError.message}
-              </p>
-            )}
-          </div>
-        </ScrollArea>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function RegionEntry({
-  parameters,
-  status,
-  message,
-  error,
-  action,
-  onClick,
-}: {
-  parameters: RegionRequest["parameters"];
-  status: string;
-  message?: string;
-  error?: string;
-  action?: React.ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      <button
-        type="button"
-        className="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-        onClick={onClick}
-      >
-        <span className="block">
-          RA {parameters.ra.toFixed(3)}°, Dec {parameters.dec.toFixed(3)}°
-        </span>
-        <span className="block text-xs text-muted-foreground">
-          {status} · {parameters.size_deg}° · {parameters.freq} · {parameters.start_date} to {parameters.end_date}
-        </span>
-        {message && <span className="block text-xs">{message}</span>}
-        {error && (
-          <span className="block text-xs" role="alert">
-            {error}
-          </span>
-        )}
-      </button>
-      {action}
-    </div>
-  );
 }

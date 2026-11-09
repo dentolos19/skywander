@@ -23,4 +23,4 @@ App-only pushes no longer refresh archive data; invoke generation manually when 
 
 ## References
 
-- Historical entry point `scripts/run.py` was retired by [0044](0044-retire-preprocessing-paths.md); see [operations](../../scripts/README.md#resumable-generation). Retired workflow: `.github/workflows/generate.yml`.
+- Historical entry point `scripts/run.py` was retired by [0044](0044-retire-preprocessing-paths.md); see [operations](../../src-worker/README.md#resumable-generation). Retired workflow: `.github/workflows/generate.yml`.

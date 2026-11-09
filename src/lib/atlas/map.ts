@@ -154,29 +154,6 @@ export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
   }
 }
 
-export function coverageAt(coverage: Coverage, ra: number, dec: number, pixels: Uint8Array) {
-  const rad = Math.PI / 180;
-  const lat = dec * rad,
-    origin = coverage.crval[1] * rad,
-    delta = (ra - coverage.crval[0]) * rad;
-  const divisor = Math.sin(origin) * Math.sin(lat) + Math.cos(origin) * Math.cos(lat) * Math.cos(delta);
-  if (divisor <= 0) return 0;
-  const x =
-    ((Math.cos(lat) * Math.sin(delta)) / divisor / rad / coverage.cdelt[0] + coverage.crpix[0] - 1 + 0.5) /
-    coverage.shape[1];
-  const y =
-    ((Math.cos(origin) * Math.sin(lat) - Math.sin(origin) * Math.cos(lat) * Math.cos(delta)) /
-      divisor /
-      rad /
-      coverage.cdelt[1] +
-      coverage.crpix[1] -
-      1 +
-      0.5) /
-    coverage.shape[0];
-  if (x < 0 || x >= 1 || y < 0 || y >= 1) return 0;
-  return pixels[Math.floor(y * coverage.mask_size) * coverage.mask_size + Math.floor(x * coverage.mask_size)] / 255;
-}
-
 export function resourcePath(layer: string, resource: string) {
   if (!/^[ab]$/.test(layer)) return false;
   if (["properties", "Moc.fits", "coverage.json", "Norder3/Allsky.png"].includes(resource)) return true;

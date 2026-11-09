@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 import truststore
 
@@ -145,16 +145,24 @@ class PipelineTests(PipelineCase):
             self.assertEqual(len(discover(region, self.wavelength)), 2)
 
     def test_sia_overflow_error_and_unsplittable_windows(self):
-        table = from_table(Table({"obs_id": ["example"]}))
+        table = from_table(Table({"obs_id": [f"example-{i}" for i in range(114)]}))
         table.resources[0].infos.append(Info(name="QUERY_STATUS", value="OK"))
         stream = io.BytesIO()
         writeto(table, stream)
         overflow = b'<VOTABLE><RESOURCE><INFO name="QUERY_STATUS" value="OVERFLOW"/></RESOURCE></VOTABLE>'
         start = self.region["start"]
         end = start + timedelta(days=1)
-        with patch("discover.request_bytes", return_value=stream.getvalue()):
+        with patch("discover.request_bytes", return_value=stream.getvalue()) as request:
             self.assertEqual(
-                len(query_window(self.region, self.wavelength, start, end)), 1
+                len(query_window(self.region, self.wavelength, start, end)), 114
+            )
+            self.assertEqual(request.call_args.args[1]["MAXREC"], 1_001)
+        with (
+            patch("discover.request_bytes", return_value=stream.getvalue()),
+            self.assertRaises(WorkLimit),
+        ):
+            query_window(
+                {**self.region, "_request_limit": 100}, self.wavelength, start, end
             )
         with (
             patch("discover.request_bytes", return_value=overflow),

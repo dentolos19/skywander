@@ -1,36 +1,19 @@
 import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
 import { Cause, DateTime, Effect, Exit } from "effect";
-import {
-  CrosshairIcon,
-  Grid2X2Icon,
-  InfoIcon,
-  LayersIcon,
-  MinusIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  XIcon,
-} from "lucide-react";
+import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasLayers } from "#/components/atlas-layers";
 import { AtlasLibrary } from "#/components/atlas-library";
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
-import { AtlasRegionEvidence } from "#/components/atlas-region-evidence";
-import { AtlasRegionDirectory, AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
+import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { AtlasTimeline } from "#/components/atlas-timeline";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import { Slider } from "#/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
@@ -40,9 +23,7 @@ import { ATLAS_LABELS, LABEL_LAYERS, labelObject } from "#/lib/atlas/labels";
 import {
   type Camera,
   chooseSnapshot,
-  coverageAt,
   INITIAL_CAMERA,
-  LABEL_KINDS,
   MapCatalog,
   type MapSearch,
   MapSnapshot,
@@ -54,15 +35,6 @@ import {
 import { type AtlasObject, identifyObject, resolveObject } from "#/lib/atlas/objects";
 import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
 import { atlasSuggestions } from "#/lib/atlas/suggestions";
-
-function dateLabel(start: string) {
-  return new Date(start).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 export function AtlasMap({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
@@ -76,8 +48,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const cachedMarkers = useRef<Catalog | null>(null);
   const camera = useRef<Camera>(initial);
   const frame = useRef<MapSnapshot | null>(null);
-  const coverageVisible = useRef(false);
-  const coveragePixels = useRef(new Uint8Array());
   const initialFrequency = useRef(initial.freq);
   const choices = useRef({
     freq: initial.freq || WAVELENGTHS[0],
@@ -110,12 +80,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
   const [snapshot, setSnapshot] = useState<MapSnapshot | null>(null);
   const [pendingSnapshot, setPendingSnapshot] = useState<string>();
-  const [details, setDetails] = useState(false);
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [message, setMessage] = useState("Loading Atlas Map…");
-  const [viewportCoverage, setViewportCoverage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
   const identifying = useRef(false);
@@ -211,7 +179,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     setQuery(found.name);
     setSuggestionsOpen(false);
     setActiveSuggestion(-1);
-    setDetails(false);
     lookupObject(Effect.succeed(found), true);
   };
   useEffect(() => {
@@ -227,24 +194,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         url.searchParams.set(key, typeof value === "number" ? String(Number(value.toFixed(6))) : String(value));
     }
     window.history.replaceState(window.history.state, "", url);
-  };
-  const updateCoverage = () => {
-    const view = map.current,
-      coverage = frame.current?.coverage;
-    if (!view || !coverage || !coverageVisible.current) return;
-    const mask = coveragePixels.current;
-    const [width, height] = view.getSize();
-    let covered = 0,
-      total = 0;
-    for (let y = 0; y < 32; y++)
-      for (let x = 0; x < 32; x++) {
-        const world = worldAt(view, ((x + 0.5) * width) / 32, ((y + 0.5) * height) / 32);
-        if (world) {
-          covered += coverageAt(coverage, ...world, mask);
-        }
-        total++;
-      }
-    setViewportCoverage(total ? covered / total : 0);
   };
 
   useEffect(() => {
@@ -452,7 +401,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             const target = labelAt(layout.targets, x, y);
             if (!target) return;
             setSuggestionsOpen(false);
-            setDetails(false);
             lookupObject(Effect.succeed(labelObject(target.kind, target.index)));
           },
           { signal: interactions.signal },
@@ -463,10 +411,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
           clearTimeout(movementTimer);
-          movementTimer = setTimeout(() => {
-            updateUrl();
-            updateCoverage();
-          }, 100);
+          movementTimer = setTimeout(updateUrl, 100);
         };
         view.on("positionChanged", moved);
         view.on("zoomChanged", moved);
@@ -634,7 +579,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         layers.current = images;
         layerNames.current = names;
         frame.current = data;
-        coveragePixels.current = Uint8Array.from(atob(data.coverage.mask), (char) => char.charCodeAt(0));
         choices.current = { ...choices.current, freq: data.freq, snapshot: data.id };
         setFreq(data.freq);
         setSnapshot(data);
@@ -665,11 +609,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   }, [snapshotId, initialized, attempt, mode, requestId, catalogRequest, catalog]);
 
   useEffect(() => {
-    coverageVisible.current = details && mode === "spherex" && ready;
-    updateCoverage();
-  }, [details, mode, ready]);
-
-  useEffect(() => {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
   }, [ready, mode, requestId]);
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
@@ -686,7 +625,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     camera.current = { ...camera.current, fov: bounded };
     layoutLabels.current?.();
     updateUrl();
-    updateCoverage();
   };
 
   useEffect(() => {
@@ -716,7 +654,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         setShowCached(false);
       }
       setMode(search.mode);
-      setDetails(false);
       camera.current = search;
       map.current?.gotoRaDec(search.ra, search.dec);
       applyProjection(search.projection, search.fov);
@@ -739,7 +676,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     }
     choices.current.mode = value;
     setMode(value);
-    setDetails(false);
   };
   const switchProjection = (value: MapSearch["projection"]) => {
     if (value === choices.current.projection) return;
@@ -896,7 +832,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             }
             if (objectBusy) return;
             setSuggestionsOpen(false);
-            setDetails(false);
             lookupObject(resolveObject(library.current, query.trim()), true);
           }}
         >
@@ -1001,10 +936,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                       identifying.current = !pointer;
                       setPointer(!pointer);
                       setObjectMessage("");
-                      if (!pointer) {
-                        setDetails(false);
-                        container.current?.focus({ preventScroll: true });
-                      }
+                      if (!pointer) container.current?.focus({ preventScroll: true });
                     }}
                   >
                     <CrosshairIcon />
@@ -1034,24 +966,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                   {grid ? "Hide grid" : "Show grid"}
                 </TooltipContent>
               </Tooltip>
-              {mode === "spherex" && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="Snapshot details"
-                      aria-expanded={details}
-                      onClick={() => setDetails((value) => !value)}
-                    >
-                      <InfoIcon />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                    {details ? "Hide snapshot details" : "Show snapshot details"}
-                  </TooltipContent>
-                </Tooltip>
-              )}
             </ButtonGroup>
           </div>
         </TooltipProvider>
@@ -1060,55 +974,14 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         className="absolute bottom-4 left-4 z-10 max-[400px]:[&_svg]:hidden max-[400px]:[&>button]:px-1.5"
         aria-label="Layer Controls"
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" disabled={!initialized}>
-              <LayersIcon />
-              Layers
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="dark w-56" align="start" side="top" sideOffset={8}>
-            <DropdownMenuLabel>Map Labels</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              checked={labels.length === LABEL_KINDS.length ? true : labels.length ? "indeterminate" : false}
-              onCheckedChange={(checked) => setLabels(checked ? [...LABEL_KINDS] : [])}
-              onSelect={(event) => event.preventDefault()}
-            >
-              Show Labels
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              {LABEL_LAYERS.map(({ id, name, color }) => (
-                <DropdownMenuCheckboxItem
-                  key={id}
-                  checked={labels.includes(id)}
-                  onCheckedChange={(checked) =>
-                    setLabels((current) =>
-                      LABEL_KINDS.filter((kind) => (kind === id ? checked : current.includes(kind))),
-                    )
-                  }
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: color }} />
-                  {name}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuGroup>
-            {mode === "spherex" && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>SPHEREx</DropdownMenuLabel>
-                <DropdownMenuCheckboxItem
-                  checked={showCached}
-                  onCheckedChange={(checked) => setShowCached(checked === true)}
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  Cached Regions
-                </DropdownMenuCheckboxItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AtlasLayers
+          initialized={initialized}
+          labels={labels}
+          mode={mode}
+          setLabels={setLabels}
+          setShowCached={setShowCached}
+          showCached={showCached}
+        />
         {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
           <AtlasRegions
@@ -1182,9 +1055,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       <section
         className="map-objects"
         data-analysis={mode === "spherex" || undefined}
-        hidden={!pointer && !objectMessage && (!object || (details && mode === "spherex"))}
+        data-timeline={(mode === "spherex" && timeline.length > 0) || undefined}
+        hidden={!pointer && !objectMessage && !object}
         aria-label="Find Celestial Objects"
-        data-details={(details && mode === "spherex") || undefined}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             clearObject();
@@ -1203,7 +1076,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
               {objectMessage}
             </p>
           )}
-          {object && (!details || mode !== "spherex") && (
+          {object && (
             <AtlasObjectDetails
               key={`${object.name}-${object.ra}-${object.dec}`}
               object={object}
@@ -1231,115 +1104,20 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           </Button>
         </div>
       )}
-      {mode === "spherex" && details && (
-        <aside className="atlas-details" aria-label="Snapshot Evidence">
-          <ScrollArea className="h-full" type="always">
-            <div className="atlas-details-content p-5">
-              <div className="atlas-details-heading">
-                <h2>Atlas Snapshot Details</h2>
-                <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={() => setDetails(false)}>
-                  <XIcon />
-                </Button>
-              </div>
-              {snapshot ? (
-                <>
-                  <dl>
-                    <div>
-                      <dt>Viewport Coverage</dt>
-                      <dd>≈{(viewportCoverage * 100).toFixed(1)}%</dd>
-                    </div>
-                    <div>
-                      <dt>Wavelength Bounds</dt>
-                      <dd>{snapshot.wavelength_limits_um.join("–")} µm</dd>
-                    </div>
-                    <div>
-                      <dt>Brightness Scale</dt>
-                      <dd>{snapshot.brightness_scale.map((value) => value.toPrecision(5)).join("–")} MJy/sr</dd>
-                    </div>
-                  </dl>
-                  <section>
-                    <h3>Latest Available Through {dateLabel(snapshot.cutoff_at)}</h3>
-                    <p>
-                      {snapshot.first_observed_at} through {snapshot.cutoff_at}.
-                    </p>
-                    <p>{snapshot.input_count} source revisions, newest valid image at each pixel.</p>
-                    <p>
-                      Measured Wavelength: {snapshot.wavelength_range_um.map((value) => value.toFixed(6)).join("–")} µm.
-                    </p>
-                    <p>Bandwidth: {snapshot.bandwidth_range_um.map((value) => value.toFixed(6)).join("–")} µm.</p>
-                    <details>
-                      <summary>Exact Observation Times</summary>
-                      <ul>
-                        {snapshot.observations.map((source) => (
-                          <li key={`${source.source_id}/${source.processing_version}`}>
-                            {source.observed_at}
-                            <br />
-                            {source.processing_version}
-                            <br />
-                            {source.source_id}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </section>
-                  <ul>
-                    {snapshot.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                  {requestId && (
-                    <AtlasRegionEvidence
-                      key={`${requestId}/${snapshot.id}`}
-                      requestId={requestId}
-                      snapshotId={snapshot.id}
-                    />
-                  )}
-                </>
-              ) : (
-                <p className="mt-4">Load a SPHEREx region or select a cached region to see its evidence.</p>
-              )}
-              <p>Reference Background: DSS2 Color (DSS, STScI, CDS). It shows where SPHEREx has no valid coverage.</p>
-              <p className="mt-3">
-                <a href="https://aladin.cds.unistra.fr/AladinLite/" target="_blank" rel="noreferrer">
-                  Aladin Lite 3.8.2, CDS
-                </a>{" "}
-                · <a href="/licenses/aladin-LGPL-3.0.txt">LGPL 3.0</a> ·{" "}
-                <a href="/licenses/aladin-GPL-3.0.txt">GPL Notice</a> ·{" "}
-                <a href="https://github.com/cds-astro/aladin-lite/tree/v3.8.2" target="_blank" rel="noreferrer">
-                  Library Source
-                </a>
-                .
-              </p>
-            </div>
-          </ScrollArea>
-        </aside>
-      )}
       {mode === "spherex" && timeline.length > 0 && (
-        <section
-          className="map-timeline flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-input bg-background p-4"
-          aria-label="SPHEREx Timeline"
-        >
-          <label id="timeline-label">As of {dateLabel(timeline[index].cutoff_at)}</label>
-          <Slider
-            aria-label="Observation date"
-            aria-valuetext={dateLabel(timeline[index].cutoff_at)}
-            min={0}
-            max={Math.max(1, timeline.length - 1)}
-            step={1}
-            value={[index]}
-            disabled={timeline.length < 2}
-            onValueChange={([value]) => setPendingSnapshot(timeline[value]?.id)}
-            onValueCommit={([value]) => {
-              setPendingSnapshot(undefined);
-              if (timeline[value]) {
-                choices.current.snapshot = timeline[value].id;
-                setSnapshotId(timeline[value].id);
-                updateUrl();
-              }
-            }}
-          />
-          <p className="text-xs text-muted-foreground">Newest available image per pixel up to this date.</p>
-        </section>
+        <AtlasTimeline
+          dates={timeline.map((row) => row.cutoff_at)}
+          index={index}
+          onValueChange={(value) => setPendingSnapshot(timeline[value]?.id)}
+          onValueCommit={(value) => {
+            setPendingSnapshot(undefined);
+            if (timeline[value]) {
+              choices.current.snapshot = timeline[value].id;
+              setSnapshotId(timeline[value].id);
+              updateUrl();
+            }
+          }}
+        />
       )}
 
       <p id="map-instructions" className="sr-only">

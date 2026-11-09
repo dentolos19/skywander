@@ -26,5 +26,5 @@ Repository pushes and GitHub manual dispatch no longer refresh SPHEREx imagery. 
 ## References
 
 - [On-Demand Plan](../on-demand-spherex-plan.md).
-- [Pipeline Operations](../../scripts/README.md).
+- [Pipeline Operations](../../src-worker/README.md).
 - [Cloudflare Deployment](../../.github/workflows/deploy.yml).

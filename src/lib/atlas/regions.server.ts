@@ -15,6 +15,7 @@ import {
 } from "./regions";
 import { Uuid } from "./selection";
 import { wakeWorker } from "./worker";
+import { WORKER_LIMIT } from "./worker-pool";
 
 type Connection = { execute: (statement: SQL) => PromiseLike<Iterable<unknown>> };
 const Id = Schema.Struct({ id: Uuid });
@@ -28,6 +29,22 @@ const Quota = Schema.Struct({
   client_wakes: Schema.Array(Schema.Finite),
 });
 const headers = { "Cache-Control": "no-store" };
+
+export const startWorkers = Effect.fn("startWorkers")(function* () {
+  const [pool] = yield* query(
+    sql`SELECT least(${WORKER_LIMIT},count(*))::int AS slots FROM atlas_region_requests
+    WHERE state IN ('queued','discovering','reading','processing','publishing')`,
+    Schema.Struct({ slots: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: WORKER_LIMIT })) }),
+  );
+  yield* Effect.tryPromise({
+    try: () => wakeWorker(pool.slots),
+    catch: () =>
+      new AtlasDataError({
+        message: "The region was queued, but the processor could not be started. Try again.",
+        status: 503,
+      }),
+  });
+});
 
 async function rows<S extends Schema.ConstraintDecoder<unknown>>(connection: Connection, statement: SQL, schema: S) {
   return Schema.decodeUnknownSync(Schema.Array(schema))(Array.from(await connection.execute(statement)));
@@ -360,15 +377,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
     );
     return { id: created.id, wake: true };
   });
-  if (result.wake)
-    yield* Effect.tryPromise({
-      try: wakeWorker,
-      catch: () =>
-        new AtlasDataError({
-          message: "The region was queued, but the processor could not be started. Try again.",
-          status: 503,
-        }),
-    });
+  if (result.wake) yield* startWorkers();
   const region = yield* getRegionRequest(result.id);
   return Response.json(region, { status: region.state === "ready" ? 200 : 202, headers });
 });
@@ -394,7 +403,7 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
     if (["queued", "discovering", "reading", "processing", "publishing"].includes(current.state)) {
       return wakeExisting(connection, id, client);
     }
-    if (!refresh && current.state !== "failed" && current.state !== "canceled")
+    if (!refresh && current.state !== "failed" && current.state !== "canceled" && current.state !== "limited")
       throw new AtlasDataError({
         message: "This region request cannot be retried. Choose Refresh or adjust the region.",
         status: 409,
@@ -410,15 +419,7 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
       WHERE id=${id}::uuid`);
     return true;
   });
-  if (wake)
-    yield* Effect.tryPromise({
-      try: wakeWorker,
-      catch: () =>
-        new AtlasDataError({
-          message: "The region was queued, but the processor could not be started. Try again.",
-          status: 503,
-        }),
-    });
+  if (wake) yield* startWorkers();
   return Response.json(yield* getRegionRequest(id), { status: 202, headers });
 });
 

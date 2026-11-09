@@ -1,6 +1,6 @@
 import { DateTime, Option, Schema } from "effect";
 
-import processing from "../../../scripts/processing-version.json";
+import processing from "../../../src-worker/processing-version.json";
 import { SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
 

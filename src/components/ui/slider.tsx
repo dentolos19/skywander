@@ -3,6 +3,7 @@ import { Slider as SliderPrimitive } from "radix-ui";
 import * as React from "react";
 
 function Slider({
+  children,
   className,
   defaultValue,
   value,
@@ -37,6 +38,7 @@ function Slider({
           className="bg-primary absolute select-none data-horizontal:h-full data-vertical:w-full"
         />
       </SliderPrimitive.Track>
+      {children}
       {Array.from({ length: _values.length }, (_, index) => (
         <SliderPrimitive.Thumb
           aria-label={props["aria-label"]}

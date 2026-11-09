@@ -72,4 +72,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0043](0043-region-quota-scope-and-reset.md) | Production quota reset details and a trusted development-only rolling-quota exemption. |
 | [0044](0044-retire-preprocessing-paths.md) | Retired fixed-field processing and legacy app APIs while preserving stored data. |
 | [0045](0045-development-container-ca.md) | Optional development-only container CA at startup, with production trust unchanged. |
+| [0046](0046-bounded-worker-pool.md) | Bounded five-slot Container pool for concurrent region requests. |
+| [0047](0047-region-work-budgets.md) | Larger bounded region workloads and explicit recovery of limited requests. |
 | [0048](0048-library-sky-previews.md) | Categorized Free Exploration Library with bounded STScI DSS sky previews. |
+| [0049](0049-active-worker-supervision.md) | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff. |

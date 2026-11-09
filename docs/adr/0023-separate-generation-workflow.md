@@ -28,4 +28,4 @@ Generation failures and catch-up runs no longer affect deployment status or canc
 
 - [Deployment](../../.github/workflows/deploy.yml) and [workflow tests](../../tests/test_workflow.py). Retired generation path: `.github/workflows/generate.yml`.
 - [Workflow specification](../specs.md#deployment-and-generation-workflows).
-- [Operations](../../scripts/README.md#automation-and-rollout).
+- [Operations](../../src-worker/README.md#automation-and-rollout).

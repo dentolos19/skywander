@@ -20,4 +20,4 @@ dependencies = [
 dev = ["reproject>=0.13", "ruff", "ty"]
 
 [tool.ty.environment]
-extra-paths = ["./scripts"]
+extra-paths = ["./src-worker"]

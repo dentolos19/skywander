@@ -56,7 +56,7 @@ deploy: install build
     bun run deploy --prebuilt --secrets-file {{ quote(dotenv_file) }}
 
 worker: compose
-    uv run --locked python scripts/worker.py
+    uv run --locked python src-worker/worker.py
 
 worker-once: compose
-    uv run --locked python scripts/worker.py --once
+    uv run --locked python src-worker/worker.py --once

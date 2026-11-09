@@ -1,6 +1,9 @@
 # 0038: Process Region Requests in Cloudflare Containers
 
 Status: Accepted. Implemented locally with the hosting selected by the user; production deployment pending.
+Amendment: [0046](0046-bounded-worker-pool.md) replaces the singleton concurrency limit with a bounded five-slot worker pool; the remaining execution and storage boundaries continue.
+Budget amendment: [0047](0047-region-work-budgets.md) increases per-request work budgets and permits explicit recovery of limited requests; publication and quota boundaries continue.
+Supervision amendment: [0049](0049-active-worker-supervision.md) replaces the fixed watch horizon with continued supervision while healthy work remains.
 Date: 2026-11-09
 Supersedes: The execution proposal rejected in [0036](0036-on-demand-python-jobs.md). Extends [0035](0035-on-demand-spherex-regions.md) and follows [0037](0037-remove-actions-image-pipeline.md).
 

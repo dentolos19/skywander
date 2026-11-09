@@ -1,4 +1,4 @@
-"""Local processing summaries and deployment safeguards."""
+"""Worker packaging and deployment safeguards."""
 
 import os
 import shutil
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,6 +32,7 @@ registerConfigHooks();
 for (const mode of ['development', 'production']) {
   const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview: false});
   if (!result.success) throw result.error;
+  assert.equal(result.data.containers[0].maxInstances, 5);
   assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development');
 }
 """
@@ -103,6 +104,8 @@ for (const mode of ['development', 'production']) {
                 for step in job.get("steps", []):
                     command = step.get("run", "")
                     self.assertNotIn("scripts/run.py", command, path.name)
+                    self.assertNotIn("src-worker/worker.py", command, path.name)
+                    self.assertNotIn("just worker", command, path.name)
                     self.assertNotIn("just generate", command, path.name)
                     self.assertNotIn("gh workflow run generate", command, path.name)
 

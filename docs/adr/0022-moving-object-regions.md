@@ -48,7 +48,7 @@ This reuses a catalog that already preserves per-exposure source files, aligned 
 
 ## References
 
-- [Moving-object region specification](../specs.md#moving-object-regions) and [pipeline guide](../../scripts/README.md#moving-object-regions).
+- [Moving-object region specification](../specs.md#moving-object-regions) and [pipeline guide](../../src-worker/README.md#moving-object-regions).
 - Historical implementation: `scripts/moving_objects.py`, `scripts/known_objects.py`, and `tests/test_known_objects.py`, retired by [0044](0044-retire-preprocessing-paths.md).
 - [JPL Small-Body Identification API](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) and [SkyBoT cone search](https://ssp.imcce.fr/webservices/skybot/api/conesearch/).
 - [The SPHEREx Satellite Mission](https://arxiv.org/abs/2511.02985) for survey pointing and deep-field cadence.

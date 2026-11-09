@@ -25,5 +25,5 @@ The old groups, observations, manifest, individual-frame, weekly-map, and compar
 ## References
 
 - [Region Specifications](../specs.md#on-demand-spherex-regions).
-- [Worker Operations](../../scripts/README.md#on-demand-worker).
+- [Worker Operations](../../src-worker/README.md#on-demand-worker).
 - [Development Guide](../development.md).

@@ -27,6 +27,6 @@ No database migration, reprocessing, or new environment setting is required. Leg
 ## References
 
 - [Storage specification](../specs.md#atlas-storage-buckets).
-- [Pipeline operations](../../scripts/README.md#atlas-products).
+- [Pipeline operations](../../src-worker/README.md#atlas-products).
 - [Neon S3 compatibility](https://neon.com/docs/storage/s3-compatibility).
-- [Python storage](../../scripts/publish.py) and [authenticated reader](../../src/lib/atlas/manifest.server.ts).
+- [Python storage](../../src-worker/publish.py) and [authenticated reader](../../src/lib/atlas/manifest.server.ts).

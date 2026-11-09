@@ -6,7 +6,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked
-COPY scripts/ ./scripts/
+COPY src-worker/ ./src-worker/
 
 EXPOSE 8080
-CMD ["uv", "run", "--locked", "python", "scripts/worker.py", "--serve"]
+CMD ["uv", "run", "--locked", "python", "src-worker/worker.py", "--serve"]

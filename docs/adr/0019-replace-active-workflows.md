@@ -27,5 +27,5 @@ New work can interrupt deployment or ingestion. Interrupted uploads may leave un
 
 - [Workflow](../../.github/workflows/deploy.yml).
 - [Release specification](../specs.md#deployment-and-generation-workflows).
-- [Operations and CLI examples](../../scripts/README.md#automation-and-rollout).
+- [Operations and CLI examples](../../src-worker/README.md#automation-and-rollout).
 - [Workflow checks](../../tests/test_workflow.py).

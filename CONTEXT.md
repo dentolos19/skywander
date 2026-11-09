@@ -2,17 +2,17 @@
 
 ## Current Direction — November 9, 2026
 
-Space Tekong is a public atlas for exploring known celestial objects and viewing SPHEREx observations without an account. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, source evidence, and a request-scoped date timeline.
+Space Tekong is a public atlas for exploring known celestial objects and viewing SPHEREx observations without an account. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, and a request-scoped date timeline. Source and snapshot metadata remain available through their scoped APIs.
 
-Analysis contains the request form. Regions lists active work, recent failed/limited/canceled requests, and cached generations. Any visitor can cancel an active shared request; cancellation revokes its lease and preserves the previous generation and retry accounting. Layers → Cached Regions highlights published requested footprints. Those footprints are not measured valid-pixel coverage. The timeline appears only when the selected request has published snapshots.
+Analysis contains the request form. Regions lists active work and cached generations, with recent failed/limited/canceled requests in an expandable section. Layers, Analysis, and Regions open above the bottom-left toolbar through the same panel layout. Any visitor can cancel an active shared request; cancellation revokes its lease and preserves the previous generation and retry accounting. Limited requests expose Retry and Refresh in Analysis; work remains bounded to 1,000 sources, 8 GiB read, 2 GiB uploaded, and 30 minutes per attempt. Layers → Cached Regions highlights published requested footprints. Those footprints are not measured valid-pixel coverage. The timeline appears only when the selected request has published snapshots.
 
-The existing private Neon S3-compatible `atlas` bucket and multi-minute background jobs were confirmed by the user. The Worker runs Python in a Cloudflare Container, using IRSA SIA discovery and anonymous NASA S3 FITS sections. It retains calibration, quality masks, WCS reprojection, exact observation times, latest-valid composition, and immutable HiPS publication. Durable Postgres requests, inventory revisions, leases, and committed generations protect retries, cancellation, and the last good cache. The processing database session remains alive while its advisory lock is held.
+The existing private Neon S3-compatible `atlas` bucket and multi-minute background jobs were confirmed by the user. Python workers run in an on-demand Cloudflare Container pool capped at five concurrent region jobs, using IRSA SIA discovery and anonymous NASA S3 FITS sections. Further jobs wait in the durable Postgres queue. The workers retain calibration, quality masks, WCS reprojection, exact observation times, latest-valid composition, and immutable HiPS publication. Durable requests, inventory revisions, leases, and committed generations protect retries, cancellation, and the last good cache. Each processing database session remains alive while its advisory lock is held. See [ADR 0046](docs/adr/0046-bounded-worker-pool.md).
 
 The Worker is the only processing entry point. `just worker` drains queued requests and `just worker-once` handles one. Fixed-field commands, TOML configuration, moving-object and weekly comparison code, old observation/comparison APIs, and the preprocessed viewer are retired under [ADR 0044](docs/adr/0044-retire-preprocessing-paths.md). Historical database rows, storage objects, migrations, table declarations, and decision records remain; no data reset is part of this cleanup.
 
 Production enforces rolling attempt and wake quotas and returns reset metadata with HTTP 429. Development bypasses those quotas through the trusted Vite development flag. Request geometry, source/input/output/time budgets, and the retry cap still apply. See [ADR 0043](docs/adr/0043-region-quota-scope-and-reset.md).
 
-The GitHub Actions image-generation workflow is removed locally; its hosted workflow was disabled on November 9, 2026. Application deployment remains separate. The on-demand changes are local and have not been pushed or deployed. See the [implementation plan](docs/on-demand-spherex-plan.md), [specifications](docs/specs.md), [development guide](docs/development.md), and [Worker operations](scripts/README.md#on-demand-worker).
+The GitHub Actions image-generation workflow is removed locally; its hosted workflow was disabled on November 9, 2026. Application deployment remains separate. The on-demand changes are local and have not been pushed or deployed. See the [implementation plan](docs/on-demand-spherex-plan.md), [specifications](docs/specs.md), [development guide](docs/development.md), and [Worker operations](src-worker/README.md#on-demand-worker).
 
 ## Language
 
@@ -28,7 +28,7 @@ The GitHub Actions image-generation workflow is removed locally; its hosted work
 
 ## Implementation Names and History
 
-The feature is Atlas Viewer. Components and modules use Atlas terminology; frontend modules live in `src/lib/atlas/`. The background process and its Durable Object are named Worker. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
+The feature is Atlas Viewer. Components and modules use Atlas terminology; frontend modules live in `src/lib/atlas/`. Python worker and container code live in `src-worker/`; each pool slot uses a Worker Durable Object. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
 
 On-demand state uses `atlas_regions`, `atlas_region_requests`, and `atlas_region_generations`; imagery uses `atlas_sources` and `atlas_snapshots`. Legacy table declarations and migrations are preserved so schema generation cannot propose accidental destructive drops. The historical `main` bucket and its products are no longer active app paths.
 

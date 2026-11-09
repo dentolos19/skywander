@@ -6,13 +6,19 @@ The November 9 [on-demand plan](on-demand-spherex-plan.md) is implemented locall
 
 Keep anonymous NASA S3 reads separate from authenticated private `atlas` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
 
+Work budgets permit at most 1,000 distinct sources, 8 GiB read, and 2 GiB uploaded per request across retries, with 30 minutes per attempt and three claims. A limited request may retry against the current remaining allowance without resetting its inventory or accounting; explicit Refresh rediscovers and resets that allowance. Keep production rolling quotas and the five-container cap separate. See [ADR 0047](adr/0047-region-work-budgets.md).
+
 Same-origin cancellation revokes only an active request's lease, preserves its inventory, usage counts, attempt count, and last published generation, and cannot permit a stale worker to publish. The Regions directory exposes bounded sanitized failed, limited, and canceled entries. Preserve the public shared-work warning; any visitor can cancel an active job. See [ADR 0042](adr/0042-public-region-cancellation.md).
 
 Enforce rolling attempt and wake quotas in production and return the reset time with a quota rejection. The trusted server build's `import.meta.env.DEV` bypasses those rolling quotas only; request input, source, byte, time, and three-attempt limits remain active. Client input cannot select the bypass. See [ADR 0043](adr/0043-region-quota-scope-and-reset.md).
 
-Python and the region-request API share `scripts/processing-version.json`. Bump its `version` when calibration, quality, reprojection, or snapshot algorithms change, so prior request identities cannot silently reuse incompatible imagery.
+Python and the region-request API share `src-worker/processing-version.json`. Bump its `version` when calibration, quality, reprojection, or snapshot algorithms change, so prior request identities cannot silently reuse incompatible imagery.
+
+Bound region processing to five fixed Container/Durable Object slots and one active job per container. Start capacity for outstanding work rather than prewarming all slots; leave excess work in Postgres and use `SKIP LOCKED` claims, leases, and fencing. An idle slot must not remain awake solely because another healthy worker has an active lease. Do not terminate supervision of healthy busy or claimable work at a fixed wall-clock deadline. Failed wake RPCs may use spare slot identities within the same five-slot bound; repeated startup and health failures retain their three-failure cutoff. See [ADR 0049](adr/0049-active-worker-supervision.md). Preserve existing quotas and per-request budgets. See [ADR 0046](adr/0046-bounded-worker-pool.md).
 
 The viewer and region directory are public and require no account. `GET /api/sky/regions` returns paginated published `regions`, `next_cursor`, at most 100 shared active `processing` requests, and at most 100 recent failed, limited, or canceled entries in `failed`. Active entries use the same sanitized status fields as the individual request endpoint; never expose client quota digests, leases, raw inventories, private keys, or worker errors. A refresh may appear in both active and cached lists while its last good generation remains available. Directory reads never launch processing. See [ADR 0040](adr/0040-public-region-directory.md).
+
+Retain scoped source-evidence and snapshot-metadata APIs when changing viewer presentation. The viewer has no separate snapshot-details drawer or viewport-coverage estimator. Requested footprint outlines do not certify measured pixel coverage; retain the cumulative latest-valid-pixel explanation and attribution links in About.
 
 ## Container Trust
 
@@ -22,7 +28,7 @@ Keep TLS verification enabled for upstream access. Python combines system trust 
 
 The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs without deleting stored data. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
 
-## Python (scripts/)
+## Python (src-worker/)
 
 - Type hints on all function signatures.
 - `ruff` for linting and formatting, included in the `dev` dependency group in `pyproject.toml`.
