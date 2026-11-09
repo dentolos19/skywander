@@ -55,6 +55,8 @@ deploy: install build
     CI=true just environment={{ quote(environment) }} migrate
     bun run deploy --prebuilt --secrets-file {{ quote(dotenv_file) }}
 
-generate *args: compose
-    uv run python scripts/run.py {{ args }}
-    just environment={{ quote(environment) }} decompose
+worker: compose
+    uv run --locked python scripts/worker.py
+
+worker-once: compose
+    uv run --locked python scripts/worker.py --once

@@ -3,22 +3,16 @@ import { DateTime, Effect, Predicate, Schema, SchemaGetter, SchemaParser } from 
 
 import { Pair, Timestamp } from "#/lib/manifest";
 
-import { parseSelection, Uuid } from "./selection";
+import { Uuid } from "./selection";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
 export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
-export const BOOKMARKS = [
-  { id: "north-ecliptic-pole", name: "North Ecliptic Pole", position: { ra: 270, dec: 66.5607, fov: 0.6 } },
-  { id: "northern-deep-west", name: "Northern Deep Field West", position: { ra: 269.5, dec: 66.7, fov: 0.6 } },
-  { id: "northern-deep-east", name: "Northern Deep Field East", position: { ra: 270.5, dec: 66.4, fov: 0.6 } },
-];
 export const WAVELENGTHS = ["0.910um", "0.931um"];
 const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
 export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
 export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
 export type Camera = typeof Camera.Type;
 export type MapSearch = ReturnType<typeof parseMapSearch>;
-export const Bookmark = Schema.Struct({ id: Schema.String, name: Schema.String, position: Camera });
 export const Coverage = Schema.Struct({
   polygons: Schema.mutable(Schema.Array(Schema.mutable(Schema.Array(Pair)))),
   mask: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)),
@@ -37,36 +31,6 @@ export const Coverage = Schema.Struct({
   ),
 );
 export type Coverage = typeof Coverage.Type;
-export const WeekSummary = Schema.Struct({
-  start: Timestamp,
-  end: Timestamp,
-  input_count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-});
-export const Week = Schema.StructWithRest(
-  Schema.Struct({
-    ...WeekSummary.fields,
-    wavelength_range_um: Pair,
-    bandwidth_range_um: Pair,
-    observations: Schema.mutable(
-      Schema.Array(
-        Schema.Struct({
-          source_id: Schema.String,
-          processing_version: Schema.String,
-          observed_at: Timestamp,
-        }),
-      ),
-    ),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-export type Week = typeof Week.Type;
-export const ComparisonSummary = Schema.Struct({
-  id: Uuid,
-  freq: Schema.String,
-  weeks: Schema.mutable(Schema.Tuple([WeekSummary, WeekSummary])),
-  coverage: Schema.Finite,
-});
-export type ComparisonSummary = typeof ComparisonSummary.Type;
 export const SnapshotSummary = Schema.Struct({
   id: Uuid,
   freq: Schema.String,
@@ -79,7 +43,15 @@ export const SnapshotMetadata = Schema.Struct({
   cutoff_at: Timestamp,
   first_observed_at: Timestamp,
   input_count: Schema.Int.check(Schema.isGreaterThan(0)),
-  observations: Week.schema.fields.observations,
+  observations: Schema.mutable(
+    Schema.Array(
+      Schema.Struct({
+        source_id: Schema.String,
+        processing_version: Schema.String,
+        observed_at: Timestamp,
+      }),
+    ),
+  ),
   brightness_scale: Pair,
   coverage: Coverage,
   wavelength_limits_um: Pair,
@@ -100,56 +72,9 @@ export const MapSnapshot = Schema.Struct({
 });
 export type MapSnapshot = typeof MapSnapshot.Type;
 export const MapCatalog = Schema.Struct({
-  bookmarks: Schema.mutable(Schema.Array(Bookmark)),
-  wavelengths: Schema.mutable(Schema.Array(Schema.String)),
-  comparisons: Schema.mutable(Schema.Array(ComparisonSummary)),
   snapshots: Schema.mutable(Schema.Array(SnapshotSummary)),
 });
 export type MapCatalog = typeof MapCatalog.Type;
-export const ComparisonMetadata = Schema.StructWithRest(
-  Schema.Struct({
-    weeks: Schema.mutable(Schema.Tuple([Week, Week])),
-    brightness_scale: Pair,
-    coverage: Coverage,
-    registration: Schema.StructWithRest(
-      Schema.Struct({
-        accepted: Schema.mutable(
-          Schema.Array(
-            Schema.StructWithRest(Schema.Struct({ pixels: Schema.Finite, valid_fraction: Schema.Finite }), [
-              Schema.Record(Schema.String, Schema.Unknown),
-            ]),
-          ),
-        ),
-        rejected: Schema.mutable(
-          Schema.Array(
-            Schema.StructWithRest(Schema.Struct({ reason: Schema.String }), [
-              Schema.Record(Schema.String, Schema.Unknown),
-            ]),
-          ),
-        ),
-        native_pixel_limit: Schema.Finite,
-      }),
-      [Schema.Record(Schema.String, Schema.Unknown)],
-    ),
-    warnings: Schema.mutable(Schema.Array(Schema.String)),
-    wavelength_limits_um: Pair,
-    tiles: Schema.Record(
-      Schema.String.check(Schema.isPattern(/^[3-6]$/)),
-      Schema.mutable(Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)))),
-    ),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-export const MapComparison = Schema.StructWithRest(
-  Schema.Struct({
-    ...ComparisonMetadata.schema.fields,
-    id: Uuid,
-    freq: Schema.String,
-    layers: Schema.mutable(Schema.Tuple([Schema.String, Schema.String])),
-  }),
-  [Schema.Record(Schema.String, Schema.Unknown)],
-);
-export type MapComparison = typeof MapComparison.Type;
 
 const cameraNumber = (lower: number, upper: number, fallback: number) =>
   Schema.Unknown.pipe(
@@ -176,8 +101,10 @@ const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LAB
 );
 const MapSearchInput = Schema.Struct({
   projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
+  region: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
+  freq: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
+  request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
-  comparison: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
     Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
@@ -191,20 +118,16 @@ const MapSearchInput = Schema.Struct({
   fov: cameraNumber(0.01, 360, INITIAL_CAMERA.fov),
 });
 export function parseMapSearch(input: Record<string, unknown>) {
-  const legacy = parseSelection(input);
-  const search = Schema.decodeUnknownSync(MapSearchInput)(input);
+  const search = Schema.decodeUnknownSync(MapSearchInput)({
+    ...input,
+    region: input.region === "" ? undefined : input.region,
+    freq: input.freq === "" ? undefined : input.freq,
+  });
   return {
-    ...legacy,
     ...search,
     ra: ((search.ra % 360) + 360) % 360,
     fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
   };
-}
-
-export function chooseComparison(catalog: MapCatalog, freq?: string, id?: string) {
-  return id
-    ? catalog.comparisons.find((row) => row.id === id)
-    : catalog.comparisons.find((row) => !freq || row.freq === freq);
 }
 
 export function chooseSnapshot(catalog: MapCatalog, freq?: string, id?: string, cutoff?: string) {

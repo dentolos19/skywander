@@ -1,6 +1,7 @@
 # 0023: Separate generation from deployment
 
 Status: Accepted. Local implementation; hosted execution is unverified. Deployment migration placement is superseded by [ADR 0027](0027-migrate-before-deployment.md).
+Execution amendment: Generation workflow and dispatch superseded by [0037](0037-remove-actions-image-pipeline.md) on 2026-11-09. Deployment remains independent; original rationale below is retained.
 Amendment: Relevant generation defaults are superseded by [the November 3 decision](0033-independent-generation-workloads.md); original rationale remains below.
 Date: 2026-10-24
 Supersedes: Combined workflow orchestration in [0015](0015-combined-release-workflow.md) and the generation-only input contract in [0019](0019-replace-active-workflows.md). Push/manual triggers and caches from [0018](0018-event-driven-ingestion.md), active cancellation, and workflow-and-branch concurrency from [0021](0021-branch-workflow-concurrency.md) remain.
@@ -25,6 +26,6 @@ Generation failures and catch-up runs no longer affect deployment status or canc
 
 ## References
 
-- [Deployment](../../.github/workflows/deploy.yml), [generation](../../.github/workflows/generate.yml), and [workflow tests](../../tests/test_workflow.py).
+- [Deployment](../../.github/workflows/deploy.yml) and [workflow tests](../../tests/test_workflow.py). Retired generation path: `.github/workflows/generate.yml`.
 - [Workflow specification](../specs.md#deployment-and-generation-workflows).
 - [Operations](../../scripts/README.md#automation-and-rollout).

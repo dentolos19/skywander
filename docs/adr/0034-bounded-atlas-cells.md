@@ -1,6 +1,8 @@
 # 0034: Compose bounded atlas cells with shared immutable tiles
 
 Status: Accepted. Implemented locally; production publication pending.
+Amendment: [0035](0035-on-demand-spherex-regions.md) replaces configured default expansion with requested region caching while retaining bounded grids and immutable assets. Production rollout is separate.
+Operational amendment, 2026-11-09: The on-demand reader uses 1 MiB source blocks, retaining up to four blocks for each of four ETag-keyed sources, for at most 16 MiB of cached blocks. The 128 MiB figure in Consequences records the earlier fixed-cell implementation.
 Date: 2026-11-03
 Supersedes: Single-grid default publication and duplicated PNG storage in [0020](0020-latest-valid-atlas-snapshots.md).
 
@@ -24,4 +26,4 @@ Cell footprints can overlap, and their layers use deterministic precedence. Obse
 
 ## References
 
-- [Cell orchestration](../../scripts/cells.py), [snapshots](../../scripts/snapshots.py), [viewer](../../src/components/atlas-map.tsx), [specification](../specs.md#resumable-atlas-processing).
+- Cell orchestration was retired by [0044](0044-retire-preprocessing-paths.md). Shared [snapshots](../../scripts/snapshots.py) and the [viewer](../../src/components/atlas-map.tsx) remain; see the [historical specification](../specs.md#resumable-atlas-processing).

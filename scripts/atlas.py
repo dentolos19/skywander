@@ -1,18 +1,16 @@
-"""Calibrated, wavelength-selected fragments and completed UTC-week comparisons."""
+"""Calibrated, wavelength-selected fragments for on-demand regions."""
 
-import hashlib
 import json
-from datetime import UTC, timedelta
-from itertools import chain
+from datetime import UTC
 from uuid import NAMESPACE_URL, uuid5
 
 import numpy as np
-from align import Rejected, make_output_wcs, registration_offset
+from align import Rejected, make_output_wcs
 from astropy import units as u
 from astropy.io import fits
 from astropy.time import Time
 from astropy.wcs import WCS
-from config import COVERAGE_MIN, QUALITY_LIMIT
+from config import QUALITY_LIMIT
 from inspect_fits import QUALITY_BAD_MASK
 from scipy.ndimage import map_coordinates
 from wavelength import wavelength_maps
@@ -21,11 +19,14 @@ ATLAS_VERSION = "1"
 ARRAYS = ("image", "weight", "observed", "count", "wavelength", "bandwidth")
 
 
-def week_start(timestamp):
-    timestamp = timestamp.astimezone(UTC)
-    return timestamp.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
-        days=timestamp.weekday()
-    )
+def brightness_scale(images):
+    pixels = np.concatenate([image[np.isfinite(image)] for image in images])
+    lower, upper = np.percentile(pixels, [1, 99])
+    if not np.isfinite([lower, upper]).all() or upper <= lower:
+        raise ValueError(
+            "Cannot establish a brightness scale from flat or missing data"
+        )
+    return [float(lower), float(upper)]
 
 
 def revision_id(*values):
@@ -35,16 +36,6 @@ def revision_id(*values):
             json.dumps(["tekong-atlas", ATLAS_VERSION, *values], sort_keys=True),
         )
     )
-
-
-def atlas_version(atlas):
-    keys = ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec", "collection")
-    return hashlib.sha256(
-        json.dumps(
-            [ATLAS_VERSION, {k: atlas[k] for k in keys}, atlas["wavelengths"]],
-            sort_keys=True,
-        ).encode()
-    ).hexdigest()[:24]
 
 
 def prepare_source(path, atlas):
@@ -191,79 +182,6 @@ def fragment(source, wavelength):
         "count": usable.astype(np.uint16),
         "wavelength": np.where(usable, align(source["waves"]), np.nan),
         "bandwidth": np.where(usable, align(source["widths"]), np.nan),
-    }
-
-
-def mosaic(fragments):
-    fragments = iter(fragments)
-    first = next(fragments, None)
-    if first is None:
-        raise Rejected("No accepted inputs for this week")
-    shape = first["image"].shape
-    result = {k: np.zeros(shape, dtype=np.float64) for k in ARRAYS}
-    for part in chain([first], fragments):
-        weight = part["weight"]
-        for key in ("image", "wavelength", "bandwidth"):
-            result[key] += np.where(weight > 0, np.nan_to_num(part[key]) * weight, 0)
-        result["weight"] += weight
-        result["observed"] = np.maximum(result["observed"], part["observed"])
-        result["count"] += part["count"]
-    for key in ("image", "wavelength", "bandwidth"):
-        result[key] = np.divide(
-            result[key],
-            result["weight"],
-            out=np.full(shape, np.nan),
-            where=result["weight"] > 0,
-        ).astype(np.float32)
-    result["weight"] = result["weight"].astype(np.float32)
-    result["observed"] = result["observed"].astype(np.uint8)
-    result["count"] = result["count"].astype(np.uint32)
-    return result
-
-
-def compare(a, b, patch_size=256):
-    joint = a["observed"].astype(bool) & b["observed"].astype(bool)
-    valid = np.isfinite(a["image"]) & np.isfinite(b["image"]) & joint
-    shared = np.zeros(joint.shape, dtype=bool)
-    accepted, rejected = [], []
-    for y in range(0, joint.shape[0], patch_size):
-        for x in range(0, joint.shape[1], patch_size):
-            section = np.s_[y : y + patch_size, x : x + patch_size]
-            observed = joint[section]
-            if not observed.any():
-                continue
-            mask = valid[section]
-            quality = float(mask.sum() / observed.sum())
-            try:
-                if quality < COVERAGE_MIN or mask.sum() < 64:
-                    raise Rejected("Insufficient jointly valid pixels")
-                # Registration uses the same observed support, without treating unobserved atlas as bad quality.
-                arrays = []
-                for part in (a, b):
-                    values = part["image"][section]
-                    if np.std(values[mask]) <= 1e-8:
-                        raise Rejected("Registration unmeasurable in a flat patch")
-                    arrays.append(np.where(mask, values - np.median(values[mask]), 0))
-                offset = registration_offset(*arrays)
-                shared[section] = mask
-                accepted.append(
-                    {
-                        "x": x,
-                        "y": y,
-                        "width": observed.shape[1],
-                        "height": observed.shape[0],
-                        "valid_fraction": quality,
-                        **offset,
-                    }
-                )
-            except Rejected as error:
-                rejected.append({"x": x, "y": y, "reason": str(error)})
-    if not shared.any():
-        raise Rejected("No measurable, registered shared patches")
-    return shared, {
-        "accepted": accepted,
-        "rejected": rejected,
-        "native_pixel_limit": 0.5,
     }
 
 

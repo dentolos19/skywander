@@ -27,4 +27,4 @@ Reference reconstruction adds reprojection work but retains existing validity-aw
 ## References
 
 - [Specification](../specs.md#moving-object-regions).
-- [Registration implementation](../../scripts/moving_objects.py), [comparison API](../../src/lib/atlas/catalog.server.ts), and [regression tests](../../tests/test_known_objects.py).
+- Historical registration implementation, comparison API, and moving-object tests were retired by [0044](0044-retire-preprocessing-paths.md).

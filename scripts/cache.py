@@ -49,6 +49,8 @@ def cutout_key(product, region):
     identity = [
         product[key] for key in ("source_id", "source_url", "processing_version")
     ]
+    if product.get("etag"):
+        identity.append(product["etag"])
     return hashlib.sha256(
         json.dumps([PIPELINE_VERSION, geometry, identity], sort_keys=True).encode()
     ).hexdigest()
@@ -109,7 +111,7 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
         cached.touch()
         shutil.copyfile(cached, destination)
         prune(directory)
-    logging.getLogger("run").info(
+    logging.getLogger(__name__).info(
         "Source cache %s: %s", "hit" if hit else "miss", product["source_id"]
     )
     return hit

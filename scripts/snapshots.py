@@ -8,12 +8,11 @@ from typing import Any
 import numpy as np
 from align import make_output_wcs
 from astropy.wcs import WCS
-from atlas import ARRAYS, read_arrays, revision_id, write_arrays
+from atlas import ARRAYS, brightness_scale, read_arrays, revision_id, write_arrays
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 from publish import download_reference, upload_file, upload_tile
-from render_preview import brightness_scale
 
 SNAPSHOT_VERSION = 1
 logger = logging.getLogger("run")
@@ -51,6 +50,12 @@ def build_snapshots(
         "SELECT id,source_id,processing_version,observed_at,metadata - 'fits_headers' - 'source_metadata' AS metadata FROM atlas_sources WHERE atlas_version=%s",
         (version,),
     ).fetchall()
+    if atlas.get("request_id"):
+        inventory = {
+            revision_id(version, product["source_id"], product["processing_version"])
+            for product in products
+        }
+        rows = [row for row in rows if str(row["id"]) in inventory]
     known = {str(row["id"]) for row in rows}
     pending = [
         p["observed_at"]
@@ -173,10 +178,19 @@ def publish_snapshot(
     directory: Path,
 ) -> None:
     mask = np.isfinite(arrays["image"]) & (arrays["weight"] > 0)
-    baseline = connection.execute(
-        "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
-        (wave["id"], version, atlas.get("parent_id", atlas["id"])),
-    ).fetchone()
+    if atlas.get("request_id"):
+        baseline = connection.execute(
+            """SELECT metadata FROM atlas_snapshots s WHERE freq=%s AND (
+              atlas_version=%s OR (metadata->'geometry'->>'parent_id'=%s AND EXISTS (
+                SELECT 1 FROM atlas_region_generations g WHERE g.snapshot_ids ? s.id::text
+              ))) ORDER BY created_at,id LIMIT 1""",
+            (wave["id"], version, atlas["id"]),
+        ).fetchone()
+    else:
+        baseline = connection.execute(
+            "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
+            (wave["id"], version, atlas.get("parent_id", atlas["id"])),
+        ).fetchone()
     scale = (
         baseline["metadata"]["brightness_scale"]
         if baseline
@@ -236,7 +250,11 @@ def publish_snapshot(
         "assets": sorted(path.relative_to(root).as_posix() for path in files),
         "asset_keys": asset_keys,
     }
+    if atlas.get("request_id"):
+        metadata["region_request_id"] = atlas["request_id"]
     with connection.transaction():
+        if atlas.get("fence"):
+            atlas["fence"](connection)
         connection.execute(
             "INSERT INTO atlas_snapshots (id,atlas_version,freq,cutoff_at,object_prefix,metadata) VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
             (

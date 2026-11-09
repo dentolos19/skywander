@@ -1,6 +1,5 @@
-"""Catch-up decisions and CI publication safeguards."""
+"""Local processing summaries and deployment safeguards."""
 
-import json
 import os
 import shutil
 import subprocess
@@ -8,122 +7,65 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from run import report
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_catchup_requires_successful_progress(self):
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js")
+    def test_local_ca_binding_is_excluded_from_production(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
             directory = Path(temp)
-            output = directory / "output"
-            summary = directory / "summary"
-            cases = (
-                ({"assessed": 38, "rejected": 62, "deferred": 1093, "failed": 0}, True),
-                ({"assessed": 0, "rejected": 100, "deferred": 1093, "failed": 0}, True),
-                ({"assessed": 100, "rejected": 0, "deferred": 0, "failed": 0}, False),
-                ({"assessed": 0, "rejected": 0, "deferred": 100, "failed": 0}, False),
-                ({"assessed": 99, "rejected": 0, "deferred": 100, "failed": 1}, False),
-                ({"assessed": 0, "rejected": 0, "deferred": 0, "failed": 0}, False),
+            (directory / ".tmp").mkdir()
+            (directory / ".tmp" / "gateway-local-ca.crt").write_text("local-ca")
+            shutil.copy(
+                ROOT / "cloudflare.config.ts", directory / "cloudflare.config.ts"
             )
-            for counts, expected in cases:
-                counts = {"published": 0, "comparisons_ready": 0, **counts}
-                with (
-                    self.subTest(counts=counts),
-                    patch.dict(
-                        os.environ,
-                        {
-                            "GITHUB_OUTPUT": str(output),
-                            "GITHUB_STEP_SUMMARY": str(summary),
-                        },
-                    ),
-                ):
-                    output.write_text("previous=value\n")
-                    summary.write_text("Previous summary.\n")
-                    report(counts, directory)
-                    self.assertEqual(
-                        output.read_text(),
-                        f"previous=value\ncatchup={str(expected).lower()}\n",
-                    )
-                    self.assertEqual(
-                        json.loads((directory / "atlas-summary.json").read_text()),
-                        counts,
-                    )
-                    self.assertIn("Previous summary.", summary.read_text())
-                    self.assertIn(
-                        f"| deferred | {counts['deferred']} |", summary.read_text()
-                    )
-                    if counts["failed"]:
-                        self.assertIn("Catch-up stopped", summary.read_text())
-                    elif not counts["deferred"]:
-                        self.assertIn(
-                            "no suitable weekly comparison", summary.read_text()
-                        )
+            script = """
+import assert from 'node:assert/strict';
+import {loadAndParseConfig, registerConfigHooks} from '@cloudflare/config';
+registerConfigHooks();
+for (const mode of ['development', 'production']) {
+  const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview: false});
+  if (!result.success) throw result.error;
+  assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development');
+}
+"""
+            subprocess.run(
+                [
+                    "node",
+                    "--input-type=module",
+                    "-e",
+                    script,
+                    str(directory / "cloudflare.config.ts"),
+                ],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
-    def test_ready_catalog_rerun(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
-            directory = Path(temp)
-            summary = directory / "summary"
-            with patch.dict(
-                os.environ, {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": ""}
-            ):
-                report(
-                    {
-                        "assessed": 0,
-                        "rejected": 0,
-                        "published": 0,
-                        "deferred": 0,
-                        "failed": 0,
-                        "comparisons_ready": 2,
-                    },
-                    directory,
-                )
-            self.assertIn("Processing complete", summary.read_text())
-            self.assertIn("| comparisons_ready | 2 |", summary.read_text())
-
-    def test_workflow_publication_guards(self):
+    def test_deployment_workflow_does_not_generate_images(self):
+        workflows = ROOT / ".github/workflows"
+        self.assertFalse((workflows / "generate.yml").exists())
+        self.assertFalse((workflows / "pipeline.yml").exists())
         deployment = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+            (workflows / "deploy.yml").read_text(), Loader=yaml.BaseLoader
         )
-        generation = yaml.load(
-            (ROOT / ".github/workflows/generate.yml").read_text(),
-            Loader=yaml.BaseLoader,
-        )
-        self.assertFalse((ROOT / ".github/workflows/pipeline.yml").exists())
-        self.assertNotEqual(deployment["name"], generation["name"])
-        for workflow in (deployment, generation):
-            self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
-            self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
-            if workflow is deployment:
-                self.assertFalse(workflow["on"]["workflow_dispatch"])
-            else:
-                self.assertEqual(
-                    workflow["on"]["workflow_dispatch"]["inputs"]["workload"][
-                        "options"
-                    ],
-                    ["all", "atlas", "moving"],
-                )
-            self.assertEqual(
-                workflow["concurrency"]["cancel-in-progress"],
-                "true" if workflow is deployment else "false",
-            )
-            self.assertEqual(
-                workflow["concurrency"]["group"],
-                "${{ github.workflow }}-${{ github.ref_name }}",
-            )
-        self.assertEqual(deployment["permissions"], {"contents": "read"})
+        self.assertEqual(deployment["on"]["push"]["branches"], ["main"])
+        self.assertEqual(set(deployment["on"]), {"push", "workflow_dispatch"})
+        self.assertFalse(deployment["on"]["workflow_dispatch"])
+        self.assertEqual(deployment["concurrency"]["cancel-in-progress"], "true")
         self.assertEqual(
-            generation["permissions"], {"actions": "write", "contents": "read"}
+            deployment["concurrency"]["group"],
+            "${{ github.workflow }}-${{ github.ref_name }}",
         )
+        self.assertEqual(deployment["permissions"], {"contents": "read"})
         self.assertEqual(set(deployment["jobs"]), {"deploy"})
-        self.assertEqual(set(generation["jobs"]), {"generate"})
         deploy = deployment["jobs"]["deploy"]
         self.assertNotIn("if", deploy)
         self.assertEqual(deploy["environment"], "Production")
@@ -155,85 +97,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(
             any("workflow run" in step.get("run", "") for step in deploy["steps"])
         )
-        job = generation["jobs"]["generate"]
-        self.assertNotIn("needs", job)
-        self.assertNotIn("if", job)
-        self.assertEqual(job["environment"], "Production")
-        self.assertNotIn("CLOUDFLARE_ACCOUNT_ID", job["env"])
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
-        self.assertNotIn("timeout-minutes", job)
-        dependency_cache = next(
-            step for step in job["steps"] if step["name"] == "Cache Bun Dependencies"
-        )
-        self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
-        self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
-        self.assertEqual(
-            dependency_cache["with"]["key"],
-            "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
-        )
-        self.assertEqual(
-            dependency_cache["with"]["restore-keys"],
-            "bun-${{ runner.os }}-${{ runner.arch }}-",
-        )
-        install = next(
-            step
-            for step in job["steps"]
-            if step.get("run") in ("just install", "just deploy")
-        )
-        self.assertLess(
-            job["steps"].index(dependency_cache),
-            job["steps"].index(install),
-        )
-        for current in (deploy, job):
-            setup_uv = next(
-                step for step in current["steps"] if step["name"] == "Setup uv"
-            )
-            self.assertIn(
-                setup_uv.get("with", {}).get("enable-cache", "auto"), ("auto", "true")
-            )
-        steps = job["steps"]
-        migrate = next(step for step in steps if step["name"] == "Migrate Database")
-        pipeline = next(step for step in steps if step.get("id") == "pipeline")
-        self.assertNotIn("just deploy", [step.get("run") for step in steps])
-        self.assertLess(steps.index(migrate), steps.index(pipeline))
-        self.assertIn(
-            "uv run --locked python scripts/run.py --${{ matrix.workload }}-only",
-            pipeline["run"],
-        )
-        cache = next(step for step in steps if step.get("id") == "source-cache")
-        self.assertEqual(
-            cache["with"]["path"].splitlines(),
-            [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"],
-        )
-        self.assertEqual(
-            cache["with"]["key"],
-            "v1-cutouts-${{ matrix.workload }}-${{ github.run_id }}-${{ github.run_attempt }}",
-        )
-        self.assertEqual(
-            cache["with"]["restore-keys"], "v1-cutouts-${{ matrix.workload }}-"
-        )
-        self.assertLess(steps.index(cache), steps.index(pipeline))
-        save = next(step for step in steps if step["name"] == "Save Cutouts")
-        self.assertEqual(save["uses"], "actions/cache/save@v4")
-        self.assertEqual(save["with"]["path"], cache["with"]["path"])
-        self.assertEqual(
-            save["with"]["key"], "${{ steps.source-cache.outputs.cache-primary-key }}"
-        )
-        self.assertLess(steps.index(pipeline), steps.index(save))
-        continuation = steps[-1]
-        self.assertEqual(
-            continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'"
-        )
-        self.assertEqual(
-            continuation["run"],
-            'gh workflow run generate.yml --ref "$GITHUB_REF_NAME" -f workload="${{ matrix.workload }}"',
-        )
-        self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
-        self.assertEqual(steps[-2]["name"], "Save Cutouts")
-        self.assertEqual(
-            steps[-2]["if"],
-            "always() && !cancelled() && steps.source-cache.outcome == 'success'",
-        )
+        for path in workflows.glob("*.y*ml"):
+            workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+            for job in workflow.get("jobs", {}).values():
+                for step in job.get("steps", []):
+                    command = step.get("run", "")
+                    self.assertNotIn("scripts/run.py", command, path.name)
+                    self.assertNotIn("just generate", command, path.name)
+                    self.assertNotIn("gh workflow run generate", command, path.name)
 
     @unittest.skipUnless(shutil.which("just"), "Requires Just")
     def test_deploy_migrates_before_upload(self):
@@ -319,7 +190,7 @@ class WorkflowTests(unittest.TestCase):
                     "migrate",
                     "test",
                     "start",
-                    "generate",
+                    "worker-once",
                 ):
                     with self.subTest(ci=ci, recipe=recipe):
                         log.write_text("")
@@ -348,7 +219,6 @@ class WorkflowTests(unittest.TestCase):
                             if recipe in (
                                 "decompose",
                                 "start",
-                                "generate",
                                 "migrate",
                                 "test",
                             ):

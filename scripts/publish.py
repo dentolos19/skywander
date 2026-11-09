@@ -4,6 +4,7 @@ import hashlib
 import os
 import time
 from contextlib import closing
+from urllib.parse import urlparse
 
 import boto3
 from botocore.config import Config
@@ -17,6 +18,7 @@ from botocore.exceptions import (
     ResponseStreamingError,
 )
 from inspect_fits import MAX_FITS_BYTES
+from region_budget import charge
 
 CONTENT_TYPES = {
     ".fits": "application/fits",
@@ -30,9 +32,12 @@ def storage_client():
     endpoint = os.environ["AWS_ENDPOINT_URL_S3"]
     key = os.environ["AWS_ACCESS_KEY_ID"]
     secret = os.environ["AWS_SECRET_ACCESS_KEY"]
-    if not endpoint.startswith(("http://127.0.0.1:", "http://localhost:")) and (
-        key == "tekong" or secret == "tekong"
-    ):
+    parsed = urlparse(endpoint)
+    local_mock = parsed.scheme == "http" and (
+        parsed.hostname in ("127.0.0.1", "localhost")
+        or (parsed.hostname == "host.docker.internal" and parsed.port == 9090)
+    )
+    if not local_mock and (key == "tekong" or secret == "tekong"):
         raise ValueError("Production storage requires real AWS credentials")
     return boto3.client(
         "s3",
@@ -75,6 +80,7 @@ def retry_storage(operation):
 
 def upload_file(client, path, key):
     def upload():
+        charge("output_bytes", path.stat().st_size)
         with open(path, "rb") as file:
             client.put_object(
                 Bucket="main" if key.startswith("sky/") else "atlas",
@@ -109,18 +115,9 @@ def download_reference(client, key, path):
             total = 0
             for chunk in body.iter_chunks(1 << 20):
                 total += len(chunk)
+                charge("input_bytes", len(chunk))
                 if total > MAX_FITS_BYTES:
                     raise ValueError("Stored reference exceeds the FITS size limit")
                 file.write(chunk)
 
     retry_storage(download)
-
-
-def publish_products(client, product, wavelength, paths):
-    prefix = f"sky/{product['observed_at'].date().isoformat()}/{product['id']}/{wavelength['id']}"
-    keys = {}
-    for kind, path in paths.items():
-        key = f"{prefix}/{path.name}"
-        upload_file(client, path, key)
-        keys[kind] = key
-    return keys

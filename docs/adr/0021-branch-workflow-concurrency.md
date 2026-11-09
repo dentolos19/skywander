@@ -24,5 +24,5 @@ Branches can run concurrently while targeting the same Production resources. A c
 ## References
 
 - [Release specification](../specs.md#automatic-ingestion-catch-up).
-- [Deployment](../../.github/workflows/deploy.yml), [generation](../../.github/workflows/generate.yml), and [tests](../../tests/test_workflow.py).
+- [Deployment](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py). The generation workflow was removed by [0037](0037-remove-actions-image-pipeline.md).
 - [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

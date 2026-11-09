@@ -76,7 +76,7 @@ export function AtlasMenu({
         <Dialog.Portal>
           <Dialog.Overlay className="atlas-about-overlay" />
           <Dialog.Content
-            className="dark bg-card text-card-foreground atlas-about-dialog"
+            className="dark atlas-about-dialog bg-card text-card-foreground"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               trigger.current?.focus();
@@ -90,7 +90,7 @@ export function AtlasMenu({
                 </Button>
               </Dialog.Close>
             </div>
-            <Dialog.Description className="text-muted-foreground mt-4 text-sm">
+            <Dialog.Description className="mt-4 text-sm text-muted-foreground">
               Explore the atlas and compare SPHEREx infrared observations across time.
             </Dialog.Description>
             <div className="mt-4 flex flex-col gap-4 text-sm leading-relaxed">
@@ -121,13 +121,13 @@ export function AtlasMenu({
                 explore these images and look for changes.
               </p>
               <p>
-                Use Free Exploration to browse the reference atlas without SPHEREx overlays. Switch to SPHEREx Analysis
-                to view SPHEREx imagery. Places are bookmarks on one atlas map. Choose a wavelength and move the date
+                Use Free Exploration to browse the reference atlas. Switch to SPHEREx Analysis and use Analysis to
+                choose a sky region, dates, and wavelength. Open Layers to find cached regions, then move the date
                 slider to see the newest valid imagery available through each cutoff.
               </p>
               <p>
                 DSS2 Color provides the static reference background wherever SPHEREx imagery is unavailable. SPHEREx
-                coverage initially spans the northern area around the North Ecliptic Pole.
+                coverage depends on the usable observations in the selected region and wavelength.
               </p>
               <p>
                 These temporal composites are visualizations. They do not automatically detect motion or confirm new

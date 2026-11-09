@@ -10,11 +10,10 @@ import { mockFetch } from "./http";
 const { query } = await import("../src/lib/database/database.server");
 const { getJson, preload } = await import("../src/lib/atlas/client");
 const { AtlasDataError } = await import("../src/lib/atlas/errors");
-const { readAtlasObject, AtlasStorage, parseAtlasManifest } = await import("../src/lib/atlas/manifest.server");
+const { readAtlasObject, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const { runResponse, atlasRuntime } = await import("../src/lib/atlas/runtime.server");
-const { decodeSelection, parseSelection } = await import("../src/lib/atlas/selection");
-const { AtlasPage } = await import("../src/lib/atlas/types");
+const Page = Schema.Struct({ observations: Schema.Array(Schema.String), nextCursor: Schema.NullOr(Schema.String) });
 const originalBitmap = globalThis.createImageBitmap;
 afterAll(() => atlasRuntime.dispose());
 
@@ -39,11 +38,10 @@ test("effects are lazy and interrupted database queries close their connection",
   expect(end).toHaveBeenCalledWith({ timeout: 5 });
 });
 
-test("a failed parallel catalog query interrupts its siblings and closes all connections", async () => {
+test("a failed region catalog query closes its connection", async () => {
   execute.mockRejectedValueOnce(new Error("private connection details"));
-  execute.mockImplementationOnce(() => new Promise(() => {}));
-  await expect(run(getMapCatalog())).rejects.toThrow("temporarily unavailable");
-  expect(end).toHaveBeenCalledTimes(3);
+  await expect(run(getMapCatalog("00000000-0000-5000-8000-000000000001"))).rejects.toThrow("temporarily unavailable");
+  expect(end).toHaveBeenCalledTimes(1);
 });
 
 test("malformed database rows fail validation after the connection closes", async () => {
@@ -62,14 +60,6 @@ test("connection cleanup failures still fail the request", async () => {
   await expect(
     run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))),
   ).rejects.toThrow("temporarily unavailable");
-});
-
-test("selection schemas retain empty parameter handling and reject invalid pairs", async () => {
-  expect(parseSelection({ region: "", freq: undefined, unrelated: "ignored" })).toEqual({});
-  const response = await runResponse(decodeSelection({ frameA: "unsafe" }).pipe(Effect.map(Response.json)));
-  expect(response.status).toBe(400);
-  expect(response.headers.get("Cache-Control")).toBe("no-store");
-  expect(await response.json()).toEqual({ error: "Invalid atlas selection." });
 });
 
 test("HTTP errors retain domain status codes and unexpected defects stay private", async () => {
@@ -93,7 +83,7 @@ test("browser HTTP responses are schema checked and failures retain the UI messa
   const fetch = mockFetch(async () => Response.json({ observations: [], nextCursor: null }));
   const load = () =>
     Effect.runPromise(
-      getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
+      getJson(Page, "https://example.test/observations", "Try again.").pipe(
         Effect.provideService(FetchHttpClient.Fetch, fetch),
       ),
     );
@@ -111,7 +101,7 @@ test("interrupting browser requests aborts fetch", async () => {
     return new Promise<Response>(() => {});
   });
   const fiber = Effect.runFork(
-    getJson(AtlasPage, "https://example.test/observations", "Try again.").pipe(
+    getJson(Page, "https://example.test/observations", "Try again.").pipe(
       Effect.provideService(FetchHttpClient.Fetch, fetch),
     ),
   );
@@ -129,12 +119,6 @@ test("preloaded image bitmaps close after decoding", async () => {
     ),
   );
   expect(close).toHaveBeenCalledTimes(1);
-});
-
-test("invalid manifests fail in the typed error channel", async () => {
-  const error = await Effect.runPromise(parseAtlasManifest({ version: "1", frames: [] })).catch((error) => error);
-  expect(error).toBeInstanceOf(AtlasDataError);
-  expect(error.status).toBe(502);
 });
 
 test("aborted HTTP handlers preserve interruption", async () => {

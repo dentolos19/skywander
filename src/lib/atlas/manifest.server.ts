@@ -2,8 +2,6 @@ import { AwsClient } from "aws4fetch";
 import { env } from "cloudflare:workers";
 import { Context, Effect, Layer, Schema } from "effect";
 
-import { Manifest } from "#/lib/manifest";
-
 import { AtlasDataError } from "./errors";
 
 const StorageConfig = Schema.Struct({
@@ -60,8 +58,3 @@ export const readAtlasObject = Effect.fn("readAtlasObject")(function* (key: stri
   const storage = yield* AtlasStorage;
   return yield* storage.read(key);
 });
-
-export const parseAtlasManifest = (value: unknown) =>
-  Schema.decodeUnknownEffect(Manifest)(value).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "The observation catalog is invalid.", status: 502 })),
-  );

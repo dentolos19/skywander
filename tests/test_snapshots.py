@@ -7,6 +7,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import numpy as np
 import test_atlas
@@ -71,7 +72,7 @@ class SnapshotIntegration(unittest.TestCase):
         ):
             directory = Path(temp)
             atlas = atlas_config()["atlas"]
-            version = "f" * 24
+            version = uuid4().hex[:24]
             for table in ("atlas_sources", "atlas_snapshots"):
                 connection.execute(
                     f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"

@@ -1,6 +1,7 @@
 """Verified IRSA discovery and anonymous S3 FITS sections."""
 
 import json
+import os
 import time
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -15,7 +16,8 @@ from astropy import units as u
 from astropy.io import fits
 from astropy.wcs import WCS
 from botocore.exceptions import BotoCoreError
-from wavelength import spectral_wcs, wavelength_at_position
+from region_budget import budget, charge
+from wavelength import spectral_wcs
 
 source_blocks: ContextVar[OrderedDict | None] = ContextVar(
     "source_blocks", default=None
@@ -88,6 +90,7 @@ def request_bytes(url, params=None, limit=MAX_FITS_BYTES):
                 total = 0
                 for chunk in response.iter_content(1 << 20):
                     total += len(chunk)
+                    charge("input_bytes", len(chunk))
                     if total > limit:
                         raise ValueError(
                             "Archive response exceeds the download size limit"
@@ -126,7 +129,7 @@ def cloud_location(value, url):
         raise ValueError("Missing or invalid SIA cloud_access metadata") from error
 
 
-def crop_fits(hdul, region, destination, *, atlas=False):
+def crop_fits(hdul, region, destination):
     image = hdul["IMAGE"]
     source_wcs = WCS(image.header, naxis=2)
     target_wcs, shape = make_output_wcs(region)
@@ -149,22 +152,19 @@ def crop_fits(hdul, region, destination, *, atlas=False):
     )
     if left >= right or bottom >= top:
         raise Rejected("Target region does not overlap the source image")
-    if atlas:
-        yy, xx = np.indices((top - bottom, right - left))
-        xx, yy = xx + left, yy + bottom
-        lon, lat = source_wcs.all_pix2world(xx, yy, 0)
-        tx, ty = target_wcs.all_world2pix(lon, lat, 0)
-        inside = (
-            (tx >= -0.5) & (tx < shape[1] - 0.5) & (ty >= -0.5) & (ty < shape[0] - 0.5)
-        )
-        wave, bandwidth = spectral_wcs(image.header, hdul).pixel_to_world(xx, yy)
-        wave, bandwidth = wave.to_value(u.um), bandwidth.to_value(u.um)
-        usable = inside & np.isfinite(wave) & np.isfinite(bandwidth) & (bandwidth > 0)
-        if not any(
-            (usable & (wave >= group["min_um"]) & (wave <= group["max_um"])).any()
-            for group in region["wavelengths"]
-        ):
-            raise Rejected("No configured wavelength pixels overlap the atlas")
+    yy, xx = np.indices((top - bottom, right - left))
+    xx, yy = xx + left, yy + bottom
+    lon, lat = source_wcs.all_pix2world(xx, yy, 0)
+    tx, ty = target_wcs.all_world2pix(lon, lat, 0)
+    inside = (tx >= -0.5) & (tx < shape[1] - 0.5) & (ty >= -0.5) & (ty < shape[0] - 0.5)
+    wave, bandwidth = spectral_wcs(image.header, hdul).pixel_to_world(xx, yy)
+    wave, bandwidth = wave.to_value(u.um), bandwidth.to_value(u.um)
+    usable = inside & np.isfinite(wave) & np.isfinite(bandwidth) & (bandwidth > 0)
+    if not any(
+        (usable & (wave >= group["min_um"]) & (wave <= group["max_um"])).any()
+        for group in region["wavelengths"]
+    ):
+        raise Rejected("No configured wavelength pixels overlap the atlas")
     section = (slice(bottom, top), slice(left, right))
     output = []
     for hdu in hdul:
@@ -183,20 +183,23 @@ def crop_fits(hdul, region, destination, *, atlas=False):
     fits.HDUList(output).writeto(destination, overwrite=True, checksum=True)
 
 
-def fetch_fits(product, destination, region, *, atlas=False):
+def fetch_fits(product, destination, region):
     uri = cloud_location(
         product["source_metadata"].get("cloud_access"), product["source_url"]
     )
+    client_kwargs = {"region_name": "us-east-1"}
+    if os.environ.get("AWS_CA_BUNDLE"):
+        client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
     filesystem = s3fs.S3FileSystem(
         anon=True,
         endpoint_url="https://s3.us-east-1.amazonaws.com",
-        client_kwargs={"region_name": "us-east-1"},
+        client_kwargs=client_kwargs,
         config_kwargs={
             "connect_timeout": 15,
             "read_timeout": 120,
             "retries": {"total_max_attempts": 1},
         },
-        default_block_size=(8 if atlas else 1) << 20,
+        default_block_size=1 << 20,
         default_cache_type="blockcache",
     )
     filesystem.retries = 1
@@ -206,36 +209,37 @@ def fetch_fits(product, destination, region, *, atlas=False):
             with filesystem.open(uri, "rb", cache_options={"maxblocks": 4}) as remote:
                 if remote.size > MAX_FITS_BYTES:
                     raise ValueError("Source FITS exceeds the download size limit")
+                if (
+                    product.get("etag")
+                    and remote.details.get("ETag") != product["etag"]
+                ):
+                    raise ValueError("Source FITS changed after discovery")
+                if product.get("etag"):
+                    remote.read_kw = {**remote.read_kw, "IfMatch": product["etag"]}
+
+                def fetch_range(start, end):
+                    charge("input_bytes", end - start)
+                    return remote._fetch_range(start, end)
+
+                if budget.get() is not None:
+                    remote.cache.fetcher = fetch_range
                 blocks = source_blocks.get()
-                if atlas and blocks is not None:
+                if blocks is not None:
                     identity = (uri, remote.size, remote.details.get("ETag"))
                     if identity in blocks:
                         remote.cache = blocks.pop(identity)
-                        remote.cache.fetcher = remote._fetch_range
+                        remote.cache.fetcher = (
+                            fetch_range
+                            if budget.get() is not None
+                            else remote._fetch_range
+                        )
                     blocks[identity] = remote.cache
-                    # Four sources with four 8 MiB blocks bound shared memory to 128 MiB.
+                    # Four sources with four 1 MiB blocks bound shared memory to 16 MiB.
                     while len(blocks) > 4:
                         blocks.popitem(last=False)
                 with fits.open(remote, memmap=False) as hdul:
                     try:
-                        if not atlas:
-                            center, bandwidth = wavelength_at_position(
-                                hdul, region["ra"], region["dec"]
-                            )
-                            if (
-                                not np.isfinite([center, bandwidth]).all()
-                                or bandwidth <= 0
-                            ):
-                                raise Rejected("Invalid spectral WCS at the target")
-                            # Legacy cutouts select a center band; atlas fragments select individual pixels.
-                            if not any(
-                                wave["min_um"] <= center <= wave["max_um"]
-                                for wave in region["wavelengths"]
-                            ):
-                                raise Rejected(
-                                    f"Center wavelength {center:.6f} um is outside the configured groups"
-                                )
-                        crop_fits(hdul, region, partial, atlas=atlas)
+                        crop_fits(hdul, region, partial)
                     except (KeyError, TypeError, ValueError) as error:
                         if isinstance(error, Rejected):
                             raise

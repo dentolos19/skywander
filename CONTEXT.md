@@ -1,85 +1,35 @@
 # Space Tekong
 
-## Current processing direction — November 3, 2026
+## Current Direction — November 9, 2026
 
-Local generation now uses complete query-window checkpoints and frozen refresh horizons in Postgres, independent atlas/moving workloads, and committed moving-reference replay. Atlas processing is partitioned into bounded cell/band versions; east/west cells expand the northern footprint through immutable multi-layer manifests. PNGs are shared by content hash. Old links and published assets remain available. Historical single-grid and every-push cancellation descriptions below are retained context, superseded by [ADRs 0031–0034](docs/adr/0031-resumable-discovery.md). Production rollout remains pending. See [current operations](scripts/README.md#resumable-generation).
+Space Tekong is a public atlas for exploring known celestial objects and viewing SPHEREx observations without an account. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, source evidence, and a request-scoped date timeline.
 
+Analysis contains the request form. Regions lists active work, recent failed/limited/canceled requests, and cached generations. Any visitor can cancel an active shared request; cancellation revokes its lease and preserves the previous generation and retry accounting. Layers → Cached Regions highlights published requested footprints. Those footprints are not measured valid-pixel coverage. The timeline appears only when the selected request has published snapshots.
 
-The feature is Atlas Viewer. Components, internal modules, types, helpers, and comments use Atlas terminology; frontend feature modules live in `src/lib/atlas/`. Legacy URLs, stored observation keys, standard astronomy names, and historical records retain compatibility identifiers.
+The existing private Neon S3-compatible `atlas` bucket and multi-minute background jobs were confirmed by the user. The Worker runs Python in a Cloudflare Container, using IRSA SIA discovery and anonymous NASA S3 FITS sections. It retains calibration, quality masks, WCS reprojection, exact observation times, latest-valid composition, and immutable HiPS publication. Durable Postgres requests, inventory revisions, leases, and committed generations protect retries, cancellation, and the last good cache. The processing database session remains alive while its advisory lock is held.
 
-A public atlas map for exploring known celestial objects and comparing SPHEREx observations across time. Free Exploration is the default. SPHEREx Analysis adds cumulative latest-valid snapshots and a date slider over the static DSS2 Color reference background.
+The Worker is the only processing entry point. `just worker` drains queued requests and `just worker-once` handles one. Fixed-field commands, TOML configuration, moving-object and weekly comparison code, old observation/comparison APIs, and the preprocessed viewer are retired under [ADR 0044](docs/adr/0044-retire-preprocessing-paths.md). Historical database rows, storage objects, migrations, table declarations, and decision records remain; no data reset is part of this cleanup.
 
-See [the specifications](docs/specs.md) for product scope, [local development](docs/development.md) for viewer behavior, and [the pipeline guide](scripts/README.md) for processing and publication.
+Production enforces rolling attempt and wake quotas and returns reset metadata with HTTP 429. Development bypasses those quotas through the trusted Vite development flag. Request geometry, source/input/output/time budgets, and the retry cap still apply. See [ADR 0043](docs/adr/0043-region-quota-scope-and-reset.md).
+
+The GitHub Actions image-generation workflow is removed locally; its hosted workflow was disabled on November 9, 2026. Application deployment remains separate. The on-demand changes are local and have not been pushed or deployed. See the [implementation plan](docs/on-demand-spherex-plan.md), [specifications](docs/specs.md), [development guide](docs/development.md), and [Worker operations](scripts/README.md#on-demand-worker).
 
 ## Language
 
-**Observation**:
-A single SPHEREx exposure at an exact observation time, with an observation ID, detector, and processing revision. A reprocessed exposure is not a new observation time.
+- **Requested Region**: A bounded celestial footprint with a stable geometry identity.
+- **Region Request**: Geometry plus absolute dates, collection, wavelength, pixel scale, and processing rules.
+- **Observation**: One SPHEREx exposure with its exact observation time, source ID, detector, and processing revision. A reprocessed exposure is not a new observation time.
+- **Snapshot**: An immutable cumulative image using each pixel's newest valid source through a daily cutoff. Earlier valid pixels remain underneath later holes, and exact source times remain evidence.
+- **Cached Generation**: A completed inventory and its committed snapshots. Older committed on-demand generations remain addressable after refresh.
+- **Catalog**: Public request and snapshot metadata derived from Postgres. App-owned URLs proxy authorized assets from private storage; credentials and private keys remain server-side.
+- **Cutout**: A bounded FITS section read anonymously from NASA S3 and cropped locally, preserving native calibration and WCS.
+- **Known Celestial Object**: Reference information from bundled labels or CDS/SIMBAD lookups, not a SPHEREx detection.
+- **Candidate**: A possible change requiring investigation. Automatic detection and ranking remain outside current scope; the app does not invent detections.
 
-**Dataset**:
-An accepted observation processed onto a compatible region/wavelength grid, identified by an immutable UUID. The retained observation catalog stores its source FITS, aligned FITS, preview, and evidence.
+## Implementation Names and History
 
-**Snapshot**:
-An immutable cumulative atlas image. Each pixel uses the newest valid source through the cutoff, retains older coverage under later holes, and preserves its exact observation time. The timeline selects published daily cutoffs.
+The feature is Atlas Viewer. Components and modules use Atlas terminology; frontend modules live in `src/lib/atlas/`. The background process and its Durable Object are named Worker. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
 
-**Frame**:
-One dataset represented in the retained observation viewer's manifest. Two frames at different observation times form an individual-observation comparison.
+On-demand state uses `atlas_regions`, `atlas_region_requests`, and `atlas_region_generations`; imagery uses `atlas_sources` and `atlas_snapshots`. Legacy table declarations and migrations are preserved so schema generation cannot propose accidental destructive drops. The historical `main` bucket and its products are no longer active app paths.
 
-**Region or bookmark**:
-A named sky position. In the map, choosing a region moves the camera without changing the snapshot cutoff or wavelength. The same configured regions define separate processing grids for the retained observation pipeline.
-
-**Atlas**:
-The fixed sky footprint and processing configuration used to build snapshots and retained weekly mosaics. The current northern atlas spans 3° around the North Ecliptic Pole. A navigable full-sky reference background does not imply full-sky SPHEREx coverage.
-
-**Weekly mosaic**:
-Calibrated, inverse-variance-weighted pixels from accepted observations in a completed UTC week, Monday through Monday. Week boundaries and exact source exposure times remain separate evidence.
-
-**Comparison**:
-Two successive available completed weekly mosaics at one compatible atlas version and wavelength, with gaps allowed. Only shared, registered coverage is displayed. Explicit `frameA`/`frameB` links instead compare two individual datasets.
-
-**Catalog**:
-Published Postgres rows describing accepted datasets, weekly mosaics, ready comparisons, and bookmarks. Private Neon object keys identify assets. Atlas assets use bucket `atlas` exclusively, with version directories directly at its root; retained observations use `main`. Readers never fall back between buckets. Uploads finish before their catalog rows become available.
-
-The tables are `atlas_observations` for individual observation assessments, `atlas_sources` for atlas input assessments, `atlas_snapshots` for cumulative daily maps, `atlas_mosaics` for completed weeks, `atlas_comparisons` for published pairs, and `atlas_bookmarks` for destinations. The October 17 rename migration preserves rows and relationships. API URLs retain their existing paths. Atlas object keys now begin with the version at the bucket root.
-
-The user-requested October 17 production reset left application tables and both buckets empty, retaining schema and migration history. A later ingestion run repopulated the renamed atlas tables. The October 17 root-layout migration preserved 89 files and 92 source assessments, updating paths in 31 source rows; production had no mosaics or comparisons. Root-layout code remains pending deployment, and ingestion was canceled before the move. See [the rollout record](scripts/README.md#automation-and-rollout).
-
-**Manifest**:
-The database-derived JSON response for a selected individual-observation pair. The pipeline no longer uploads a manifest or public catalog pointer. The map uses its catalog and immutable snapshot APIs; weekly APIs remain available.
-
-**Processing run**:
-One execution of discovery, source assessment, calibration, rendering, and publication. A capped run can leave deferred inputs. Failure preserves previously published products.
-
-**Catch-up**:
-Successive capped CI runs that assess a deferred source backlog automatically. Each run repeats discovery and skips committed assessments. A completed batch does not imply a published map; check snapshot readiness separately.
-
-`deploy.yml` deploys and migrates independently. `generate.yml` handles relevant pipeline changes and manual workload refreshes, using independent atlas/moving jobs, persisted discovery windows, fixed horizons and per-workload catch-up. Generation preserves active runs; deployment keeps its own cancellation policy. Both retain dependency and verified source caches. Local Justfile services skip Compose in CI. See [current operations](scripts/README.md#resumable-generation).
-
-**Cutout**:
-A rectangular FITS extract cropped locally from anonymous public S3 sections. IRSA SIA supplies discovery metadata; the pipeline does not request pixels from IRSA's cutout service.
-
-**Registration**:
-Alignment checked against stationary structure. Weekly comparisons accept only patches that meet the recorded coverage and residual-shift limits.
-
-**WCS**:
-World Coordinate System information mapping pixels to celestial coordinates or measured wavelength. The pipeline preserves native spectral calibration and uses a common celestial grid.
-
-**Suitable**:
-An observation or comparison patch that passes the applicable calibration, wavelength, quality, coverage, and registration checks. The recorded thresholds support visualization and do not certify scientific equivalence.
-
-**Moving-object region**:
-A configured region with `moving_objects = true`. Each usable exposure becomes its own frame, which may cover only part of the region, so known asteroids and comets can be followed between exposure times. Default runs process these regions after the atlas. See [ADR 0022](docs/adr/0022-moving-object-regions.md).
-
-Moving-object registration evidence shares one anchor ([ADR 0024](docs/adr/0024-anchor-relative-registration.md)). Frames waiting for more overlap have coverage-dependent retry records in `atlas_frame_retries`, so later bridging exposures can enter capped runs ([ADR 0025](docs/adr/0025-moving-frame-retries.md)).
-
-**Known-object prediction**:
-A JPL Small-Body Identification API position for a known asteroid or comet at a frame's mid-exposure time, computed from SPHEREx's recorded position. A prediction is reference information, not a detection, and it does not create a candidate.
-
-**Known celestial object**:
-Reference catalog information from bundled labels or CDS/SIMBAD lookups. Identification, constellation figures, and Wikipedia descriptions do not establish a detection in SPHEREx imagery.
-
-**Candidate**:
-A possible change requiring investigation, never a confirmed discovery. Automatic detection and ranking are outside the current scope; the retained manifest uses `candidates: []`.
-
-**Snapshot**:
-A cumulative map whose pixels use the newest valid exposure through a cutoff. The timeline selects days with published imagery; exact source dates and per-pixel times remain evidence. See [ADR 0012](docs/adr/0020-latest-valid-atlas-snapshots.md).
+Past resets and storage moves are historical rollout records, not proof of current production state. See [development history](docs/development.md) and the [decision log](docs/adr/README.md).

@@ -248,25 +248,6 @@
   color: #8396b3;
   line-height: 1.6;
 }
-.atlas-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  min-height: 100svh;
-  padding: 24px;
-  background: #030816;
-  color: #e6edf7;
-  text-align: center;
-}
-.atlas-empty h1 {
-  font-size: 24px;
-}
-.atlas-empty > p:not(.atlas-brand) {
-  max-width: 440px;
-  color: #a7b6cb;
-}
 @media (max-width: 640px) {
   .atlas-details {
     width: calc(100% - 32px);

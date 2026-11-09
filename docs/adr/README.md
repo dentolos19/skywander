@@ -61,3 +61,14 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0032](0032-committed-registration.md) | Committed moving-reference pixels, replay order and disposable checkpoints. |
 | [0033](0033-independent-generation-workloads.md) | Preserved generation, independent workloads and explicit weekly maintenance. |
 | [0034](0034-bounded-atlas-cells.md) | Bounded cell layers, stable bands and shared immutable PNGs. |
+| [0035](0035-on-demand-spherex-regions.md) | Accepted viewer-requested regions and region-aware cached generations; rollout pending. |
+| [0036](0036-on-demand-python-jobs.md) | Rejected GitHub Actions execution proposal; original rationale retained. |
+| [0037](0037-remove-actions-image-pipeline.md) | Removed GitHub Actions image processing and disabled hosted generation. |
+| [0038](0038-cloudflare-region-worker.md) | Cloudflare Containers for the durable Python worker. |
+| [0039](0039-on-demand-only-viewer.md) | On-demand Analysis form, cached regions in Layers, and no default legacy imagery. |
+| [0040](0040-public-region-directory.md) | Public Processing and Cached directory; Layers controls published footprint highlights. |
+| [0041](0041-retire-preprocessed-viewer.md) | Removed the preprocessed individual-observation frontend; old frame links open the atlas. |
+| [0042](0042-public-region-cancellation.md) | Public cancellation and a bounded Failed / Canceled region directory. |
+| [0043](0043-region-quota-scope-and-reset.md) | Production quota reset details and a trusted development-only rolling-quota exemption. |
+| [0044](0044-retire-preprocessing-paths.md) | Retired fixed-field processing and legacy app APIs while preserving stored data. |
+| [0045](0045-development-container-ca.md) | Optional development-only container CA at startup, with production trust unchanged. |

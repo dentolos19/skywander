@@ -5,8 +5,9 @@ This directory records the shared context for Tekong's 2026 NASA International S
 ## Repository documentation
 
 - [Specifications](specs.md) define implemented product behavior, interfaces, and acceptance work.
+- [On-Demand SPHEREx Plan](on-demand-spherex-plan.md) records the November 9 research and region-selection, processing, cache, and execution contracts.
 - [Local development](development.md) covers setup, viewer controls, object exploration, checks, and deployment.
-- [Pipeline guide](../scripts/README.md) covers processing, storage, caching, workflows, and dated validation.
+- [Pipeline guide](../scripts/README.md) covers manual processing, storage, caching, and dated rollout history.
 - [Standards](standards.md) define coding, contract, and workflow rules.
 - [Architectural decision records](adr/README.md) explain significant choices and how agents record new ones.
 - [Product terminology](../CONTEXT.md) keeps observation, mosaic, comparison, catalog, and object meanings consistent.

@@ -9,7 +9,10 @@ export const Route = createFileRoute("/api/sky/map/catalog")({
     handlers: {
       GET: ({ request }) =>
         runResponse(
-          getMapCatalog().pipe(Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "no-cache" } }))),
+          getMapCatalog(
+            new URL(request.url).searchParams.get("request") ?? undefined,
+            new URL(request.url).searchParams.get("snapshot") ?? undefined,
+          ).pipe(Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "no-cache" } }))),
           request.signal,
         ),
     },
