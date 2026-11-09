@@ -16,7 +16,6 @@ Snapshots reuse PNGs at `<cell-version>/tiles/<sha256>.png`; row-owned resource 
 
 This is a local implementation, not a production publication record. No production generation, migration, deployment or cost claim is implied.
 
-
 The Python pipeline discovers SPHEREx QR3 products, builds cumulative latest-valid snapshots, and maintains calibrated weekly comparison layers for a persistent atlas map. The original observation catalog and viewer remain available for links containing explicit observation IDs.
 
 Feature names and diagnostics use Atlas terminology. Runtime files are `.tmp/atlas-cache/` and `.tmp/atlas-summary.json`; Python integration checks use `ATLAS_INTEGRATION=1`. Runner cutout caches use the `v1-cutouts` namespace, so the first run after this rename may download sources again. The retained `sky/` object prefix, `/api/sky/` URLs, HiPS protocol names remain compatible. See [the naming contract](../docs/standards.md#atlas-naming).
@@ -163,6 +162,19 @@ Processing differs from other observations as follows:
 Each frame stores its source cutout, aligned FITS, and preview. Measure a region's storage before adding many more.
 
 Apply the additive `20261024062102_frame_retries` migration with `just migrate` before running this pipeline version. Anchor-relative registration changes only moving-object fingerprints (`registration_version = 2`), so `just generate --region amphitrite` creates corrected frames while preserving earlier rows and assets. Old moving-object comparisons marked `accepted-coverage` return a reprocessing message; use the newly published frame IDs for comparison. Ordinary observation and atlas identities are unchanged.
+
+## Candidate Detection
+
+Moving-object grids get automated candidates after processing ([ADR 0035](../docs/adr/0035-automated-candidate-detection.md), [specification](../docs/specs.md#candidate-detection)). `run.py` calls it automatically; failures appear as `candidates_failed` and never fail the run. Other counts: `candidates_runs`, `candidates_stored`, `candidates_skipped`.
+
+```
+uv run --env-file .env python scripts/detect_candidates.py --region amphitrite [--force] [--ranker robust]
+uv run --env-file .env python scripts/detect_candidates.py --region amphitrite --dry-run
+uv run --env-file .env python scripts/detect_candidates.py --region amphitrite --evaluate [--inject]
+uv run --env-file .env python scripts/seed_demo.py   # SYNTHETIC local demo data
+```
+
+`--dry-run` prints the summary and top candidates without storing. `--evaluate` writes `.tmp/candidate-evaluation.json` (known-object recovery by magnitude, ranker comparison, ablations, and with `--inject` the completeness curve). Rankers are `motion`, `robust`, `iforest` (default) and `lof`. Thresholds are named constants in `scripts/config.py` (`DETECTION_*`, `LINK_*`, `STATIONARY_*`, `PRIORITY_*`). `.tmp/candidates/<grid>/` caches downloaded frames. Apply the additive migration before running.
 
 ## Source Cache
 

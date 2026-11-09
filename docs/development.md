@@ -6,7 +6,6 @@ The local implementation now uses resumable discovery windows, independent atlas
 
 The generation workflow accepts a manual `workload` choice (`all`, `atlas`, `moving`), preserves active processing, and reacts only to relevant source/config/schema/dependency changes. Ordinary viewer deployments remain independent and do not refresh archive data. Old snapshot/observation/comparison URLs retain their meanings; new aggregate snapshots load all referenced cell layers. See [current operations](../scripts/README.md#resumable-generation) and the [processing specification](specs.md#resumable-atlas-processing).
 
-
 ```sh
 cp .env.template .env
 just install
@@ -127,3 +126,13 @@ Moving-object regions ([ADR 0022](adr/0022-moving-object-regions.md)) were valid
 ### Moving-Object Review Fix Validation October 24, 2026
 
 Local macOS validation applied the additive retry migration to Compose Postgres and passed all 71 Python tests with `ATLAS_INTEGRATION=1` against Postgres/S3Mock, 79 viewer tests, Ruff lint/format, ty, TypeScript checks, and the production build. Regression checks cover accumulated drift through a bridge and reconstructed published references, capped one-source batches reaching a later bridge, coverage-dependent retry SQL, and comparison rejection of historical ambiguous shifts. The build retains a CSS sourcemap warning. Live IRSA/JPL reprocessing, Windows, browser interaction, production migration, and production publication were not exercised for these corrections.
+
+## Candidate detection
+
+Discoveries sits beside Layers and lists automated candidates from `/api/sky/candidates`; selecting one opens its investigation view and stores `candidate=<id>` in the URL. See the [specification](specs.md#candidate-detection). `cf dev` needs Node 22.18 or newer.
+
+To see it without waiting for an archive ingest, run `just compose`, `just migrate`, then `uv run --env-file .env python scripts/seed_demo.py`. The script publishes SYNTHETIC frames to local services only (it refuses non-local hosts) and runs detection. For real data run `just generate --region amphitrite` or `uv run --env-file .env python scripts/detect_candidates.py --region amphitrite --force`.
+
+### Candidate Detection Validation November 10, 2026
+
+Local, synthetic data only. `uv run python -m unittest tests.test_candidates` passed (24 tests, including the Postgres integration test with `ATLAS_INTEGRATION=1`), `bun test tests/*.test.ts` passed 85 tests, and Ruff and ty passed. In a synthetic scene injected movers at SNR 8 or more were recovered in 2 to 3 of 3 trials at up to 10″/hr, about two thirds at 50″/hr, and mostly lost at 200″/hr, where they cross the field in few exposures; SNR 3 and 5 were mostly missed (3 trials per cell). `scripts/seed_demo.py` stored one `known_object_match` candidate from 12 synthetic frames. `bun check --no-script` reports only the existing `cloudflare:workers` type errors on Node 22.14. Not verified: real SPHEREx frames, the viewer in a browser, and production.

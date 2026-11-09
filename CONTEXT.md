@@ -4,7 +4,6 @@
 
 Local generation now uses complete query-window checkpoints and frozen refresh horizons in Postgres, independent atlas/moving workloads, and committed moving-reference replay. Atlas processing is partitioned into bounded cell/band versions; east/west cells expand the northern footprint through immutable multi-layer manifests. PNGs are shared by content hash. Old links and published assets remain available. Historical single-grid and every-push cancellation descriptions below are retained context, superseded by [ADRs 0031–0034](docs/adr/0031-resumable-discovery.md). Production rollout remains pending. See [current operations](scripts/README.md#resumable-generation).
 
-
 The feature is Atlas Viewer. Components, internal modules, types, helpers, and comments use Atlas terminology; frontend feature modules live in `src/lib/atlas/`. Legacy URLs, stored observation keys, standard astronomy names, and historical records retain compatibility identifiers.
 
 A public atlas map for exploring known celestial objects and comparing SPHEREx observations across time. Free Exploration is the default. SPHEREx Analysis adds cumulative latest-valid snapshots and a date slider over the static DSS2 Color reference background.
@@ -72,6 +71,9 @@ A configured region with `moving_objects = true`. Each usable exposure becomes i
 
 Moving-object registration evidence shares one anchor ([ADR 0024](docs/adr/0024-anchor-relative-registration.md)). Frames waiting for more overlap have coverage-dependent retry records in `atlas_frame_retries`, so later bridging exposures can enter capped runs ([ADR 0025](docs/adr/0025-moving-frame-retries.md)).
 
+**Candidate run**:
+One detection pass over a grid's published frames, stored with its candidates in `atlas_candidate_runs`. Readers use the newest complete run. See [ADR 0036](docs/adr/0036-run-scoped-candidate-catalog.md).
+
 **Known-object prediction**:
 A JPL Small-Body Identification API position for a known asteroid or comet at a frame's mid-exposure time, computed from SPHEREx's recorded position. A prediction is reference information, not a detection, and it does not create a candidate.
 
@@ -79,7 +81,7 @@ A JPL Small-Body Identification API position for a known asteroid or comet at a 
 Reference catalog information from bundled labels or CDS/SIMBAD lookups. Identification, constellation figures, and Wikipedia descriptions do not establish a detection in SPHEREx imagery.
 
 **Candidate**:
-A possible change requiring investigation, never a confirmed discovery. Automatic detection and ranking are outside the current scope; the retained manifest uses `candidates: []`.
+A possible moving source requiring investigation, never a confirmed discovery. Moving-object regions run automated detection ([ADR 0035](docs/adr/0035-automated-candidate-detection.md)); results live in `atlas_candidates`, with statuses `known_object_match`, `eligible_for_review` (shown as Unassociated candidate), `artifact_suspect` and `insufficient_evidence`, and a separate High/Medium/Low investigation priority. The anomaly score only orders review. The retained manifest still uses `candidates: []`.
 
 **Snapshot**:
 A cumulative map whose pixels use the newest valid exposure through a cutoff. The timeline selects days with published imagery; exact source dates and per-pixel times remain evidence. See [ADR 0012](docs/adr/0020-latest-valid-atlas-snapshots.md).

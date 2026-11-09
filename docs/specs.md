@@ -14,7 +14,6 @@ Implement ADRs [0031](adr/0031-resumable-discovery.md), [0032](adr/0032-committe
 
 Acceptance checks cover failed bridge publication, deterministic replay/checkpoints, complete-window reuse/expiry/failure/overflow, stable band identities, cell coverage, shared-object authorization, independent workload dispatch, migration safety, old links and recoverable image errors. Production rollout applies additive migrations, then publishes cells and checks map rendering before claiming expanded usable coverage. No blanket science or cost certification is introduced.
 
-
 ## Goal and scope
 
 Help a first-time visitor explore the sky, compare real SPHEREx observations, and understand what a possible change does and does not show within two minutes. The October 31, 2026 prototype target remains a public, usable comparison with source evidence. A comparison without visible motion qualifies when described honestly.
@@ -52,7 +51,7 @@ Known-object labels and lookups provide reference information. They do not detec
 
 ### Detection and comparison status
 
-Implement [ADR 0001](adr/0001-no-automated-detection-for-october.md) with `candidates: []` in the retained observation manifest. JPL predictions stored with [moving-object frames](#moving-object-regions) are known-object references, not candidates. An observation comparison's `valid` status describes suitability; a weekly comparison's `ready` status describes publication. Neither reports measured motion. The historical `no_visible_motion` field was a placeholder, not a detector result.
+Automated detection is specified in [Candidate detection](#candidate-detection) ([ADR 0035](adr/0035-automated-candidate-detection.md), superseding the detection policy of [ADR 0001](adr/0001-no-automated-detection-for-october.md)). The retained observation manifest still returns `candidates: []`; candidates come from `/api/sky/candidates`, not the manifest. JPL predictions stored with [moving-object frames](#moving-object-regions) are known-object references, not candidates. An observation comparison's `valid` status describes suitability; a weekly comparison's `ready` status describes publication. Neither reports measured motion. The historical `no_visible_motion` field was a placeholder, not a detector result.
 
 ### Object exploration modules and validation
 
@@ -82,16 +81,16 @@ Verify latest-pixel replacement, retained holes, no future inputs, monotonic cov
 
 ## Shared URLs and interfaces
 
-| Interface                                           | Contract                                                                                                                                                                                                               |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Interface                                           | Contract                                                                                                                                                                                                                                             |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Map URL                                             | `mode`, `snapshot`, `freq`, `ra`, `dec`, `fov`, and `projection` restore mode, exact snapshot, wavelength, camera, and projection. Camera updates do not reload the map. Omitted mode defaults to exploration; omitted projection defaults to `AIT`. |
-| Label URL                                           | `labels` stores enabled categories. `labels=` hides all. Legacy `objects` enables galaxies plus the six former Other categories; `other` enables those six categories.                                                 |
-| `/api/sky/map/catalog`                              | Bookmarks, wavelengths, cumulative snapshot summaries, and retained weekly comparisons.                                                                                                                                |
-| `/api/sky/snapshots/<snapshot-id>`                  | Cumulative latest-valid image, cutoff, source timestamps, coverage, and one layer URL.                                                                                                                                 |
-| `/api/sky/tiles/<snapshot-id>/<resource>`           | Validated immutable snapshot resources through authenticated private storage.                                                                                                                                          |
-| `/api/sky/map/<comparison-id>`                      | Exact weekly pair, layer roots, calibration, shared coverage, registration, warnings, and source exposure evidence.                                                                                                    |
-| `/api/sky/hips/<comparison-id>/<a-or-b>/<resource>` | Validated published resources from private storage. Immutable assets have one-year caching; valid tile requests outside coverage return transparent pixels.                                                            |
-| Explicit `frameA` and `frameB`                      | Retained individual-observation viewer and `/api/sky/groups`, `/api/sky/observations`, `/api/sky/manifest`, and `/api/sky/frames/<dataset-uuid>`. Selection must use different observation times on a compatible grid. |
+| Label URL                                           | `labels` stores enabled categories. `labels=` hides all. Legacy `objects` enables galaxies plus the six former Other categories; `other` enables those six categories.                                                                               |
+| `/api/sky/map/catalog`                              | Bookmarks, wavelengths, cumulative snapshot summaries, and retained weekly comparisons.                                                                                                                                                              |
+| `/api/sky/snapshots/<snapshot-id>`                  | Cumulative latest-valid image, cutoff, source timestamps, coverage, and one layer URL.                                                                                                                                                               |
+| `/api/sky/tiles/<snapshot-id>/<resource>`           | Validated immutable snapshot resources through authenticated private storage.                                                                                                                                                                        |
+| `/api/sky/map/<comparison-id>`                      | Exact weekly pair, layer roots, calibration, shared coverage, registration, warnings, and source exposure evidence.                                                                                                                                  |
+| `/api/sky/hips/<comparison-id>/<a-or-b>/<resource>` | Validated published resources from private storage. Immutable assets have one-year caching; valid tile requests outside coverage return transparent pixels.                                                                                          |
+| Explicit `frameA` and `frameB`                      | Retained individual-observation viewer and `/api/sky/groups`, `/api/sky/observations`, `/api/sky/manifest`, and `/api/sky/frames/<dataset-uuid>`. Selection must use different observation times on a compatible grid.                               |
 
 Shared snapshot, comparison, and dataset IDs remain immutable when later source revisions are published. Object details and markers are temporary UI state; the current URL does not persist a user-created marker.
 
@@ -239,14 +238,42 @@ Implement [ADR 0011](adr/0011-automatic-pipeline-catch-up.md) in `scripts/run.py
 
 Verify continuation decisions for progress, rejected-only batches, failures, no progress, empty discovery, and ready-catalog reruns in [workflow tests](../tests/test_workflow.py). Verify incomplete-week blocking, incremental completion, publication, and idempotency against local Postgres/S3Mock in [atlas tests](../tests/test_atlas.py). On October 12, 2026, live automatic dispatch and publication passed in Production: [run 38193182529](https://github.com/dentolos19/tekong/actions/runs/38193182529) published comparisons at both wavelengths. Asset, API, shared-mask, and headless browser blink checks passed. Full backlog completion remains separate from these verified comparisons.
 
+### Candidate detection
+
+Implements [ADR 0035](adr/0035-automated-candidate-detection.md) and [ADR 0036](adr/0036-run-scoped-candidate-catalog.md) for moving-object regions only. Status: implemented and tested locally on synthetic scenes (2026-11-10); not yet run on real SPHEREx frames; no production rollout.
+
+**Where it runs.** `scripts/run.py` calls `detect_candidates.detect_grid` after each moving-object grid is processed. `python scripts/detect_candidates.py --region <id>` runs one grid. Failures are logged and counted as `candidates_failed`; they never add to `failed`, so published frames, catch-up and snapshots are unaffected. A grid needs at least 3 published frames and is skipped when its frame hash matches the latest complete run.
+
+**Inputs.** Published aligned frames (`IMAGE`, `WAVELENGTH`, `BANDWIDTH`), each frame's `registration_shift_pixels`, `metadata.known_objects`, and the stored source cutout's `FLAGS`. The aligned FITS keeps only a validity mask, so `OVERFLOW` (bit 1) and `OUTLIER` (bit 19) are read from the source cutout and mapped to the output grid by nearest neighbour.
+
+**Stages** (modules in `scripts/`, thresholds named in `config.py`):
+
+- `source_detection.py`: sigma-clipped background and 1.4826×MAD noise in 32-pixel cells; peaks at SNR ≥ 5 grown at SNR ≥ 2.5; apertures with under 80% valid pixels are dropped. Centroid uncertainty is FWHM/(2.355·SNR) with FWHM from the frame's bright isolated stars, doubled for `OVERFLOW`/`OUTLIER` overlap. Compactness is relative to those stars. The frame's empirical PSF stamp is kept for injection.
+- `track_association.py`: add each frame's stored shift to its pixels, then project with an astropy `SkyOffsetFrame` (offsets in arcseconds, RA wrap handled). Group detections across frames within 1.5σ into stationary sources, measure each frame's translation and scatter from them (registration error), regroup, and treat the rest as transient. Seed from pairs of transient detections on nearby exposure times whose displacement exceeds 3σ and whose rate is below 300″/hr, extend each seed with a 3σ prediction gate, refit, keep tracks with 3 or more detections at 3 or more distinct times and χ²/dof ≤ 3, and resolve shared detections with Hungarian assignment. Above 200,000 seeds, cluster seed velocities with HDBSCAN. Pixel scale and frame time come from the frames, so nothing assumes a 6.2″ grid.
+- `anomaly_detection.py`: 14 track features for all tracks including stationary ones, `log1p` on heavy-tailed ones, `RobustScaler`. Four rankers: motion significance only, robust z-score (root-sum-square of the top 3), Isolation Forest (300 trees, 5 seeds averaged), and Local Outlier Factor. The top three robust deviations become `evidence.explanation`.
+- `candidate_validation.py`: rules in the table below, in a fixed order, with every pass/fail kept in `evidence.validation`.
+- `candidate_evaluation.py`: known-object recovery, ranker comparison (recall and artifacts in the top 10, Jaccard, Spearman), ablations (fixed-radius linking, no stationary removal) and PSF injection (SNR 3–30 × 0.5–200″/hr, five trials per cell, recovered when a track matches 3 or more true positions within 2σ).
+
+**Status and priority.** The first family that applies sets the status: `insufficient_evidence` (fewer than 3 detections or times, motion under 3σ, χ²/dof over 3, or under 80% valid coverage) → `artifact_suspect` (at least half the detections touch `OVERFLOW`/`OUTLIER`, compactness outside 0.5–2× the frame's stars, median edge distance under 3 pixels, or five or more significant tracks sharing one velocity within max(1″/hr, 3σ)) → `known_object_match` (at least 2/3 of detections within max(3σ, 6.2″) of one JPL object's predicted positions) → `eligible_for_review`. Wavelength compatibility is a soft note only, since movers always change band. Priority is separate from the score: High needs a status of `eligible_for_review` or `known_object_match`, at least 4 detections, 10σ or more, χ²/dof ≤ 2, no soft warnings (flag overlap, near an edge) and the top 10% by the chosen ranker; Medium passes the hard rules otherwise; Low is the rest. Viewer labels: Known object, Unassociated candidate, Artifact suspect; `insufficient_evidence` is hidden behind a toggle.
+
+**Catalog and API.** `atlas_candidate_runs` and `atlas_candidates` (additive migration `20261109161242_candidate_detection`). Each run is one transaction; readers use the newest complete run per grid. `candidate_key` (16 hex characters) is the public ID. `GET /api/sky/candidates?region=&grid=&status=&priority=` returns up to 200 summaries ordered by priority, then anomaly score. `GET /api/sky/candidates/<id>` returns the evidence (detections, fit and per-frame track path, explanation, validation, soft warnings, known match, nearby predictions), exposure list and image size. Evidence JSON replaces non-finite numbers with null.
+
+**Viewer.** A Discoveries button beside Layers opens a card list with status label, priority, speed, exposure count, significance and the first explanation. Selecting a card flies the map to the candidate and opens the investigation dialog: an exposure stepper over the published previews with hollow rings for JPL predictions, filled dots for detections and a line for the fitted track; a "Why flagged" list; and the validation checklist. The map URL stores `candidate=<id>` and restores it on load and history navigation.
+
+**Verification.**
+
+- Python: `uv run python -m unittest tests.test_candidates -v` covers synthetic stars, movers, noise, masks, uneven timestamps, single-frame artifacts, flagged paths, registration shifts, RA 0/360 and high-declination projection, common motion, rule order, key stability, tiny populations, known-object recovery, ablations and injection. With `ATLAS_INTEGRATION=1` it also checks atomic saving and key stability in Postgres.
+- TypeScript: `bun test tests/candidates.test.ts` covers filter validation, summaries, invalid rows, detail and unknown IDs.
+- Acceptance still open: Amphitrite linked as one track over most of its frames with median offset under 6.2″ from JPL; the completeness curve and its 50% point on real frames; recall by magnitude for other known objects; ranker comparison against the motion-only baseline; a recorded browser check of the viewer; production rollout.
+
 ## System and operations
 
-| Part                                                            | Responsibility                                                                                                            |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| TanStack Start, React, TypeScript, Effect 4, Cloudflare Workers | Custom atlas viewer, validated catalog APIs, private asset streaming, and shareable URLs.                                 |
-| Python scientific stack and GitHub Actions                      | Discovery, FITS calibration, mosaics, registration, rendering, and publication.                                           |
+| Part                                                            | Responsibility                                                                                                                             |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| TanStack Start, React, TypeScript, Effect 4, Cloudflare Workers | Custom atlas viewer, validated catalog APIs, private asset streaming, and shareable URLs.                                                  |
+| Python scientific stack and GitHub Actions                      | Discovery, FITS calibration, mosaics, registration, rendering, and publication.                                                            |
 | Postgres                                                        | Retained `atlas_observations` datasets, `atlas_frame_retries` coverage-dependent waits, plus sources, mosaics, comparisons, and bookmarks. |
-| Private Neon buckets `atlas` and `main`, S3Mock locally         | Atlas FITS/HiPS assets in `atlas`; retained individual observations in `main`.                                            |
+| Private Neon buckets `atlas` and `main`, S3Mock locally         | Atlas FITS/HiPS assets in `atlas`; retained individual observations in `main`.                                                             |
 
 The Atlas Generation workflow runs ingestion independently on every `main` push or manual generation dispatch. It has no scheduled trigger. It automatically catches up deferred source assessments as specified above. Its job installs locked dependencies, migrates before processing, restores and saves public cutout caches, and groups runs by workflow and branch, canceling an active generation run when a newer one starts on the same branch. A green capped run may have deferred inputs or publish no new comparison; inspect `comparisons_ready` for viewer readiness.
 
@@ -268,7 +295,7 @@ All three review the end-to-end flow. Keep a usable comparison and its provenanc
 
 - A first-time visitor can switch to analysis, compare dates, explain the limitations, and open source evidence in about two minutes.
 - Both layers use compatible wavelengths, shared masks, consistent brightness, and measured registration. Missing pixels remain transparent.
-- Shared URLs restore exact comparison revisions, camera, mode, and label visibility after new publication. Explicit observation links still work.
+- Shared URLs restore exact comparison revisions, camera, mode, label visibility and an open `candidate` after new publication. Explicit observation links still work.
 - Search, label selection, object details, layer toggles, analysis controls, and map navigation work with keyboard and phone-sized layouts. Changing to reduced motion stops active blinking and camera animation.
 - Failed discovery, storage, database, or image loading preserves published evidence and allows recovery. A lost publication session fails safely.
 - Production rollout, physical-device gestures, live provider availability, broader real-data coverage, scientific threshold calibration, and the monthly cost cap require their own verification. The two-minute user test remains open. A moving example is validated locally (29 Amphitrite in 12 frames on October 20, 2026), but its catalog publication and viewer presentation remain open.

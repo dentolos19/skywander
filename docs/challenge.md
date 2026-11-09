@@ -4,7 +4,6 @@
 
 The local implementation expands SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength. Immutable daily manifests display their layers together; source observation times and invalid pixels remain explicit. Resumable discovery and independent moving/atlas workloads reduce restart coupling. Broader usable coverage still depends on actual accepted SPHEREx measurements. Cell overlaps use deterministic layer precedence, not an instantaneous or globally timestamp-arbitrated exposure. Production publication and operating costs remain separate rollout work. See the [processing specification](specs.md#resumable-atlas-processing).
 
-
 ## Official Challenge
 
 Tekong is pursuing the NASA Space Apps challenge [Planet X and SPHEREx](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/).
@@ -69,6 +68,10 @@ A successful solution should:
 - Preserve exact comparison revisions, camera, mode, and label visibility in shared URLs; retain explicit individual-observation links.
 - Distinguish observed changes and candidate flags from confirmed discoveries.
 - Keep the last good public catalog available when an automated processing run fails.
+
+## Automated Candidates and Sensitivity
+
+Moving-object regions now produce automated candidates (see [ADR 0035](adr/0035-automated-candidate-detection.md)). They are possible moving sources for investigation, never discoveries. The detector needs three or more exposures at SNR 5 or more, so it can only find objects bright enough and moving enough to be seen that way. The honest Planet X statement will come from the injection completeness curve on real frames (`--evaluate --inject`); no such curve has been measured yet, and the synthetic results in [development notes](development.md) do not support a claim about undiscovered planets.
 
 ## Open Questions
 

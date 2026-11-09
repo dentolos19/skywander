@@ -6,7 +6,6 @@ The November 3 ADRs [0031–0034](adr/0031-resumable-discovery.md) and [processi
 
 Never certify partial/failed discovery as complete, persist a reference contribution before publication, expose private object keys in manifests, or delete older published revisions during expansion. Cache reuse has a 24-hour metadata freshness limit; source/reference checksums remain required. Aggregate layers inherit bounded processing geometry and exact per-cell evidence, with deterministic overlap precedence. Weekly rebuilds are explicit maintenance. Additive discovery migrations are required before generation.
 
-
 ## Python (scripts/)
 
 - Type hints on all function signatures.
@@ -35,7 +34,8 @@ Never certify partial/failed discovery as complete, persist a reference contribu
 - Catalog rows store private object keys. Upload all assets before publishing the row.
 - Catalog tables use `atlas_`: `atlas_observations`, `atlas_sources`, `atlas_bookmarks`, `atlas_mosaics`, and `atlas_comparisons`. Retain prior migration history and use renames to preserve existing data. See [ADR 0014](adr/0014-atlas-table-names.md).
 - Read and write version-rooted atlas assets exclusively in private Neon bucket `atlas`; use `main` for retained `sky/` assets. Atlas keys begin `<version>/`, with no redundant `atlas/` directory. Preserve app URLs and dataset identities. Never fall back between buckets. Missing assets, authentication, network, and service errors retain their existing behavior. Use path-style SigV4 requests. See [ADR 0016](adr/0016-strict-storage-buckets.md), [ADR 0017](adr/0017-root-atlas-keys.md), and [the storage contract](specs.md#atlas-storage-buckets).
-- `candidates` is an empty list for the October prototype. Do not fabricate detections.
+- The retained manifest `candidates` stays an empty list. Automated candidates live in `atlas_candidates` and `/api/sky/candidates` ([ADR 0035](adr/0035-automated-candidate-detection.md), [ADR 0036](adr/0036-run-scoped-candidate-catalog.md)). Call them "Known object", "Unassociated candidate" or "Artifact suspect", never a discovery. Never insert candidates by hand or train a model on known objects or injected fakes.
+- Candidate runs are written in one transaction per grid, and detection failures are counted as `candidates_failed`, never `failed`. `candidate_key` is a stable 16-hex ID; the evidence JSON uses snake_case and null instead of non-finite numbers.
 - Moving-object frames store JPL predictions in `metadata.known_objects`. Present them as predicted positions of known objects, never as SPHEREx detections or candidates. A failed lookup leaves the frame unpublished. See [ADR 0022](adr/0022-moving-object-regions.md).
 - Moving-object registration shifts share one anchor: translate reference contributions before combining them, record `anchor-coverage`, and reject comparison evidence marked `accepted-coverage` until reprocessed. Keep coverage-dependent retry state in `atlas_frame_retries` so waiting frames cannot monopolize capped runs. See [ADR 0024](adr/0024-anchor-relative-registration.md) and [ADR 0025](adr/0025-moving-frame-retries.md).
 - The map uses immutable cumulative snapshots with per-pixel observation times, latest-valid replacement, and a daily cutoff slider. Never fill absent data with fabricated pixels or later observations. Retained weekly map comparisons use immutable IDs, private HiPS assets, shared masks, and recorded source evidence. Known-object labels and lookups are reference data, not SPHEREx detections.
@@ -55,7 +55,7 @@ Never certify partial/failed discovery as complete, persist a reference contribu
 - **Keep bits** (not bad): 21 SOURCE (known stars/SSOs, normal at 30–40%), 12 FULLSAMPLE (informational), 23 GHOST_FPA (unused)
 - Source: SPHEREx Explanatory Supplement v2.0, Table 16.
 - Suitability check uses `quality_bad_pct` (bad bits only), threshold 10%. Total `flagged_pct` recorded for reference only.
-- Moving-object regions keep 1 OVERFLOW and 19 OUTLIER, which SPHEREx sets on the cores of bright and moving sources. All other quality-bad bits stay masked. See [ADR 0022](adr/0022-moving-object-regions.md).
+- Moving-object regions keep 1 OVERFLOW and 19 OUTLIER, which SPHEREx sets on the cores of bright and moving sources. All other quality-bad bits stay masked. See [ADR 0022](adr/0022-moving-object-regions.md). Candidate detection reads these two bits from the stored source cutout, because aligned files keep only a validity mask, and treats overlap as a warning to review.
 - Caveat: BLOOM (26), SNOWBALL (27), HALO (28) only exist in pipeline ≥6.5.3 (data after 2025-12-15). Frames before that cutoff are under-flagged for these artifacts — note in manifest `quality_flags`.
 
 ## CI/CD

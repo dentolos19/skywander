@@ -143,6 +143,30 @@ def process_group(
                     break
 
 
+def detect_candidates(
+    connection, storage, region, wavelength, directory, counts
+) -> None:
+    """Candidate detection is a separate step: its failures are counted, never raised.
+
+    They are not added to `failed`, so published frames, catch-up and snapshots are unaffected.
+    """
+    try:
+        from detect_candidates import detect_grid
+
+        for name, value in detect_grid(
+            connection, storage, region, wavelength, directory / "candidates"
+        ).items():
+            counts[name] = counts.get(name, 0) + value
+    except Exception as error:  # noqa: BLE001
+        counts["candidates_failed"] = counts.get("candidates_failed", 0) + 1
+        logger.error(
+            "Candidate detection failed for %s/%s: %s",
+            region["id"],
+            wavelength["id"],
+            error,
+        )
+
+
 def run(config, connection, storage, directory, cache_directory=None):
     cache_directory = cache_directory or directory / "cache"
     counts = {
@@ -227,6 +251,10 @@ def run(config, connection, storage, directory, cache_directory=None):
                 counts,
                 cache_directory,
             )
+            if region.get("moving_objects"):
+                detect_candidates(
+                    connection, storage, region, wavelength, group_directory, counts
+                )
         except Exception as error:  # noqa: BLE001
             counts["failed"] += 1
             logger.error(

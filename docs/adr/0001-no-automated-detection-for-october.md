@@ -1,6 +1,6 @@
 # 0001: No automated change detection for the October prototype
 
-Status: Accepted. Comparison status fields were replaced by [ADR 0007](0007-automated-sky-catalog.md) and [ADR 0008](0008-weekly-sky-map.md); the detection policy remains.
+Status: Accepted. Comparison status fields were replaced by [ADR 0007](0007-automated-sky-catalog.md) and [ADR 0008](0008-weekly-sky-map.md); the detection policy was superseded by [ADR 0035](0035-automated-candidate-detection.md) on 2026-11-10.
 Date: Original decision date not recorded; documentation revised 2026-10-11.
 
 ## Context

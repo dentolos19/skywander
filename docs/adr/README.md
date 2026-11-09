@@ -58,6 +58,8 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0029](0029-dss2-mast-mirror.md) | Direct MAST mirror for the DSS2 Color reference background. |
 | [0030](0030-selectable-map-projection.md) | Selectable spherical and all-sky projections, persisted in shared URLs. |
 | [0031](0031-resumable-discovery.md) | Durable complete-window discovery and fixed refresh horizons. |
+| [0035](0035-automated-candidate-detection.md) | Automated candidate detection for moving-object regions; supersedes the detection policy in 0001. |
+| [0036](0036-run-scoped-candidate-catalog.md) | Run-scoped candidate tables, stable candidate keys and read API. |
 | [0032](0032-committed-registration.md) | Committed moving-reference pixels, replay order and disposable checkpoints. |
 | [0033](0033-independent-generation-workloads.md) | Preserved generation, independent workloads and explicit weekly maintenance. |
 | [0034](0034-bounded-atlas-cells.md) | Bounded cell layers, stable bands and shared immutable PNGs. |

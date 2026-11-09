@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  check,
+  doublePrecision,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import type { AtlasMetadata } from "#/lib/atlas/types";
 
@@ -138,4 +149,67 @@ export const atlasSnapshot = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("atlas_snapshot_catalog_idx").on(table.atlasVersion, table.freq, table.cutoffAt)],
+);
+
+export const atlasCandidateRun = pgTable(
+  "atlas_candidate_runs",
+  {
+    id: uuid().primaryKey(),
+    regionId: text("region_id").notNull(),
+    gridId: text("grid_id").notNull(),
+    algorithmVersion: text("algorithm_version").notNull(),
+    ranker: text().notNull(),
+    frameHash: text("frame_hash").notNull(),
+    frameCount: bigint("frame_count", { mode: "number" }).notNull(),
+    status: text({ enum: ["complete", "failed"] }).notNull(),
+    summary: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("atlas_candidate_runs_grid_idx").on(table.gridId, table.status, table.createdAt),
+    check("atlas_candidate_runs_status_check", sql`${table.status} in ('complete', 'failed')`),
+  ],
+);
+
+export const atlasCandidate = pgTable(
+  "atlas_candidates",
+  {
+    id: uuid().primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => atlasCandidateRun.id, { onDelete: "cascade" }),
+    candidateKey: text("candidate_key").notNull(),
+    regionId: text("region_id").notNull(),
+    gridId: text("grid_id").notNull(),
+    status: text({
+      enum: ["insufficient_evidence", "artifact_suspect", "known_object_match", "eligible_for_review"],
+    }).notNull(),
+    priority: text({ enum: ["high", "medium", "low"] }).notNull(),
+    ranker: text().notNull(),
+    anomalyScore: doublePrecision("anomaly_score").notNull(),
+    scoreIforest: doublePrecision("score_iforest").notNull(),
+    scoreLof: doublePrecision("score_lof").notNull(),
+    scoreRobust: doublePrecision("score_robust").notNull(),
+    motionSignificance: doublePrecision("motion_significance").notNull(),
+    chi2Dof: doublePrecision("chi2_dof").notNull(),
+    detectionCount: bigint("detection_count", { mode: "number" }).notNull(),
+    referenceRa: doublePrecision("reference_ra").notNull(),
+    referenceDec: doublePrecision("reference_dec").notNull(),
+    referenceEpoch: timestamp("reference_epoch", { withTimezone: true, mode: "string" }).notNull(),
+    vxArcsecHr: doublePrecision("vx_arcsec_hr").notNull(),
+    vyArcsecHr: doublePrecision("vy_arcsec_hr").notNull(),
+    speedArcsecHr: doublePrecision("speed_arcsec_hr").notNull(),
+    evidence: jsonb().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("atlas_candidates_run_key_idx").on(table.runId, table.candidateKey),
+    index("atlas_candidates_catalog_idx").on(table.gridId, table.status, table.priority),
+    index("atlas_candidates_key_idx").on(table.candidateKey),
+    check(
+      "atlas_candidates_status_check",
+      sql`${table.status} in ('insufficient_evidence', 'artifact_suspect', 'known_object_match', 'eligible_for_review')`,
+    ),
+    check("atlas_candidates_priority_check", sql`${table.priority} in ('high', 'medium', 'low')`),
+  ],
 );

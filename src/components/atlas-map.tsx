@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
 import { Button } from "#/components/ui/button";
@@ -91,11 +92,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     mode: initial.mode,
     labels: initial.labels,
     projection: initial.projection,
+    candidate: initial.candidate || undefined,
   });
   const labelCatalogs = useRef<{ id: MapSearch["labels"][number]; catalog: Catalog }[]>([]);
   const layoutLabels = useRef<(() => void) | null>(null);
   const [labels, setLabels] = useState(initial.labels);
   const [mode, setMode] = useState(initial.mode);
+  const [candidate, setCandidate] = useState(initial.candidate || undefined);
   const [projection, setProjection] = useState(initial.projection);
   const [catalog, setCatalog] = useState<MapCatalog>({
     bookmarks: BOOKMARKS,
@@ -631,7 +634,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         mode: search.mode,
         labels: search.labels,
         projection: search.projection,
+        candidate: search.candidate || undefined,
       };
+      setCandidate(search.candidate || undefined);
       setLabels(search.labels);
       setMode(search.mode);
       setDetails(false);
@@ -645,6 +650,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     return () => window.removeEventListener("popstate", restore);
   });
 
+  const selectCandidate = (id?: string) => {
+    setCandidate(id);
+    choices.current = { ...choices.current, candidate: id };
+    updateUrl();
+  };
   const switchMode = (value: MapSearch["mode"]) => {
     setMode(value);
     setDetails(false);
@@ -1024,6 +1034,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             </PopoverContent>
           </Popover>
         )}
+        <AtlasCandidates selected={candidate} onSelect={selectCandidate} onLocate={fly} />
       </ButtonGroup>
       <TooltipProvider>
         <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">

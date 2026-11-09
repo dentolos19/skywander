@@ -3,6 +3,7 @@ import { DateTime, Effect, Predicate, Schema, SchemaGetter, SchemaParser } from 
 
 import { Pair, Timestamp } from "#/lib/manifest";
 
+import { CandidateKey } from "./candidates";
 import { parseSelection, Uuid } from "./selection";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
@@ -178,6 +179,7 @@ const MapSearchInput = Schema.Struct({
   projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   comparison: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  candidate: Schema.optional(Schema.Union([CandidateKey, Schema.Literal("")])),
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
     Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
