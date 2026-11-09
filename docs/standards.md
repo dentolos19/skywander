@@ -36,6 +36,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 - `bun check --no-script` must pass before merge.
 - All manifest field names use snake_case to match Python output exactly.
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
+- Library preview URLs use only bundled celestial coordinates and bounded dimensions on the fixed HTTPS STScI DSS JPG host. Load images lazily on paginated cards, attribute DSS/STScI, and retain navigation with an unavailable-image fallback. Previews are reference sky fields, not SPHEREx products. See [ADR 0048](adr/0048-library-sky-previews.md).
 
 ## Atlas naming
 

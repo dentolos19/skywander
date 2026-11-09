@@ -1,5 +1,5 @@
 import { CONSTELLATIONS } from "./constellations";
-import { labelObject, LABEL_LAYERS, ATLAS_LABELS, ATLAS_OBJECT_ALIASES } from "./labels";
+import { ATLAS_LABELS, ATLAS_OBJECT_ALIASES, LABEL_LAYERS, labelObject } from "./labels";
 import type { AtlasObject } from "./objects";
 
 const normalize = (name: string) =>
@@ -29,7 +29,7 @@ const entries: { object: AtlasObject; aliases: string[] }[] = [
   })),
 ];
 
-export function atlasSuggestions(query: string): AtlasObject[] {
+export function atlasSuggestions(query: string, limit = 8): AtlasObject[] {
   const normalized = normalize(query);
   if (!normalized) return [];
   return entries
@@ -51,6 +51,6 @@ export function atlasSuggestions(query: string): AtlasObject[] {
     }))
     .filter(({ rank }) => rank < 4)
     .sort((left, right) => left.rank - right.rank)
-    .slice(0, 8)
+    .slice(0, limit)
     .map(({ object }) => object);
 }

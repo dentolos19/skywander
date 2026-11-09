@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasLibrary } from "#/components/atlas-library";
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
 import { AtlasRegionEvidence } from "#/components/atlas-region-evidence";
@@ -1108,6 +1109,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}
@@ -1348,6 +1350,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         SIMBAD. Escape cancels identification and closes object details. Click or tap a visible label to open its
         details without moving the camera. Layers controls star, galaxy, celestial object, and constellation names. The
         Constellations option also shows lines connecting the stars.
+        {mode === "explore" && " Library browses known objects by category with image previews."}
         {mode === "spherex" &&
           timeline.length > 0 &&
           " Use the timeline slider to view the newest available imagery up to a date."}

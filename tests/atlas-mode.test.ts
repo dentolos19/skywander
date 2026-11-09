@@ -12,11 +12,13 @@ test("SPHEREx controls appear only in analysis mode", () => {
     renderToStaticMarkup(createElement(AtlasMap, { initial: parseMapSearch({ mode, request }) }));
   const exploration = render("explore");
   expect(exploration).toContain("Identify Object");
+  expect(exploration).toContain("Library</button>");
   expect(exploration).not.toContain("Analysis</button>");
   expect(exploration).not.toContain("Regions</button>");
   expect(exploration).not.toContain("Cached Regions");
   expect(exploration).not.toContain("SPHEREx Timeline");
   const analysis = render("spherex");
+  expect(analysis).not.toContain("Library</button>");
   expect(analysis).toContain("Analysis</button>");
   expect(analysis).toContain("Regions</button>");
   expect(analysis).toContain("Cached Regions");
