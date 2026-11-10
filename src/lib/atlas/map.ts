@@ -145,6 +145,17 @@ export function chooseSnapshot(catalog: MapCatalog, freq?: string, id?: string, 
   return rows[0];
 }
 
+export function timelineIndex(snapshots: readonly SnapshotSummary[], id?: string, cutoff?: string) {
+  const exact = snapshots.findIndex((snapshot) => snapshot.id === id);
+  if (exact !== -1) return exact;
+  if (!cutoff) return 0;
+  const timestamp = DateTime.toEpochMillis(DateTime.makeUnsafe(cutoff));
+  return Math.max(
+    0,
+    snapshots.findIndex((snapshot) => DateTime.toEpochMillis(DateTime.makeUnsafe(snapshot.cutoff_at)) === timestamp),
+  );
+}
+
 export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
   try {
     return view.pix2world(x, y);

@@ -17,6 +17,8 @@ Acceptance requires a real request and cache hit, two same-day regions without c
 
 ## Resumable atlas processing
 
+Analysis offers Retry for active jobs with no status updates for at least 120 seconds and queued jobs after 30 seconds. The API checks actual lease eligibility, so the stale-status hint cannot revoke a healthy lease. Terminal retry behavior and quotas remain unchanged.
+
 The fixed-cell ingestion, moving-object workload, weekly comparisons, and automatic catch-up described by ADRs [0031](adr/0031-resumable-discovery.md)–[0034](adr/0034-bounded-atlas-cells.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and legacy endpoints. The current on-demand worker instead resumes an individual request from its frozen inventory, cumulative budgets, and committed assessments; it retains WCS, quality, calibrated source processing, and immutable snapshot publication.
 
 Historical database rows, object-storage data, migrations, and ADRs remain preserved. Their presence does not make old products available through the current app.
@@ -88,15 +90,17 @@ Store immutable snapshots and source evidence in `atlas_snapshots`, with assets 
 
 ## Shared URLs and interfaces
 
+Historical shared links retain their complete generation's available dates. The viewer searches for the exact selected snapshot ID before falling back to its cutoff timestamp. A generation provides one daily entry for the chosen wavelength. See [ADR 0051](adr/0051-generation-scoped-timelines.md).
+
 | Interface | Contract |
 | --- | --- |
 | Map URL | `mode`, `region`, `request`, `snapshot`, `freq`, `ra`, `dec`, `fov`, `projection`, and `labels` restore the selected on-demand region, exact snapshot, camera, and labels. Legacy frame-pair values are ignored. |
 | `/api/sky/regions` | `POST` accepts coordinates, width, inclusive UTC dates, and wavelength; `GET` returns paginated published `regions` and sanitized active `processing` and recent `failed` requests. |
 | `/api/sky/region-requests/<request-id>` | `GET` returns state, counts, a sanitized outcome, current generation, and published snapshot summaries. |
-| `/api/sky/region-requests/<request-id>/retry` and `/refresh` | Same-origin `POST` retries eligible failed, canceled, or limited work or explicitly rediscovers. Production quota failures include `retry_at` and `Retry-After`. |
+| `/api/sky/region-requests/<request-id>/retry` and `/refresh` | Same-origin `POST` retries eligible failed, canceled, or limited work, wakes queued or expired active work, or explicitly rediscovers. Missing or incompatible processing versions return 409 with Load Region guidance. Production quota failures include `retry_at` and `Retry-After`. |
 | `/api/sky/region-requests/<request-id>/cancel` | Same-origin anonymous `POST` atomically cancels active work and revokes its lease. Terminal requests remain unchanged; repeated requests are idempotent. |
 | `/api/sky/region-requests/<request-id>/observations` | `GET` paginates sanitized source evidence using `offset`, with optional `generation` or `snapshot` scope. Snapshot scope returns only revisions used by that snapshot. |
-| `/api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` | Returns only snapshot summaries for the required request's committed generation. Optional `snapshot` retains a historical on-demand revision belonging to that request. |
+| `/api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` | Returns one complete committed generation: current by default; with `snapshot`, prefer current if it contains that ID, otherwise the newest matching historical generation. Never append a historical row to a different generation. See [ADR 0051](adr/0051-generation-scoped-timelines.md). |
 | `/api/sky/snapshots/<snapshot-id>` | Returns metadata and app-owned layer URL for a snapshot in a committed on-demand generation. |
 | `/api/sky/tiles/<snapshot-id>/<resource>` | Streams validated, authorized immutable on-demand snapshot assets from private storage. |
 
@@ -120,7 +124,7 @@ Assess each source only against the request's frozen inventory. Validate cloud l
 
 Read remote FITS sections through an ETag-keyed source block cache with 1 MiB blocks, at most four per source, and at most four sources retained. The 16 MiB per-container bound applies to cached blocks rather than total worker memory or the per-request input budget. See [ADR 0034](adr/0034-bounded-atlas-cells.md) and the [source cache guide](../src-worker/README.md#source-cache).
 
-Python and the request API share `src-worker/processing-version.json`; increment its version when calibration, quality, reprojection, or snapshot algorithms change. Requests use a version/inventory-specific namespace, preventing incompatible cache reuse while preserving existing on-demand generation IDs.
+Python and the request API share `src-worker/processing-version.json`; increment its version when calibration, quality, reprojection, or snapshot algorithms change. Version 5 persists `processing_version` in new request parameters and inventories. The retry/refresh API rejects missing or incompatible versions with HTTP 409 and directs the visitor to Load Region; the worker rejects them before reusing assessments or producing imagery. Legacy parameter decoding remains supported for historical reads. Drain older worker versions before admitting jobs for a different scientific version, including the version-5 transition; mixed-version queue routing is not implemented. Requests use a version/inventory-specific namespace, preserving existing on-demand generation IDs. See [ADR 0050](adr/0050-versioned-region-jobs.md).
 
 ### Observation catalog and source contracts
 

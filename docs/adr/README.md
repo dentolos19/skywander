@@ -76,3 +76,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0047](0047-region-work-budgets.md) | Larger bounded region workloads and explicit recovery of limited requests. |
 | [0048](0048-library-sky-previews.md) | Categorized Free Exploration Library with bounded STScI DSS sky previews. |
 | [0049](0049-active-worker-supervision.md) | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff. |
+| [0050](0050-versioned-region-jobs.md) | Explicit scientific versions on durable jobs and inventories, with incompatible work rejected. |
+| [0051](0051-generation-scoped-timelines.md) | Complete single-generation timelines for current and historical shared snapshots. |

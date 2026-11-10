@@ -44,6 +44,7 @@ The [specifications](specs.md) define the current scope and implementation. The 
 - Move the date slider through cumulative images that retain the latest valid pixel available by each cutoff.
 - Use the region timeline to inspect cumulative images by date; preserve source times, wavelengths, quality warnings, and provenance in scoped metadata APIs.
 - Share the exact on-demand request and snapshot, camera, mode, and label visibility.
+- Keep historical shared timelines within their committed generation, and process new work only with its recorded scientific version.
 - Inspect known-object reference information without treating catalog labels as SPHEREx detections.
 
 An earlier moving-object design used a region around main-belt asteroid 29 Amphitrite's August 5–11, 2026 QR3 visit. That processor and its comparison paths have been retired. [ADR 0022](adr/0022-moving-object-regions.md) preserves the historical design; [ADR 0044](adr/0044-retire-preprocessing-paths.md) records the retirement.

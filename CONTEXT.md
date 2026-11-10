@@ -1,6 +1,6 @@
 # Space Tekong
 
-## Current Direction — November 9, 2026
+## Current Direction — November 10, 2026
 
 Space Tekong is a public atlas for exploring known celestial objects and viewing SPHEREx observations without an account. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, and a request-scoped date timeline. Source and snapshot metadata remain available through their scoped APIs.
 
@@ -13,6 +13,8 @@ The Worker is the only processing entry point. `just worker` drains queued reque
 Production enforces rolling attempt and wake quotas and returns reset metadata with HTTP 429. Development bypasses those quotas through the trusted Vite development flag. Request geometry, source/input/output/time budgets, and the retry cap still apply. See [ADR 0043](docs/adr/0043-region-quota-scope-and-reset.md).
 
 The GitHub Actions image-generation workflow is removed locally; its hosted workflow was disabled on November 9, 2026. Application deployment remains separate. The on-demand changes are local and have not been pushed or deployed. See the [implementation plan](docs/on-demand-spherex-plan.md), [specifications](docs/specs.md), [development guide](docs/development.md), and [Worker operations](src-worker/README.md#on-demand-worker).
+
+New jobs and inventories persist scientific processing version 5. Recovery rejects older or untagged work; Load Region creates a compatible request while historical cached generations remain readable. Historical snapshot links use their own generation's timeline, and stalled active jobs expose a guarded Retry after two minutes without updates. See [ADR 0050](docs/adr/0050-versioned-region-jobs.md) and [ADR 0051](docs/adr/0051-generation-scoped-timelines.md).
 
 ## Language
 

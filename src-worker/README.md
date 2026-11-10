@@ -22,6 +22,8 @@ The public Regions panel reads `GET /api/sky/regions` for paginated cached gener
 
 Production limits new or retried attempts to 10 globally per 24 hours and three per client per hour; wake-only retries are limited to 20 globally per 24 hours and five per client per hour. Quota responses include `retry_at` and `Retry-After` so the UI can display the reset in the visitor's local time. The trusted development build bypasses only these rolling quotas; per-request source, byte, time, and three-attempt limits still apply. See [ADR 0043](../docs/adr/0043-region-quota-scope-and-reset.md).
 
+After supervision stops, Analysis offers Retry for active jobs with no updates for two minutes. The server still checks that the lease has expired before waking work. Queued requests retain their 30-second Retry threshold, and retries retain the existing quotas and per-request accounting.
+
 ## Configuration
 
 Copy `.env.template` to `.env` for local Postgres and S3Mock settings. `just` uses `.env` by default and `.env.<environment>` when an environment is selected. The current development `.env` points to local Postgres on port 5433; the separate `.env.production` points to Neon. Before processing or migrating, confirm the selected environment because the worker writes to its configured database and bucket.
@@ -42,7 +44,7 @@ On November 9, 2026, a fresh local container received the configured development
 4. Construct cumulative daily snapshots with each pixel's latest valid source through the cutoff. Retain observation timestamps, wavelength/bandwidth ranges, quality warnings, source evidence, and per-pixel observation time in the aligned FITS. WCS-WAVE is suitable for visualization; this is not a motion detection or a science-grade photometry product.
 5. Create sparse HiPS tiles at orders 3–6, with content-addressed PNG objects. Upload required assets before committing the immutable snapshot rows, then fence and commit the completed request generation. Catalog and tile routes expose only snapshots in committed on-demand generations.
 
-Python and TypeScript share the scientific identity version in `src-worker/processing-version.json`. Increment its `version` when calibration, quality, reprojection, or snapshot algorithms change so new requests cannot silently reuse incompatible products.
+Python and TypeScript share the scientific identity version in `src-worker/processing-version.json`. Version 5 stores it in request parameters and frozen inventories; the API and worker reject missing or incompatible versions before resuming or refreshing. Load Region creates a compatible request; historical cached generations remain readable. Drain older worker versions before admitting jobs for a different scientific version, including pre-fix workers before version 5. The queue does not route between mixed scientific versions. No schema migration is required. Increment the version when calibration, quality, reprojection, or snapshot algorithms change. See [ADR 0050](../docs/adr/0050-versioned-region-jobs.md).
 
 ## Source Cache
 
@@ -72,7 +74,7 @@ A snapshot is a cumulative map, not a single exposure. Each valid pixel records 
 
 ## Viewer API
 
-The public region directory and request APIs are described in [Shared URLs and Interfaces](../docs/specs.md#shared-urls-and-interfaces). `GET /api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` requires a request and returns its committed snapshot summaries. `/api/sky/snapshots/<uuid>` and `/api/sky/tiles/<uuid>/<resource>` serve committed on-demand products.
+The public region directory and request APIs are described in [Shared URLs and Interfaces](../docs/specs.md#shared-urls-and-interfaces). `GET /api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` requires a request and returns one committed generation's full timeline: current by default, or containing the requested snapshot, preferring the current generation and then the newest matching historical generation. It never mixes refreshed and historical snapshots for the same date. See [ADR 0051](../docs/adr/0051-generation-scoped-timelines.md). `/api/sky/snapshots/<uuid>` and `/api/sky/tiles/<uuid>/<resource>` serve committed on-demand products.
 
 The previous fixed-observation, weekly-comparison, and HiPS comparison routes are retired. Legacy rows and objects remain stored but are not accessible through those removed endpoints or through the current snapshot/tile routes. Root-page legacy frame-pair parameters are ignored.
 

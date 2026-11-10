@@ -29,24 +29,27 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
     Schema.Struct({ id: Uuid }),
   );
   if (!exists) return yield* new AtlasDataError({ message: "This region request is not available.", status: 404 });
+  let generationId: string | null = null;
   if (snapshotId) {
     yield* Schema.decodeUnknownEffect(Uuid)(snapshotId).pipe(
       Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
     );
     const [member] = yield* query(
-      sql`SELECT id FROM atlas_region_generations WHERE request_id=${requestId}::uuid AND snapshot_ids ? lower(${snapshotId}::text) LIMIT 1`,
+      sql`SELECT g.id FROM atlas_region_generations g JOIN atlas_region_requests r ON r.id=g.request_id
+      WHERE g.request_id=${requestId}::uuid AND g.snapshot_ids ? lower(${snapshotId}::text)
+      ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
       Schema.Struct({ id: Uuid }),
     );
     if (!member)
       return yield* new AtlasDataError({ message: "This snapshot does not belong to the region.", status: 404 });
+    generationId = member.id;
   }
   const snapshots = yield* query(
     sql`SELECT s.id,s.freq,to_char(s.cutoff_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff_at,
       (s.metadata->'coverage'->>'atlas_fraction')::float8 AS coverage FROM atlas_snapshots s
-      WHERE EXISTS (SELECT 1 FROM atlas_region_requests r JOIN atlas_region_generations g ON g.id=r.published_generation_id
-        WHERE r.id=${requestId}::uuid AND g.request_id=r.id AND g.snapshot_ids ? s.id::text)
-      OR (s.id::text=lower(${snapshotId ?? ""}::text) AND EXISTS (SELECT 1 FROM atlas_region_generations g
-        WHERE g.request_id=${requestId}::uuid AND g.snapshot_ids ? s.id::text))`,
+      WHERE EXISTS (SELECT 1 FROM atlas_region_requests r JOIN atlas_region_generations g
+        ON g.id=coalesce(${generationId}::uuid,r.published_generation_id)
+        WHERE r.id=${requestId}::uuid AND g.request_id=r.id AND g.snapshot_ids ? s.id::text)`,
     SnapshotSummary,
   );
   return { snapshots: snapshots.sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at)) };

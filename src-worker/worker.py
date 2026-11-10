@@ -26,6 +26,7 @@ import truststore
 truststore.inject_into_ssl()
 
 import requests
+from config import PIPELINE_VERSION
 from database import connect
 from psycopg.types.json import Jsonb
 from region_budget import (
@@ -40,6 +41,11 @@ from region_budget import (
 logger = logging.getLogger("worker")
 ACTIVE = ("discovering", "reading", "processing", "publishing")
 WAVELENGTHS = {"0.910um": (0.9075, 0.9125), "0.931um": (0.9285, 0.9335)}
+VERSION_ERROR = "This request uses a different processing version. Choose Load Region to create a new request."
+
+
+class ProcessingVersionMismatch(ValueError):
+    """A request or checkpoint cannot be resumed with this worker."""
 
 
 def configure_ca(
@@ -76,6 +82,8 @@ def configure_ca(
 
 def region_config(parameters, request_id):
     """Validate persisted parameters before using them for network or storage paths."""
+    if parameters.get("processing_version") != PIPELINE_VERSION:
+        raise ProcessingVersionMismatch(VERSION_ERROR)
     ra = parameters["ra"]
     dec = parameters["dec"]
     size = parameters["size_deg"]
@@ -153,6 +161,8 @@ def prepare_inventory(connection, job, atlas, quota):
 
     stored = job["inventory"]
     if stored is not None:
+        if stored.get("processing_version") != PIPELINE_VERSION:
+            raise ProcessingVersionMismatch(VERSION_ERROR)
         products = stored["products"]
         for product in products:
             product["observed_at"] = datetime.fromisoformat(product["observed_at"])
@@ -207,6 +217,7 @@ def prepare_inventory(connection, job, atlas, quota):
         "products": json_value(products),
         "fingerprint": fingerprint,
         "version": version,
+        "processing_version": PIPELINE_VERSION,
     }
     quota.stage("reading", {"discovered": len(products)}, inventory)
     return products, fingerprint, version
@@ -414,6 +425,12 @@ def execute(request_id, token):
         except LeaseLost:
             logger.warning("Request %s lost its processing lease", request_id)
             return 1
+        except ProcessingVersionMismatch:
+            logger.warning(
+                "Request %s has an incompatible processing version", request_id
+            )
+            finish(ledger, request_id, token, "failed", VERSION_ERROR)
+            return 1
         except WorkLimit as error:
             logger.info("Request %s reached the %s limit", request_id, error.reason)
             finish(
@@ -444,6 +461,7 @@ def finish(connection, request_id, token, state, error):
     )
 
 
+# shortcut: Drain older workers before new-version admission; use version-aware claims for rolling upgrades.
 def claim(connection):
     with connection.transaction():
         connection.execute(

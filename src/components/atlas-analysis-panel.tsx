@@ -59,12 +59,14 @@ export function AtlasAnalysisPanel({
   const discovered = Math.max(0, job?.counts.discovered ?? 0);
   const processed = Math.max(0, Math.min(discovered, job?.counts.processed ?? 0));
   const snapshots = job?.snapshots.length ?? 0;
+  const stalled = job && active && job.state !== "queued" && Date.now() - Date.parse(job.updated_at) >= 120_000;
   const canRetry =
     job &&
     (job.state === "failed" ||
       job.state === "canceled" ||
       job.state === "limited" ||
-      (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000));
+      (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000) ||
+      stalled);
 
   return (
     <ScrollArea className="min-h-0 flex-1" type="always">
@@ -120,6 +122,7 @@ export function AtlasAnalysisPanel({
               </p>
             )}
             {job.error && <p className="text-xs leading-5">{job.error}</p>}
+            {stalled && <p className="text-xs leading-5">No recent updates. Retry to resume processing.</p>}
             {statusError && (
               <p role="status" className="text-xs leading-5">
                 {statusError}

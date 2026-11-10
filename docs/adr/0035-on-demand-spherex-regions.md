@@ -3,6 +3,7 @@
 Status: Accepted on 2026-11-09. Implemented locally; production rollout pending.
 Cleanup amendment: [0044](0044-retire-preprocessing-paths.md) retires the manual fixed-field commands and legacy product API compatibility paths previously retained here. Historical stored data remains preserved.
 Viewer amendment: [0039](0039-on-demand-only-viewer.md) replaces the fixed Analysis panel and global legacy-imagery fallback with the on-demand Analysis form and cached regions in Layers.
+Identity amendment: [0050](0050-versioned-region-jobs.md) enforces saved scientific versions across processing and recovery. Catalog amendment: [0051](0051-generation-scoped-timelines.md) pins historical shared timelines to one committed generation.
 Date: 2026-11-09
 Supersedes: Fixed-field viewer defaults and prohibition on optional cached-region outlines in [0020](0020-latest-valid-atlas-snapshots.md) and [0034](0034-bounded-atlas-cells.md). [0037](0037-remove-actions-image-pipeline.md) separately removes the execution policy from [0033](0033-independent-generation-workloads.md). Scientific processing and immutable publication contracts remain useful.
 

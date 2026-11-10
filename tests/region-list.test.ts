@@ -6,7 +6,8 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import "./container";
 import { execute, run } from "./database";
 
-const { cancelRegion, listRegions, requeueRegion } = await import("../src/lib/atlas/regions.server");
+const { cancelRegion, createRegion, listRegions, requeueRegion } = await import("../src/lib/atlas/regions.server");
+const { PROCESSING_VERSION } = await import("../src/lib/atlas/regions");
 
 const id = "67492453-5123-59c7-9634-7862b563242b";
 const regionId = "97ed593f-4f01-4b2d-99fe-2850cf6afd63";
@@ -19,6 +20,7 @@ const parameters = {
   freq: "0.910um",
   collection: "spherex_qr3",
   pixel_scale_arcsec: 6.2,
+  processing_version: PROCESSING_VERSION,
 };
 const active = {
   id,
@@ -112,7 +114,8 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
   let updates = 0;
   execute.mockImplementation(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
-    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts }];
+    if (query.sql.includes("SELECT id,state,attempts"))
+      return [{ id, state, attempts, processing_version: PROCESSING_VERSION, inventory_compatible: true }];
     if (query.sql.includes("WITH events AS MATERIALIZED")) {
       quotaChecks += 1;
       const now = Date.now();
@@ -161,6 +164,81 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
     await expect(run(requeueRegion(request, id, false))).rejects.toThrow("retry limit");
     expect(quotaChecks).toBe(2);
     expect(updates).toBe(1);
+  } finally {
+    if (originalDev === undefined) delete process.env.DEV;
+    else process.env.DEV = originalDev;
+  }
+});
+
+test("retry and refresh reject old or unverifiable processing checkpoints", async () => {
+  const dialect = new PgDialect();
+  let version: string | null = null;
+  let inventoryCompatible = true;
+  let state = "failed";
+  let mutations = 0;
+  execute.mockImplementation(async (statement: SQL) => {
+    const text = dialect.sqlToQuery(statement).sql;
+    if (text.includes("SELECT id,state,attempts"))
+      return [{ id, state, attempts: 1, processing_version: version, inventory_compatible: inventoryCompatible }];
+    if (text.includes("SET state='queued'") || text.includes("SET updated_at=now()")) mutations += 1;
+    return [];
+  });
+  const request = new Request("https://example.com/api/sky/region-requests/retry", {
+    method: "POST",
+    headers: { Origin: "https://example.com" },
+  });
+  for (const refresh of [false, true]) {
+    for (const value of [null, "old-version"]) {
+      version = value;
+      await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow("Choose Load Region");
+    }
+    version = PROCESSING_VERSION;
+    inventoryCompatible = false;
+    await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow("Choose Load Region");
+    inventoryCompatible = true;
+  }
+  state = "processing";
+  version = null;
+  await expect(run(requeueRegion(request, id, false))).rejects.toMatchObject({ status: 409 });
+  expect(mutations).toBe(0);
+});
+
+test("new requests persist their version and repeated submissions reuse the request", async () => {
+  const dialect = new PgDialect();
+  const originalDev = process.env.DEV;
+  process.env.DEV = "true";
+  let inserted: typeof parameters | undefined;
+  let requestHash: unknown;
+  let inserts = 0;
+  execute.mockImplementation(async (statement: SQL) => {
+    const query = dialect.sqlToQuery(statement);
+    if (query.sql.includes("SELECT id,state,attempts FROM atlas_region_requests WHERE request_hash=")) {
+      if (requestHash !== undefined) expect(query.params[0]).toBe(requestHash);
+      return inserted ? [{ id, state: "queued", attempts: 0 }] : [];
+    }
+    if (query.sql.includes("INSERT INTO atlas_regions")) return [{ id: regionId }];
+    if (query.sql.includes("INSERT INTO atlas_region_requests")) {
+      requestHash = query.params[2];
+      inserted = JSON.parse(String(query.params[3]));
+      inserts += 1;
+      return [{ id }];
+    }
+    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("FROM atlas_region_requests r WHERE r.id="))
+      return [{ ...active, parameters: inserted, state: "queued" }];
+    return [];
+  });
+  const request = () =>
+    new Request("https://example.com/api/sky/regions", {
+      method: "POST",
+      headers: { Origin: "https://example.com", "Content-Type": "application/json" },
+      body: JSON.stringify(parameters),
+    });
+  try {
+    expect((await run(createRegion(request()))).status).toBe(202);
+    expect(inserted?.processing_version).toBe(PROCESSING_VERSION);
+    expect((await run(createRegion(request()))).status).toBe(202);
+    expect(inserts).toBe(1);
   } finally {
     if (originalDev === undefined) delete process.env.DEV;
     else process.env.DEV = originalDev;

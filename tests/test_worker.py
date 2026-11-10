@@ -16,6 +16,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 from cache import cutout_key
+from config import PIPELINE_VERSION
 from database import connect
 from fixtures import observation
 from psycopg import sql
@@ -29,8 +30,11 @@ from region_budget import (
     WorkLimit,
 )
 from worker import (
+    VERSION_ERROR,
+    ProcessingVersionMismatch,
     claim,
     configure_ca,
+    execute,
     finish,
     prepare_inventory,
     publish_generation,
@@ -178,6 +182,7 @@ class WorkerTest(unittest.TestCase):
             "end_date": "2026-08-31",
             "freq": "0.910um",
             "collection": "spherex_qr3",
+            "processing_version": PIPELINE_VERSION,
         }
         region = region_config(parameters, uuid4())
         self.assertEqual((region["end"] - region["start"]).days, 31)
@@ -185,6 +190,9 @@ class WorkerTest(unittest.TestCase):
             region_config({**parameters, "end_date": "2026-09-01"}, uuid4())
         with self.assertRaises(ValueError):
             region_config({**parameters, "size_deg": 1.1}, uuid4())
+        for version in (None, "old-version"):
+            with self.assertRaises(ProcessingVersionMismatch):
+                region_config({**parameters, "processing_version": version}, uuid4())
         product = {
             "source_id": "source",
             "source_url": "https://example.test",
@@ -193,6 +201,55 @@ class WorkerTest(unittest.TestCase):
         }
         self.assertNotEqual(
             cutout_key(product, region), cutout_key({**product, "etag": '"b"'}, region)
+        )
+
+    def test_frozen_inventory_must_match_worker_processing_version(self):
+        inventory = {"products": [], "fingerprint": "same", "version": "namespace"}
+        for version in (None, "old-version"):
+            with self.assertRaises(ProcessingVersionMismatch):
+                prepare_inventory(
+                    None,
+                    {"inventory": {**inventory, "processing_version": version}},
+                    {},
+                    None,
+                )
+        result = prepare_inventory(
+            None,
+            {"inventory": {**inventory, "processing_version": PIPELINE_VERSION}},
+            {},
+            None,
+        )
+        self.assertEqual(result, ([], "same", "namespace"))
+
+        quota = MagicMock()
+        with patch("discover.discover", return_value=[]):
+            prepare_inventory(
+                None,
+                {"inventory": None, "request_hash": "x"},
+                {"wavelengths": [{}]},
+                quota,
+            )
+        self.assertEqual(
+            quota.stage.call_args.args[2]["processing_version"], PIPELINE_VERSION
+        )
+
+    def test_queued_legacy_request_fails_before_discovery(self):
+        request_id, token = str(uuid4()), str(uuid4())
+        connection, ledger = MagicMock(), MagicMock()
+        connection.__enter__.return_value = connection
+        ledger.__enter__.return_value = ledger
+        connection.execute.return_value.fetchone.return_value = {"parameters": {}}
+        ledger.execute.return_value.fetchone.return_value = {"id": request_id}
+        with (
+            patch.dict(os.environ, {"DATABASE_URL": "postgresql://localhost/test"}),
+            patch("worker.connect", side_effect=[connection, ledger]),
+            patch("worker.prepare_inventory") as prepare,
+            patch("worker.finish") as finish_request,
+        ):
+            self.assertEqual(execute(request_id, token), 1)
+        prepare.assert_not_called()
+        finish_request.assert_called_once_with(
+            ledger, request_id, token, "failed", VERSION_ERROR
         )
 
 

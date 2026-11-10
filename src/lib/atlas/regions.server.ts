@@ -6,6 +6,7 @@ import { Database, query } from "#/lib/database/database.server";
 import { AtlasDataError } from "./errors";
 import {
   CachedRegion,
+  PROCESSING_VERSION,
   RegionEvidence,
   regionFootprint,
   RegionInput,
@@ -20,6 +21,12 @@ import { WORKER_LIMIT } from "./worker-pool";
 type Connection = { execute: (statement: SQL) => PromiseLike<Iterable<unknown>> };
 const Id = Schema.Struct({ id: Uuid });
 const Existing = Schema.Struct({ id: Uuid, state: Schema.String, attempts: Schema.Int });
+const Resumable = Schema.Struct({
+  ...Existing.fields,
+  processing_version: Schema.NullOr(Schema.String),
+  inventory_compatible: Schema.Boolean,
+});
+const versionError = "This request uses a different processing version. Choose Load Region to create a new request.";
 const Quota = Schema.Struct({
   now_ms: Schema.Finite,
   midnight_ms: Schema.Finite,
@@ -205,7 +212,8 @@ JOIN atlas_snapshots s ON g.snapshot_ids ? s.id::text
 WHERE g.id=r.published_generation_id AND g.request_id=r.id),'[]'::jsonb)`;
 
 const requestColumns = sql`r.id,r.region_id,r.parameters,r.state,r.counts,
-    CASE WHEN r.state='failed' THEN 'Processing failed. Try again.'
+    CASE WHEN r.state='failed' AND (r.parameters->>'processing_version' IS DISTINCT FROM ${PROCESSING_VERSION} OR r.error=${versionError}) THEN ${versionError}
+         WHEN r.state='failed' THEN 'Processing failed. Try again.'
          WHEN r.state='canceled' THEN 'Processing was canceled.'
          WHEN r.state='limited' THEN coalesce(r.error,'This request exceeded its processing limit. Select a smaller region or date range.')
          WHEN r.state='empty' AND coalesce((r.counts->>'discovered')::int,0)=0 THEN 'No observations were found for this region and period.'
@@ -396,10 +404,14 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
   const wake = yield* transaction(async (connection) => {
     const [current] = await rows(
       connection,
-      sql`SELECT id,state,attempts FROM atlas_region_requests WHERE id=${id}::uuid`,
-      Existing,
+      sql`SELECT id,state,attempts,parameters->>'processing_version' AS processing_version,
+        coalesce(inventory IS NULL OR inventory->>'processing_version'=${PROCESSING_VERSION},false) AS inventory_compatible
+        FROM atlas_region_requests WHERE id=${id}::uuid`,
+      Resumable,
     );
     if (!current) throw new AtlasDataError({ message: "This region request is not available.", status: 404 });
+    if (current.processing_version !== PROCESSING_VERSION || !current.inventory_compatible)
+      throw new AtlasDataError({ message: versionError, status: 409 });
     if (["queued", "discovering", "reading", "processing", "publishing"].includes(current.state)) {
       return wakeExisting(connection, id, client);
     }

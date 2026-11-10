@@ -20,6 +20,12 @@ On November 9, 2026, the rebuilt local Cloudflare dev container resumed the prev
 
 ## Local Setup
 
+The November 10 recovery fixes persist scientific processing version 5 on new jobs and inventories. Older or untagged jobs cannot Retry or Refresh with the current worker; choose Load Region to create a compatible request. Their cached generations remain readable. Drain older worker versions before admitting jobs for a different scientific version, including pre-fix workers before version 5. The queue does not route between mixed scientific versions. No database schema migration is required for the JSON fields. See [ADR 0050](adr/0050-versioned-region-jobs.md).
+
+If an active request has received no updates for two minutes, Analysis offers Retry with a stalled-job explanation. Queued requests retain their 30-second Retry threshold. The API still requires an eligible queue state or expired lease and enforces quotas; offering Retry does not revoke a healthy lease.
+
+Historical snapshot links now load the complete generation containing that snapshot instead of adding it to the current timeline. Exact IDs select the dot; a refresh cannot add a second indistinguishable dot for the same date. See [ADR 0051](adr/0051-generation-scoped-timelines.md).
+
 The fixed-field CLI, its configuration, moving-object processor, and legacy observation/comparison routes are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). The GitHub Actions image-generation workflow is removed locally and was disabled remotely on November 9, 2026. Retained historical database rows and bucket objects are not deleted.
 
 ```sh
