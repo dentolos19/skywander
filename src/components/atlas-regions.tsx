@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
@@ -7,6 +7,9 @@ import { AtlasPanel } from "#/components/atlas-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { getJson } from "#/lib/atlas/client";
+import { AtlasDataError } from "#/lib/atlas/errors";
+import type { AtlasObject } from "#/lib/atlas/objects";
+import { estimateText, parseCoordinates, regionFromView } from "#/lib/atlas/region-guide";
 import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
@@ -23,6 +26,11 @@ export const stages: Record<RegionRequest["state"], string> = {
   canceled: "Canceled",
 };
 const statusMessage = "Region information is temporarily unavailable. Please try again.";
+const RegionEstimate = Schema.Struct({
+  cached: Schema.Boolean,
+  photos: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+const estimateUnavailable = "Photo count unavailable. You can still load this region.";
 
 export function regionRequestError(data: unknown) {
   const error = Schema.decodeUnknownOption(
@@ -68,6 +76,8 @@ export function AtlasRegions({
   watchVersion,
   directory,
   onPreview,
+  getView,
+  resolveName,
   onSelectMap,
   onCancelSelect,
   onOpen,
@@ -83,6 +93,8 @@ export function AtlasRegions({
   watchVersion: number;
   directory: ReturnType<typeof useAtlasRegionDirectory>;
   onPreview: (center: [number, number], size: number) => void;
+  getView: () => { center: [number, number]; fov: number } | null;
+  resolveName: (name: string) => Effect.Effect<AtlasObject, AtlasDataError>;
   onSelectMap: () => void;
   onCancelSelect: () => void;
   onOpen: (value: RegionRequest | CachedRegion) => void;
@@ -100,6 +112,10 @@ export function AtlasRegions({
   const [message, setMessage] = useState("");
   const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [viewMessage, setViewMessage] = useState("");
+  const [findMessage, setFindMessage] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [estimate, setEstimate] = useState("");
   const [refreshIndex, setRefreshIndex] = useState(0);
   const callback = useRef(onUpdate);
   callback.current = onUpdate;
@@ -193,6 +209,92 @@ export function AtlasRegions({
       clearTimeout(timer);
     };
   }, [requestId, refreshIndex]);
+
+  useEffect(() => {
+    const input = Schema.decodeUnknownOption(RegionInput)({
+      ra: ra === "" ? Number.NaN : Number(ra),
+      dec: dec === "" ? Number.NaN : Number(dec),
+      size_deg: width === "" ? Number.NaN : Number(width),
+      start_date: start,
+      end_date: end,
+      freq,
+    });
+    if (Option.isNone(input)) {
+      setEstimate("");
+      return;
+    }
+    const controller = new AbortController();
+    const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
+    const timer = setTimeout(() => {
+      setEstimate("Counting public photos. This can take up to 30 seconds…");
+      fetch(`/api/sky/region-estimate?${params}`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(estimateUnavailable);
+          return Schema.decodeUnknownSync(RegionEstimate)(await response.json());
+        })
+        .then(
+          (value) =>
+            setEstimate(
+              value.cached || value.photos === null
+                ? "Already loaded. It opens right away."
+                : estimateText(value.photos),
+            ),
+          () => {
+            if (!controller.signal.aborted) setEstimate(estimateUnavailable);
+          },
+        );
+    }, 500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [ra, dec, width, start, end, freq]);
+
+  const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
+    setViewMessage("");
+    setRa(String(Number(nextRa.toFixed(6))));
+    setDec(String(Number(nextDec.toFixed(6))));
+    if (Number.isFinite(nextWidth) && nextWidth >= 0.05 && nextWidth <= 1) onPreview([nextRa, nextDec], nextWidth);
+  };
+  const fillFromView = () => {
+    const view = getView();
+    if (!view) return;
+    const region = regionFromView(view.center, view.fov);
+    if (!region.ok) {
+      setViewMessage(region.message);
+      return;
+    }
+    setViewMessage("");
+    setWidth(String(region.width));
+    place(region.ra, region.dec, region.width);
+  };
+  const find = (text: string) => {
+    const coordinates = parseCoordinates(text);
+    if (Option.isSome(coordinates)) {
+      setFindMessage("");
+      place(coordinates.value.ra, coordinates.value.dec);
+      return;
+    }
+    setFinding(true);
+    setFindMessage("Looking up name…");
+    Effect.runPromise(resolveName(text))
+      .then(
+        (found) => {
+          if (!mounted.current) return;
+          setFindMessage(`Centered on ${found.name}.`);
+          place(found.ra, found.dec);
+        },
+        (error: unknown) => {
+          if (mounted.current)
+            setFindMessage(error instanceof AtlasDataError ? error.message : "That name could not be found.");
+        },
+      )
+      .finally(() => {
+        if (mounted.current) setFinding(false);
+      });
+  };
 
   const preview = () => {
     const nextRa = Number(ra),
@@ -301,6 +403,12 @@ export function AtlasRegions({
             busy={busy}
             cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
             canceling={directory.canceling}
+            estimate={estimate}
+            finding={finding}
+            findMessage={findMessage}
+            onFind={find}
+            onUseView={fillFromView}
+            viewMessage={viewMessage}
             fields={{ ra, dec, width, start, end, freq, setRa, setDec, setWidth, setStart, setEnd, setFreq, preview }}
             job={job}
             message={message}

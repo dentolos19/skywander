@@ -4,6 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { Database, query } from "#/lib/database/database.server";
 
 import { AtlasDataError } from "./errors";
+import { countRegionPhotos } from "./photo-count.server";
 import {
   CachedRegion,
   RegionEvidence,
@@ -443,4 +444,38 @@ export const cancelRegion = Effect.fn("cancelRegion")(function* (request: Reques
     }
   });
   return Response.json(yield* getRegionRequest(id), { status: 200, headers });
+});
+
+const searchNumber = (params: URLSearchParams, key: string) => {
+  const value = params.get(key)?.trim();
+  return value ? Number(value) : Number.NaN;
+};
+
+export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URLSearchParams) {
+  const input = yield* Schema.decodeUnknownEffect(RegionInput)({
+    ra: searchNumber(params, "ra"),
+    dec: searchNumber(params, "dec"),
+    size_deg: searchNumber(params, "size_deg"),
+    start_date: params.get("start_date"),
+    end_date: params.get("end_date"),
+    freq: params.get("freq"),
+  }).pipe(
+    Effect.mapError(
+      () =>
+        new AtlasDataError({
+          message: "Enter valid coordinates, a width from 0.05° to 1°, and at most 31 UTC days.",
+          status: 400,
+        }),
+    ),
+  );
+  const requestHash = yield* Effect.promise(() => digest(regionRequestKey(input)));
+  const [ready] = yield* query(
+    sql`SELECT id FROM atlas_region_requests WHERE request_hash=${requestHash} AND state='ready'`,
+    Id,
+  );
+  if (ready) return { cached: true as const, photos: null };
+  const photos = yield* countRegionPhotos(regionParameters(input)).pipe(
+    Effect.mapError(() => new AtlasDataError({ message: "Photo count unavailable.", status: 503 })),
+  );
+  return { cached: false as const, photos };
 });

@@ -1,6 +1,8 @@
 # 0050: Show a Photo Count and Measured Time Range Before Loading a Region
 
-Status: Accepted. Not yet implemented.
+Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
+
+November 10, 2026 correction: the IRSA call is bounded to 30 seconds, not 15, because measured count queries took 4–24 seconds.
 Date: 2026-11-10
 Supersedes: The "no finish-time estimates" clause in [the on-demand plan](../on-demand-spherex-plan.md) visitor flow, step 3. Counts during processing remain as specified. Builds on [ADR 0035](0035-on-demand-spherex-regions.md) and [ADR 0047](0047-region-work-budgets.md).
 

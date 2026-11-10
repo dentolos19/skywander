@@ -994,6 +994,15 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             watchVersion={watchVersion}
             directory={regionDirectory}
             onPreview={previewRegion}
+            getView={() => {
+              const view = map.current;
+              return view ? { center: view.getRaDec() as [number, number], fov: view.getFov()[0] } : null;
+            }}
+            resolveName={(name) =>
+              library.current
+                ? resolveObject(library.current, name)
+                : Effect.fail(new AtlasDataError({ message: "The map is still loading.", status: 503 }))
+            }
             onSelectMap={() => {
               clearObject();
               selecting.current = true;
