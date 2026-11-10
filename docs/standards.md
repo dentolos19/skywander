@@ -4,7 +4,7 @@
 
 The November 9 [on-demand plan](on-demand-spherex-plan.md) is implemented locally; production rollout remains pending. Scientific request identities must include geometry, absolute dates, wavelength, collection, pixel scale, and processing rules; inventories retain exact source revisions. Region-scoped publication must preserve immutable IDs and last-good generations, and a stale lease must never publish over a current worker. The user selected Cloudflare Containers for the Python worker; see [ADR 0038](adr/0038-cloudflare-region-worker.md).
 
-Keep anonymous NASA S3 reads separate from authenticated private `atlas` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
+Keep anonymous NASA S3 reads separate from authenticated private `main` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
 
 Work budgets permit at most 1,000 distinct sources, 8 GiB read, and 2 GiB uploaded per request across retries, with 30 minutes per attempt and three claims. A limited request may retry against the current remaining allowance without resetting its inventory or accounting; explicit Refresh rediscovers and resets that allowance. Keep production rolling quotas and the five-container cap separate. See [ADR 0047](adr/0047-region-work-budgets.md).
 
@@ -26,7 +26,7 @@ Keep TLS verification enabled for upstream access. Python combines system trust 
 
 ## Resumable generation contract
 
-The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs without deleting stored data. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
+The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs; [ADR 0053](adr/0053-retire-legacy-catalog.md) prepares cleanup of their unused catalog tables. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
 
 ## Python (src-worker/)
 
@@ -48,14 +48,14 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 
 - Use `Atlas`/`atlas` for feature identifiers, components, internal modules, CSS classes, comments, and diagnostics. Frontend modules live in `src/lib/atlas/`.
 - Keep `/api/sky/` for current on-demand routes and retain historical table names, migrations, and ADR names. Standard HiPS names include `Allsky.png` and `moc_sky_fraction`.
-- Temporary work and source cache files live under `.tmp/`. The fixed-field CLI, observation routes, and weekly-comparison routes are retired; historical database rows and object keys are not deleted.
+- Temporary work and source cache files live under `.tmp/`. The fixed-field CLI, observation routes, and weekly-comparison routes are retired; obsolete historical database rows and object keys are cleanup targets, while committed on-demand generations must remain available.
 
 ## Catalog Contract
 
 - Camera URLs accept `fov` values from 0.01° through 360° and `projection=AIT|SIN`, capped to the projection maximum. Preserve legacy `labels=objects`/`labels=other` mappings.
-- Region/request and generation records govern snapshot visibility. The scoped map catalog requires a request, and metadata/tile routes expose only snapshots belonging to a committed on-demand generation. Historical preprocessed products remain stored but are not served through the app.
+- Region/request and generation records govern snapshot visibility. The scoped map catalog requires a request, and metadata/tile routes expose only snapshots belonging to a committed on-demand generation. Historical preprocessed products are not served through the app.
 - A catalog contains one generation's complete timeline: current by default, or a generation containing the explicitly requested snapshot, preferring current and then newest matching historical. Match the selected snapshot ID before any timestamp fallback. Never combine historical and current inventories into duplicate date dots. See [ADR 0051](adr/0051-generation-scoped-timelines.md).
-- Store on-demand assets under version-rooted keys in private `atlas`. Upload all required assets before committing publication; never expose private object keys or credentials to the browser.
+- Store on-demand assets under version-rooted keys in private `main`. Upload all required assets before committing publication; never expose private object keys or credentials to the browser. Copy and verify existing committed on-demand assets at unchanged keys before removing `atlas`; see [ADR 0052](adr/0052-private-main-bucket.md).
 - Keep cumulative latest-valid snapshots, per-pixel observation times, and transparent missing areas. Do not fabricate coverage or detections. Known-object labels are reference information, not SPHEREx detections.
 - Python publication uses a direct Postgres session, advisory locks, idle heartbeats, and lease fencing. Failure or cancellation must not publish partial or stale work.
 

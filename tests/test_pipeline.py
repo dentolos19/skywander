@@ -37,6 +37,7 @@ from publish import (
     download_reference,
     retry_storage,
     upload_file,
+    upload_tile,
 )
 from region_budget import WorkLimit
 from wavelength import spectral_wcs, wavelength_at_position
@@ -347,24 +348,27 @@ class PipelineTests(PipelineCase):
                 client, "aligned.fits", self.directory / "reference.fits"
             )
 
-    def test_storage_bucket_routing_and_missing_references(self):
+    def test_main_bucket_reads_writes_and_missing_references(self):
         path = self.directory / "source.fits"
         path.write_bytes(b"fits")
-        for key, bucket in [
-            ("version/source.fits", "atlas"),
-            ("sky/date/source.fits", "main"),
-        ]:
+        for key in ["version/source.fits", "sky/date/source.fits"]:
             client = MagicMock()
             upload_file(client, path, key)
-            self.assertEqual(client.put_object.call_args.kwargs["Bucket"], bucket)
+            self.assertEqual(client.put_object.call_args.kwargs["Bucket"], "main")
             self.assertEqual(client.put_object.call_args.kwargs["Key"], key)
             body = MagicMock()
             body.iter_chunks.return_value = [b"reference"]
             client.get_object.return_value = {"Body": body}
             download_reference(client, key, path)
-            client.get_object.assert_called_once_with(Bucket=bucket, Key=key)
+            client.get_object.assert_called_once_with(Bucket="main", Key=key)
             self.assertEqual(path.read_bytes(), b"reference")
             body.close.assert_called_once()
+
+        client = MagicMock()
+        client.head_object.return_value = {"ContentLength": path.stat().st_size}
+        tile_key = upload_tile(client, path, "version")
+        client.head_object.assert_called_once_with(Bucket="main", Key=tile_key)
+        client.put_object.assert_not_called()
 
         missing = ClientError(
             {
@@ -378,9 +382,9 @@ class PipelineTests(PipelineCase):
         key = "version/fragment.fits"
         with self.assertRaises(ClientError):
             download_reference(client, key, path)
-        client.get_object.assert_called_once_with(Bucket="atlas", Key=key)
+        client.get_object.assert_called_once_with(Bucket="main", Key=key)
 
-    def test_atlas_storage_errors_do_not_fall_back(self):
+    def test_storage_errors_do_not_fall_back(self):
         path = self.directory / "reference.fits"
         for status, attempts in [(403, 1), (500, 3)]:
             with self.subTest(status=status), patch("publish.time.sleep"):
@@ -397,7 +401,7 @@ class PipelineTests(PipelineCase):
                     download_reference(client, "version/fragment.fits", path)
                 self.assertEqual(
                     client.get_object.call_args_list,
-                    [call(Bucket="atlas", Key="version/fragment.fits")] * attempts,
+                    [call(Bucket="main", Key="version/fragment.fits")] * attempts,
                 )
 
 

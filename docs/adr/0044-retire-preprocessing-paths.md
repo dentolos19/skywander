@@ -1,6 +1,6 @@
 # 0044: Retire the Fixed Preprocessing Paths
 
-Status: Accepted. Implemented locally; production rollout pending.
+Status: Accepted for retired paths. Retention of obsolete fixed-field tables is superseded by [0053](0053-retire-legacy-catalog.md); production rollout remains pending.
 Date: 2026-11-09
 Supersedes: Retained manual fixed-field generation and legacy observation/comparison APIs in [0007](0007-automated-sky-catalog.md), [0035](0035-on-demand-spherex-regions.md), [0037](0037-remove-actions-image-pipeline.md), and [0041](0041-retire-preprocessed-viewer.md). Shared scientific processing and immutable on-demand generations remain.
 

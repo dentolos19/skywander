@@ -211,6 +211,74 @@ class DatabaseIntegration(unittest.TestCase):
                 1,
             )
 
+    def test_preprocessing_cleanup_preserves_on_demand_data(self):
+        root = Path(__file__).resolve().parents[1]
+        active = (
+            "atlas_regions",
+            "atlas_region_requests",
+            "atlas_region_generations",
+            "atlas_sources",
+            "atlas_snapshots",
+        )
+        retired = (
+            "atlas_observations",
+            "atlas_frame_retries",
+            "atlas_discovery_windows",
+            "atlas_refreshes",
+            "atlas_mosaics",
+            "atlas_comparisons",
+            "atlas_bookmarks",
+        )
+        cleanup = (
+            root / "migrations/20261110154457_retire_preprocessing_tables/migration.sql"
+        )
+        with (
+            connect(self.url) as connection,
+            connection.transaction(force_rollback=True),
+        ):
+            schema = f"cleanup_test_{uuid4().hex}"
+            connection.execute(
+                sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema))
+            )
+            connection.execute(
+                sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema))
+            )
+            for migration in sorted((root / "migrations").glob("*/migration.sql")):
+                if migration == cleanup:
+                    break
+                connection.execute(migration.read_text())
+            connection.execute("""
+                INSERT INTO atlas_regions (id,geometry_hash,geometry)
+                VALUES ('00000000-0000-4000-8000-000000000001','region','{}');
+                INSERT INTO atlas_region_requests (id,region_id,request_hash,parameters,state,published_generation_id)
+                VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001',
+                    'request','{}','ready','00000000-0000-4000-8000-000000000003');
+                INSERT INTO atlas_region_generations (id,request_id,snapshot_ids,inventory_fingerprint)
+                VALUES ('00000000-0000-4000-8000-000000000003','00000000-0000-4000-8000-000000000002',
+                    '["00000000-0000-4000-8000-000000000004"]','fingerprint');
+                INSERT INTO atlas_snapshots (id,atlas_version,freq,cutoff_at,object_prefix,metadata)
+                VALUES ('00000000-0000-4000-8000-000000000004','version','0.910um',now(),'version/snapshot','{}');
+                INSERT INTO atlas_sources (id,atlas_version,source_id,processing_version,observed_at,metadata)
+                VALUES ('00000000-0000-4000-8000-000000000005','version','source','revision',now(),'{}');
+            """)
+
+            def rows(table):
+                return connection.execute(
+                    sql.SQL("SELECT to_jsonb(t) AS row FROM {} t ORDER BY id").format(
+                        sql.Identifier(table)
+                    )
+                ).fetchall()
+
+            before = {table: rows(table) for table in active}
+            connection.execute(cleanup.read_text())
+            self.assertEqual({table: rows(table) for table in active}, before)
+            for table in retired:
+                self.assertIsNone(
+                    connection.execute(
+                        "SELECT to_regclass(%s) AS name", (table,)
+                    ).fetchone()["name"]
+                )
+
     def test_idle_session_and_lock_lifetime(self):
         with connect(self.url) as idle:
             idle.execute("SET idle_session_timeout = '500ms'")

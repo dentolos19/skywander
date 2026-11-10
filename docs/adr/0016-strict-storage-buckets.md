@@ -1,6 +1,6 @@
 # 0016: Use one storage bucket per product type
 
-Status: Accepted
+Status: Bucket routing is superseded by [ADR 0052](0052-private-main-bucket.md); the no-fallback policy remains.
 The key prefix is superseded by [ADR 0017](0017-root-atlas-keys.md).
 Date: 2026-10-17
 Supersedes: The legacy atlas read fallback in [0013](0013-dedicated-atlas-bucket.md). Dedicated bucket routing remains.

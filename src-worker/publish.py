@@ -83,7 +83,7 @@ def upload_file(client, path, key):
         charge("output_bytes", path.stat().st_size)
         with open(path, "rb") as file:
             client.put_object(
-                Bucket="main" if key.startswith("sky/") else "atlas",
+                Bucket="main",
                 Key=key,
                 Body=file,
                 ContentType=CONTENT_TYPES[path.suffix],
@@ -97,7 +97,7 @@ def upload_tile(client, path, version):
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     key = f"{version}/tiles/{digest}.png"
     try:
-        response = retry_storage(lambda: client.head_object(Bucket="atlas", Key=key))
+        response = retry_storage(lambda: client.head_object(Bucket="main", Key=key))
         if response["ContentLength"] != path.stat().st_size:
             raise ValueError("Shared tile size mismatch")
     except ClientError as error:
@@ -109,8 +109,7 @@ def upload_tile(client, path, version):
 
 def download_reference(client, key, path):
     def download():
-        bucket = "main" if key.startswith("sky/") else "atlas"
-        response = client.get_object(Bucket=bucket, Key=key)
+        response = client.get_object(Bucket="main", Key=key)
         with closing(response["Body"]) as body, path.open("wb") as file:
             total = 0
             for chunk in body.iter_chunks(1 << 20):

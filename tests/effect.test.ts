@@ -26,7 +26,7 @@ afterEach(() => {
 
 test("effects are lazy and interrupted database queries close their connection", async () => {
   execute.mockImplementationOnce(() => new Promise(() => {}));
-  const program = query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String })).pipe(
+  const program = query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String })).pipe(
     Effect.provide(database),
   );
   expect(execute).not.toHaveBeenCalled();
@@ -46,7 +46,7 @@ test("a failed region catalog query closes its connection", async () => {
 
 test("malformed database rows fail validation after the connection closes", async () => {
   execute.mockResolvedValueOnce([{ id: 123 }]);
-  const error = await run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))).catch(
+  const error = await run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String }))).catch(
     (error) => error,
   );
   expect(error).toBeInstanceOf(AtlasDataError);
@@ -58,7 +58,7 @@ test("connection cleanup failures still fail the request", async () => {
   execute.mockResolvedValueOnce([]);
   end.mockRejectedValueOnce(new Error("private connection details"));
   await expect(
-    run(query(sql`SELECT id FROM atlas_observations`, Schema.Struct({ id: Schema.String }))),
+    run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String }))),
   ).rejects.toThrow("temporarily unavailable");
 });
 

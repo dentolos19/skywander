@@ -2,9 +2,9 @@
 
 ## On-Demand Processing
 
-The atlas processes SPHEREx data only for region requests submitted in SPHEREx Analysis. A Cloudflare Container runs the Python worker; Postgres stores durable requests, inventories, leases, and completed generations. NASA's public S3 holds the upstream FITS files; the existing private Neon S3-compatible `atlas` bucket stores source cutouts and processed products. The [implementation plan](../docs/on-demand-spherex-plan.md) and [specifications](../docs/specs.md#on-demand-spherex-regions) define the user-facing flow and HTTP contracts.
+The atlas processes SPHEREx data only for region requests submitted in SPHEREx Analysis. A Cloudflare Container runs the Python worker; Postgres stores durable requests, inventories, leases, and completed generations. NASA's public S3 holds the upstream FITS files; the existing private Neon S3-compatible `main` bucket stores source cutouts and processed products. The [implementation plan](../docs/on-demand-spherex-plan.md) and [specifications](../docs/specs.md#on-demand-spherex-regions) define the user-facing flow and HTTP contracts.
 
-The GitHub Actions image-generation workflow was disabled on November 9, 2026, and its local file was removed. The old fixed-field processing entry points and preprocessed-image APIs are retired. The deployment workflow remains. Existing database rows, migration history, and bucket objects have not been deleted, but the app no longer serves legacy preprocessed images. See [ADR 0037](../docs/adr/0037-remove-actions-image-pipeline.md) and [ADR 0044](../docs/adr/0044-retire-preprocessing-paths.md).
+The GitHub Actions image-generation workflow was disabled on November 9, 2026, and its local file was removed. The old fixed-field processing entry points and preprocessed-image APIs are retired. The deployment workflow remains. A prepared migration removes seven obsolete tables, while historical migrations remain; obsolete preprocessing rows and objects are cleanup targets during cutover. See [ADR 0037](../docs/adr/0037-remove-actions-image-pipeline.md) and [ADR 0053](../docs/adr/0053-retire-legacy-catalog.md).
 
 The on-demand implementation is local and has not been pushed or deployed.
 
@@ -28,7 +28,7 @@ After supervision stops, Analysis offers Retry for active jobs with no updates f
 
 Copy `.env.template` to `.env` for local Postgres and S3Mock settings. `just` uses `.env` by default and `.env.<environment>` when an environment is selected. The current development `.env` points to local Postgres on port 5433; the separate `.env.production` points to Neon. Before processing or migrating, confirm the selected environment because the worker writes to its configured database and bucket.
 
-`just migrate` applies the schema migrations, including `20261109102048_on_demand_regions` and `20261109120257_canceled_region_jobs`. `just worker` drains queued requests and exits; `just worker-once` processes at most one. Both start Compose without automatically stopping it; use `just decompose` afterward. These are worker operations, not a fixed-field generation command.
+`just migrate` applies pending schema migrations, including `20261109102048_on_demand_regions`, `20261109120257_canceled_region_jobs`, and the destructive `20261110154457_retire_preprocessing_tables`. Coordinate the last migration with deployment if the database still serves the older application. `just worker` drains queued requests and exits; `just worker-once` processes at most one. Both start Compose without automatically stopping it; use `just decompose` afterward. These are worker operations, not a fixed-field generation command.
 
 `src-worker/Dockerfile` starts `src-worker/worker.py --serve` on private port 8080. A fixed pool of up to five Durable Objects wakes containers with `POST /wake` and checks `GET /health`; these endpoints are not visitor APIs. Each container processes one request at a time and claims work from the existing Postgres queue. A sixth request waits for capacity. An idle container stops immediately; the SDK's two-minute inactivity timeout remains a fallback. A healthy request leased by another worker does not keep the idle container awake. A bounded alarm may wake a stopped slot when an unexpired lease becomes recoverable. Supervisors continue checking while work remains, without a fixed queue-lifetime cutoff. They stop retrying after three consecutive startup or health failures; explicit retry may be needed then. Failed wake RPCs try unused slots, still capped at five identities. See [ADR 0049](../docs/adr/0049-active-worker-supervision.md). The existing five Worker database/storage secrets are forwarded to each container. The pool is implemented locally and has not been rolled out. See [ADR 0038](../docs/adr/0038-cloudflare-region-worker.md) and [ADR 0046](../docs/adr/0046-bounded-worker-pool.md).
 
@@ -48,7 +48,7 @@ Python and TypeScript share the scientific identity version in `src-worker/proce
 
 ## Source Cache
 
-Completed source cutouts and SHA-256 hashes may be reused from `.tmp/atlas-cache/` in the processing environment. Cache identity includes upstream revision/ETag, field geometry, wavelength-independent inputs, and processing version. Validate size and digest on hits; corrupt and incomplete entries are replaced. A filesystem lock protects access and least-recently-used eviction, with a 2 GiB cap. Container-local storage is disposable; durable source and processed assets live in the private `atlas` bucket.
+Completed source cutouts and SHA-256 hashes may be reused from `.tmp/atlas-cache/` in the processing environment. Cache identity includes upstream revision/ETag, field geometry, wavelength-independent inputs, and processing version. Validate size and digest on hits; corrupt and incomplete entries are replaced. A filesystem lock protects access and least-recently-used eviction, with a 2 GiB cap. Container-local storage is disposable; durable source and processed assets live in the private `main` bucket.
 
 Remote FITS sections use a separate ETag-keyed in-memory block cache: 1 MiB per block, up to four blocks per source and four retained sources, for at most 16 MiB of cached blocks per container. This bound does not include FITS arrays or other worker memory and does not replace the per-request input budget.
 
@@ -76,7 +76,7 @@ A snapshot is a cumulative map, not a single exposure. Each valid pixel records 
 
 The public region directory and request APIs are described in [Shared URLs and Interfaces](../docs/specs.md#shared-urls-and-interfaces). `GET /api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` requires a request and returns one committed generation's full timeline: current by default, or containing the requested snapshot, preferring the current generation and then the newest matching historical generation. It never mixes refreshed and historical snapshots for the same date. See [ADR 0051](../docs/adr/0051-generation-scoped-timelines.md). `/api/sky/snapshots/<uuid>` and `/api/sky/tiles/<uuid>/<resource>` serve committed on-demand products.
 
-The previous fixed-observation, weekly-comparison, and HiPS comparison routes are retired. Legacy rows and objects remain stored but are not accessible through those removed endpoints or through the current snapshot/tile routes. Root-page legacy frame-pair parameters are ignored.
+The previous fixed-observation, weekly-comparison, and HiPS comparison routes are retired. Legacy rows and objects are cleanup targets and are not accessible through those removed endpoints or through the current snapshot/tile routes. Root-page legacy frame-pair parameters are ignored.
 
 ## Local Development And Checks
 
@@ -98,7 +98,7 @@ This heading is retained for historical links. Fixed-field generation and automa
 
 ## Moving-Object Regions
 
-This heading is retained for historical links. Fixed moving-object region processing, JPL prediction generation, and the individual-observation frontend have been retired. Previously stored rows and objects have not been deleted. [ADR 0022](../docs/adr/0022-moving-object-regions.md) records the earlier design.
+This heading is retained for historical links. Fixed moving-object region processing, JPL prediction generation, and the individual-observation frontend have been retired. Obsolete rows and objects are cleanup targets. [ADR 0022](../docs/adr/0022-moving-object-regions.md) records the earlier design.
 
 ## Automation And Rollout
 

@@ -5,13 +5,13 @@
 **Status**: Implemented locally on November 9, 2026; production deployment remains pending. See the [research and implementation plan](on-demand-spherex-plan.md), [ADR 0035](adr/0035-on-demand-spherex-regions.md), the workflow-removal decision in [ADR 0037](adr/0037-remove-actions-image-pipeline.md), and the worker runtime in [ADR 0038](adr/0038-cloudflare-region-worker.md).
 
 - The Analysis panel selects a square TAN region by sky click/tap or Enter at map center, with editable coordinates, angular width, dates, and wavelength. Escape cancels selection. Default width is 0.3° and the initial date range is July 23, 2026, inclusive in UTC.
-- Discover matching observations from the fixed union of `spherex_qr3` and `spherex_qr3_deep` using IRSA SIA2, read anonymous FITS sections from NASA S3, and reuse Python calibration, quality masks, reprojection, and HiPS publication. Deduplicate the same FITS object and processing revision across collections. The request's `collection` field denotes the QR3 release family; its identity includes both queried collections. Cached products use the private Neon S3-compatible `atlas` bucket; uncached work can take minutes.
+- Discover matching observations from the fixed union of `spherex_qr3` and `spherex_qr3_deep` using IRSA SIA2, read anonymous FITS sections from NASA S3, and reuse Python calibration, quality masks, reprojection, and HiPS publication. Deduplicate the same FITS object and processing revision across collections. The request's `collection` field denotes the QR3 release family; its identity includes both queried collections. Cached products use the private Neon S3-compatible `main` bucket; uncached work can take minutes. See [ADR 0052](adr/0052-private-main-bucket.md).
 - Requests allow widths from 0.05° to 1°, up to 31 inclusive UTC days, and `0.910um` or `0.931um` on a 6.2-arcsecond grid. Discovery is limited to 1,000 unique source revisions across the union; individual collection responses also enforce a conservative row limit. Per-request input and output budgets are 8 GiB and 2 GiB, respectively. An attempt is limited to 1,800 seconds, and a request can be claimed up to three times before explicit refresh. These are cumulative transfer bounds, not in-memory allocations. See [ADR 0047](adr/0047-region-work-budgets.md).
 - The application reuses exact requests and records durable queue state. A fixed pool of up to five Durable Object-supervised Cloudflare Containers handles independent regions concurrently, one request at a time per container. Additional requests wait in Postgres until a slot is available. Inventory ETags, atomic `SKIP LOCKED` claims, lease fencing, and committed generation membership protect publication. Retry retains the frozen inventory and budgets; explicit refresh rediscovers while preserving the last good generation. Show distinct queued, discovering, reading, processing, publishing, ready, empty, failed, limited, and canceled states, identifying the source, input, output, or time limit when it is reached. See [ADR 0046](adr/0046-bounded-worker-pool.md).
 - In SPHEREx Analysis, Regions sits beside Analysis and lists shared active requests, committed nonempty cached generations, and the most recently updated failed/limited/canceled requests without an account. The failed/canceled section is capped at 100. Show each active stage and available counts; selecting a request opens its progress, and selecting a cached entry opens its snapshots and timeline. Refresh the directory while analysis mode is mounted, including while its panel is closed. Layers → Cached Regions toggles highlighted published footprints. Actual valid-pixel coverage may be smaller. See [ADR 0040](adr/0040-public-region-directory.md) and [ADR 0042](adr/0042-public-region-cancellation.md).
 - Same-origin anonymous cancellation is available for an active shared job in Regions and the selected Analysis panel. Atomically mark it `canceled` and revoke its lease; repeated cancellation or cancellation after a terminal transition leaves the current result unchanged. Preserve its inventory, counts, attempt count, and last good generation. Retry eligible failed, canceled, or limited work with the same frozen inventory and remaining budgets, subject to the three-attempt cap. Analysis also offers Refresh for limited work to explicitly rediscover and reset its per-request allowance. Retrying under an unchanged exhausted budget can reach that limit again. The worker parent notices lease revocation on its roughly 15-second polling cycle, with database delay and up to five seconds for termination before a forced stop.
 - In production, same-origin mutations are limited to 10 new attempts globally per 24 hours and three per client per hour. Wake-only retries are separately limited to 20 globally per 24 hours and five per client per hour. A quota response includes `retry_at` and `Retry-After`; display its reset time in the visitor's local time. The per-client identifier is a day-scoped digest, and old quota entries are pruned on mutations. The trusted server build's `import.meta.env.DEV` disables only these rolling attempt and wake quotas in development. Source, byte, time, and per-request attempt limits remain enforced in both modes. See [ADR 0043](adr/0043-region-quota-scope-and-reset.md).
-- The GitHub Actions image-generation workflow and automatic continuation are removed from this checkout, and the hosted generation workflow was disabled on November 9, 2026. Stored historical rows and objects remain, while the fixed operator CLI and legacy asset routes are retired by [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+- The GitHub Actions image-generation workflow and automatic continuation are removed from this checkout, and the hosted generation workflow was disabled on November 9, 2026. The fixed operator CLI and legacy asset routes were retired by [ADR 0044](adr/0044-retire-preprocessing-paths.md); obsolete tables and stored preprocessing objects are cleanup targets under [ADR 0053](adr/0053-retire-legacy-catalog.md).
 
 Acceptance requires a real request and cache hit, two same-day regions without catalog collisions, at most five concurrent jobs with a sixth queued and subsequently claimed, truthful empty/error/limit states, wrap/pole/projection and accessible selection, preserved on-demand links, quotas and private asset boundaries, and recovery from cancellation, retries, stale leases, and publication failure. Cancellation cannot publish stale work or erase a last good generation. Development may skip rolling quotas only through the trusted server runtime while per-job bounds remain active. The [plan](on-demand-spherex-plan.md#focused-acceptance-checks) defines the focused checks and affected files.
 
@@ -21,7 +21,7 @@ Analysis offers Retry for active jobs with no status updates for at least 120 se
 
 The fixed-cell ingestion, moving-object workload, weekly comparisons, and automatic catch-up described by ADRs [0031](adr/0031-resumable-discovery.md)–[0034](adr/0034-bounded-atlas-cells.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and legacy endpoints. The current on-demand worker instead resumes an individual request from its frozen inventory, cumulative budgets, and committed assessments; it retains WCS, quality, calibrated source processing, and immutable snapshot publication.
 
-Historical database rows, object-storage data, migrations, and ADRs remain preserved. Their presence does not make old products available through the current app.
+Historical migrations and ADRs remain preserved. A prepared migration removes seven preprocessing-only tables and their rows; obsolete source/snapshot rows and objects require separate scoped cleanup during cutover. Existing committed on-demand generations and their assets must remain available.
 
 ## Goal and scope
 
@@ -86,7 +86,7 @@ Implement region-scoped cumulative snapshots from [ADR 0035](adr/0035-on-demand-
 
 For each assessed day, apply accepted source fragments in exact observation-time order, replacing a pixel only with a newer valid source. Preserve earlier valid pixels in later holes and retain per-pixel UTC observation time in `aligned.fits`. Missing pixels remain transparent, and no cutoff includes a future source. Snapshot-specific residual registration and motion detection are not claimed.
 
-Store immutable snapshots and source evidence in `atlas_snapshots`, with assets in private bucket `atlas` under `<atlas-version>/snapshots/<snapshot-id>/` and content-addressed PNG tiles. Upload assets before committing their rows. A new request generation becomes visible only after a lease-fenced commit; failures, cancellation, and empty refreshes retain the last good generation. Metadata and tile routes require membership in a committed on-demand generation, including for historical revisions of an on-demand request. Legacy preprocessed snapshots are retained in storage but not served by the app.
+Store immutable snapshots and source evidence in `atlas_snapshots`, with assets in private bucket `main` under `<atlas-version>/snapshots/<snapshot-id>/` and content-addressed PNG tiles. Upload assets before committing their rows. A new request generation becomes visible only after a lease-fenced commit; failures, cancellation, and empty refreshes retain the last good generation. Metadata and tile routes require membership in a committed on-demand generation, including for historical revisions of an on-demand request. Legacy preprocessed snapshots are not served by the app and are cleanup targets.
 
 ## Shared URLs and interfaces
 
@@ -104,7 +104,7 @@ Historical shared links retain their complete generation's available dates. The 
 | `/api/sky/snapshots/<snapshot-id>` | Returns metadata and app-owned layer URL for a snapshot in a committed on-demand generation. |
 | `/api/sky/tiles/<snapshot-id>/<resource>` | Streams validated, authorized immutable on-demand snapshot assets from private storage. |
 
-The old groups, observations, manifest, individual-frame, weekly-map, and comparison-HiPS endpoints are retired. Existing historical database rows and bucket objects are not deleted, but their former app URLs no longer serve imagery. Object details and markers remain temporary UI state.
+The old groups, observations, manifest, individual-frame, weekly-map, and comparison-HiPS endpoints are retired. Their old app URLs no longer serve imagery. Object details and markers remain temporary UI state.
 
 ## Data pipeline
 
@@ -112,7 +112,7 @@ The old groups, observations, manifest, individual-frame, weekly-map, and compar
 Viewer request → durable Postgres queue → Cloudflare Container Python worker
     → IRSA SIA2 general + deep discovery → anonymous public S3 FITS sections
     → native spectral/quality masks → bounded TAN reprojection
-    → latest-valid daily snapshots → private atlas FITS/HiPS assets
+    → latest-valid daily snapshots → private main FITS/HiPS assets
     → lease-fenced committed generation → request-scoped app APIs
 ```
 
@@ -128,25 +128,25 @@ Python and the request API share `src-worker/processing-version.json`; increment
 
 ### Observation catalog and source contracts
 
-The former fixed individual-observation catalog and its reader endpoints have been retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Historical `atlas_observations` rows and their storage objects remain in place. Current request source evidence and assessment rows are scoped to the committed on-demand generation; public responses contain sanitized observation information, not private object keys or raw FITS headers.
+The former fixed individual-observation catalog and its reader endpoints have been retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). A prepared migration drops `atlas_observations`; obsolete storage objects are cleanup targets. Current request source evidence and assessment rows are scoped to the committed on-demand generation; public responses contain sanitized observation information, not private object keys or raw FITS headers.
 
 ### Moving-object regions
 
-The fixed moving-object processor, JPL prediction generation, observation-pair viewer, and associated routes are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Earlier decisions [0022](adr/0022-moving-object-regions.md), [0024](adr/0024-anchor-relative-registration.md), and [0025](adr/0025-moving-frame-retries.md) remain historical. Existing rows and objects have not been deleted; predictions and motion detection are not part of the current on-demand viewer.
+The fixed moving-object processor, JPL prediction generation, observation-pair viewer, and associated routes are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Earlier decisions [0022](adr/0022-moving-object-regions.md), [0024](adr/0024-anchor-relative-registration.md), and [0025](adr/0025-moving-frame-retries.md) remain historical. Obsolete rows and objects are cleanup targets; predictions and motion detection are not part of the current on-demand viewer.
 
 ### Weekly atlas and HiPS contracts
 
-The former fixed weekly mosaic and comparison workflow and its weekly-map/HiPS comparison endpoints are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Historical weekly rows and assets remain stored, not served through those removed routes. [ADR 0008](adr/0008-weekly-sky-map.md) preserves the earlier decision.
+The former fixed weekly mosaic and comparison workflow and its weekly-map/HiPS comparison endpoints are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). A prepared migration removes their unused tables; obsolete assets are cleanup targets. [ADR 0008](adr/0008-weekly-sky-map.md) preserves the earlier decision.
 
 The current on-demand worker retains the HiPS tile projection and sparse transparent coverage needed to render immutable request-scoped daily snapshots. It does not recreate a weekly comparison product.
 
 ### Atlas table names
 
-The [October 17 rename migration](../migrations/20261017083935_renamed_atlas_tables/migration.sql) and historical table declarations remain preserved. [ADR 0044](adr/0044-retire-preprocessing-paths.md) does not delete legacy `atlas_observations`, `atlas_mosaics`, `atlas_comparisons`, `atlas_bookmarks`, or `atlas_frame_retries` data. Current on-demand behavior uses the region/request/generation records, `atlas_sources`, and `atlas_snapshots`.
+Historical migrations, including the [October 17 rename](../migrations/20261017083935_renamed_atlas_tables/migration.sql), remain preserved. The [prepared cleanup migration](../migrations/20261110154457_retire_preprocessing_tables/migration.sql) removes `atlas_bookmarks`, `atlas_comparisons`, `atlas_discovery_windows`, `atlas_frame_retries`, `atlas_mosaics`, `atlas_observations`, and `atlas_refreshes`. It retains the five on-demand `atlas_regions`, `atlas_region_requests`, `atlas_region_generations`, `atlas_sources`, and `atlas_snapshots` tables. See [ADR 0053](adr/0053-retire-legacy-catalog.md).
 
 ### Atlas storage buckets
 
-Use private `atlas` for on-demand source cutouts, aligned FITS, snapshots, and HiPS tiles, with version directories at the bucket root. The app validates a published snapshot and its asset membership before reading a private object. Never fall back to a different bucket or return private storage keys or credentials. Existing legacy objects in `atlas` and `main` are not removed by this source-code cleanup, but no retired observation or comparison endpoint serves them.
+Use private `main` for on-demand source cutouts, aligned FITS, snapshots, and HiPS tiles, with version directories at the bucket root. The app validates a published snapshot and its asset membership before reading a private object. Never fall back to a different bucket or return private storage keys or credentials. Before removing `atlas`, copy any assets belonging to committed on-demand generations to identical keys in `main` and verify them; remove obsolete preprocessing objects only during the coordinated cutover. See [ADR 0052](adr/0052-private-main-bucket.md).
 
 [ADR 0013](adr/0013-dedicated-atlas-bucket.md), [ADR 0016](adr/0016-strict-storage-buckets.md), and [ADR 0017](adr/0017-root-atlas-keys.md) record the prior storage decisions. The [pipeline guide](../src-worker/README.md#atlas-products) defines current object paths.
 
@@ -174,8 +174,8 @@ The previous fixed-field GitHub Actions continuation described in [ADR 0011](adr
 | --- | --- |
 | TanStack Start, React, TypeScript, Effect, Cloudflare Workers | Atlas viewer, public region directory and request APIs, scoped catalog, and private asset streaming. |
 | Python scientific stack and Cloudflare Container | Bounded on-demand SIA discovery, FITS calibration, WCS reprojection, latest-valid snapshots, and HiPS publication. |
-| Postgres | Durable region requests, leases, frozen inventories, completed generations, source assessments, and snapshots; historical tables remain. |
-| Private Neon `atlas` bucket; S3Mock locally | Private on-demand FITS and HiPS assets. Historical objects in `atlas` and `main` remain stored without legacy app routes. |
+| Postgres | Durable region requests, leases, frozen inventories, completed generations, source assessments, and snapshots. Seven preprocessing-only tables are slated for removal. |
+| Private Neon `main` bucket; S3Mock locally | Private on-demand FITS and HiPS assets. Obsolete preprocessing objects are cleanup targets. |
 
 The Cloudflare Deployment workflow remains separate from region processing. It writes the app secrets to the selected environment file, and `just deploy` validates the file and runs migrations before uploading the prebuilt Worker. The on-demand Container uses the same database and storage credentials through its private binding. Production rollout and resource costs remain unverified.
 
@@ -199,7 +199,7 @@ All three review the end-to-end flow. Keep published imagery and its provenance 
 
 ## Historical implementation notes
 
-The original fixed-pair prototype, retained observation catalog, weekly comparison products, and fixed-cell generation are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) removes their active frontend/API and command-line paths while preserving migrations, rows, and objects.
+The original fixed-pair prototype, retained observation catalog, weekly comparison products, and fixed-cell generation are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) removes their active frontend/API and command-line paths. [ADR 0053](adr/0053-retire-legacy-catalog.md) prepares cleanup while preserving historical migrations and decision records.
 
 ### Historical source and publication behavior
 

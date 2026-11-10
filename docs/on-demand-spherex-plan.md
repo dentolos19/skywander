@@ -5,11 +5,11 @@ Status: On-demand viewer controls, APIs, Python worker, and Cloudflare Container
 
 ## Direction and Confirmed Preferences
 
-Replace fixed-field SPHEREx generation with processing requested from the atlas viewer. Compatible on-demand generations remain reusable; historical preprocessed products are stored but no longer served by the app. “On demand” means discovery, FITS processing, and publication begin after a request; visitors consume the resulting cache rather than running astronomy processing in their browsers.
+Replace fixed-field SPHEREx generation with processing requested from the atlas viewer. Compatible on-demand generations remain reusable; historical preprocessed products are cleanup targets and are not served by the app. “On demand” means discovery, FITS processing, and publication begin after a request; visitors consume the resulting cache rather than running astronomy processing in their browsers.
 
 The user confirmed on November 9:
 
-- Reuse the existing private Neon S3-compatible `atlas` bucket. Creating or migrating to AWS S3 is unnecessary.
+- Use the existing private Neon S3-compatible `main` bucket and retire `atlas` after a coordinated cutover. Creating or migrating to AWS S3 is unnecessary. See [ADR 0052](adr/0052-private-main-bucket.md).
 - An uncached request may take several minutes. Show background progress and let the visitor continue exploring.
 - Run the on-demand Python processing worker in Cloudflare Containers.
 - Process independent regions in separate containers, with no more than five containers at once.
@@ -71,7 +71,7 @@ Aladin Selection → Cloudflare API → Postgres Request/Cache Lookup
                            │ NASA S3: Anonymous FITS Sections
                            │ Existing Calibration/WCS/HiPS
                            ▼
-                      Private atlas Bucket → Commit Snapshot Rows
+                       Private main Bucket → Commit Snapshot Rows
                                      ▼
                      Region Catalog → Existing Tile Proxy → Aladin
 ```
@@ -84,7 +84,7 @@ Use additive Drizzle migrations and matching Python SQL:
 
 - `atlas_regions`: UUID, unique canonical geometry hash, geometry containing center, angular width, pixel scale, exact requested footprint, and creation time.
 - `atlas_region_requests`: UUID, region FK, normalized scientific request hash and parameters, state and counts, frozen inventory, lease token and expiry, attempts and attempt history, bounded public error, timestamps, and current published generation pointer. States distinguish queued, active processing stages, ready, empty, failed, limited, and canceled.
-- `atlas_region_generations`: UUID, request FK, completed inventory fingerprint, immutable snapshot IDs, safe source evidence, and creation time. A generation can reuse unchanged snapshot IDs from earlier refreshes. Atomically update the request's current-generation pointer only after all required objects and snapshot rows exist. Earlier committed on-demand snapshots remain addressable by their request and snapshot IDs. Historical preprocessed snapshots remain stored but are neither registered in the directory nor served by the app.
+- `atlas_region_generations`: UUID, request FK, completed inventory fingerprint, immutable snapshot IDs, safe source evidence, and creation time. A generation can reuse unchanged snapshot IDs from earlier refreshes. Atomically update the request's current-generation pointer only after all required objects and snapshot rows exist. Earlier committed on-demand snapshots remain addressable by their request and snapshot IDs. Historical preprocessed snapshots are neither registered in the directory nor served by the app and are cleanup targets.
 
 The unique request hash includes geometry, the fixed `spherex_qr3` and `spherex_qr3_deep` collection union, absolute date interval, wavelength limits, pixel scale, and processing/quality version. Freeze relative date inputs at submission. Keep raw source IDs and revisions in the inventory fingerprint; a refresh can change the inventory without mutating old snapshot IDs. Canonicalize equivalent RA values and numeric representations without silently moving the selected field. Derive the processing namespace from the stable full request hash **and** completed inventory fingerprint: the previous atlas fingerprint omitted dates and source ETags, so geometry alone would mix incompatible inventories and checkpoints.
 
@@ -96,7 +96,7 @@ Build every generation from only its frozen inventory's exact source revision id
 
 Read FITS sections through a separate ETag-keyed cache of 1 MiB source blocks, with at most four blocks per source and four sources retained. Its 16 MiB block-cache bound per container is distinct from total process memory and the 8 GiB per-request input limit.
 
-Store verified cutouts and processed FITS/HiPS products in `atlas` under the existing version-rooted scheme. Reuse `<version>/snapshots/<snapshot-id>/...` and content-addressed tiles. Introduce an explicitly validated source-cutout subpath under that version; do not repurpose retained `main` observation keys. Catalog APIs expose app-owned URLs and sanitized source provenance, never private keys or arbitrary FITS headers. Store request provenance and the upstream metadata required to reproduce the result.
+Store verified cutouts and processed FITS/HiPS products in `main` under the existing version-rooted scheme. Reuse `<version>/snapshots/<snapshot-id>/...` and content-addressed tiles. Keep the validated source-cutout subpath under that version. Copy and verify any committed on-demand objects from `atlas` to the same keys before retiring that bucket. Catalog APIs expose app-owned URLs and sanitized source provenance, never private keys or arbitrary FITS headers. Store request provenance and the upstream metadata required to reproduce the result.
 
 ### HTTP Contracts
 
@@ -150,7 +150,7 @@ These limits are not a cost guarantee. Operating cost and production capacity re
 1. **Durable Requests and Publication**: Region/request schema, canonical identity, leases, quotas, generation associations, and the Python processing entry point are implemented locally.
 2. **API and Worker**: Region/status/retry/refresh routes, the Cloudflare Container binding, and the five-slot Durable Object pool are implemented locally without a new queue or migration. Apply the existing additive region migrations and configure the Container and its private credentials during rollout.
 3. **Region-Aware Viewer**: The local viewer includes Analysis selection, a public Regions directory for active and cached requests, Layers footprint highlights, and region-scoped timelines. Source evidence remains in the API rather than a viewer drawer. The preprocessed frame-pair frontend is removed; see [ADR 0041](adr/0041-retire-preprocessed-viewer.md).
-4. **Cutover**: The hosted Atlas Generation workflow is disabled; its workflow file and catch-up hooks for fixed atlas **and moving-object** generation have been removed locally but not pushed. Historical database rows and assets remain stored, while their fixed-field CLI and legacy app APIs are retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md). Historical preprocessed snapshots are not registered in the new cached-region list or served by current snapshot routes.
+4. **Cutover**: The hosted Atlas Generation workflow is disabled; its workflow file and catch-up hooks for fixed atlas **and moving-object** generation have been removed. A prepared migration drops seven obsolete tables, and obsolete preprocessing rows and objects are cleanup targets. Copy and verify any committed on-demand objects before deleting `atlas`. See [ADR 0052](adr/0052-private-main-bucket.md) and [ADR 0053](adr/0053-retire-legacy-catalog.md).
 5. **Rollout**: Deployment of the new API, Container, and migration remains outstanding. No on-demand production rollout is claimed.
 
 Existing calibration and quality masks remain in force when a region has little coverage.
