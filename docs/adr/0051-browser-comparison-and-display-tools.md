@@ -1,6 +1,6 @@
 # 0051: Compare Dates and Adjust the Display in the Browser with Aladin Layers
 
-Status: Accepted. Not yet implemented.
+Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
 Date: 2026-11-10
 Supersedes: None. Extends the request-scoped timeline in [ADR 0039](0039-on-demand-only-viewer.md).
 
@@ -36,7 +36,8 @@ Implement the comparison and display controls in the viewer, using Aladin image-
 - A comparison needs two published dates that both cover the object. Daily snapshots of a region can be sparse, so the viewer must say when two dates barely overlap.
 - Two image layers roughly double tile loading for the compared area.
 - Stars can appear tinted when the two dates sampled different wavelengths. The legend explains this.
-- Invert is hidden in the two-colour mode.
+- Invert is offered only when no comparison is active.
+- Implementation findings (November 10, 2026): in Aladin 3.8.2 only the `native` colour map keeps the PNG alpha channel. Single-date, blink, and fade views use it, so the reference sky stays visible where there is no photo. The red and cyan maps draw opaque, so two-colour mode shows black where date A has tiles but no photo. Because a later snapshot already contains the earlier one, blink and fade switch the two dates' opacities instead of laying B over A.
 
 ## References
 

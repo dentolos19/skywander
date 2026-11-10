@@ -92,7 +92,7 @@ Run `just test` for the TypeScript suites. Run `uv run python -m unittest discov
 
 ### Region Request Guidance, November 10, 2026
 
-Validated on local Windows 11 with `bun run dev`, local Postgres from the timing runs, and live IRSA. `cf dev` refuses containers on Windows, so the container export was removed from `cloudflare.config.ts` for this session only and restored afterwards; region processing was not exercised.
+Validated on local Windows 11 with `bun run dev`, local Postgres from the timing runs, and live IRSA. `cf dev` refuses containers on Windows, so the container export was removed from `cloudflare.config.ts` in the working tree only (never committed); region processing was not exercised.
 
 - The app's IRSA count matched the worker's discovered count in all seven timing runs (20, 20, 23, 69, 19, 78, 20).
 - `/api/sky/region-estimate` returned `cached: true` for regions already processed locally, 0 photos for WISE 0855 (0.3°, August 1–7), and 400 for a 2° width. A direct count for R Draconis (0.5°, August 21–27) returned 82 photos, shown as "9–18 minutes".
@@ -119,6 +119,16 @@ Seven requests ran one at a time on local Windows 11 against real IRSA discovery
 - Processing took 5.7–11.2 s per discovered photo in total. A rejected photo took about 3.7 s. An accepted photo took about 8 s at 0.1°, 13 s at 0.3°, and 16–17 s at 1.0°. Discovery added about 1.6 s per photo, and publishing was under 2% of the total. Every run fell inside the [ADR 0050](adr/0050-pre-submit-photo-count-and-time-range.md) range. The largest run used 1.48 GB of input, 0.36 GB of output, and 877 of 1,800 seconds.
 - The Amphitrite request (`21493e4d-ad85-4dd8-9231-17959629f02b`) published August 5 and August 7 snapshots with 5.0% and 13.8% coverage. The August 7 snapshot shows a 24.5 MJy/sr peak, against a median of 0.357, within 3 pixels of JPL's predicted position. Its `OBSERVED_AT` is the August 7 16:11:25 UTC exposure. The August 5 snapshot does not cover the predicted position.
 - These are home-network timings with one sample per configuration. They do not establish production timing.
+
+### Viewing Tools In The App, November 10, 2026
+
+Validated on local Windows 11 with `bun run dev` (containers disabled for the session, as above) on the locally processed Amphitrite request `21493e4d-ad85-4dd8-9231-17959629f02b`, which has August 5 (5% coverage) and August 7 (14%) snapshots.
+
+- The default 400% view showed the SPHEREx strips over the DSS2 reference sky. Returning to Off after every mode gave the original image (mean pixel difference 0.06).
+- A first version used the `grayscale` colour map and hid the reference sky across whole HEALPix tiles. Testing on the app's tiles showed that only `native` keeps transparency while still applying cuts, stretch, and invert.
+- Two-colour: the strip covered on both dates was white, and the strips only August 7 covered were red. The coverage warning appeared. The two dates do not both cover Amphitrite, so no red–cyan pair could be shown on this request.
+- Blink alternated between August 7 (three strips) and August 5 (one strip). An earlier version that laid B over A showed no change, because the August 7 snapshot already contains August 5's pixels.
+- Moving the timeline to August 5 while comparing switched date B to August 7.
 
 ### Viewing Tool Prototypes, November 10, 2026
 

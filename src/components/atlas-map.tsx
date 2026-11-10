@@ -4,6 +4,7 @@ import { Cause, DateTime, Effect, Exit } from "effect";
 import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasDisplay } from "#/components/atlas-display";
 import { AtlasLayers } from "#/components/atlas-layers";
 import { AtlasLibrary } from "#/components/atlas-library";
 import { AtlasMenu } from "#/components/atlas-menu";
@@ -17,6 +18,14 @@ import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
+import {
+  BLINK_MS,
+  COMPARE_COLORMAPS,
+  DEFAULT_COMPARE,
+  DEFAULT_DISPLAY,
+  displayCuts,
+  layerStyles,
+} from "#/lib/atlas/display";
 import { AtlasDataError } from "#/lib/atlas/errors";
 import { labelAt, labelLayout } from "#/lib/atlas/label-layout";
 import { ATLAS_LABELS, LABEL_LAYERS, labelObject } from "#/lib/atlas/labels";
@@ -99,6 +108,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [object, setObject] = useState<AtlasObject | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
+  const compareLayers = useRef<Survey[]>([]);
+  const compareNames = useRef<string[]>([]);
+  const [display, setDisplay] = useState(DEFAULT_DISPLAY);
+  const [compare, setCompare] = useState(DEFAULT_COMPARE);
+  const [compareReady, setCompareReady] = useState(false);
+  const [compareMessage, setCompareMessage] = useState("");
+  const [blinkOn, setBlinkOn] = useState(true);
 
   const fly = useCallback((position: Camera) => {
     const view = map.current;
@@ -611,6 +627,105 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
   }, [ready, mode, requestId]);
+
+  useEffect(() => {
+    if (!initialized) return;
+    for (const [name, colors] of Object.entries(COMPARE_COLORMAPS)) map.current?.addColormap(name, colors);
+  }, [initialized]);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- A new request has its own dates.
+    setCompare(DEFAULT_COMPARE);
+  }, [requestId]);
+
+  // Date B loads after date A so its layers sit on top, which additive two-colour blending needs.
+  const compareSnapshot = compare.mode === "off" ? undefined : compare.snapshot;
+  const loadedSnapshot = ready ? snapshot?.id : undefined;
+  useEffect(() => {
+    const api = library.current,
+      view = map.current;
+    const clear = () => {
+      for (const name of compareNames.current) view?.removeImageLayer(name);
+      compareNames.current = [];
+      compareLayers.current = [];
+    };
+    // oxlint-disable-next-line react/set-state-in-effect -- Synchronize readiness with replaced external image layers.
+    setCompareReady(false);
+    setCompareMessage("");
+    if (!api || !view || !loadedSnapshot || !compareSnapshot || compareSnapshot === loadedSnapshot) {
+      clear();
+      return;
+    }
+    const cancel = Effect.runCallback(
+      getJson(
+        MapSnapshot,
+        `/api/sky/snapshots/${compareSnapshot}`,
+        "The comparison date could not be loaded. Please try again.",
+      ).pipe(
+        Effect.tap((data) =>
+          Effect.sync(() => {
+            clear();
+            const id = crypto.randomUUID();
+            const roots = data.layers ?? [data.layer];
+            let pending = roots.length;
+            compareNames.current = roots.map((_, index) => `compare-${data.id}-${index}-${id}`);
+            compareLayers.current = roots.map((url, index) => {
+              const image = api.imageHiPS(new URL(url, window.location.origin).href, {
+                name: "SPHEREx Comparison Date",
+                imgFormat: "png",
+                opacity: 0,
+                successCallback: (survey: Survey) => {
+                  survey.setOpacity(0);
+                  pending -= 1;
+                  if (pending === 0 && compareLayers.current.includes(image)) setCompareReady(true);
+                },
+                errorCallback: () => setCompareMessage("The comparison date could not be loaded. Please try again."),
+              });
+              view.setOverlayImageLayer(image, compareNames.current[index]);
+              return image;
+            });
+          }),
+        ),
+        Effect.catch((error) => Effect.sync(() => setCompareMessage(error.message))),
+      ),
+    );
+    return () => cancel();
+  }, [compareSnapshot, loadedSnapshot]);
+
+  useEffect(
+    () => () => {
+      for (const name of compareNames.current) map.current?.removeImageLayer(name);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (compare.mode !== "blink") {
+      // oxlint-disable-next-line react/set-state-in-effect -- Blink restarts from date B when re-enabled.
+      setBlinkOn(true);
+      return;
+    }
+    const timer = window.setInterval(() => setBlinkOn((value) => !value), BLINK_MS);
+    return () => window.clearInterval(timer);
+  }, [compare.mode]);
+
+  useEffect(() => {
+    const visible = mode === "spherex" && Boolean(requestId) && ready;
+    const comparing = visible && compareReady ? compare : DEFAULT_COMPARE;
+    const styles = layerStyles(display, comparing, blinkOn);
+    const [low, high] = displayCuts(display);
+    for (const layer of layers.current) {
+      layer.setColormap(styles.a.colormap, { stretch: display.stretch, reversed: styles.a.reversed });
+      layer.setCuts(low, high);
+      layer.setOpacity(visible ? styles.a.opacity : 0);
+    }
+    for (const layer of compareLayers.current) {
+      layer.setColormap(styles.b.colormap, { stretch: display.stretch, reversed: styles.b.reversed });
+      layer.setCuts(low, high);
+      layer.setBlendingConfig(styles.b.additive);
+      layer.setOpacity(visible ? styles.b.opacity : 0);
+    }
+  }, [display, compare, compareReady, blinkOn, ready, mode, requestId, snapshot]);
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
     const bounded = Math.min(fov, PROJECTION_FOV[value]);
     choices.current.projection = value;
@@ -795,6 +910,17 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             DateTime.toEpochMillis(DateTime.makeUnsafe(snapshot.cutoff_at))),
     ),
   );
+  const currentDate = timeline[index]?.id;
+  const dateIds = timeline.map((row) => row.id).join(",");
+  useEffect(() => {
+    if (compare.mode === "off" || !currentDate) return;
+    const ids = dateIds.split(",");
+    if (compare.snapshot && compare.snapshot !== currentDate && ids.includes(compare.snapshot)) return;
+    const position = ids.indexOf(currentDate);
+    const nearest = ids[position - 1] ?? ids[position + 1];
+    // oxlint-disable-next-line react/set-state-in-effect -- Date B must differ from the timeline date.
+    setCompare((value) => (nearest ? { ...value, snapshot: nearest } : { ...value, mode: "off" }));
+  }, [compare.mode, compare.snapshot, currentDate, dateIds]);
   return (
     <main
       className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground"
@@ -983,6 +1109,17 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           showCached={showCached}
         />
         {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
+        {mode === "spherex" && requestId && ready && (
+          <AtlasDisplay
+            compare={compare}
+            current={timeline[index]}
+            dates={timeline}
+            display={display}
+            message={compareMessage}
+            setCompare={setCompare}
+            setDisplay={setDisplay}
+          />
+        )}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}

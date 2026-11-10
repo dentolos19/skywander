@@ -1,5 +1,10 @@
 declare module "aladin-lite" {
-  export type Survey = { setOpacity(value: number): void };
+  export type Survey = {
+    setOpacity(value: number): void;
+    setColormap(colormap: string, options?: { stretch?: string; reversed?: boolean }): void;
+    setCuts(low: number, high: number): void;
+    setBlendingConfig(additive?: boolean): void;
+  };
   export type Catalog = {
     addSources(sources: unknown[]): void;
     hide(): void;
@@ -26,6 +31,7 @@ declare module "aladin-lite" {
     on(event: "click", callback: (position: { ra: number; dec: number; isDragging: boolean }) => void): void;
     setOverlayImageLayer(survey: Survey, name: string): Survey;
     removeImageLayer(name: string): void;
+    addColormap(name: string, colors: readonly string[]): void;
     addOverlay(overlay: Overlay): void;
     addCatalog(catalog: Catalog): void;
     showCooGrid(): void;
