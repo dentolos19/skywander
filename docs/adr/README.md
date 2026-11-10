@@ -76,3 +76,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0047](0047-region-work-budgets.md) | Larger bounded region workloads and explicit recovery of limited requests. |
 | [0048](0048-library-sky-previews.md) | Categorized Free Exploration Library with bounded STScI DSS sky previews. |
 | [0049](0049-active-worker-supervision.md) | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff. |
+| [0050](0050-pre-submit-photo-count-and-time-range.md) | Proxied IRSA photo count and a measured time range before a region is loaded. |
+| [0051](0051-browser-comparison-and-display-tools.md) | Browser-side date comparison and display adjustments using Aladin layer features. |

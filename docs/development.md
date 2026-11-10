@@ -90,6 +90,32 @@ The custom Layers menu toggles Stars, Galaxies, Nebulae, Star Clusters, Supernov
 
 Run `just test` for the TypeScript suites. Run `uv run python -m unittest discover -s tests -v` for Python and synthetic FITS tests. For local S3Mock/Postgres failure and publication checks, run `just migrate`, then `just compose`, then `ATLAS_INTEGRATION=1 uv run --env-file .env python -m unittest discover -s tests -v`. `bun test tests/*.test.ts` runs the TypeScript suites directly using a shared test Database layer, including resource cleanup, cancellation, HTTP response validation, and error handling. Complete `just check` and `just build` before rollout. `just check` can rewrite files. See [the pipeline documentation](../src-worker/README.md) for products, source caching, interfaces, and rollout.
 
+### On-Demand Region Timing, November 10, 2026
+
+Seven requests ran one at a time on local Windows 11 against real IRSA discovery and NASA S3 data, with local Postgres and S3Mock and a cold source cache. `cf dev` does not run containers on Windows, so the production worker image built from `src-worker/Dockerfile` ran `worker.py --once` against request rows inserted the way `createRegion` inserts them. The Durable Object wake and the five-slot pool were not exercised. All seven requests became ready on their first attempt.
+
+| Field, width, UTC dates, 0.910 µm | Photos (TAP = worker) | Total seconds | Input MB |
+| --- | --- | --- | --- |
+| R Dra (248.167, +66.755), 0.1°, Aug 21 | 20 | 114 | 132 |
+| R Dra, 0.3°, Aug 21 | 20 | 170 | 159 |
+| R Dra, 1.0°, Aug 21 | 23 | 210 | 343 |
+| R Dra, 0.3°, Aug 27 – Sep 2 | 69 | 574 | 598 |
+| Barnard's Star (269.452, +4.693), 0.3°, Aug 23–29 | 19 | 176 | 150 |
+| R Dra, 1.0°, Aug 27 – Sep 2 | 78 | 877 | 1,477 |
+| Amphitrite field (237.58, −27.57), 1.0°, Aug 5–11 | 20 | 162 | 284 |
+
+- An IRSA TAP count of detector-1 footprints intersecting the region's enclosing circle matched the worker's discovered count in every run.
+- Processing took 5.7–11.2 s per discovered photo in total. A rejected photo took about 3.7 s. An accepted photo took about 8 s at 0.1°, 13 s at 0.3°, and 16–17 s at 1.0°. Discovery added about 1.6 s per photo, and publishing was under 2% of the total. Every run fell inside the [ADR 0050](adr/0050-pre-submit-photo-count-and-time-range.md) range. The largest run used 1.48 GB of input, 0.36 GB of output, and 877 of 1,800 seconds.
+- The Amphitrite request (`21493e4d-ad85-4dd8-9231-17959629f02b`) published August 5 and August 7 snapshots with 5.0% and 13.8% coverage. The August 7 snapshot shows a 24.5 MJy/sr peak, against a median of 0.357, within 3 pixels of JPL's predicted position. Its `OBSERVED_AT` is the August 7 16:11:25 UTC exposure. The August 5 snapshot does not cover the predicted position.
+- These are home-network timings with one sample per configuration. They do not establish production timing.
+
+### Viewing Tool Prototypes, November 10, 2026
+
+Scratch prototypes (not in the repository) were reviewed by the team on real SPHEREx frames of the Amphitrite field.
+
+- **Browser prototype:** frames aligned on a 1° TAN grid with SPHEREx quality flags applied, retaining `OVERFLOW` and `OUTLIER` for the moving object, were combined in the browser. Two-colour (A red, B cyan), blink, and fade showed Amphitrite as an obvious red and cyan pair against white stars. Contrast was accepted only when it pivots on the sky level (output = 12 + (value − 12) × gain on 8-bit display values, 400% default). An implementation that brightened from zero washed the background into grain and was rejected. Linear, sqrt, asinh, and log stretches, a background-hiding control, and invert were added without changing the default rendering, checked with pixel hashes. Smoothing was dropped, and sharpening was kept only in the prototype.
+- **Aladin check:** the worker's `export_hips` turned two frames into PNG HiPS tiles, which Aladin Lite 3.8.2 loaded with custom `tk-red` and `tk-cyan` colour maps (`addColormap`) and additive blending. It reproduced the two-colour view. Cuts of 12–76 matched the 400% prototype contrast, and asinh, opacity fade, and single-layer reversed colour maps worked. Reversed colour maps saturate to white under additive blending, and Aladin has no sharpening.
+
 ### Local On-Demand Region, November 9, 2026
 
 At 12:31:46 UTC (20:31:46 Singapore time), a local request using the Cloudflare Container, Postgres, and S3Mock completed against real IRSA discovery and NASA S3 observations. Request `c382ae2c-b9a3-4452-a001-13b713bbbbf1` covered RA 266.755815°, Dec 65.519527°, width 0.05°, 0.910 µm, and July 20–21 UTC. It assessed 16 sources, accepted three, and published two local snapshots. The July 20 cutoff at 03:04:45.466 UTC reported 90.13% valid-pixel coverage; the July 21 cutoff at 19:50:02.619 UTC reported 98.57%. The request used 134,518,686 input bytes and uploaded 12,410,968 output bytes. These are results for this region, not full-sky or 100% coverage.
