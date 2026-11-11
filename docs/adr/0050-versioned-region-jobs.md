@@ -1,6 +1,6 @@
 # 0050: Bind Region Jobs To A Scientific Version
 
-Status: Accepted. Implemented locally; production rollout pending.
+Status: Accepted. Deployed on November 10, 2026; see the [cutover record](../deployment.md).
 Date: 2026-11-10
 Supersedes: Hash-only enforcement of processing identity in [0035](0035-on-demand-spherex-regions.md). Region identities, immutable generations, and last-good publication remain.
 

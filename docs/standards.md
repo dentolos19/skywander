@@ -2,7 +2,7 @@
 
 ## Region Request Contracts
 
-The November 9 [on-demand plan](on-demand-spherex-plan.md) is implemented locally; production rollout remains pending. Scientific request identities must include geometry, absolute dates, wavelength, collection, pixel scale, and processing rules; inventories retain exact source revisions. Region-scoped publication must preserve immutable IDs and last-good generations, and a stale lease must never publish over a current worker. The user selected Cloudflare Containers for the Python worker; see [ADR 0038](adr/0038-cloudflare-region-worker.md).
+The [on-demand plan](on-demand-spherex-plan.md) was deployed on November 10, 2026; its first production request reached Ready with one published snapshot on November 11 in Asia/Singapore. See the [cutover record](deployment.md). Scientific request identities must include geometry, absolute dates, wavelength, collection, pixel scale, and processing rules; inventories retain exact source revisions. Region-scoped publication must preserve immutable IDs and last-good generations, and a stale lease must never publish over a current worker. The user selected Cloudflare Containers for the Python worker; see [ADR 0038](adr/0038-cloudflare-region-worker.md).
 
 Keep anonymous NASA S3 reads separate from authenticated private `main` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
 
@@ -26,7 +26,7 @@ Keep TLS verification enabled for upstream access. Python combines system trust 
 
 ## Resumable generation contract
 
-The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs; [ADR 0053](adr/0053-retire-legacy-catalog.md) prepares cleanup of their unused catalog tables. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
+The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs; [ADR 0053](adr/0053-retire-legacy-catalog.md) removes their unused catalog tables. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
 
 ## Python (src-worker/)
 
@@ -74,7 +74,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 ## CI/CD
 
 - `deploy.yml` runs `just deploy` on `main` pushes or manual dispatch. The recipe migrates before uploading the Worker and stops on migration failure. See [ADR 0026](adr/0026-cloudflare-cli.md) and [ADR 0027](adr/0027-migrate-before-deployment.md).
-- No GitHub Actions image-generation workflow, fixed-field CLI, or automatic catch-up remains in this checkout. The hosted generation workflow was disabled on November 9, 2026; local removal has not been pushed. See [ADR 0037](adr/0037-remove-actions-image-pipeline.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+- No GitHub Actions image-generation workflow, fixed-field CLI, or automatic catch-up remains in this checkout. The hosted generation workflow was disabled on November 9, 2026, and its removal shipped with the November 10 release. See [ADR 0037](adr/0037-remove-actions-image-pipeline.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).
 - Use `just worker` or `just worker-once` to process queued on-demand requests. Preserve source/byte/time/attempt bounds, complete inventory, upload-before-publication, and lease fencing.
 - Compose startup and teardown skip Docker when `CI=true`. Local `start`, `worker`, `worker-once`, `migrate`, and `test` start Postgres and S3Mock; installation, builds, and lint/type checks do not require Compose.
 

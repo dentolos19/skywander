@@ -1,6 +1,6 @@
 # 0051: Keep Shared Timelines Within One Generation
 
-Status: Accepted. Implemented locally; production rollout pending.
+Status: Accepted. Deployed on November 10, 2026; see the [cutover record](../deployment.md). Historical-link behavior remains subject to live data.
 Date: 2026-11-10
 Supersedes: The mixed current-and-historical snapshot catalog behavior under [0035](0035-on-demand-spherex-regions.md). Historical snapshot URLs and immutable assets remain supported.
 

@@ -4,9 +4,9 @@
 
 The atlas processes SPHEREx data only for region requests submitted in SPHEREx Analysis. A Cloudflare Container runs the Python worker; Postgres stores durable requests, inventories, leases, and completed generations. NASA's public S3 holds the upstream FITS files; the existing private Neon S3-compatible `main` bucket stores source cutouts and processed products. The [implementation plan](../docs/on-demand-spherex-plan.md) and [specifications](../docs/specs.md#on-demand-spherex-regions) define the user-facing flow and HTTP contracts.
 
-The GitHub Actions image-generation workflow was disabled on November 9, 2026, and its local file was removed. The old fixed-field processing entry points and preprocessed-image APIs are retired. The deployment workflow remains. A prepared migration removes seven obsolete tables, while historical migrations remain; obsolete preprocessing rows and objects are cleanup targets during cutover. See [ADR 0037](../docs/adr/0037-remove-actions-image-pipeline.md) and [ADR 0053](../docs/adr/0053-retire-legacy-catalog.md).
+The GitHub Actions image-generation workflow was disabled on November 9, 2026, and its file was removed. The old fixed-field processing entry points and preprocessed-image APIs are retired. The deployment workflow remains. Production migration removed seven obsolete tables while historical migrations remain; inventoried preprocessing rows and objects were removed during cutover. See [ADR 0037](../docs/adr/0037-remove-actions-image-pipeline.md) and [ADR 0053](../docs/adr/0053-retire-legacy-catalog.md).
 
-The on-demand implementation is local and has not been pushed or deployed.
+The on-demand implementation was deployed on November 10, 2026. Its first production request reached Ready on November 11 in Asia/Singapore, processing 16 observations into one published snapshot with 24.56% valid-pixel coverage. Browser display and five-way concurrency remain unverified; see the [cutover record](../docs/deployment.md).
 
 A November 9, 2026 local request processed real IRSA/NASA sources into two cached snapshots using local Postgres and S3Mock. This preceded the five-slot pool. See the [local region record](../docs/development.md#local-on-demand-region-november-9-2026) for the requested geometry, coverage, and recovery details; this does not establish production rollout.
 
@@ -34,7 +34,7 @@ Copy `.env.template` to `.env` for local Postgres and S3Mock settings. `just` us
 
 When Cloudflare provides `/etc/cloudflare/certs/cloudflare-containers-ca.crt`, the worker adds it to a temporary trust bundle alongside system certificates. If a local network requires an additional trusted public gateway CA, put its PEM certificate in ignored `.tmp/gateway-local-ca.crt` before starting `cf dev` or `just start`; the development configuration forwards it as `ATLAS_DEV_CA_PEM` when the container starts. The production configuration does not declare or forward that binding, and `.tmp` is excluded from the image. Do not include private keys. Certificate verification stays enabled. See [ADR 0045](../docs/adr/0045-development-container-ca.md).
 
-On November 9, 2026, a fresh local container received the configured development CA automatically and made certificate-verified HTTPS HEAD requests to IRSA and NASA S3, both returning 200. Hosted behavior remains unverified.
+On November 9, 2026, a fresh local container received the configured development CA automatically and made certificate-verified HTTPS HEAD requests to IRSA and NASA S3, both returning 200. That local check did not establish hosted behavior; the later production publication is recorded separately in [deployment.md](../docs/deployment.md).
 
 ## Processing And Publication
 
@@ -76,7 +76,7 @@ A snapshot is a cumulative map, not a single exposure. Each valid pixel records 
 
 The public region directory and request APIs are described in [Shared URLs and Interfaces](../docs/specs.md#shared-urls-and-interfaces). `GET /api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` requires a request and returns one committed generation's full timeline: current by default, or containing the requested snapshot, preferring the current generation and then the newest matching historical generation. It never mixes refreshed and historical snapshots for the same date. See [ADR 0051](../docs/adr/0051-generation-scoped-timelines.md). `/api/sky/snapshots/<uuid>` and `/api/sky/tiles/<uuid>/<resource>` serve committed on-demand products.
 
-The previous fixed-observation, weekly-comparison, and HiPS comparison routes are retired. Legacy rows and objects are cleanup targets and are not accessible through those removed endpoints or through the current snapshot/tile routes. Root-page legacy frame-pair parameters are ignored.
+The previous fixed-observation, weekly-comparison, and HiPS comparison routes are retired. Inventoried production legacy rows and objects were removed and are not accessible through the current snapshot/tile routes. Root-page legacy frame-pair parameters are ignored.
 
 ## Local Development And Checks
 
@@ -98,11 +98,11 @@ This heading is retained for historical links. Fixed-field generation and automa
 
 ## Moving-Object Regions
 
-This heading is retained for historical links. Fixed moving-object region processing, JPL prediction generation, and the individual-observation frontend have been retired. Obsolete rows and objects are cleanup targets. [ADR 0022](../docs/adr/0022-moving-object-regions.md) records the earlier design.
+This heading is retained for historical links. Fixed moving-object region processing, JPL prediction generation, and the individual-observation frontend have been retired. Inventoried obsolete production rows and objects were removed at cutover. [ADR 0022](../docs/adr/0022-moving-object-regions.md) records the earlier design.
 
 ## Automation And Rollout
 
-The Cloudflare deployment workflow remains; `just deploy` builds, applies database migrations, and uploads the Worker. It does not run image generation. The GitHub Actions Atlas Generation workflow is disabled remotely and removed locally. No on-demand production rollout is claimed. Keep Cloudflare account/API credentials outside the Worker secrets file because every key in that file becomes a Worker secret.
+The Cloudflare deployment workflow remains; `just deploy` builds, applies database migrations, and uploads the Worker. It does not run image generation. The GitHub Actions Atlas Generation workflow was disabled remotely and removed. The November 10 production cutover is recorded in [deployment.md](../docs/deployment.md). Keep Cloudflare account/API credentials outside the Worker secrets file because every key in that file becomes a Worker secret.
 
 The following records are historical:
 

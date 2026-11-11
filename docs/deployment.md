@@ -1,0 +1,31 @@
+# Production Cutover — November 10–11, 2026
+
+The on-demand release at commit `104f97038f2e38679e2a15046a27b41d3ab69e1b` was deployed by [GitHub Actions run 42849719668](https://github.com/dentolos19/tekong/actions/runs/42849719668). Cloudflare Worker version `d826bf81-1a98-4542-9f12-2a6cd6a08b5f` was deployed at 15:59:04 UTC on November 10, 2026. The run completed successfully.
+
+Deployment occurred at 23:59 on November 10 in Asia/Singapore; data cleanup and the first completed request followed on November 11.
+
+## Database And Storage
+
+On production Neon branch `br-dawn-smoke-azdsk9ux`, the migration ledger includes `20261109102048_on_demand_regions`, `20261109120257_canceled_region_jobs`, and `20261110154457_retire_preprocessing_tables`. The first two added the on-demand schema; the last removed seven preprocessing-only tables. The five active tables remain: `atlas_regions`, `atlas_region_requests`, `atlas_region_generations`, `atlas_sources`, and `atlas_snapshots`.
+
+Before cutover, production had no on-demand region tables. After the new release, cleanup removed 9,237 legacy source rows and 266 legacy snapshot rows from seven inventoried obsolete namespaces, guarded against references from on-demand generations. The legacy `atlas` bucket's 20,070 objects, totaling 170,217,658,592 bytes, and 153 obsolete `sky/` objects in `main`, totaling 636,978,219 bytes, were removed. The `atlas` bucket was deleted; the remaining `main` bucket is private. This records live listings and removal receipts, not physical deletion from provider history or backups.
+
+A private `main` object was written, read, and removed to check the existing storage credential. Before future bucket cleanup or migration, preserve objects referenced by committed on-demand generations and verify any copies at unchanged keys.
+
+## Deployment Configuration
+
+GitHub's `Production` environment has the five database and storage secrets used by the app: `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. They were synchronized from the verified production configuration at 15:48:23 UTC on November 10. Its branch policy restricts deployment to `main`. Cloudflare account and API credentials remain separate repository secrets. No unused GitHub secret names were identified.
+
+The GitHub Actions image-generation workflow remains retired. A push to `main` runs the application deployment, whose `just deploy` recipe applies migrations before uploading the Worker. A failure after migration does not roll back the database. Drain older worker versions before admitting requests under a different scientific processing version; mixed-version queue routing is not implemented.
+
+## Published Region And Temporary Branch Cleanup
+
+The production request `f5b415d3-5e0f-40b7-9e76-fda18ae59fc8`, at RA 267.854438°, Dec 65.57842°, width 0.3°, July 20–21, 2026, and 0.910 µm, reached `ready` at 16:06:48 UTC on November 10 (00:06:48 on November 11 in Asia/Singapore). It processed all 16 discovered observations, reading 172,638,942 bytes and uploading 20,357,241 bytes.
+
+Its committed generation is `2bc7674b-c68c-422a-bcd5-17737dde7cd1`, with one published snapshot, `09c09218-d43f-51d4-8df2-bf21e5e33974`. The snapshot cutoff is July 21, 2026 at 19:47:53.689 UTC, and the catalog reports 24.56% valid-pixel coverage. The two-day request therefore produced one available timeline date. This confirms publication in the production catalog, not browser rendering or full-field coverage.
+
+The temporary migration-check branch `cutover-check-20261110` (`br-rapid-night-azjpv3fs`) was deleted on November 11, 2026 in Asia/Singapore. The subsequent project listing contained only the production branch. The private temporary file holding its connection string was also removed.
+
+The Notion Secrets page's Development and Production values already matched the active environment files, so no value changes were needed. No deployment notes were added to Notion.
+
+Five-way concurrent processing, browser image/timeline display, scientific coverage for other regions, and operating cost remain unverified.
