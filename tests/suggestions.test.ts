@@ -37,6 +37,7 @@ test("includes each constellation and abbreviation with its figure framing", () 
 test("ranks exact catalog IDs before prefixes and bounds ambiguous suggestions", () => {
   expect(atlasSuggestions("M1")[0].name).toBe("Crab Nebula · M1");
   expect(atlasSuggestions("M1")).toHaveLength(8);
+  expect(atlasSuggestions("M1", Infinity).length).toBeGreaterThan(8);
   expect(new Set(atlasSuggestions("M1").map(({ name }) => name)).size).toBe(8);
   for (const query of ["", "   ", "...", "Unknown Object 123456"]) expect(atlasSuggestions(query)).toEqual([]);
 });

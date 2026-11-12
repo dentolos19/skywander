@@ -26,5 +26,5 @@ Ingestion needs the additive migration. Waiting frames do not consume source slo
 
 ## References
 
-- [Specification](../specs.md#moving-object-regions) and [pipeline operations](../../scripts/README.md#moving-object-regions).
-- [Retry SQL](../../scripts/database.py), [selection](../../scripts/run.py), and [tests](../../tests/test_database.py).
+- [Specification](../specs.md#moving-object-regions) and [pipeline operations](../../src-worker/README.md#moving-object-regions).
+- Historical retry selection and processing code were retired by [0044](0044-retire-preprocessing-paths.md); the additive retry migration and stored rows remain.

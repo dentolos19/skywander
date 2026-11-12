@@ -5,9 +5,7 @@ requires-python = ">=3.13"
 dependencies = [
   "astropy>=6.0",
   "numpy>=2.0",
-  "matplotlib>=3.9",
   "requests>=2.32",
-  "reproject>=0.13",
   "scipy>=1.13",
   "boto3>=1.35",
   "truststore>=0.10.4",
@@ -20,7 +18,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["fonttools", "ruff", "ty"]
+dev = ["reproject>=0.13", "ruff", "ty"]
 
 [tool.ty.environment]
-extra-paths = ["./scripts"]
+extra-paths = ["./src-worker"]

@@ -76,7 +76,7 @@ export function AtlasMenu({
         <Dialog.Portal>
           <Dialog.Overlay className="atlas-about-overlay" />
           <Dialog.Content
-            className="dark bg-card text-card-foreground atlas-about-dialog"
+            className="dark atlas-about-dialog bg-card text-card-foreground"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               trigger.current?.focus();
@@ -90,7 +90,7 @@ export function AtlasMenu({
                 </Button>
               </Dialog.Close>
             </div>
-            <Dialog.Description className="text-muted-foreground mt-4 text-sm">
+            <Dialog.Description className="mt-4 text-sm text-muted-foreground">
               Explore the atlas and compare SPHEREx infrared observations across time.
             </Dialog.Description>
             <div className="mt-4 flex flex-col gap-4 text-sm leading-relaxed">
@@ -121,22 +121,50 @@ export function AtlasMenu({
                 explore these images and look for changes.
               </p>
               <p>
-                Use Free Exploration to browse the reference atlas without SPHEREx overlays. Switch to SPHEREx Analysis
-                to view SPHEREx imagery. Places are bookmarks on one atlas map. Choose a wavelength and move the date
-                slider to see the newest valid imagery available through each cutoff.
+                Use Free Exploration to browse the reference atlas. Switch to SPHEREx Analysis and use Analysis to
+                choose a sky region, dates, and wavelength. Open Regions to load cached imagery, then select a date
+                on its timeline. Layers can highlight cached region footprints.
               </p>
               <p>
                 DSS2 Color provides the static reference background wherever SPHEREx imagery is unavailable. SPHEREx
-                coverage initially spans the northern area around the North Ecliptic Pole.
+                coverage depends on the usable observations in the selected region and wavelength.
               </p>
               <p>
                 These temporal composites are visualizations. They do not automatically detect motion or confirm new
-                astronomical objects. Open the info panel for observation times, wavelength measurements, and quality
-                details.
+                astronomical objects. Each pixel shows its newest valid observation available through the selected
+                date; different pixels can come from different observation times.
               </p>
               <p className="text-muted-foreground">
                 Atlas navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
                 through DSS, STScI, and CDS.
+              </p>
+              <p className="text-muted-foreground">
+                <a
+                  className="underline underline-offset-4"
+                  href="https://aladin.cds.unistra.fr/AladinLite/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Aladin Lite 3.8.2
+                </a>{" "}
+                ·{" "}
+                <a className="underline underline-offset-4" href="/licenses/aladin-LGPL-3.0.txt">
+                  LGPL 3.0
+                </a>{" "}
+                ·{" "}
+                <a className="underline underline-offset-4" href="/licenses/aladin-GPL-3.0.txt">
+                  GPL Notice
+                </a>{" "}
+                ·{" "}
+                <a
+                  className="underline underline-offset-4"
+                  href="https://github.com/cds-astro/aladin-lite/tree/v3.8.2"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Library Source
+                </a>
+                .
               </p>
               <p className="text-muted-foreground">
                 Star, deep-sky object, and constellation labels use{" "}

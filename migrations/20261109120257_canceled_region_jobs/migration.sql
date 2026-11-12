@@ -1,0 +1,1 @@
+ALTER TABLE "atlas_region_requests" DROP CONSTRAINT "atlas_region_requests_state_check", ADD CONSTRAINT "atlas_region_requests_state_check" CHECK ("state" in ('queued', 'discovering', 'reading', 'processing', 'publishing', 'ready', 'empty', 'failed', 'limited', 'canceled'));

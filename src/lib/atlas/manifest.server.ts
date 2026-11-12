@@ -2,8 +2,6 @@ import { AwsClient } from "aws4fetch";
 import { env } from "cloudflare:workers";
 import { Context, Effect, Layer, Schema } from "effect";
 
-import { Manifest } from "#/lib/manifest";
-
 import { AtlasDataError } from "./errors";
 
 const StorageConfig = Schema.Struct({
@@ -33,8 +31,7 @@ export class AtlasStorage extends Context.Service<
           service: "s3",
           retries: 0,
         });
-        const bucket = key.startsWith("sky/") ? "main" : "atlas";
-        const path = [bucket, ...key.split("/")].map(encodeURIComponent).join("/");
+        const path = ["main", ...key.split("/")].map(encodeURIComponent).join("/");
         const response = yield* Effect.tryPromise({
           try: (signal) =>
             client.fetch(`${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`, {
@@ -60,8 +57,3 @@ export const readAtlasObject = Effect.fn("readAtlasObject")(function* (key: stri
   const storage = yield* AtlasStorage;
   return yield* storage.read(key);
 });
-
-export const parseAtlasManifest = (value: unknown) =>
-  Schema.decodeUnknownEffect(Manifest)(value).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "The observation catalog is invalid.", status: 502 })),
-  );

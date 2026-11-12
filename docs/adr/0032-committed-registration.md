@@ -22,4 +22,4 @@ New reference identities require moving-frame reprocessing. JPL predictions rema
 
 ## References
 
-- [Moving frames](../../scripts/moving_objects.py), [replay](../../scripts/database.py), [specification](../specs.md#resumable-atlas-processing).
+- Historical moving-frame processing and replay were retired by [0044](0044-retire-preprocessing-paths.md); see the [historical specification](../specs.md#resumable-atlas-processing).

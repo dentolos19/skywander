@@ -185,94 +185,6 @@
 .atlas-image-status button {
   margin-top: 16px;
 }
-.atlas-details {
-  position: absolute;
-  z-index: 20;
-  top: 64px;
-  right: 16px;
-  width: 310px;
-  height: calc(100svh - 80px);
-  overflow: hidden;
-  border: 1px solid #263650;
-  border-radius: 12px;
-  background: #0b1424;
-  font-size: 12px;
-  box-shadow: 0 12px 40px #0006;
-}
-.atlas-details-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.atlas-details h2 {
-  font-size: 15px;
-  font-weight: 500;
-}
-.atlas-details dl {
-  margin: 16px 0;
-}
-.atlas-details dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 0;
-}
-.atlas-details dt {
-  color: #8396b3;
-}
-.atlas-details dd {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.atlas-details a {
-  color: #9ecbff;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.atlas-details h3 {
-  margin-top: 22px;
-  font-weight: 500;
-}
-.atlas-details ul {
-  margin: 10px 0 16px;
-  padding-left: 16px;
-  list-style: disc;
-  color: #a7b6cb;
-}
-.atlas-details li {
-  margin-top: 8px;
-  overflow-wrap: anywhere;
-}
-.atlas-details-content > p {
-  color: #8396b3;
-  line-height: 1.6;
-}
-.atlas-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  min-height: 100svh;
-  padding: 24px;
-  background: #030816;
-  color: #e6edf7;
-  text-align: center;
-}
-.atlas-empty h1 {
-  font-size: 24px;
-}
-.atlas-empty > p:not(.atlas-brand) {
-  max-width: 440px;
-  color: #a7b6cb;
-}
-@media (max-width: 640px) {
-  .atlas-details {
-    width: calc(100% - 32px);
-  }
-}
-
 .atlas-map .aladin-container {
   width: 100%;
   height: 100%;
@@ -284,7 +196,7 @@
   position: absolute;
   z-index: 10;
   top: 64px;
-  left: 16px;
+  right: 16px;
   width: min(390px, calc(100% - 32px));
   max-height: calc(100svh - 128px);
   overflow: hidden;
@@ -303,11 +215,6 @@
 }
 .atlas-map [data-identifying] .aladin-catalogCanvas {
   cursor: crosshair !important;
-}
-@media (min-width: 641px) {
-  .map-objects[data-details] {
-    width: min(390px, calc(100% - 358px));
-  }
 }
 .map-status {
   position: absolute;
@@ -365,16 +272,17 @@
   padding: 24px;
   box-shadow: 0 12px 40px #0006;
 }
-@media (max-width: 640px) {
+@media (max-width: 1152px) {
   .map-timeline {
     bottom: 64px;
     left: 16px;
     transform: none;
   }
-  .map-timeline button {
-    font-size: 10px;
-    padding-inline: 8px;
+  .map-objects[data-timeline] {
+    max-height: calc(100svh - 176px);
   }
+}
+@media (max-width: 640px) {
   .atlas-toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -386,14 +294,14 @@
   .map-status {
     top: 104px;
   }
-  .atlas-map .atlas-details {
-    top: 104px;
-    height: calc(100svh - 168px);
-  }
   .map-objects,
   .map-objects[data-analysis] {
     top: auto;
     bottom: 64px;
     max-height: min(62svh, calc(100svh - 168px));
+  }
+  .map-objects[data-timeline] {
+    bottom: 112px;
+    max-height: min(62svh, calc(100svh - 216px));
   }
 }

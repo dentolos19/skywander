@@ -36,31 +36,31 @@ export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; o
 
   return (
     <section className="object-details" aria-label="Object Details">
-      <div className="bg-card sticky top-0 z-10 flex items-start justify-between gap-3 px-5 pt-5 pb-4">
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-card px-4 py-4">
         <div className="min-w-0">
-          <h2 className="text-xl leading-tight font-semibold tracking-tight break-words">{name}</h2>
-          <p className="text-muted-foreground mt-2 text-sm">
-            {category}
-            {identifier && ` · ${identifier}`}
-          </p>
+          <h2 className="text-lg leading-snug font-semibold tracking-tight break-words">{name}</h2>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>{category}</span>
+            {identifier && <span className="rounded-md border px-1.5 py-0.5 tabular-nums">{identifier}</span>}
+          </div>
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="Close Object Details" className="shrink-0" onClick={onClose}>
           <XIcon />
         </Button>
       </div>
       {image && (
-        <section aria-label="Object Image Gallery" className="border-y">
-          <div className="relative bg-black">
+        <section aria-label="Object Image Gallery" className="px-4 pt-4">
+          <div className="relative overflow-hidden rounded-lg bg-black">
             <img
               key={image.url}
               src={image.url}
               alt={image.caption}
               decoding="async"
               onError={() => setFailedImages((current) => [...current, image.url])}
-              className="aspect-[16/10] w-full object-contain"
+              className="h-48 max-h-[35svh] w-full object-contain sm:h-52"
             />
             {images.length > 1 && (
-              <div className="absolute inset-x-3 top-1/2 flex -translate-y-1/2 justify-between">
+              <div className="absolute inset-x-2 top-1/2 flex -translate-y-1/2 justify-between">
                 <Button
                   variant="outline"
                   size="icon-sm"
@@ -79,15 +79,17 @@ export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; o
                 </Button>
               </div>
             )}
-            <span
-              className="absolute right-3 bottom-3 rounded-full bg-black/75 px-2.5 py-1 text-xs text-white"
-              aria-live="polite"
-            >
-              {index + 1} / {images.length}
-            </span>
+            {images.length > 1 && (
+              <span
+                className="absolute right-2 bottom-2 rounded-full bg-black/75 px-2 py-1 text-xs text-white"
+                aria-live="polite"
+              >
+                {index + 1} / {images.length}
+              </span>
+            )}
           </div>
           {images.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto px-5 pt-3">
+            <div className="flex gap-2 overflow-x-auto pt-3">
               {images.map((item, position) => (
                 <button
                   key={item.url}
@@ -95,7 +97,7 @@ export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; o
                   aria-label={`Show Image ${position + 1}`}
                   aria-pressed={index === position}
                   onClick={() => setImageIndex(position)}
-                  className="border-input focus-visible:ring-ring aria-pressed:border-primary h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 outline-none focus-visible:ring-2"
+                  className="h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 border-input outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"
                 >
                   <img
                     src={item.url}
@@ -108,29 +110,44 @@ export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; o
               ))}
             </div>
           )}
-          <div className="px-5 py-3">
-            <p className="text-muted-foreground text-xs leading-relaxed">{image.caption}</p>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-3">
+            <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">{image.caption}</p>
             <a
               href={image.source}
               target="_blank"
               rel="noreferrer"
-              className="text-muted-foreground mt-1 inline-block text-xs underline underline-offset-4"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
             >
-              Image Source & Credits
+              Image Source & Credits <ExternalLinkIcon aria-hidden="true" className="size-3" />
             </a>
           </div>
         </section>
       )}
-      <div className="px-5 py-4">
+      <section className="border-t px-4 py-4" aria-label="Object Facts">
+        <h3 className="mb-3 text-sm font-semibold">Facts</h3>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          {objectFacts(object).map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 font-medium break-words tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {object.type === "Constellation" ? "Constellation reference position" : "ICRS coordinates"}
+          {match && match.kind !== "constellations" ? " · Magnitudes from the bundled catalog." : "."}
+        </p>
+      </section>
+      <section className="border-t px-4 py-4" aria-label="Object Description">
         {loading ? (
-          <p role="status" className="text-muted-foreground text-sm">
+          <p role="status" className="text-sm text-muted-foreground">
             Loading description and photos…
           </p>
         ) : info ? (
           <>
-            <p className="text-sm font-medium">{info.description}</p>
-            <p className="text-muted-foreground mt-2 text-sm leading-relaxed">{info.summary}</p>
-            <p className="text-muted-foreground mt-3 text-xs">
+            {info.description && <h3 className="text-sm leading-snug font-semibold">{info.description}</h3>}
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{info.summary}</p>
+            <p className="mt-3 text-xs text-muted-foreground">
               Text from{" "}
               <a href={info.article} target="_blank" rel="noreferrer" className="underline underline-offset-4">
                 Wikipedia
@@ -148,29 +165,14 @@ export function AtlasObjectDetails({ object, onClose }: { object: AtlasObject; o
             </p>
           </>
         ) : (
-          <p className="text-muted-foreground text-sm leading-relaxed">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             A description and photos are not available for this object. Its atlas position and catalog facts are shown
-            below.
+            above.
           </p>
         )}
-      </div>
-      <div className="border-t px-5 py-4">
-        <h3 className="mb-3 text-sm font-medium">Facts</h3>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          {objectFacts(object).map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-muted-foreground text-xs">{label}</dt>
-              <dd className="mt-1 break-words tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="text-muted-foreground mt-3 text-xs">
-          {object.type === "Constellation" ? "Constellation reference position" : "ICRS coordinates"}
-          {match && match.kind !== "constellations" ? " · Magnitudes from the bundled catalog." : "."}
-        </p>
-      </div>
+      </section>
       {(info || object.type !== "Constellation") && (
-        <div className="flex flex-wrap gap-2 border-t px-5 py-4">
+        <div className="flex flex-wrap gap-2 border-t px-4 py-4">
           {info && (
             <Button variant="outline" size="sm" asChild>
               <a href={info.article} target="_blank" rel="noreferrer">

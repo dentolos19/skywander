@@ -25,5 +25,5 @@ The bucket has one directory per atlas version without a redundant wrapper. Exis
 ## References
 
 - [Storage specification](../specs.md#atlas-storage-buckets).
-- [Pipeline operations](../../scripts/README.md#atlas-products).
+- [Pipeline operations](../../src-worker/README.md#atlas-products).
 - [Storage reader tests](../../tests/storage.test.ts) and [atlas integration tests](../../tests/test_atlas.py).

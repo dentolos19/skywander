@@ -1,6 +1,6 @@
 # 0018: Run atlas ingestion on releases and manual requests
 
-Status: Accepted. Current dispatch input and cancellation policy follow [ADR 0019](0019-replace-active-workflows.md).
+Status: Ingestion workflow triggers and dispatch superseded by [0037](0037-remove-actions-image-pipeline.md) on 2026-11-09. Original decision retained below.
 Amendment: Relevant generation defaults are superseded by [the November 3 decision](0031-resumable-discovery.md); original rationale remains below.
 Date: 2026-10-17
 Supersedes: The scheduled trigger retained by [0015](0015-combined-release-workflow.md). Separate jobs, safe publication, and catch-up remain.
@@ -26,6 +26,6 @@ Archive updates appear after the next push or manual run, rather than on a timer
 ## References
 
 - [Workflow specification](../specs.md#deployment-and-generation-workflows).
-- [Pipeline cache operations](../../scripts/README.md#source-cache).
+- [Pipeline cache operations](../../src-worker/README.md#source-cache).
 - [Workflow tests](../../tests/test_workflow.py) and [source cache tests](../../tests/test_cache.py).
 - [GitHub cache action examples](https://github.com/actions/cache/blob/main/examples.md#bun).

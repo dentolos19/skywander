@@ -39,10 +39,10 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0010](0010-session-bound-pipeline-publication.md)    | Direct database sessions and idle heartbeats for publication locks.                             |
 | [0011](0011-automatic-pipeline-catch-up.md)           | Automatic continuation of capped source assessments until the backlog is drained.               |
 | [0012](0012-workflow-timeouts.md)                     | Workflow timeouts omitted; replaces the custom limit in 0011.                                   |
-| [0013](0013-dedicated-atlas-bucket.md)                | Dedicated private Neon atlas bucket; fallback superseded by 0016.                               |
+| [0013](0013-dedicated-atlas-bucket.md)                | Dedicated private Neon atlas bucket, superseded by 0052; fallback superseded by 0016.           |
 | [0014](0014-atlas-table-names.md)                     | Atlas catalog table names with a data-preserving rename migration.                              |
 | [0015](0015-combined-release-workflow.md)             | CI-safe local services; combined workflow superseded by 0023.                                    |
-| [0016](0016-strict-storage-buckets.md)                | Strict bucket routing following the requested remote data reset.                                |
+| [0016](0016-strict-storage-buckets.md)                | Strict bucket routing, superseded by 0052; the no-fallback rule remains.                         |
 | [0017](0017-root-atlas-keys.md) | Atlas version directories at the bucket root, with existing objects and references moved together. |
 | [0018](0018-event-driven-ingestion.md) | Push/manual ingestion without a schedule, retaining catch-up and reusable caches. |
 | [0019](0019-replace-active-workflows.md) | Active workflow cancellation; generation-only input superseded by 0023. |
@@ -63,3 +63,22 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0032](0032-committed-registration.md) | Committed moving-reference pixels, replay order and disposable checkpoints. |
 | [0033](0033-independent-generation-workloads.md) | Preserved generation, independent workloads and explicit weekly maintenance. |
 | [0034](0034-bounded-atlas-cells.md) | Bounded cell layers, stable bands and shared immutable PNGs. |
+| [0035](0035-on-demand-spherex-regions.md) | Accepted viewer-requested regions and region-aware cached generations; rollout pending. |
+| [0036](0036-on-demand-python-jobs.md) | Rejected GitHub Actions execution proposal; original rationale retained. |
+| [0037](0037-remove-actions-image-pipeline.md) | Removed GitHub Actions image processing and disabled hosted generation. |
+| [0038](0038-cloudflare-region-worker.md) | Cloudflare Containers for the durable Python worker. |
+| [0039](0039-on-demand-only-viewer.md) | On-demand Analysis form, cached regions in Layers, and no default legacy imagery. |
+| [0040](0040-public-region-directory.md) | Public Processing and Cached directory; Layers controls published footprint highlights. |
+| [0041](0041-retire-preprocessed-viewer.md) | Removed the preprocessed individual-observation frontend; old frame links open the atlas. |
+| [0042](0042-public-region-cancellation.md) | Public cancellation and a bounded Failed / Canceled region directory. |
+| [0043](0043-region-quota-scope-and-reset.md) | Production quota reset details and a trusted development-only rolling-quota exemption. |
+| [0044](0044-retire-preprocessing-paths.md) | Retired fixed-field processing and legacy app APIs; fixed-table retention superseded by 0053. |
+| [0045](0045-development-container-ca.md) | Optional development-only container CA at startup, with production trust unchanged. |
+| [0046](0046-bounded-worker-pool.md) | Bounded five-slot Container pool for concurrent region requests. |
+| [0047](0047-region-work-budgets.md) | Larger bounded region workloads and explicit recovery of limited requests. |
+| [0048](0048-library-sky-previews.md) | Categorized Free Exploration Library with bounded STScI DSS sky previews. |
+| [0049](0049-active-worker-supervision.md) | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff. |
+| [0050](0050-versioned-region-jobs.md) | Explicit scientific versions on durable jobs and inventories, with incompatible work rejected. |
+| [0051](0051-generation-scoped-timelines.md) | Complete single-generation timelines for current and historical shared snapshots. |
+| [0052](0052-private-main-bucket.md) | One private `main` bucket for on-demand products and a coordinated `atlas` retirement. |
+| [0053](0053-retire-legacy-catalog.md) | Retired seven preprocessing-only tables while retaining on-demand source and snapshot tables. |

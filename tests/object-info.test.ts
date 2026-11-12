@@ -43,6 +43,11 @@ test("maps catalog objects, aliases, and constellation regions to astronomy arti
   ]);
 });
 
+test("uses the selected coordinates when catalog stars share a name", () => {
+  const index = ATLAS_LABELS.stars.findIndex(([name, ra]) => name === "Alnair" && ra === 208.8849);
+  expect(objectFacts(labelObject("stars", index))).toContainEqual(["Apparent Magnitude", "2.55"]);
+});
+
 test("loads plain text and a bounded gallery with per-image source credits", async () => {
   const fetch = mockFetch(async (input, options) => {
     expect(new Headers(options?.headers).has("b3")).toBe(false);

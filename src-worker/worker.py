@@ -1,0 +1,671 @@
+"""Bounded on-demand SPHEREx processing for the Cloudflare container."""
+
+import argparse
+import hashlib
+import json
+import logging
+import math
+import os
+import socketserver
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as day_time
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from typing import Any, cast
+from urllib.parse import quote
+from uuid import uuid4
+
+import truststore
+
+truststore.inject_into_ssl()
+
+import requests
+from config import PIPELINE_VERSION
+from database import connect
+from psycopg.types.json import Jsonb
+from region_budget import (
+    SOURCE_LIMIT,
+    TIME_LIMIT,
+    Budget,
+    LeaseLost,
+    WorkLimit,
+    limit_work,
+)
+
+logger = logging.getLogger("worker")
+ACTIVE = ("discovering", "reading", "processing", "publishing")
+WAVELENGTHS = {"0.910um": (0.9075, 0.9125), "0.931um": (0.9285, 0.9335)}
+VERSION_ERROR = "This request uses a different processing version. Choose Load Region to create a new request."
+
+
+class ProcessingVersionMismatch(ValueError):
+    """A request or checkpoint cannot be resumed with this worker."""
+
+
+def configure_ca(
+    provider_ca=Path("/etc/cloudflare/certs/cloudflare-containers-ca.crt"),
+):
+    """Add runtime proxy CAs without disabling certificate verification."""
+    certificates = [
+        provider_ca.read_bytes() if provider_ca.is_file() else b"",
+        os.environ.get("ATLAS_DEV_CA_PEM", "").encode(),
+    ]
+    if not any(certificates):
+        return
+    paths = ssl.get_default_verify_paths()
+    sources = [paths.openssl_cafile, paths.cafile]
+    sources.extend(
+        os.environ.get(name)
+        for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "AWS_CA_BUNDLE")
+    )
+    bundle = b""
+    for source in dict.fromkeys(source for source in sources if source):
+        bundle += Path(source).read_bytes() + b"\n"
+    if not bundle:
+        raise RuntimeError("A system certificate bundle is required")
+    for certificate in certificates:
+        if certificate and certificate not in bundle:
+            bundle += certificate + b"\n"
+    directory = Path(".tmp")
+    directory.mkdir(exist_ok=True)
+    destination = (directory / f"region-ca-{os.getpid()}.pem").resolve()
+    destination.write_bytes(bundle)
+    for name in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "AWS_CA_BUNDLE"):
+        os.environ[name] = str(destination)
+
+
+def region_config(parameters, request_id):
+    """Validate persisted parameters before using them for network or storage paths."""
+    if parameters.get("processing_version") != PIPELINE_VERSION:
+        raise ProcessingVersionMismatch(VERSION_ERROR)
+    ra = parameters["ra"]
+    dec = parameters["dec"]
+    size = parameters["size_deg"]
+    pixel = parameters["pixel_scale_arcsec"]
+    if any(
+        type(value) not in (int, float) or not math.isfinite(value)
+        for value in (ra, dec, size, pixel)
+    ):
+        raise ValueError("Invalid region geometry")
+    if not (0 <= ra < 360 and -90 <= dec <= 90 and 0.05 <= size <= 1 and pixel == 6.2):
+        raise ValueError("Region geometry is outside the supported range")
+    start, end = (
+        date.fromisoformat(parameters["start_date"]),
+        date.fromisoformat(parameters["end_date"]),
+    )
+    if end < start or (end - start).days >= 31:
+        raise ValueError("Region date range is outside the supported range")
+    freq = parameters["freq"]
+    if freq not in WAVELENGTHS or parameters["collection"] != "spherex_qr3":
+        raise ValueError("Unsupported SPHEREx collection or wavelength")
+    low, high = WAVELENGTHS[freq]
+    return {
+        "id": str(request_id),
+        "request_id": str(request_id),
+        "name": "Requested Region",
+        "ra": ra,
+        "dec": dec,
+        "size_deg": size,
+        "pixel_scale_arcsec": pixel,
+        "collection": "spherex_qr3",
+        "start": datetime.combine(start, day_time.min, UTC),
+        "end": datetime.combine(end + timedelta(days=1), day_time.min, UTC),
+        "wavelengths": [{"id": freq, "min_um": low, "max_um": high}],
+        "_request_limit": SOURCE_LIMIT,
+    }
+
+
+def source_head(product):
+    from inspect_fits import MAX_FITS_BYTES, cloud_location
+
+    uri = cloud_location(
+        product["source_metadata"].get("cloud_access"), product["source_url"]
+    )
+    key = uri.removeprefix("s3://nasa-irsa-spherex/")
+    url = f"https://nasa-irsa-spherex.s3.us-east-1.amazonaws.com/{quote(key, safe='/')}"
+    with requests.head(url, timeout=(15, 30), allow_redirects=False) as response:
+        response.raise_for_status()
+        if 300 <= response.status_code < 400:
+            raise ValueError("Unexpected source redirect")
+        etag = response.headers.get("ETag")
+        size = int(response.headers.get("Content-Length", "0"))
+    if not etag or len(etag) > 256 or not 0 < size <= MAX_FITS_BYTES:
+        raise ValueError("Source object has invalid size or revision")
+    return etag
+
+
+def validate_inventory(products):
+    from inspect_fits import cloud_location
+
+    identities = {}
+    for product in products:
+        identity = (product["source_id"], product["processing_version"])
+        uri = cloud_location(
+            product["source_metadata"].get("cloud_access"), product["source_url"]
+        )
+        signature = (uri, product.get("etag"))
+        if identity in identities and identities[identity] != signature:
+            raise ValueError("Conflicting FITS sources share an observation identity")
+        identities[identity] = signature
+
+
+def prepare_inventory(connection, job, atlas, quota):
+    from discover import discover, json_value
+    from inspect_fits import cloud_location
+
+    stored = job["inventory"]
+    if stored is not None:
+        if stored.get("processing_version") != PIPELINE_VERSION:
+            raise ProcessingVersionMismatch(VERSION_ERROR)
+        products = stored["products"]
+        for product in products:
+            product["observed_at"] = datetime.fromisoformat(product["observed_at"])
+        validate_inventory(products)
+        return products, stored["fingerprint"], stored["version"]
+    quota.stage("discovering")
+    # No discovery session: every explicit refresh obtains fresh complete SIA responses.
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for collection in ("spherex_qr3", "spherex_qr3_deep"):
+        for product in discover(
+            {**atlas, "collection": collection}, atlas["wavelengths"][0]
+        ):
+            uri = cloud_location(
+                product["source_metadata"].get("cloud_access"), product["source_url"]
+            )
+            key = (uri, product["processing_version"])
+            if key not in found:
+                found[key] = {**product, "collections": [], "collection_metadata": {}}
+            found[key]["collections"].append(collection)
+            found[key]["collection_metadata"][collection] = product["source_metadata"]
+        if len(found) > SOURCE_LIMIT:
+            raise WorkLimit("observations")
+    products = sorted(
+        found.values(),
+        key=lambda product: (
+            product["observed_at"],
+            product["source_id"],
+            product["revision"],
+        ),
+    )
+    validate_inventory(products)
+    for product in products:
+        quota.check()
+        product["etag"] = source_head(product)
+    identity = [
+        [
+            p["source_id"],
+            p["processing_version"],
+            p["etag"],
+            p["observed_at"].isoformat(),
+            p["collection_metadata"],
+        ]
+        for p in products
+    ]
+    fingerprint = hashlib.sha256(
+        json.dumps(identity, sort_keys=True).encode()
+    ).hexdigest()
+    version = hashlib.sha256(
+        f"{job['request_hash']}/{fingerprint}".encode()
+    ).hexdigest()[:24]
+    inventory = {
+        "products": json_value(products),
+        "fingerprint": fingerprint,
+        "version": version,
+        "processing_version": PIPELINE_VERSION,
+    }
+    quota.stage("reading", {"discovered": len(products)}, inventory)
+    return products, fingerprint, version
+
+
+def source_evidence(connection, version, products, wave):
+    rows = {
+        (row["source_id"], row["processing_version"]): row
+        for row in connection.execute(
+            "SELECT source_id,processing_version,observed_at,metadata FROM atlas_sources WHERE atlas_version=%s",
+            (version,),
+        )
+    }
+    evidence = []
+    for product in products:
+        row = rows[(product["source_id"], product["processing_version"])]
+        group = row["metadata"]["groups"][wave]
+        evidence.append(
+            {
+                "source_id": product["source_id"],
+                "processing_version": product["processing_version"],
+                "observed_at": row["observed_at"].isoformat(),
+                "detector": product["detector"],
+                "collections": product.get("collections", ["spherex_qr3"]),
+                "source_url": product["source_url"],
+                "footprint": product["source_metadata"].get("s_region"),
+                "status": group["status"],
+                "reason": group.get("reason"),
+            }
+        )
+    return evidence
+
+
+def publish_generation(
+    connection, quota, request_id, token, fingerprint, evidence, snapshots, discovered
+):
+    generation = str(uuid4())
+    error = (
+        None
+        if snapshots
+        else (
+            "No observations were found for this region and date range."
+            if not discovered
+            else "No observations had usable pixels at this wavelength."
+        )
+    )
+    with connection.transaction():
+        quota.fence(connection)
+        connection.execute(
+            """INSERT INTO atlas_region_generations
+            (id,request_id,snapshot_ids,inventory_fingerprint,evidence)
+            VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING""",
+            (generation, request_id, Jsonb(snapshots), fingerprint, Jsonb(evidence)),
+        )
+        connection.execute(
+            """UPDATE atlas_region_requests SET state=%s,
+            published_generation_id=CASE WHEN NOT %s AND EXISTS (
+              SELECT 1 FROM atlas_region_generations previous
+              WHERE previous.id=atlas_region_requests.published_generation_id
+              AND jsonb_array_length(previous.snapshot_ids)>0
+            ) THEN published_generation_id ELSE %s END,
+            counts=counts || %s::jsonb,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+            WHERE id=%s AND lease_token=%s""",
+            (
+                "ready" if snapshots else "empty",
+                bool(snapshots),
+                generation,
+                Jsonb(
+                    {
+                        "discovered": discovered,
+                        "processed": discovered,
+                        "snapshots": len(snapshots),
+                    }
+                ),
+                error,
+                request_id,
+                token,
+            ),
+        )
+
+
+def execute(request_id, token):
+    from atlas import revision_id
+    from atlas_run import assess
+    from database import group_lock, keep_alive
+    from inspect_fits import shared_reads
+    from publish import storage_client
+    from snapshots import build_snapshots
+
+    url = os.environ["DATABASE_URL"]
+    with connect(url) as connection, connect(url) as ledger:
+        quota = Budget(ledger, request_id, token)
+        try:
+            quota.check()
+            job = connection.execute(
+                "SELECT * FROM atlas_region_requests WHERE id=%s AND lease_token=%s",
+                (request_id, token),
+            ).fetchone()
+            if not job:
+                raise LeaseLost("Request lease expired")
+            atlas = region_config(job["parameters"], request_id)
+            with limit_work(quota), keep_alive(connection):
+                products, fingerprint, version = prepare_inventory(
+                    connection, job, atlas, quota
+                )
+                if not products:
+                    quota.stage("publishing", {"discovered": 0, "processed": 0})
+                    publish_generation(
+                        connection, quota, request_id, token, fingerprint, [], [], 0
+                    )
+                    return 0
+                atlas["fence"] = quota.fence
+                counts = {
+                    "assessed": 0,
+                    "rejected": 0,
+                    "cache_hits": 0,
+                    "cache_misses": 0,
+                    "snapshots": 0,
+                }
+                cache = Path(".tmp/atlas-cache")
+                Path(".tmp").mkdir(exist_ok=True)
+                with tempfile.TemporaryDirectory(
+                    prefix="region-", dir=".tmp"
+                ) as temporary:
+                    directory = Path(temporary)
+                    storage = storage_client()
+                    with group_lock(connection, f"atlas/{version}"), shared_reads():
+                        known = {
+                            str(row["id"])
+                            for row in connection.execute(
+                                "SELECT id FROM atlas_sources WHERE atlas_version=%s",
+                                (version,),
+                            )
+                        }
+                        for index, product in enumerate(products):
+                            quota.check()
+                            identity = revision_id(
+                                version,
+                                product["source_id"],
+                                product["processing_version"],
+                            )
+                            if identity not in known:
+                                quota.stage(
+                                    "reading",
+                                    {"processed": index, "discovered": len(products)},
+                                )
+                                if source_head(product) != product["etag"]:
+                                    raise ValueError(
+                                        "Source FITS changed after discovery"
+                                    )
+                                assess(
+                                    connection,
+                                    storage,
+                                    atlas,
+                                    version,
+                                    product,
+                                    directory,
+                                    cache,
+                                    counts,
+                                    fence=quota.fence,
+                                    progress=lambda current=index: quota.stage(
+                                        "processing",
+                                        {
+                                            "processed": current,
+                                            "discovered": len(products),
+                                        },
+                                    ),
+                                )
+                            quota.stage(
+                                "processing",
+                                {"processed": index + 1, "discovered": len(products)},
+                            )
+                        quota.stage(
+                            "publishing",
+                            {"processed": len(products), "discovered": len(products)},
+                        )
+                        build_snapshots(
+                            connection,
+                            storage,
+                            atlas,
+                            version,
+                            products,
+                            directory,
+                            counts,
+                        )
+                        rows = connection.execute(
+                            "SELECT id FROM atlas_snapshots WHERE atlas_version=%s ORDER BY cutoff_at,id",
+                            (version,),
+                        ).fetchall()
+                        snapshots = [str(row["id"]) for row in rows]
+                        evidence = source_evidence(
+                            connection, version, products, atlas["wavelengths"][0]["id"]
+                        )
+                        publish_generation(
+                            connection,
+                            quota,
+                            request_id,
+                            token,
+                            fingerprint,
+                            evidence,
+                            snapshots,
+                            len(products),
+                        )
+            return 0
+        except LeaseLost:
+            logger.warning("Request %s lost its processing lease", request_id)
+            return 1
+        except ProcessingVersionMismatch:
+            logger.warning(
+                "Request %s has an incompatible processing version", request_id
+            )
+            finish(ledger, request_id, token, "failed", VERSION_ERROR)
+            return 1
+        except WorkLimit as error:
+            logger.info("Request %s reached the %s limit", request_id, error.reason)
+            finish(
+                ledger,
+                request_id,
+                token,
+                "limited",
+                str(error),
+            )
+            return 1
+        except Exception:
+            logger.exception("Request %s failed", request_id)
+            finish(
+                ledger,
+                request_id,
+                token,
+                "failed",
+                "The region could not be processed. Try again or refresh the request.",
+            )
+            return 1
+
+
+def finish(connection, request_id, token, state, error):
+    connection.execute(
+        """UPDATE atlas_region_requests SET state=%s,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+        WHERE id=%s AND lease_token=%s AND lease_expires_at>now()""",
+        (state, error, request_id, token),
+    )
+
+
+# shortcut: Drain older workers before new-version admission; use version-aware claims for rolling upgrades.
+def claim(connection):
+    with connection.transaction():
+        connection.execute(
+            """UPDATE atlas_region_requests SET state='failed',error='The worker stopped repeatedly. Retry the request.',
+            lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+            WHERE state = ANY(%s) AND lease_expires_at<=now() AND attempts>=3""",
+            (list(ACTIVE),),
+        )
+        token = uuid4()
+        row = connection.execute(
+            """WITH next AS (
+              SELECT id FROM atlas_region_requests
+              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now()))
+              ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+            ) UPDATE atlas_region_requests r SET state='discovering',lease_token=%s,
+              lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,updated_at=now()
+              FROM next WHERE r.id=next.id RETURNING r.id""",
+            (list(ACTIVE), token),
+        ).fetchone()
+    return (str(row["id"]), str(token)) if row else None
+
+
+def run_one(connection, job):
+    request_id, token = job
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--execute",
+        request_id,
+        token,
+    ]
+    started = time.monotonic()
+    with subprocess.Popen(command) as child:
+        try:
+            while True:
+                try:
+                    child.wait(timeout=15)
+                    break
+                except subprocess.TimeoutExpired:
+                    if time.monotonic() - started >= TIME_LIMIT:
+                        finish(
+                            connection,
+                            request_id,
+                            token,
+                            "limited",
+                            str(WorkLimit("time")),
+                        )
+                        return
+                    row = connection.execute(
+                        """UPDATE atlas_region_requests SET lease_expires_at=now()+interval '90 seconds',updated_at=now()
+                        WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
+                        (request_id, token),
+                    ).fetchone()
+                    if not row:
+                        return
+        finally:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+    finish(
+        connection,
+        request_id,
+        token,
+        "failed",
+        "The processing worker stopped. Try again.",
+    )
+
+
+def drain(once=False):
+    with connect(os.environ["DATABASE_URL"]) as connection:
+        while job := claim(connection):
+            run_one(connection, job)
+            if once:
+                return
+
+
+def queue_health(connection):
+    row = connection.execute(
+        """SELECT
+          coalesce(bool_or((state='queued' AND attempts<3) OR
+            (state = ANY(%s) AND lease_expires_at<=now())),false) AS outstanding,
+          min(lease_expires_at) FILTER (
+            WHERE state = ANY(%s) AND lease_expires_at>now()
+          ) AS next_expiry
+        FROM atlas_region_requests""",
+        (list(ACTIVE), list(ACTIVE)),
+    ).fetchone()
+    return row["outstanding"], (
+        row["next_expiry"].astimezone(UTC).isoformat() if row["next_expiry"] else None
+    )
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.busy = False
+        super().__init__(("0.0.0.0", 8080), Handler)
+
+    def wake(self):
+        with self.lock:
+            if self.busy:
+                return
+            self.busy = True
+
+        def run():
+            try:
+                drain()
+            except Exception:
+                logger.exception("Worker stopped")
+            finally:
+                with self.lock:
+                    self.busy = False
+
+        threading.Thread(target=run, daemon=True).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    @property
+    def worker_server(self) -> Server:
+        return cast(Server, self.server)
+
+    def respond(self, status, payload):
+        data = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def do_GET(self):
+        if self.path != "/health":
+            self.respond(404, {"error": "Not found"})
+            return
+        try:
+            with connect(os.environ["DATABASE_URL"]) as connection:
+                outstanding, next_expiry = queue_health(connection)
+            self.respond(
+                200,
+                {
+                    "busy": self.worker_server.busy,
+                    "outstanding": outstanding,
+                    "next_expiry": next_expiry,
+                },
+            )
+        except Exception:
+            logger.exception("Region queue health check failed")
+            self.respond(
+                503,
+                {
+                    "busy": self.worker_server.busy,
+                    "outstanding": True,
+                    "next_expiry": None,
+                },
+            )
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_POST(self):
+        if self.path != "/wake":
+            self.respond(404, {"error": "Not found"})
+            return
+        self.worker_server.wake()
+        self.respond(202, {"accepted": True})
+
+
+def main():
+    configure_ca()
+    parser = argparse.ArgumentParser(
+        description="Process bounded on-demand SPHEREx regions"
+    )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Serve private container health and wake endpoints",
+    )
+    parser.add_argument(
+        "--once", action="store_true", help="Process at most one queued request"
+    )
+    parser.add_argument(
+        "--execute",
+        nargs=2,
+        metavar=("REQUEST_ID", "LEASE_TOKEN"),
+        help=argparse.SUPPRESS,
+    )
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+    if args.execute:
+        return execute(*args.execute)
+    if args.serve:
+        with Server() as server:
+            server.serve_forever()
+    else:
+        drain(once=args.once)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

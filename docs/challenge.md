@@ -1,5 +1,9 @@
 # Planet X and SPHEREx
 
+## Requested On-Demand Direction — November 9, 2026
+
+The user wants visitors to select bounded sky regions, request SPHEREx observations and metadata, and reuse processed products from the private `main` bucket without an account. In SPHEREx Analysis, Analysis opens the request form, Regions lists shared active, failed/canceled, and cached work, and Layers highlights published footprints. Any visitor can cancel active shared work; existing published on-demand imagery remains available. The Worker runs in Cloudflare Containers. Fixed-field generation, moving-object/weekly comparison paths, and their old APIs have been retired; shared scientific processing remains. The release was deployed November 10, 2026 at 15:59:04 UTC, and inventoried obsolete production tables, rows, and bucket objects were removed during cutover. See [ADR 0052](adr/0052-private-main-bucket.md), [ADR 0053](adr/0053-retire-legacy-catalog.md), and the [deployment record](deployment.md).
+
 ## Atlas expansion update — November 3, 2026
 
 The local implementation expands SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength. Immutable daily manifests display their layers together; source observation times and invalid pixels remain explicit. Resumable discovery and independent moving/atlas workloads reduce restart coupling. Broader usable coverage still depends on actual accepted SPHEREx measurements. Cell overlaps use deterministic layer precedence, not an instantaneous or globally timestamp-arbitrated exposure. Production publication and operating costs remain separate rollout work. See the [processing specification](specs.md#resumable-atlas-processing).
@@ -35,25 +39,26 @@ The initial proposal was a guided time explorer for people without astronomy exp
 The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent atlas map, SPHEREx snapshot pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
 
 - Explore the reference sky and identify known stars, deep-sky objects, and constellations.
-- Switch to SPHEREx Analysis, choose a wavelength and snapshot date, and move between region bookmarks.
+- Switch to SPHEREx Analysis, request a region and wavelength, and follow active jobs or open cached imagery from Regions.
 - Move the date slider through cumulative images that retain the latest valid pixel available by each cutoff.
-- Inspect source observation times, wavelengths, quality warnings, and provenance.
-- Share the exact comparison revision, camera, mode, and label visibility.
-- Follow a known asteroid across individual SPHEREx exposures in a moving-object region, with JPL-predicted positions labelled as predictions.
+- Use the region timeline to inspect cumulative images by date; preserve source times, wavelengths, quality warnings, and provenance in scoped metadata APIs.
+- Share the exact on-demand request and snapshot, camera, mode, and label visibility.
+- Keep historical shared timelines within their committed generation, and process new work only with its recorded scientific version.
+- Inspect known-object reference information without treating catalog labels as SPHEREx detections.
 
-Each team member may configure moving-object regions for objects SPHEREx imaged. The first region follows main-belt asteroid 29 Amphitrite during its August 5–11, 2026 QR3 visit. The pipeline publishes those frames and predictions; the map's moving-object controls are planned viewer work. See [ADR 0022](adr/0022-moving-object-regions.md).
+An earlier moving-object design used a region around main-belt asteroid 29 Amphitrite's August 5–11, 2026 QR3 visit. That processor and its comparison paths have been retired. [ADR 0022](adr/0022-moving-object-regions.md) preserves the historical design; [ADR 0044](adr/0044-retire-preprocessing-paths.md) records the retirement.
 
-The web app runs on Cloudflare Workers. Separate GitHub Actions workflows handle deployment and generation, each running independently on `main` pushes or its own manual dispatch, with no scheduled trigger. Generation also starts automatic catch-up runs when a successful batch leaves deferred sources. See [ADR 0023](adr/0023-separate-generation-workflow.md). Dependency downloads and verified source cutouts are cached across runs. Postgres stores the catalog. Private Neon buckets hold immutable FITS and HiPS assets: `atlas` for version-rooted atlas products and `main` for retained individual observations. Local validation has produced weekly comparisons at two wavelengths in a 3° northern atlas. Production rollout and the $20 monthly cost cap require separate verification.
+The web app runs on Cloudflare Workers. GitHub Actions remains available for deployment; the image-generation workflow was removed under [ADR 0037](adr/0037-remove-actions-image-pipeline.md). A pool capped at five Cloudflare Containers processes independent region requests concurrently, with excess work waiting in Postgres. See [ADR 0046](adr/0046-bounded-worker-pool.md). Private Neon bucket `main` stores immutable on-demand FITS and HiPS assets; inventoried obsolete production preprocessing products were removed. Earlier local weekly-comparison results are historical evidence. Five-way concurrency and the $20 monthly cost cap require separate verification.
 
-Catalog tables share the `atlas_` prefix. `atlas_observations` holds individual observation assessments; sources, mosaics, comparisons, and bookmarks have separate tables. Renaming the catalog does not change published comparison IDs, URLs, or scientific processing.
+Catalog tables share the `atlas_` prefix. Region, request, generation, source, and snapshot tables support the current flow. Production migration removed seven unused observation, mosaic, comparison, bookmark, retry, and discovery tables while retaining historical migration records. The earlier catalog rename preserved identities; [ADR 0044](adr/0044-retire-preprocessing-paths.md) retired the legacy product APIs, and [ADR 0053](adr/0053-retire-legacy-catalog.md) records the table cleanup.
 
-The October 17 user-requested reset removed production application rows and visible bucket objects. The reference map remains usable, but SPHEREx analysis requires fresh publication. Subsequent ingestion repopulated the renamed atlas source table. The root-layout migration preserved those files and assessments, but the updated reader and writer still need deployment before ingestion resumes; see [the operational record](../scripts/README.md#automation-and-rollout).
+The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state. The first production on-demand request reached Ready on November 11, 2026 at 00:06:48 Singapore time after processing 16 observations and publishing one snapshot with 24.56% valid-pixel coverage. Browser display remains unverified; see the [deployment record](deployment.md).
 
 Automatic motion detection and candidate ranking remain outside scope. Known-object identification is catalog reference information, and comparisons do not confirm discoveries. Object markers are temporary and are not restored by shared URLs.
 
 ## Data Approach and Evidence
 
-The implemented data path uses IRSA SIA discovery, anonymous public S3 FITS sections, locally preserved cutouts and calibration tables, native pixel wavelength/quality masks, latest-valid daily snapshots, retained inverse-variance weekly mosaics and registered shared patches, and private HiPS layers. Catalog publication follows completed uploads. Wavelength varies across a SPHEREx image, so arbitrary exposures are not automatically comparable. Different processing versions of one exposure are not distinct observation dates, and predicted object positions are not detections. See [ADR 0008](adr/0008-weekly-sky-map.md) and [the pipeline guide](../scripts/README.md).
+The implemented data path uses IRSA SIA discovery, anonymous public S3 FITS sections, retained cutouts and calibration evidence, native pixel wavelength/quality masks, latest-valid daily snapshots, and private HiPS layers. Catalog publication follows completed uploads. Wavelength varies across a SPHEREx image, so arbitrary exposures are not automatically comparable. Different processing versions of one exposure are not distinct observation dates, and predicted object positions are not detections. Earlier weekly mosaics and registered shared patches are historical; see [ADR 0044](adr/0044-retire-preprocessing-paths.md) and [the worker guide](../src-worker/README.md).
 
 The original QR2 D1 seed pair near RA 270°, Dec +66.5607°, observed August 15, 2025 and April 15, 2026, remains historical input rather than the current atlas fixture. The [2025 source](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2025W33_2C/l2b-v20-2025-267/1/level2_2025W33_2C_0253_1D1_spx_l2b-v20-2025-267.fits) and [2026 source](https://irsa.ipac.caltech.edu/ibe/data/spherex/qr2/level2/2026W16_1A/l2b-v24-2026-110/1/level2_2026W16_1A_0482_1D1_spx_l2b-v24-2026-110.fits) remain linked for provenance. Their visible motion was not established. The October 9 local bootstrap instead produced July 20/July 27, 2026 weekly comparisons from QR3 data, with 27.3% shared coverage at 0.910 µm and 25.9% at 0.931 µm. Neither result establishes motion.
 
@@ -62,12 +67,12 @@ The original QR2 D1 seed pair near RA 270°, Dec +66.5607°, observed August 15,
 A successful solution should:
 
 - Display SPHEREx imagery in a public web interface.
-- Let users compare dated observations of one real sky region at a comparable wavelength.
-- Align stationary sources and expose missing or invalid image areas.
-- Help a visitor understand the comparison and open its source observations in about two minutes.
-- Preserve exact comparison revisions, camera, mode, and label visibility in shared URLs; retain explicit individual-observation links.
-- Distinguish observed changes and candidate flags from confirmed discoveries.
-- Keep the last good public catalog available when an automated processing run fails.
+- Let users move between dated cumulative snapshots of one real sky region at a comparable wavelength.
+- Reproject onto a common sky grid and leave missing or invalid image areas transparent.
+- Help a visitor understand the timeline and the limits of cumulative imagery in about two minutes; preserve source-observation evidence in the scoped API.
+- Preserve exact on-demand request and snapshot revisions, camera, mode, and label visibility in shared URLs.
+- Explain that visual changes do not establish motion or confirm discoveries.
+- Keep the last good public catalog available when an on-demand processing job fails.
 
 ## Automated Candidates and Sensitivity
 
@@ -77,14 +82,15 @@ Moving-object regions now produce automated candidates (see [ADR 0035](adr/0035-
 
 The team still needs to:
 
-- Verify production publication and recovery using two completed weeks with real shared coverage.
+- Verify production browser imagery and timeline display, five-way concurrency, and recovery after rollout.
 - Complete the two-minute user test and physical-device gesture checks.
-- Publish and present a defensible moving example. October 20 local validation found 29 Amphitrite at JPL-predicted positions in 12 SPHEREx frames; catalog publication and viewer presentation remain open.
-- Calibrate quality and registration thresholds on real examples, including artifacts that mimic change.
-- Measure GitHub Actions processing, database, and storage costs within the monthly cap.
+- Assess calibration and quality behavior on further real examples without presenting candidate changes as confirmed discoveries.
+- Measure processing, database, and storage costs within the monthly cap.
+
+The earlier moving-example goal used October 20 local observations near predicted positions for 29 Amphitrite. Its processor and comparison routes are retired; that historical result is not a current publication commitment.
 
 ## Sources
 
 - [Official Planet X and SPHEREx Challenge](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/), published September 17, 2026.
 
-The current map displays the latest valid SPHEREx image at each position, with a date slider for historical cumulative views. These maps mix exposure times and do not establish motion. Retained pair APIs remain available. See [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md).
+Within a selected on-demand region, the map displays the latest valid SPHEREx image at each position, with a date slider for historical cumulative views. These maps mix exposure times and do not establish motion. Former pair APIs are retired. See [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).

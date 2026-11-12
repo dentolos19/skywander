@@ -1,5 +1,5 @@
 {
-  "include": ["src", "scripts", "tests", "*.config.ts", ".cloudflare/types"],
+  "include": ["src", "src-worker", "tests", "*.config.ts", ".cloudflare/types"],
   "compilerOptions": {
     "target": "es2022",
     "module": "esnext",

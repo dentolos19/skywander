@@ -7,6 +7,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import numpy as np
 import test_atlas
@@ -71,7 +72,7 @@ class SnapshotIntegration(unittest.TestCase):
         ):
             directory = Path(temp)
             atlas = atlas_config()["atlas"]
-            version = "f" * 24
+            version = uuid4().hex[:24]
             for table in ("atlas_sources", "atlas_snapshots"):
                 connection.execute(
                     f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"
@@ -163,7 +164,7 @@ class SnapshotIntegration(unittest.TestCase):
                     )
                     for asset in row["metadata"]["assets"]:
                         storage.head_object(
-                            Bucket="atlas",
+                            Bucket="main",
                             Key=row["metadata"]
                             .get("asset_keys", {})
                             .get(asset, f"{row['object_prefix']}/{asset}"),
@@ -252,7 +253,7 @@ class SnapshotIntegration(unittest.TestCase):
                 )
             prefix = f"{version}/"
             for page in storage.get_paginator("list_objects_v2").paginate(
-                Bucket="atlas", Prefix=prefix
+                Bucket="main", Prefix=prefix
             ):
                 for item in page.get("Contents", []):
-                    storage.delete_object(Bucket="atlas", Key=item["Key"])
+                    storage.delete_object(Bucket="main", Key=item["Key"])

@@ -22,4 +22,4 @@ Apply the additive migrations before processing. A late historical release can t
 
 ## References
 
-- [Discovery](../../scripts/discover.py), [refresh ownership](../../scripts/atlas_run.py), and [specification](../specs.md#resumable-atlas-processing).
+- [Discovery](../../src-worker/discover.py), [refresh ownership](../../src-worker/atlas_run.py), and [specification](../specs.md#resumable-atlas-processing).

@@ -9,10 +9,13 @@ export const atlasRuntime = ManagedRuntime.make(Layer.mergeAll(Database.layer, A
 
 export function atlasErrorResponse(error: AtlasDataError) {
   return Response.json(
-    { error: error.message },
+    { error: error.message, ...(error.retry_at ? { retry_at: error.retry_at } : {}) },
     {
       status: error.status,
-      headers: { "Cache-Control": "no-store" },
+      headers: {
+        "Cache-Control": "no-store",
+        ...(error.retry_after_seconds !== undefined ? { "Retry-After": String(error.retry_after_seconds) } : {}),
+      },
     },
   );
 }

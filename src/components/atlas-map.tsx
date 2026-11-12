@@ -1,46 +1,19 @@
 import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
-import { Cause, DateTime, Effect, Exit } from "effect";
-import {
-  ChevronDownIcon,
-  CrosshairIcon,
-  Grid2X2Icon,
-  InfoIcon,
-  LayersIcon,
-  MinusIcon,
-  PlusIcon,
-  RotateCcwIcon,
-  SlidersHorizontalIcon,
-  XIcon,
-} from "lucide-react";
+import { Cause, Effect, Exit } from "effect";
+import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import { AtlasCandidates } from "#/components/atlas-candidates";
+import { AtlasLayers } from "#/components/atlas-layers";
+import { AtlasLibrary } from "#/components/atlas-library";
 import { AtlasMenu } from "#/components/atlas-menu";
 import { AtlasObjectDetails } from "#/components/atlas-object-details";
+import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
+import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { AtlasTimeline } from "#/components/atlas-timeline";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "#/components/ui/dropdown-menu";
-import { Field, FieldGroup, FieldLabel } from "#/components/ui/field";
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
-  PopoverTrigger,
-} from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import { Slider } from "#/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
@@ -48,31 +21,21 @@ import { AtlasDataError } from "#/lib/atlas/errors";
 import { labelAt, labelLayout } from "#/lib/atlas/label-layout";
 import { ATLAS_LABELS, LABEL_LAYERS, labelObject } from "#/lib/atlas/labels";
 import {
-  BOOKMARKS,
   type Camera,
   chooseSnapshot,
-  coverageAt,
   INITIAL_CAMERA,
-  LABEL_KINDS,
   MapCatalog,
   type MapSearch,
   MapSnapshot,
   parseMapSearch,
   PROJECTION_FOV,
+  timelineIndex,
   WAVELENGTHS,
   worldAt,
 } from "#/lib/atlas/map";
 import { type AtlasObject, identifyObject, resolveObject } from "#/lib/atlas/objects";
+import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
 import { atlasSuggestions } from "#/lib/atlas/suggestions";
-
-function dateLabel(start: string) {
-  return new Date(start).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 export function AtlasMap({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
@@ -81,42 +44,47 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const layers = useRef<Survey[]>([]);
   const layerNames = useRef<string[]>([]);
   const constellationLines = useRef<Overlay | null>(null);
+  const regionOutline = useRef<Overlay | null>(null);
+  const cachedOutlines = useRef<Overlay | null>(null);
+  const cachedMarkers = useRef<Catalog | null>(null);
   const camera = useRef<Camera>(initial);
   const frame = useRef<MapSnapshot | null>(null);
-  const coverageVisible = useRef(false);
-  const coveragePixels = useRef(new Uint8Array());
   const initialFrequency = useRef(initial.freq);
   const choices = useRef({
     freq: initial.freq || WAVELENGTHS[0],
+    region: initial.region,
+    request: initial.request,
     snapshot: initial.snapshot,
     mode: initial.mode,
     labels: initial.labels,
     projection: initial.projection,
-    candidate: initial.candidate || undefined,
   });
   const labelCatalogs = useRef<{ id: MapSearch["labels"][number]; catalog: Catalog }[]>([]);
   const layoutLabels = useRef<(() => void) | null>(null);
   const [labels, setLabels] = useState(initial.labels);
   const [mode, setMode] = useState(initial.mode);
-  const [candidate, setCandidate] = useState(initial.candidate || undefined);
   const [projection, setProjection] = useState(initial.projection);
-  const [catalog, setCatalog] = useState<MapCatalog>({
-    bookmarks: BOOKMARKS,
-    wavelengths: WAVELENGTHS,
-    comparisons: [],
-    snapshots: [],
-  });
+  const [catalog, setCatalog] = useState<MapCatalog>({ snapshots: [] });
+  const [catalogRequest, setCatalogRequest] = useState<string>();
   const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
+  const [requestId, setRequestId] = useState(initial.request || undefined);
+  const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
+  const [regionSize, setRegionSize] = useState(0.3);
+  const [selectingRegion, setSelectingRegion] = useState(false);
+  const [selectionVersion, setSelectionVersion] = useState(0);
+  const [watchVersion, setWatchVersion] = useState(0);
+  const selecting = useRef(false);
+  const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
+  const cachedRegions = regionDirectory.regions;
+  const [showCached, setShowCached] = useState(false);
+  const regionGeneration = useRef<{ request?: string; generation?: string | null }>({ request: initial.request });
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
   const [snapshot, setSnapshot] = useState<MapSnapshot | null>(null);
-  const [bookmark, setBookmark] = useState(BOOKMARKS[0].id);
   const [pendingSnapshot, setPendingSnapshot] = useState<string>();
-  const [details, setDetails] = useState(false);
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
   const [message, setMessage] = useState("Loading Atlas Map…");
-  const [viewportCoverage, setViewportCoverage] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
   const identifying = useRef(false);
@@ -212,7 +180,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     setQuery(found.name);
     setSuggestionsOpen(false);
     setActiveSuggestion(-1);
-    setDetails(false);
     lookupObject(Effect.succeed(found), true);
   };
   useEffect(() => {
@@ -228,24 +195,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         url.searchParams.set(key, typeof value === "number" ? String(Number(value.toFixed(6))) : String(value));
     }
     window.history.replaceState(window.history.state, "", url);
-  };
-  const updateCoverage = () => {
-    const view = map.current,
-      coverage = frame.current?.coverage;
-    if (!view || !coverage || !coverageVisible.current) return;
-    const mask = coveragePixels.current;
-    const [width, height] = view.getSize();
-    let covered = 0,
-      total = 0;
-    for (let y = 0; y < 32; y++)
-      for (let x = 0; x < 32; x++) {
-        const world = worldAt(view, ((x + 0.5) * width) / 32, ((y + 0.5) * height) / 32);
-        if (world) {
-          covered += coverageAt(coverage, ...world, mask);
-        }
-        total++;
-      }
-    setViewportCoverage(total ? covered / total : 0);
   };
 
   useEffect(() => {
@@ -316,6 +265,19 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           lineWidth: 1,
         });
         view.addOverlay(constellationLines.current);
+        regionOutline.current = api.graphicOverlay({ name: "Requested Region", color: "#fcd34d", lineWidth: 2 });
+        cachedOutlines.current = api.graphicOverlay({ name: "Cached Regions", color: "#6ee7b7", lineWidth: 3 });
+        view.addOverlay(regionOutline.current);
+        view.addOverlay(cachedOutlines.current);
+        cachedMarkers.current = api.catalog({
+          name: "Cached Region Centers",
+          color: "#6ee7b7",
+          displayLabel: false,
+          readOnly: true,
+          shape: "circle",
+          sourceSize: 8,
+        });
+        view.addCatalog(cachedMarkers.current);
         constellationLines.current.addFootprints(
           Object.values(CONSTELLATION_LINES)
             .flat()
@@ -374,10 +336,19 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           for (const layer of labelCatalogs.current) layer.catalog.updateShape({ sourceSize: 6 });
         };
         view.on("click", ({ ra, dec, isDragging }) => {
+          if (selecting.current && !isDragging) {
+            if (Number.isFinite(ra) && Number.isFinite(dec)) {
+              selecting.current = false;
+              setSelectingRegion(false);
+              setRegionCenter([((ra % 360) + 360) % 360, dec]);
+              setSelectionVersion((value) => value + 1);
+            }
+            return;
+          }
           if (!identifying.current || isDragging) return;
           lookupPosition(ra, dec);
         });
-        let pressed: { id: number; x: number; y: number } | null = null;
+        let pressed: { id: number; x: number; y: number; selecting: boolean } | null = null;
         const point = (event: PointerEvent) => {
           const bounds = element.getBoundingClientRect();
           return [event.clientX - bounds.left, event.clientY - bounds.top] as const;
@@ -386,7 +357,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           "pointerdown",
           (event) => {
             const [x, y] = point(event);
-            pressed = event.isPrimary && event.button === 0 ? { id: event.pointerId, x, y } : null;
+            pressed =
+              event.isPrimary && event.button === 0
+                ? { id: event.pointerId, x, y, selecting: selecting.current }
+                : null;
           },
           { signal: interactions.signal },
         );
@@ -395,7 +369,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           (event) => {
             const [x, y] = point(event);
             if (pressed && Math.hypot(x - pressed.x, y - pressed.y) > 5) pressed = null;
-            element.toggleAttribute("data-label-hover", !identifying.current && Boolean(labelAt(layout.targets, x, y)));
+            element.toggleAttribute(
+              "data-label-hover",
+              !identifying.current && !selecting.current && Boolean(labelAt(layout.targets, x, y)),
+            );
           },
           { signal: interactions.signal },
         );
@@ -419,12 +396,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           (event) => {
             const [x, y] = point(event);
             const tap = pressed?.id === event.pointerId && Math.hypot(x - pressed.x, y - pressed.y) <= 5;
+            const wasSelecting = pressed?.selecting;
             pressed = null;
-            if (!tap || identifying.current) return;
+            if (!tap || identifying.current || selecting.current || wasSelecting) return;
             const target = labelAt(layout.targets, x, y);
             if (!target) return;
             setSuggestionsOpen(false);
-            setDetails(false);
             lookupObject(Effect.succeed(labelObject(target.kind, target.index)));
           },
           { signal: interactions.signal },
@@ -435,10 +412,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
           clearTimeout(movementTimer);
-          movementTimer = setTimeout(() => {
-            updateUrl();
-            updateCoverage();
-          }, 100);
+          movementTimer = setTimeout(updateUrl, 100);
         };
         view.on("positionChanged", moved);
         view.on("zoomChanged", moved);
@@ -461,6 +435,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       preference.removeEventListener("change", change);
       map.current = null;
       constellationLines.current = null;
+      regionOutline.current = null;
+      cachedOutlines.current = null;
+      cachedMarkers.current = null;
       labelCatalogs.current = [];
       layoutLabels.current = null;
       element?.replaceChildren();
@@ -469,15 +446,45 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   }, [lookupObject, lookupPosition]);
 
   useEffect(() => {
-    if (mode === "explore") return;
+    const api = library.current;
+    if (!api || !regionOutline.current || !cachedOutlines.current) return;
+    const line = (points: [number, number][]) => {
+      const shape = api.polyline([...points, points[0]], { opacity: 0.9 });
+      // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
+      shape.isInStroke = () => false;
+      shape.select = () => {};
+      return shape;
+    };
+    regionOutline.current.removeAll();
+    cachedOutlines.current.removeAll();
+    cachedMarkers.current?.removeAll();
+    if (mode !== "spherex") return;
+    if (regionCenter) regionOutline.current.addFootprints([line(regionFootprint(...regionCenter, regionSize))]);
+    if (showCached) {
+      cachedOutlines.current.addFootprints(
+        cachedRegions
+          .filter((region) => region.geometry.footprint.length >= 3)
+          .map((region) => line(region.geometry.footprint)),
+      );
+      cachedMarkers.current?.addSources(
+        cachedRegions.map((region) => api.source(region.geometry.ra, region.geometry.dec)),
+      );
+    }
+  }, [initialized, regionCenter, regionSize, cachedRegions, showCached, mode]);
+
+  useEffect(() => {
+    if (mode === "explore" || !requestId) return;
     const cancel = Effect.runCallback(
       Effect.gen(function* () {
+        const params = new URLSearchParams({ request: requestId });
+        if (choices.current.snapshot) params.set("snapshot", choices.current.snapshot);
         const data = yield* getJson(
           MapCatalog,
-          "/api/sky/map/catalog",
+          `/api/sky/map/catalog${params.size ? `?${params}` : ""}`,
           "SPHEREx imagery is temporarily unavailable. The reference background is still usable.",
         );
         setCatalog(data);
+        setCatalogRequest(requestId);
         const requested = choices.current.snapshot;
         const chosen = chooseSnapshot(data, requested ? choices.current.freq : initialFrequency.current, requested);
         if (chosen) {
@@ -489,10 +496,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       }).pipe(Effect.catch((error) => Effect.sync(() => setMessage(error.message)))),
     );
     return () => cancel();
-  }, [attempt, mode]);
+  }, [attempt, mode, requestId]);
 
   useEffect(() => {
-    if (!initialized || !snapshotId || mode === "explore") return;
+    if (!initialized || !requestId || !snapshotId || mode === "explore") return;
+    if (catalogRequest !== requestId || !catalog.snapshots.some((item) => item.id === snapshotId)) return;
     if (frame.current?.id === snapshotId && layers.current.length > 0) return;
     let disposed = false;
     // oxlint-disable-next-line react/set-state-in-effect -- Synchronize readiness with asynchronously replaced external image layers.
@@ -511,11 +519,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         const api = library.current,
           view = map.current;
         if (!api || !view) return;
-        // The bounded northern atlas is preloaded once; camera changes reuse immutable browser-cached tiles.
+        // Region layers load higher-resolution tiles as Aladin needs them.
         const resources = [
           "Norder3/Allsky.png",
           ...Object.entries(data.tiles).flatMap(([order, pixels]) =>
-            pixels.map((pixel) => `Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.png`),
+            order === "3"
+              ? pixels.map((pixel) => `Norder${order}/Dir${Math.floor(pixel / 10000) * 10000}/Npix${pixel}.png`)
+              : [],
           ),
         ];
         const queue = (data.layers ?? [data.layer]).flatMap((root) => resources.map((path) => `${root}/${path}`));
@@ -570,7 +580,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         layers.current = images;
         layerNames.current = names;
         frame.current = data;
-        coveragePixels.current = Uint8Array.from(atob(data.coverage.mask), (char) => char.charCodeAt(0));
         choices.current = { ...choices.current, freq: data.freq, snapshot: data.id };
         setFreq(data.freq);
         setSnapshot(data);
@@ -598,16 +607,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       disposed = true;
       cancel();
     };
-  }, [snapshotId, initialized, attempt, mode]);
+  }, [snapshotId, initialized, attempt, mode, requestId, catalogRequest, catalog]);
 
   useEffect(() => {
-    coverageVisible.current = details && mode === "spherex" && ready;
-    updateCoverage();
-  }, [details, mode, ready]);
-
-  useEffect(() => {
-    layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && ready ? 1 : 0));
-  }, [ready, mode]);
+    layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
+  }, [ready, mode, requestId]);
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
     const bounded = Math.min(fov, PROJECTION_FOV[value]);
     choices.current.projection = value;
@@ -622,42 +626,57 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     camera.current = { ...camera.current, fov: bounded };
     layoutLabels.current?.();
     updateUrl();
-    updateCoverage();
   };
 
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
+      if (search.request !== choices.current.request || search.snapshot !== choices.current.snapshot) {
+        setReady(false);
+        setSnapshot(null);
+        frame.current = null;
+      }
       choices.current = {
         freq: search.freq || WAVELENGTHS[0],
+        region: search.region,
+        request: search.request,
         snapshot: search.snapshot,
         mode: search.mode,
         labels: search.labels,
         projection: search.projection,
-        candidate: search.candidate || undefined,
       };
-      setCandidate(search.candidate || undefined);
       setLabels(search.labels);
+      if (search.mode === "explore") {
+        selecting.current = false;
+        setSelectingRegion(false);
+        setSelectionVersion(0);
+        setWatchVersion(0);
+        setRegionCenter(null);
+        setShowCached(false);
+      }
       setMode(search.mode);
-      setDetails(false);
       camera.current = search;
       map.current?.gotoRaDec(search.ra, search.dec);
       applyProjection(search.projection, search.fov);
       setFreq(search.freq || WAVELENGTHS[0]);
+      setRequestId(search.request || undefined);
       setSnapshotId(search.snapshot);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   });
 
-  const selectCandidate = (id?: string) => {
-    setCandidate(id);
-    choices.current = { ...choices.current, candidate: id };
-    updateUrl();
-  };
   const switchMode = (value: MapSearch["mode"]) => {
+    if (value === "explore") {
+      selecting.current = false;
+      setSelectingRegion(false);
+      setSelectionVersion(0);
+      setWatchVersion(0);
+      setRegionCenter(null);
+      setShowCached(false);
+    }
+    choices.current.mode = value;
     setMode(value);
-    setDetails(false);
   };
   const switchProjection = (value: MapSearch["projection"]) => {
     if (value === choices.current.projection) return;
@@ -668,11 +687,77 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     map.current?.setFoV(
       Math.max(0.01, Math.min(PROJECTION_FOV[choices.current.projection], camera.current.fov * factor)),
     );
+  const previewRegion = useCallback((center: [number, number], size: number) => {
+    setRegionCenter(center);
+    setRegionSize(size);
+  }, []);
+  const openRegion = (value: RegionRequest | CachedRegion, activate = true) => {
+    const id = "request_id" in value ? value.request_id : value.id;
+    const region = "region_id" in value ? value.region_id : value.id;
+    const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
+    const sameRequest = choices.current.request === id;
+    choices.current = {
+      ...choices.current,
+      request: id,
+      region,
+      mode: activate ? "spherex" : choices.current.mode,
+      freq: value.parameters.freq,
+      snapshot: newest?.id,
+    };
+    regionGeneration.current = {
+      request: id,
+      generation: "published_generation_id" in value ? value.published_generation_id : undefined,
+    };
+    setRequestId(id);
+    if (activate) setMode("spherex");
+    setFreq(value.parameters.freq);
+    setSnapshotId(newest?.id);
+    setPendingSnapshot(undefined);
+    setReady(false);
+    setSnapshot(null);
+    frame.current = null;
+    layers.current.forEach((layer) => layer.setOpacity(0));
+    setMessage(newest ? "Loading SPHEREx Snapshot…" : "The selected region has no published imagery yet.");
+    if (activate) {
+      const { ra, dec, size_deg } = value.parameters;
+      setRegionCenter("geometry" in value ? null : [ra, dec]);
+      setRegionSize(size_deg);
+      fly({ ra, dec, fov: Math.max(0.1, size_deg * 2) });
+    }
+    if (sameRequest) setAttempt((current) => current + 1);
+    updateUrl();
+  };
+  const updateRegion = (value: RegionRequest) => {
+    if (value.id !== choices.current.request) return;
+    const previous = regionGeneration.current;
+    const changed =
+      previous.request === value.id &&
+      previous.generation !== undefined &&
+      previous.generation !== value.published_generation_id;
+    regionGeneration.current = { request: value.id, generation: value.published_generation_id };
+    if ((changed || !choices.current.snapshot) && value.snapshots.length) {
+      const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
+      choices.current.snapshot = newest.id;
+      setSnapshotId(newest.id);
+      setAttempt((current) => current + 1);
+      updateUrl();
+    }
+  };
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
     if (event.key === "Escape") {
+      selecting.current = false;
+      setSelectingRegion(false);
       clearObject();
+      return;
+    }
+    if (selecting.current && event.key === "Enter") {
+      event.preventDefault();
+      selecting.current = false;
+      setSelectingRegion(false);
+      setRegionCenter(view.getRaDec());
+      setSelectionVersion((value) => value + 1);
       return;
     }
     if (identifying.current && event.key === "Enter") {
@@ -697,72 +782,24 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       zoom(event.key === "-" ? 1.25 : 0.8);
     }
   };
-  const pickWavelength = (value: string) => {
-    setPendingSnapshot(undefined);
-    setFreq(value);
-    const next = chooseSnapshot(catalog, value, undefined, snapshot?.cutoff_at);
-    setSnapshotId(next?.id);
-    choices.current = { ...choices.current, freq: value, snapshot: next?.id };
-    if (!next) {
-      setReady(false);
-      setSnapshot(null);
-      frame.current = null;
-      layers.current.forEach((layer) => layer.setOpacity(0));
-      setViewportCoverage(0);
-      setMessage("No atlas snapshot for this wavelength. The reference background remains available.");
-    }
-    updateUrl();
-  };
-  const timeline = catalog.snapshots
+  const timeline = (requestId && catalogRequest === requestId ? catalog.snapshots : [])
     .filter((row) => row.freq === freq)
     .sort((a, b) => a.cutoff_at.localeCompare(b.cutoff_at));
-  const index = Math.max(
-    0,
-    timeline.findIndex(
-      (row) =>
-        row.id === (pendingSnapshot || snapshotId) ||
-        (!pendingSnapshot &&
-          snapshot &&
-          DateTime.toEpochMillis(DateTime.makeUnsafe(row.cutoff_at)) ===
-            DateTime.toEpochMillis(DateTime.makeUnsafe(snapshot.cutoff_at))),
-    ),
-  );
-  const menu = (
-    heading: string,
-    label: string,
-    items: { id: string; name: string; action: () => void }[],
-    disabled = false,
-  ) => (
-    <Field data-disabled={disabled}>
-      <FieldLabel htmlFor={`analysis-${heading}`}>{heading}</FieldLabel>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button id={`analysis-${heading}`} variant="outline" className="w-full justify-between" disabled={disabled}>
-            <span className="truncate">{label}</span>
-            <ChevronDownIcon data-icon="inline-end" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="dark max-h-80 overflow-auto">
-          <DropdownMenuLabel>{heading}</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            {items.map((item) => (
-              <DropdownMenuItem key={item.id} onClick={item.action}>
-                {item.name}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </Field>
+  const index = timelineIndex(
+    timeline,
+    pendingSnapshot || snapshotId,
+    pendingSnapshot ? undefined : snapshot?.cutoff_at,
   );
   return (
-    <main className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground">
+    <main
+      className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground"
+      data-analysis={mode === "spherex" || undefined}
+    >
       <h1 className="sr-only">Space Tekong Atlas Map</h1>
       <div
         ref={container}
         className="absolute inset-0"
-        data-identifying={pointer || undefined}
+        data-identifying={pointer || selectingRegion || undefined}
         role="region"
         aria-label="Navigable atlas map"
         aria-describedby="map-instructions"
@@ -790,7 +827,6 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             }
             if (objectBusy) return;
             setSuggestionsOpen(false);
-            setDetails(false);
             lookupObject(resolveObject(library.current, query.trim()), true);
           }}
         >
@@ -890,13 +926,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                     className="aria-pressed:bg-muted"
                     disabled={!initialized || objectBusy}
                     onClick={() => {
+                      selecting.current = false;
+                      setSelectingRegion(false);
                       identifying.current = !pointer;
                       setPointer(!pointer);
                       setObjectMessage("");
-                      if (!pointer) {
-                        setDetails(false);
-                        container.current?.focus({ preventScroll: true });
-                      }
+                      if (!pointer) container.current?.focus({ preventScroll: true });
                     }}
                   >
                     <CrosshairIcon />
@@ -926,115 +961,66 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                   {grid ? "Hide grid" : "Show grid"}
                 </TooltipContent>
               </Tooltip>
-              {mode === "spherex" && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="Snapshot details"
-                      aria-expanded={details}
-                      onClick={() => setDetails((value) => !value)}
-                    >
-                      <InfoIcon />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                    {details ? "Hide snapshot details" : "Show snapshot details"}
-                  </TooltipContent>
-                </Tooltip>
-              )}
             </ButtonGroup>
           </div>
         </TooltipProvider>
       </header>
-      <ButtonGroup className="absolute bottom-4 left-4 z-10" aria-label="Layer Controls">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" disabled={!initialized}>
-              <LayersIcon />
-              Layers
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent className="dark w-56" align="start" side="top" sideOffset={8}>
-            <DropdownMenuLabel>Map Labels</DropdownMenuLabel>
-            <DropdownMenuCheckboxItem
-              checked={labels.length === LABEL_KINDS.length ? true : labels.length ? "indeterminate" : false}
-              onCheckedChange={(checked) => setLabels(checked ? [...LABEL_KINDS] : [])}
-              onSelect={(event) => event.preventDefault()}
-            >
-              Show Labels
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              {LABEL_LAYERS.map(({ id, name, color }) => (
-                <DropdownMenuCheckboxItem
-                  key={id}
-                  checked={labels.includes(id)}
-                  onCheckedChange={(checked) =>
-                    setLabels((current) =>
-                      LABEL_KINDS.filter((kind) => (kind === id ? checked : current.includes(kind))),
-                    )
-                  }
-                  onSelect={(event) => event.preventDefault()}
-                >
-                  <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: color }} />
-                  {name}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <ButtonGroup
+        className="absolute bottom-4 left-4 z-10 max-[400px]:[&_svg]:hidden max-[400px]:[&>button]:px-1.5"
+        aria-label="Layer Controls"
+      >
+        <AtlasLayers
+          initialized={initialized}
+          labels={labels}
+          mode={mode}
+          setLabels={setLabels}
+          setShowCached={setShowCached}
+          showCached={showCached}
+        />
+        {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline">
-                <SlidersHorizontalIcon />
-                Analysis
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent
-              className="dark w-80 max-w-[calc(100vw-2rem)] p-4"
-              align="start"
-              side="top"
-              sideOffset={8}
-              collisionPadding={16}
-              aria-labelledby="analysis-title"
-              aria-describedby="analysis-description"
-            >
-              <PopoverHeader>
-                <PopoverTitle id="analysis-title">SPHEREx Analysis</PopoverTitle>
-                <PopoverDescription id="analysis-description">
-                  Choose a region and wavelength. Move through observation dates with the timeline slider.
-                </PopoverDescription>
-              </PopoverHeader>
-              <FieldGroup>
-                {menu(
-                  "Region",
-                  catalog.bookmarks.find((place) => place.id === bookmark)?.name || "Places",
-                  catalog.bookmarks.map((place) => ({
-                    id: place.id,
-                    name: place.name,
-                    action: () => {
-                      setBookmark(place.id);
-                      fly(place.position);
-                    },
-                  })),
-                )}
-                {menu(
-                  "Wavelength",
-                  freq,
-                  catalog.wavelengths.map((value) => ({
-                    id: value,
-                    name: value,
-                    action: () => pickWavelength(value),
-                  })),
-                )}
-              </FieldGroup>
-            </PopoverContent>
-          </Popover>
+          <AtlasRegions
+            initialized={initialized}
+            requestId={requestId}
+            center={regionCenter}
+            size={regionSize}
+            selecting={selectingRegion}
+            selectionVersion={selectionVersion}
+            watchVersion={watchVersion}
+            directory={regionDirectory}
+            onPreview={previewRegion}
+            onSelectMap={() => {
+              clearObject();
+              selecting.current = true;
+              setSelectingRegion(true);
+              container.current?.focus({ preventScroll: true });
+            }}
+            onCancelSelect={() => {
+              selecting.current = false;
+              setSelectingRegion(false);
+              container.current?.focus({ preventScroll: true });
+            }}
+            onOpen={openRegion}
+            onDetached={(value, previousRequest) => {
+              if ((choices.current.request || undefined) === previousRequest) openRegion(value, false);
+            }}
+            onUpdate={updateRegion}
+          />
         )}
-        <AtlasCandidates selected={candidate} onSelect={selectCandidate} onLocate={fly} />
+        {mode === "spherex" && !selectingRegion && (
+          <AtlasRegionDirectory
+            initialized={initialized}
+            directory={regionDirectory}
+            onOpen={(value) => {
+              selecting.current = false;
+              setSelectingRegion(false);
+              openRegion(value);
+              if ("region_id" in value) {
+                setWatchVersion((current) => current + 1);
+              }
+            }}
+          />
+        )}
       </ButtonGroup>
       <TooltipProvider>
         <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
@@ -1064,9 +1050,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       <section
         className="map-objects"
         data-analysis={mode === "spherex" || undefined}
-        hidden={!pointer && !objectMessage && (!object || (details && mode === "spherex"))}
+        data-timeline={(mode === "spherex" && timeline.length > 0) || undefined}
+        hidden={!pointer && !objectMessage && !object}
         aria-label="Find Celestial Objects"
-        data-details={(details && mode === "spherex") || undefined}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             clearObject();
@@ -1085,7 +1071,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
               {objectMessage}
             </p>
           )}
-          {object && (!details || mode !== "spherex") && (
+          {object && (
             <AtlasObjectDetails
               key={`${object.name}-${object.ra}-${object.dec}`}
               object={object}
@@ -1100,7 +1086,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       <p role="status" className="sr-only">
         {object ? `${object.name} details opened.` : ""}
       </p>
-      {(!initialized || (mode === "spherex" && !ready)) && (
+      {(!initialized || (mode === "spherex" && requestId && !ready && Boolean(snapshotId))) && (
         <div className="map-status" role="status">
           <InfoIcon aria-hidden="true" className="size-4" />
           <p>{message}</p>
@@ -1113,119 +1099,34 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           </Button>
         </div>
       )}
-      {mode === "spherex" && details && (
-        <aside className="atlas-details" aria-label="Snapshot Evidence">
-          <ScrollArea className="h-full" type="always">
-            <div className="atlas-details-content p-5">
-              <div className="atlas-details-heading">
-                <h2>Atlas Snapshot Details</h2>
-                <Button variant="ghost" size="icon-sm" aria-label="Close details" onClick={() => setDetails(false)}>
-                  <XIcon />
-                </Button>
-              </div>
-              {snapshot ? (
-                <>
-                  <dl>
-                    <div>
-                      <dt>Viewport Coverage</dt>
-                      <dd>≈{(viewportCoverage * 100).toFixed(1)}%</dd>
-                    </div>
-                    <div>
-                      <dt>Wavelength Bounds</dt>
-                      <dd>{snapshot.wavelength_limits_um.join("–")} µm</dd>
-                    </div>
-                    <div>
-                      <dt>Brightness Scale</dt>
-                      <dd>{snapshot.brightness_scale.map((value) => value.toPrecision(5)).join("–")} MJy/sr</dd>
-                    </div>
-                  </dl>
-                  <section>
-                    <h3>Latest Available Through {dateLabel(snapshot.cutoff_at)}</h3>
-                    <p>
-                      {snapshot.first_observed_at} through {snapshot.cutoff_at}.
-                    </p>
-                    <p>{snapshot.input_count} source revisions, newest valid image at each pixel.</p>
-                    <p>
-                      Measured Wavelength: {snapshot.wavelength_range_um.map((value) => value.toFixed(6)).join("–")} µm.
-                    </p>
-                    <p>Bandwidth: {snapshot.bandwidth_range_um.map((value) => value.toFixed(6)).join("–")} µm.</p>
-                    <details>
-                      <summary>Exact Observation Times</summary>
-                      <ul>
-                        {snapshot.observations.map((source) => (
-                          <li key={`${source.source_id}/${source.processing_version}`}>
-                            {source.observed_at}
-                            <br />
-                            {source.processing_version}
-                            <br />
-                            {source.source_id}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </section>
-                  <ul>
-                    {snapshot.warnings.map((warning) => (
-                      <li key={warning}>{warning}</li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p className="mt-4">SPHEREx imagery is being prepared. Bookmarks navigate the same full-sky map.</p>
-              )}
-              <p>Reference Background: DSS2 Color (DSS, STScI, CDS). It shows where SPHEREx has no valid coverage.</p>
-              <p className="mt-3">
-                <a href="https://aladin.cds.unistra.fr/AladinLite/" target="_blank" rel="noreferrer">
-                  Aladin Lite 3.8.2, CDS
-                </a>{" "}
-                · <a href="/licenses/aladin-LGPL-3.0.txt">LGPL 3.0</a> ·{" "}
-                <a href="/licenses/aladin-GPL-3.0.txt">GPL Notice</a> ·{" "}
-                <a href="https://github.com/cds-astro/aladin-lite/tree/v3.8.2" target="_blank" rel="noreferrer">
-                  Library Source
-                </a>
-                .
-              </p>
-            </div>
-          </ScrollArea>
-        </aside>
-      )}
-      {mode === "spherex" && (
-        <section
-          className="map-timeline flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-input bg-background p-4"
-          aria-label="SPHEREx Timeline"
-        >
-          <label id="timeline-label">
-            {timeline[index] ? `As of ${dateLabel(timeline[index].cutoff_at)}` : "No SPHEREx Imagery Yet"}
-          </label>
-          <Slider
-            aria-label="Observation date"
-            aria-valuetext={timeline[index] ? dateLabel(timeline[index].cutoff_at) : "No imagery"}
-            min={0}
-            max={Math.max(1, timeline.length - 1)}
-            step={1}
-            value={[index]}
-            disabled={timeline.length < 2}
-            onValueChange={([value]) => setPendingSnapshot(timeline[value]?.id)}
-            onValueCommit={([value]) => {
-              setPendingSnapshot(undefined);
-              if (timeline[value]) {
-                choices.current.snapshot = timeline[value].id;
-                setSnapshotId(timeline[value].id);
-                updateUrl();
-              }
-            }}
-          />
-          <p className="text-xs text-muted-foreground">Newest available image per pixel up to this date.</p>
-        </section>
+      {mode === "spherex" && timeline.length > 0 && (
+        <AtlasTimeline
+          dates={timeline.map((row) => row.cutoff_at)}
+          index={index}
+          onValueChange={(value) => setPendingSnapshot(timeline[value]?.id)}
+          onValueCommit={(value) => {
+            setPendingSnapshot(undefined);
+            if (timeline[value]) {
+              choices.current.snapshot = timeline[value].id;
+              setSnapshotId(timeline[value].id);
+              updateUrl();
+            }
+          }}
+        />
       )}
 
       <p id="map-instructions" className="sr-only">
-        Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Places
-        move the camera without changing the atlas snapshot. Search by object name or constellation name or
-        abbreviation. Identify Object looks up a clicked position through SIMBAD. Escape cancels identification and
-        closes object details. Click or tap a visible label to open its details without moving the camera. Layers
-        controls star, galaxy, celestial object, and constellation names. The Constellations option also shows lines
-        connecting the stars. Use the timeline slider to view the newest available imagery up to a date.
+        Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
+        {mode === "spherex" &&
+          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields."}{" "}
+        Search by object name or constellation name or abbreviation. Identify Object looks up a clicked position through
+        SIMBAD. Escape cancels identification and closes object details. Click or tap a visible label to open its
+        details without moving the camera. Layers controls star, galaxy, celestial object, and constellation names. The
+        Constellations option also shows lines connecting the stars.
+        {mode === "explore" && " Library browses known objects by category with image previews."}
+        {mode === "spherex" &&
+          timeline.length > 0 &&
+          " Use the timeline slider to view the newest available imagery up to a date."}
       </p>
     </main>
   );

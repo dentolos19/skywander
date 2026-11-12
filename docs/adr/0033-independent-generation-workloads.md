@@ -1,6 +1,7 @@
 # 0033: Preserve generation and resume independent workloads
 
-Status: Accepted. Implemented locally; hosted execution pending.
+Status: GitHub generation execution superseded by [0037](0037-remove-actions-image-pipeline.md) on 2026-11-09. Retained Python processing remains reusable; original workflow decision below is history.
+Related Decisions: [0035](0035-on-demand-spherex-regions.md) defines requested regions; [0036](0036-on-demand-python-jobs.md) was rejected; [0038](0038-cloudflare-region-worker.md) selects Cloudflare Containers.
 Date: 2026-11-03
 Supersedes: Generation cancellation and all-push triggers in [0019](0019-replace-active-workflows.md), [0018](0018-event-driven-ingestion.md), and workload dispatch in [0023](0023-separate-generation-workflow.md). Deployment behavior remains unchanged.
 
@@ -22,4 +23,4 @@ App-only pushes no longer refresh archive data; invoke generation manually when 
 
 ## References
 
-- [Workflow](../../.github/workflows/generate.yml), [entry point](../../scripts/run.py), [operations](../../scripts/README.md#resumable-generation).
+- Historical entry point `scripts/run.py` was retired by [0044](0044-retire-preprocessing-paths.md); see [operations](../../src-worker/README.md#resumable-generation). Retired workflow: `.github/workflows/generate.yml`.
