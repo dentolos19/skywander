@@ -12,7 +12,6 @@ from config import (
     LINK_GATE_SIGMA,
     LINK_MAX_RATE_ARCSEC_HR,
     LINK_MIN_DETECTIONS,
-    LINK_SEED_FRAME_GAP,
     LINK_SEED_LIMIT,
     MOTION_MIN_SIGNIFICANCE,
     STATIONARY_MIN_FRACTION,
@@ -198,6 +197,7 @@ def _unique_per_frame(
 def stationary_groups(
     detections: list[Detection],
     coverage: Coverage,
+    times: np.ndarray,
     radius_sigma: float = STATIONARY_RADIUS_SIGMA,
 ) -> list[list[int]]:
     if len(detections) < 2:
@@ -232,7 +232,9 @@ def stationary_groups(
         if len(members) >= STATIONARY_MIN_FRAMES and len(
             members
         ) >= STATIONARY_MIN_FRACTION * max(cover, 1):
-            result.append(members)
+            fit = _group_fit(detections, members, times)
+            if fit["motion_significance"] < MOTION_MIN_SIGNIFICANCE:
+                result.append(members)
     return result
 
 
@@ -293,26 +295,23 @@ def _seed_pairs(
     pool: list[int],
     times: np.ndarray,
     max_rate: float,
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, bool]:
     by_frame: dict[int, list[int]] = {}
     for index in pool:
         by_frame.setdefault(detections[index].frame, []).append(index)
-    distinct = sorted({round(float(t), 6) for t in times})
-    order = {value: rank for rank, value in enumerate(distinct)}
-    rank = np.array([order[round(float(t), 6)] for t in times])
     first, second = [], []
     frames = sorted(by_frame)
     for i in frames:
         for j in frames:
-            gap = rank[j] - rank[i]
-            if gap < 1 or gap > LINK_SEED_FRAME_GAP:
+            if times[j] <= times[i]:
                 continue
             dt = times[j] - times[i]
             ids_i, ids_j = by_frame[i], by_frame[j]
             pi = np.array([[detections[k].east, detections[k].north] for k in ids_i])
             pj = np.array([[detections[k].east, detections[k].north] for k in ids_j])
             tree = KDTree(pj)
-            for local, hits in enumerate(tree.query_ball_point(pi, r=max_rate * dt)):
+            for local, point in enumerate(pi):
+                hits = tree.query_ball_point(point, r=max_rate * dt)
                 if not hits:
                     continue
                 a = detections[ids_i[local]]
@@ -324,7 +323,13 @@ def _seed_pairs(
                     ):
                         first.append(ids_i[local])
                         second.append(ids_j[hit])
-    return np.array(first, dtype=int), np.array(second, dtype=int)
+                        if len(first) >= LINK_SEED_LIMIT:
+                            return (
+                                np.array(first, dtype=int),
+                                np.array(second, dtype=int),
+                                True,
+                            )
+    return np.array(first, dtype=int), np.array(second, dtype=int), False
 
 
 def _cluster_seeds(
@@ -336,6 +341,8 @@ def _cluster_seeds(
     """Crowded-field fallback: keep one seed per cluster in (position, velocity) space."""
     from sklearn.cluster import HDBSCAN
 
+    if len(first) < 3:
+        return first, second
     a = [detections[i] for i in first]
     b = [detections[i] for i in second]
     dt = np.array([times[y.frame] - times[x.frame] for x, y in zip(a, b, strict=True)])
@@ -510,14 +517,12 @@ def link_tracks(
     max_rate: float = LINK_MAX_RATE_ARCSEC_HR,
 ) -> tuple[list[Track], int, bool]:
     """Velocity-gated linking: seed with pairs, predict, extend, fit, prune."""
-    first, second = _seed_pairs(detections, pool, times, max_rate)
+    first, second, fallback = _seed_pairs(detections, pool, times, max_rate)
     seeds = len(first)
-    fallback = False
-    if seeds > LINK_SEED_LIMIT:
+    if fallback:
         first, second = _cluster_seeds(detections, first, second, times)
-        fallback = True
-    if not seeds:
-        return [], 0, fallback
+    if not len(first):
+        return [], seeds, fallback
     extended = _extend(detections, pool, times, first, second)
     unique = {tuple(m for m in row if m >= 0) for row in extended}
     index = _frame_index(detections, pool)
@@ -610,7 +615,7 @@ def associate(
     registration = np.full(len(frames), DETECTION_REGISTRATION_SIGMA_PIXELS * scale)
     groups: list[list[int]] = []
     if detections:
-        groups = stationary_groups(detections, coverage)
+        groups = stationary_groups(detections, coverage, times)
         # Remove each frame's measured translation, refresh uncertainties, then regroup.
         offsets, registration = measure_registration(
             detections, groups, len(frames), scale
@@ -621,7 +626,7 @@ def associate(
             d.sigma_arcsec = float(
                 np.hypot(d.sigma_pixels * scale, registration[d.frame])
             )
-        groups = stationary_groups(detections, coverage)
+        groups = stationary_groups(detections, coverage, times)
     tracks: list[Track] = []
     in_group: set[int] = set()
     for members in groups:

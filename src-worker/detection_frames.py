@@ -1,17 +1,48 @@
 """Full-band per-exposure frames for source detection, on the requested region's grid."""
 
+from pathlib import Path
 from typing import Any
 
 import numpy as np
+from align import Rejected
 from astropy.io import fits
-from atlas import fragment
+from atlas import fragment, prepare_source, revision_id
+from cache import fetch_cached_fits
 from config import FLAG_OUTLIER_BIT, FLAG_OVERFLOW_BIT
+from inspect_fits import fetch_fits
 from scipy.ndimage import map_coordinates
 from source_detection import FrameData
 
 # Every calibrated wavelength of the exposure. The per-pixel quality mask is the snapshot one;
 # the source-level 10% gate is not applied because masked pixels simply stay invalid here.
 DETECTION_GROUP = {"id": "detection", "min_um": 0.0, "max_um": float("inf")}
+
+
+def prepare_frame(
+    product: dict[str, Any],
+    region: dict[str, Any],
+    version: str,
+    directory: Path,
+    cache: Path,
+) -> FrameData:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "detection-source.fits"
+    fetch_cached_fits(product, path, {**region, "detection": True}, cache, fetch_fits)
+    source = prepare_source(path, region)
+    if source["observed_at"].date() != product["observed_at"].date():
+        raise Rejected("SIA and FITS observation days disagree")
+    arrays = detection_arrays(source)
+    return FrameData(
+        id=revision_id(version, product["source_id"], product["processing_version"]),
+        observed_at=source["observed_at"],
+        image=arrays["image"],
+        wcs=source["target"],
+        wavelength=arrays["wavelength"],
+        bandwidth=arrays["bandwidth"],
+        retained_flags=arrays["flagged"].astype(bool),
+        header_cards=source["headers"]["IMAGE"],
+        known_checked=False,
+    )
 
 
 def detection_arrays(source: dict[str, Any]) -> dict[str, np.ndarray]:

@@ -22,6 +22,33 @@ Current work bounds are 1,000 distinct source revisions, 8 GiB read, 2 GiB uploa
 
 On November 9, 2026, the rebuilt local Cloudflare dev container resumed the previously limited 1° request `3de3a75a-c546-46d2-adf3-0b6ff8478191` at RA 267.854438°, Dec 65.57842°, July 20–21, 2026. It retained its 14 completed assessments, finished all 16, and published two timeline snapshots using local Postgres and S3Mock. Cumulative input was 626,288,030 bytes and output was 195,628,531 bytes. The local viewer displayed Ready and the timeline. Production resource use and rollout remain unverified. The longer 0.3° request `b3eabba9-a128-42e8-b711-863e4bf67dbb` at RA 262.182166°, Dec 68.990856°, July 20–August 2, also finished all 130 observations and published seven snapshots. It resumed after the local Compose services were stopped and restored; cumulative input was 1,145,189,174 bytes and output was 96,206,356 bytes. These are local container results against Postgres/S3Mock, not hosted Cloudflare capacity measurements.
 
+## Candidate Investigation
+
+In SPHEREx Analysis, load a region or select a cached region, then open Candidates beside Regions. The panel distinguishes an unsearched historical generation from a skipped, failed, incomplete, or completed search. Frame counts distinguish inventoried exposures from usable exposures searched. An incomplete run states whether its exposure or linking limit was reached.
+
+Selecting a candidate flies to its sky position and opens details with scores, fixed-rule outcomes, warnings, known-object checks, and observation evidence. The fitted path and individual detections appear on the map; Layers → Candidates toggles them. Show Insufficient Evidence includes lower-evidence entries. Candidates never represent confirmed discoveries. A candidate with an unfinished known-object check is labeled Unverified Candidate, including when another candidate's check completed.
+
+Escape dismisses details from the map, the details, or the Candidates trigger after keyboard selection. The close control stays visible while the details scroll, and details remain anchored when the viewport changes size. The `candidate` URL parameter restores selection with the request and snapshot.
+
+Candidate migrations must be applied locally before processing version-6 requests. `worker.run_detection` uses a disposable subprocess after imagery assets are ready, with at most 600 seconds including startup and a 120-second publication reserve. It derives full-band frames from the verified local source cache and does not upload detection products. A cache miss can add input reads within the shared budget. See [ADR 0057](adr/0057-isolated-candidate-work.md) and the [worker guide](../src-worker/README.md#candidate-detection).
+
+### Candidate Detection on Real Regions November 12, 2026
+
+The local Cloudflare development app processed live IRSA/NASA QR3 sources with the Linux Python 3.13.18 container, Compose Postgres, and S3Mock. This was the `zuhair` working tree based on `75b3ba3`, with the isolated detection fixes and algorithm 2.1.0. It did not use production services or deploy code. The candidate migrations applied successfully to the existing local migration history before the run.
+
+The request at RA 266.755815°, Dec 65.519527°, width 0.05°, July 20–21, 2026, and 0.910 µm reached Ready on November 12 at 23:00:35 in Asia/Singapore. It processed 16 frozen exposure revisions and committed two imagery snapshots. Coverage was 90.13% through July 20 and 98.57% through July 21; uploaded imagery totaled 12,410,968 bytes. Total input, including detection cache misses, was 368,351,134 bytes. No detection frames or additional detection-only source objects were uploaded.
+
+- Request: `900b3d45-97e4-48c0-ad3e-e9d65beb234f`.
+- Generation: `4eb3bbbf-3cb4-4b9e-b4fd-65f07477ea60`.
+- Detection run: `c49feab4-9987-4f50-ab72-c3ecc823d71d`; complete, with all 16 exposures usable and searched.
+- The result contained three candidates: one eligible for review, one artifact suspect, and one with insufficient evidence. The eligible candidate had four detections, motion significance 4.54σ, and speed 0.32″/hour. All four of its planned JPL lookups answered without a match. The other candidates retain their own unfinished-check labels; the run summary describes lookups of eligible candidates only.
+
+The built-in browser displayed the published imagery and generation-scoped candidate list. Keyboard selection returned focus to the Candidates trigger, and Escape dismissed details and removed the candidate URL parameter. The close control, last observation rows, and scrolling remained usable at a 390×844 viewport and after restoring the desktop viewport. Reopening the candidate's shared URL restored its details. The final layout gives details priority over overlapping toolbar controls. Aladin emitted an external telemetry fetch error while its imagery and controls remained usable; no application error overlay appeared.
+
+Focused local regressions also covered the 9.08σ slow mover, bounded seed allocation and empty clustering, total JPL retry/blocked-read timeouts, a hard-killed detector with publication time remaining, shared input/lease accounting, and candidate storage failure recovery. Both the candidate and existing worker integration checks passed against local Postgres. These synthetic and integration cases complement the real request; they do not establish scientific completeness.
+
+This run confirms ingestion, generation publication, live JPL responses, and the candidate investigation flow in the local Linux container. It does not confirm that any candidate is a real moving object, recover a cataloged asteroid, measure a real-frame injection completeness curve, or establish sensitivity in other regions. Thresholds remain preliminary. Production rollout, physical-device behavior, and native Windows process-tree cleanup after a parent crash remain unverified.
+
 ## Local Setup
 
 The November 10 recovery fixes persist scientific processing version 5 on new jobs and inventories. Older or untagged jobs cannot Retry or Refresh with the current worker; choose Load Region to create a compatible request. Their cached generations remain readable. Drain older worker versions before admitting jobs for a different scientific version, including pre-fix workers before version 5. The queue does not route between mixed scientific versions. No database schema migration is required for the JSON fields. See [ADR 0050](adr/0050-versioned-region-jobs.md).

@@ -1,6 +1,6 @@
 # 0056: Time-boxed known-object lookup for candidates
 
-Status: Accepted. Implemented and tested locally; not deployed.
+Status: Accepted. Implemented locally; not deployed. [0057](0057-isolated-candidate-work.md) supersedes the stored-assessment header source and adds enforcement of the wall-clock boundary across retries and blocked reads.
 Date: 2026-11-12
 Supersedes: None. Restores the JPL lookup of [0022](0022-moving-object-regions.md) for a new purpose.
 
@@ -12,7 +12,7 @@ Without a lookup, every candidate would read "unassociated", which overstates wh
 
 ## Decision
 
-After linking, look up only the exposures that hold detections of candidates passing the fixed rules, whole tracks first in review order, up to 12 exposures and 240 seconds per run. Use the spacecraft state already stored with each source assessment, so no file is downloaded.
+After linking, look up only the exposures that hold detections of candidates passing the fixed rules, whole tracks first in review order, up to 12 exposures and 240 seconds per run. The original implementation used spacecraft state stored with each source assessment without another file read. That input path is superseded by [0057](0057-isolated-candidate-work.md): current detection obtains exact headers from verified cached cutouts, or reacquires those cutouts within the input budget. JPL adds no separate FITS download beyond frame preparation.
 
 Record three outcomes per candidate:
 
@@ -32,7 +32,7 @@ A failed or slow lookup stops further lookups and never fails detection.
 
 - The worker calls a third external service. Its limit of V 19 bounds what "no match" means.
 - In crowded results, lower-ranked candidates stay `not_completed`.
-- Lookup latency on real requests is recorded in [development notes](../development.md#candidate-detection-on-real-regions-november-12-2026).
+- Local real-request and lookup outcomes are recorded in [development notes](../development.md#candidate-detection-on-real-regions-november-12-2026).
 
 ## References
 

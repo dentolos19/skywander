@@ -3,11 +3,11 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
@@ -18,12 +18,14 @@ from astropy.io import fits
 from candidate_evaluation import completeness, evaluate, fifty_percent
 from candidate_validation import candidate_key, common_motion, decide
 from detect_candidates import detect
-from source_detection import FrameData, background_noise, detect_frame
+from source_detection import Detection, FrameData, background_noise, detect_frame
 from track_association import (
     Linked,
     TangentPlane,
     Track,
     fit_track,
+    link_tracks,
+    stationary_groups,
 )
 
 SIDE = 200
@@ -140,6 +142,21 @@ class DetectionTests(unittest.TestCase):
 
 
 class LinkingTests(unittest.TestCase):
+    def test_accumulated_slow_mover_survives_registration_and_linking(self):
+        result = detect(
+            scene(hours=tuple(range(10)), mover=((20.0, 100.0), (0.26, 0.0))),
+            REGION,
+            "grid",
+            ranker="robust",
+        )
+        mover = next(
+            candidate
+            for candidate in result["candidates"]
+            if candidate["evidence"]["known_match"]["name"] == "Test Asteroid"
+        )
+        self.assertEqual(mover["detection_count"], 10)
+        self.assertGreater(mover["motion_significance"], 3)
+
     def setUp(self):
         self.frames = scene()
         self.result = detect(self.frames, REGION, "grid", ranker="robust")
@@ -195,21 +212,34 @@ class LinkingTests(unittest.TestCase):
     def test_single_frame_artifact_is_not_a_track(self):
         frames = scene(mover_amplitude=0.0)
         frames[4].image[60, 60] += 400  # a cosmic-ray-like spike in one frame
-        moving = [
-            t
-            for t in detect(frames, REGION, "grid", ranker="robust")["linked"].tracks
-            if not t.stationary
+        linked = detect(frames, REGION, "grid", ranker="robust")["linked"]
+        spike = [
+            i
+            for i, detection in enumerate(linked.detections)
+            if detection.frame == 4 and np.hypot(detection.x - 60, detection.y - 60) < 2
         ]
-        self.assertEqual(moving, [])
+        self.assertTrue(spike)
+        self.assertFalse(
+            any(
+                set(spike) & set(track.members)
+                for track in linked.tracks
+                if not track.stationary
+            )
+        )
 
     def test_flagged_path_is_an_artifact_suspect(self):
         result = detect(scene(flagged_path=True), REGION, "grid", ranker="robust")
-        self.assertEqual(result["candidates"][0]["status"], "artifact_suspect")
+        mover = next(
+            candidate
+            for candidate in result["candidates"]
+            if candidate["evidence"]["known_match"]["name"] == "Test Asteroid"
+        )
+        self.assertEqual(mover["status"], "artifact_suspect")
         self.assertIn(
             "touch OVERFLOW",
             next(
                 r
-                for r in result["candidates"][0]["evidence"]["validation"]
+                for r in mover["evidence"]["validation"]
                 if r["rule"] == "artifact_screening"
             )["detail"],
         )
@@ -235,6 +265,113 @@ class LinkingTests(unittest.TestCase):
 
 
 class RulesAndRankingTests(unittest.TestCase):
+    def test_slow_motion_is_neither_stationary_nor_lost_by_short_seeds(self):
+        times = np.arange(10.0)
+        detections = [
+            Detection(
+                frame=i,
+                x=float(i),
+                y=0,
+                snr=20,
+                peak=20,
+                flux=20,
+                compactness=1,
+                flag_fraction=0,
+                edge_distance=10,
+                valid_fraction=1,
+                wavelength_um=1,
+                bandwidth_um=0.02,
+                sigma_pixels=1 / SCALE,
+                east=float(i),
+                north=0,
+                sigma_arcsec=1,
+            )
+            for i in range(10)
+        ]
+        coverage = MagicMock()
+        coverage.count.side_effect = lambda east, north: np.full(len(east), 10)
+        fit = fit_track(times, times, np.zeros(10), np.ones(10))
+        self.assertGreater(fit["motion_significance"], 9)
+        self.assertEqual(stationary_groups(detections, coverage, times), [])
+        tracks, seeds, _ = link_tracks(detections, list(range(10)), times)
+        self.assertGreater(seeds, 0)
+        self.assertTrue(any(len(track.members) == 10 for track in tracks))
+
+    def test_empty_cluster_result_returns_no_tracks(self):
+        import track_association
+
+        detections = [
+            Detection(
+                frame=i,
+                x=float(i),
+                y=0,
+                snr=20,
+                peak=20,
+                flux=20,
+                compactness=1,
+                flag_fraction=0,
+                edge_distance=10,
+                valid_fraction=1,
+                wavelength_um=1,
+                bandwidth_um=0.02,
+                sigma_pixels=1 / SCALE,
+                east=float(i),
+                north=0,
+                sigma_arcsec=1,
+            )
+            for i in range(3)
+        ]
+        with (
+            patch.object(
+                track_association,
+                "_seed_pairs",
+                return_value=(np.array([0, 1]), np.array([1, 2]), True),
+            ),
+            patch.object(
+                track_association,
+                "_cluster_seeds",
+                return_value=(np.array([], dtype=int), np.array([], dtype=int)),
+            ),
+        ):
+            tracks, seeds, fallback = link_tracks(
+                detections, list(range(3)), np.arange(3.0)
+            )
+        self.assertEqual(tracks, [])
+        self.assertEqual(seeds, 2)
+        self.assertTrue(fallback)
+
+    def test_seed_limit_applies_before_allocating_all_pairs(self):
+        import track_association
+
+        detections = [
+            Detection(
+                frame=i,
+                x=float(i),
+                y=0,
+                snr=20,
+                peak=20,
+                flux=20,
+                compactness=1,
+                flag_fraction=0,
+                edge_distance=10,
+                valid_fraction=1,
+                wavelength_um=1,
+                bandwidth_um=0.02,
+                sigma_pixels=0.01 / SCALE,
+                east=float(i),
+                north=0,
+                sigma_arcsec=0.01,
+            )
+            for i in range(10)
+        ]
+        with patch.object(track_association, "LINK_SEED_LIMIT", 5):
+            first, second, limited = track_association._seed_pairs(
+                detections, list(range(10)), np.arange(10.0), 300
+            )
+        self.assertEqual(len(first), 5)
+        self.assertEqual(len(second), 5)
+        self.assertTrue(limited)
+
     def test_tangent_plane_near_ra_wrap(self):
         plane = TangentPlane(0.0001, 0.0)
         east, north = plane.to_offsets(np.array([359.9999]), np.array([0.0]))
@@ -356,16 +493,6 @@ class EvaluationTests(unittest.TestCase):
         )
 
 
-class FakeConnection:
-    def __init__(self, rows):
-        self.rows = rows
-
-    def execute(self, statement, parameters=None):
-        cards = [["DATE-OBS", "2026-08-05T00:00:00", ""]]
-        rows = self.rows if "detection" in statement else [{"cards": cards}]
-        return SimpleNamespace(fetchall=lambda: rows, fetchone=lambda: rows[0])
-
-
 class RegionDetectionTests(unittest.TestCase):
     """The request-scoped runner: frames come from an inventory, results always carry a reason."""
 
@@ -373,24 +500,21 @@ class RegionDetectionTests(unittest.TestCase):
         import detect_candidates
 
         products = [
-            {"source_id": frame.id, "processing_version": "v1"} for frame in frames
+            {
+                "source_id": frame.id,
+                "processing_version": "v1",
+                "revision": [1],
+                "observed_at": frame.observed_at,
+            }
+            for frame in frames
         ]
         ids = [
             detect_candidates.revision_id("version", frame.id, "v1") for frame in frames
         ]
         by_id = dict(zip(ids, frames, strict=True))
-        rows = [
-            {
-                "id": identity,
-                "source_id": frame.id,
-                "observed_at": frame.observed_at,
-                "detection": {"status": "accepted", "key": identity},
-                "revision": [1],
-            }
-            for identity, frame in by_id.items()
-        ]
 
-        def read(_path, identity, _observed_at, _wcs):
+        def read(product, _region, _version, _directory, _cache):
+            identity = product["id"]
             frame = by_id[identity]
             self.known[identity] = frame.known_objects
             frame.id, frame.known_objects, frame.known_checked = identity, [], False
@@ -405,8 +529,7 @@ class RegionDetectionTests(unittest.TestCase):
             return {"objects": [dict(item) for item in self.known[identity]]}
 
         patches = [
-            patch.object(detect_candidates, "download_reference"),
-            patch.object(detect_candidates, "read_frame", read),
+            patch.object(detect_candidates, "prepare_frame", read),
         ]
         if limit:
             patches.append(
@@ -422,8 +545,6 @@ class RegionDetectionTests(unittest.TestCase):
                 item.start()
             try:
                 return detect_candidates.detect_region(
-                    FakeConnection(rows),
-                    None,
                     atlas,
                     "version",
                     products,
@@ -505,6 +626,153 @@ class RegionDetectionTests(unittest.TestCase):
         ):
             self.run_region(scene())
 
+    def test_seed_limited_results_are_explicitly_incomplete(self):
+        import track_association
+
+        with patch.object(track_association, "LINK_SEED_LIMIT", 1):
+            result = self.run_region(scene())
+        self.assertEqual(result["run"]["status"], "incomplete")
+        self.assertEqual(result["run"]["summary"]["reason"], "seed_limit")
+
+    def test_jpl_total_timeout_does_not_wait_for_a_blocked_read(self):
+        from threading import Event
+
+        import known_objects
+        import requests
+
+        release = Event()
+        started = time.monotonic()
+        with patch.object(
+            known_objects, "fetch_json", side_effect=lambda *_: release.wait(2)
+        ):
+            try:
+                with self.assertRaises(requests.Timeout):
+                    known_objects.request_json({}, read_timeout=0.03)
+                self.assertLess(time.monotonic() - started, 1)
+            finally:
+                release.set()
+
+    def test_lookup_summary_is_partial_when_a_track_exceeds_the_plan_limit(self):
+        from detect_candidates import known_object_lookup
+
+        frames = scene()
+        for frame in frames:
+            frame.known_checked = False
+        candidates = [
+            {
+                "status": "eligible_for_review",
+                "evidence": {
+                    "detections": [{"observation_id": frame.id} for frame in members]
+                },
+            }
+            for members in (frames[:3], frames)
+        ]
+        with patch("detect_candidates.KNOWN_LOOKUP_MAX_FRAMES", 3):
+            result = known_object_lookup(
+                REGION,
+                frames,
+                candidates,
+                time.monotonic() + 10,
+                lambda *_: {"objects": []},
+            )
+        self.assertEqual(result["completed"], 3)
+        self.assertEqual(result["status"], "partial")
+
+    def test_jpl_retries_share_one_deadline(self):
+        import known_objects
+        import requests
+
+        clock = [0.0]
+        attempts = []
+
+        def request(*_, **kwargs):
+            attempts.append(kwargs["timeout"])
+            clock[0] += kwargs["timeout"][1]
+            raise requests.Timeout("slow")
+
+        with (
+            patch.object(known_objects.time, "monotonic", side_effect=lambda: clock[0]),
+            patch.object(
+                known_objects.time,
+                "sleep",
+                side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds),
+            ),
+            patch.object(known_objects.requests, "get", side_effect=request),
+            self.assertRaises(requests.Timeout),
+        ):
+            known_objects.fetch_json({}, 80)
+        self.assertEqual(len(attempts), 1)
+        self.assertEqual(clock[0], 80)
+
+    def test_detection_timeout_kills_computation_and_keeps_publication_reserve(self):
+        import subprocess
+
+        import worker
+
+        quota = MagicMock(
+            request_id="request",
+            token="token",
+            deadline=time.monotonic() + 200,
+            check=lambda: None,
+        )
+        real_popen = subprocess.Popen
+        children = []
+
+        def launch(_command):
+            child = real_popen([sys.executable, "-c", "import time; time.sleep(20)"])
+            children.append(child)
+            return child
+
+        with (
+            tempfile.TemporaryDirectory(dir=Path.cwd() / ".tmp") as directory,
+            patch.object(worker, "DETECTION_TIME_LIMIT", 0.05),
+            patch.object(worker.subprocess, "Popen", side_effect=launch),
+        ):
+            result = worker.run_detection(quota, Path(directory), 12)
+        self.assertEqual(result["run"]["status"], "skipped")
+        self.assertEqual(result["run"]["summary"]["reason"], "time_limit")
+        self.assertIsNotNone(children[0].poll())
+        self.assertGreater(quota.deadline - time.monotonic(), 120)
+
+    def test_assessment_does_not_prepare_or_upload_optional_detection(self):
+        import atlas_run
+
+        observed_at = START
+        source = {"observed_at": observed_at, "headers": {}, "target": None}
+        product = {
+            "source_id": "s",
+            "processing_version": "v",
+            "observed_at": observed_at,
+            "source_metadata": {},
+            "observation_id": "o",
+            "detector": 1,
+            "revision": [1],
+        }
+        arrays = {"count": np.ones((2, 2))}
+        connection = MagicMock()
+        with (
+            patch.object(atlas_run, "fetch_cached_fits", return_value=False),
+            patch.object(atlas_run, "prepare_source", return_value=source),
+            patch.object(atlas_run, "fragment", return_value=arrays),
+            patch.object(atlas_run, "write_arrays"),
+            patch.object(atlas_run, "upload_file") as upload,
+        ):
+            atlas_run.assess(
+                connection,
+                None,
+                {"detection": True, "wavelengths": [{"id": "band"}]},
+                "v",
+                product,
+                Path(".tmp"),
+                None,
+                {"cache_misses": 0, "assessed": 0},
+            )
+        self.assertEqual(len(upload.call_args_list), 2)
+        self.assertFalse(
+            any("/detection/" in call.args[2] for call in upload.call_args_list)
+        )
+        connection.execute.assert_called_once()
+
 
 class DetectionFrameTests(unittest.TestCase):
     def test_full_band_frame_keeps_the_quality_mask_and_flag_evidence(self):
@@ -542,6 +810,7 @@ class DetectionFrameTests(unittest.TestCase):
             frame = read_frame(output, "frame", source["observed_at"], source["target"])
             self.assertFalse(frame.known_checked)
             self.assertEqual(frame.image.shape, source["shape"])
+            assert frame.retained_flags is not None
             self.assertTrue(frame.retained_flags.any())
 
 

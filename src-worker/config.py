@@ -9,7 +9,7 @@ PIPELINE_VERSION = json.loads(
 QUALITY_LIMIT = 10.0
 
 # Candidate detection (ADR 0054). All thresholds are starting values to tune on real frames.
-DETECTION_VERSION = "2.0.0"
+DETECTION_VERSION = "2.1.0"
 DETECTION_MAX_FRAMES = 150  # bounds memory and linking time in one container
 DETECTION_TIME_LIMIT = 600  # seconds for extraction and linking inside one attempt
 DETECTION_TIME_RESERVE = 120  # seconds kept for publishing the generation
@@ -34,8 +34,7 @@ LINK_GATE_SIGMA = 3.0
 LINK_MAX_RATE_ARCSEC_HR = 300.0
 LINK_MIN_DETECTIONS = 3
 LINK_CHI2_DOF_MAX = 3.0
-LINK_SEED_LIMIT = 200_000  # beyond this, cluster seed velocities with HDBSCAN
-LINK_SEED_FRAME_GAP = 2
+LINK_SEED_LIMIT = 200_000  # stop allocating pairs, then cluster this bounded sample
 MOTION_MIN_SIGNIFICANCE = 3.0
 KNOWN_MATCH_FRACTION = 2 / 3
 KNOWN_MATCH_FLOOR_ARCSEC = (

@@ -52,13 +52,15 @@ export function AtlasCandidatePopup({
   const width = Math.min(WIDTH, bounds.width - 16);
   const left = Math.max(8, Math.min(bounds.width - width - 8, position.x - width / 2));
   // Open above the source unless the upper half lacks room.
-  const below = position.y < bounds.height * 0.45;
+  const below = position.y < bounds.height / 2;
+  const availableHeight = Math.max(0, (below ? bounds.height - position.y : position.y) - 26);
   return (
     <section
-      className="dark absolute z-20 rounded-lg border bg-card text-card-foreground shadow-xl"
+      className="dark absolute z-40 flex flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-xl"
       style={{
         left,
         width,
+        height: Math.min(408, availableHeight),
         ...(below
           ? { top: Math.min(bounds.height - 120, position.y + 18) }
           : { bottom: Math.min(bounds.height - 120, bounds.height - position.y + 18) }),
@@ -68,7 +70,7 @@ export function AtlasCandidatePopup({
         if (event.key === "Escape") onClose();
       }}
     >
-      <header className="flex items-start justify-between gap-2 border-b px-3 py-2">
+      <header className="flex shrink-0 items-start justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <span
@@ -86,10 +88,7 @@ export function AtlasCandidatePopup({
           <XIcon />
         </Button>
       </header>
-      <ScrollArea
-        className="[&_[data-slot=scroll-area-viewport]]:max-h-[min(22rem,45svh)] [&_[data-slot=scroll-area-viewport]]:overscroll-contain"
-        type="auto"
-      >
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain" type="auto">
         <div className="flex flex-col gap-3 px-3 py-2 text-xs leading-5">
           <p className="text-muted-foreground">{notice}</p>
 

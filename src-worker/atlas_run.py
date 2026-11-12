@@ -6,7 +6,6 @@ import logging
 from align import Rejected
 from atlas import fragment, prepare_source, revision_id, write_arrays
 from cache import fetch_cached_fits
-from detection_frames import detection_arrays
 from discover import json_value
 from inspect_fits import fetch_fits
 from psycopg.types.json import Jsonb
@@ -62,24 +61,7 @@ def assess(
             "revision": product["revision"],
             "fits_headers": json_value(source["headers"]),
         }
-        if atlas.get("detection"):
-            # The same cutout gives a full-band frame for source detection; snapshots never use it.
-            try:
-                arrays = detection_arrays(source)
-                fragment_path = directory / "detection.fits"
-                write_arrays(fragment_path, arrays, source["target"])
-                key = f"{version}/sources/{identity}/detection/fragment.fits"
-                upload_file(storage, fragment_path, key)
-                metadata["detection"] = {
-                    "status": "accepted",
-                    "key": key,
-                    "valid_pixels": int(arrays["count"].sum()),
-                }
-            except Rejected as error:
-                metadata["detection"] = {"status": "rejected", "reason": str(error)}
-        if metadata.get("detection", {}).get("status") == "accepted" or any(
-            group["status"] == "accepted" for group in groups.values()
-        ):
+        if any(group["status"] == "accepted" for group in groups.values()):
             key = f"{version}/sources/{identity}/source.fits"
             upload_file(storage, path, key)
             metadata["source_key"] = key

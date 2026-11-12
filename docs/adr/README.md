@@ -85,3 +85,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0054](0054-request-scoped-candidate-detection.md) | Candidate detection inside the on-demand worker on full-band frames, with reported run outcomes; processing version 6. |
 | [0055](0055-generation-scoped-candidate-catalog.md) | Candidate runs and candidates stored with a committed generation; request-scoped read API. |
 | [0056](0056-time-boxed-known-object-lookup.md) | Time-boxed JPL known-object lookup with matched, no-match and not-completed outcomes. |
+| [0057](0057-isolated-candidate-work.md) | Optional candidate preparation and search isolated after imagery, with enforced wall-clock bounds and no detection uploads. |

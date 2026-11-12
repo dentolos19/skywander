@@ -10,7 +10,7 @@ from typing import Any
 from uuid import uuid4
 
 import numpy as np
-from align import make_output_wcs
+from align import Rejected
 from anomaly_detection import rank_tracks
 from atlas import revision_id
 from candidate_validation import Context, build_candidates
@@ -26,14 +26,13 @@ from config import (
     LINK_MIN_DETECTIONS,
     RANKER_DEFAULT,
 )
-from detection_frames import read_frame
+from detection_frames import prepare_frame
 from known_objects import (
     SB_IDENT_SOURCE,
     header_from_cards,
     mark_coverage,
     predict_known_objects,
 )
-from publish import download_reference
 from region_budget import LeaseLost, WorkLimit
 from source_detection import Detection, FrameData, detect_frame
 from track_association import TangentPlane, associate, summary
@@ -107,27 +106,21 @@ def detect(
     }
 
 
-def detection_rows(connection: Any, version: str, products: list[dict]) -> list[dict]:
-    """Accepted detection frames of this inventory, newest revision per exposure, in time order."""
-    inventory = {
-        revision_id(version, p["source_id"], p["processing_version"]) for p in products
-    }
-    rows = connection.execute(
-        """SELECT id,source_id,observed_at,metadata->'detection' AS detection,
-             metadata->'revision' AS revision
-           FROM atlas_sources WHERE atlas_version=%s""",
-        (version,),
-    ).fetchall()
+def detection_sources(version: str, products: list[dict]) -> list[dict]:
+    """Newest frozen revision of each exposure, ordered by time."""
     preferred: dict[str, dict] = {}
-    for row in rows:
-        if str(row["id"]) not in inventory:
-            continue
-        if (row["detection"] or {}).get("status") != "accepted":
-            continue
-        previous = preferred.get(row["source_id"])
-        if previous is None or row["revision"] > previous["revision"]:
-            preferred[row["source_id"]] = row
-    return sorted(preferred.values(), key=lambda r: (r["observed_at"], r["source_id"]))
+    for product in products:
+        previous = preferred.get(product["source_id"])
+        if previous is None or product["revision"] > previous["revision"]:
+            preferred[product["source_id"]] = {
+                **product,
+                "id": revision_id(
+                    version, product["source_id"], product["processing_version"]
+                ),
+            }
+    return sorted(
+        preferred.values(), key=lambda row: (row["observed_at"], row["source_id"])
+    )
 
 
 def lookup_plan(candidates: list[dict], limit: int) -> list[str]:
@@ -147,7 +140,6 @@ def lookup_plan(candidates: list[dict], limit: int) -> list[str]:
 
 
 def known_object_lookup(
-    connection: Any,
     atlas: dict,
     frames: list[FrameData],
     candidates: list[dict],
@@ -171,12 +163,8 @@ def known_object_lookup(
             report["error"] = "time limit"
             break
         try:
-            row = connection.execute(
-                "SELECT metadata->'fits_headers'->'IMAGE' AS cards FROM atlas_sources WHERE id=%s",
-                (identity,),
-            ).fetchone()
             found = predict(
-                header_from_cards(row["cards"]),
+                header_from_cards(by_id[identity].header_cards),
                 atlas,
                 min(KNOWN_LOOKUP_READ_TIMEOUT, remaining),
             )
@@ -193,7 +181,16 @@ def known_object_lookup(
         report["status"] = "not_needed"
     elif not report["completed"]:
         report["status"] = "unavailable"
-    elif report["completed"] < len(plan) or report["error"]:
+    elif (
+        report["completed"] < len(plan)
+        or report["error"]
+        or any(
+            not by_id[detection["observation_id"]].known_checked
+            for candidate in candidates
+            if candidate["status"] == "eligible_for_review"
+            for detection in candidate["evidence"]["detections"]
+        )
+    ):
         report["status"] = "partial"
     else:
         report["status"] = "complete"
@@ -201,8 +198,6 @@ def known_object_lookup(
 
 
 def detect_region(
-    connection: Any,
-    storage: Any,
     atlas: dict,
     version: str,
     products: list[dict],
@@ -244,7 +239,7 @@ def detect_region(
         return {"run": run, "candidates": candidates or []}
 
     try:
-        rows = detection_rows(connection, version, products)
+        rows = detection_sources(version, products)
         available = len(rows)
         run["summary"] = {"frames_available": available, "frames_used": 0}
         if available < LINK_MIN_DETECTIONS:
@@ -258,11 +253,11 @@ def detect_region(
         deadline = time.monotonic() + DETECTION_TIME_LIMIT
         if quota is not None:
             deadline = min(deadline, quota.deadline - DETECTION_TIME_RESERVE)
-        wcs, _ = make_output_wcs(atlas)
         frames: list[FrameData] = []
         per_frame: list[list[Detection]] = []
         fwhm: list[float] = []
-        path = directory / "detection-frame.fits"
+        rejected = 0
+        cache = Path(".tmp/atlas-cache")
         for row in used:
             if quota is not None:
                 quota.check()
@@ -272,8 +267,11 @@ def detect_region(
                     "time_limit",
                     f"Detection stopped at its time limit after reading {len(frames)} of {len(used)} exposures. No candidates were produced.",
                 )
-            download_reference(storage, row["detection"]["key"], path)
-            frame = read_frame(path, str(row["id"]), row["observed_at"], wcs)
+            try:
+                frame = prepare_frame(row, atlas, version, directory, cache)
+            except Rejected:
+                rejected += 1
+                continue
             extracted = detect_frame(frame)
             # Wavelength is already attached to each detection; drop the maps to bound memory.
             frame.wavelength = frame.bandwidth = None
@@ -281,13 +279,18 @@ def detect_region(
             per_frame.append(extracted.detections)
             fwhm.append(round(extracted.fwhm_pixels, 2))
         run["frame_count"] = len(frames)
+        run["summary"].update(frames_used=len(frames), frames_rejected=rejected)
+        if len(frames) < LINK_MIN_DETECTIONS:
+            return finish(
+                "skipped",
+                "too_few_frames",
+                f"Only {len(frames)} of {available} inventoried exposures had usable detection pixels; at least {LINK_MIN_DETECTIONS} are needed.",
+            )
         result = detect(
             frames, atlas, version, RANKER_DEFAULT, run["id"], detections=per_frame
         )
         candidates = result["candidates"]
-        known = known_object_lookup(
-            connection, atlas, frames, candidates, deadline, predict
-        )
+        known = known_object_lookup(atlas, frames, candidates, deadline, predict)
         if known["completed"]:
             candidates = build_candidates(
                 result["linked"],
@@ -297,19 +300,31 @@ def detect_region(
                 result["explanations"],
                 result["context"],
             )
-        limited = available > len(used)
+        limited = available > len(used) or result["linked"].used_fallback
         return finish(
             "incomplete" if limited else "complete",
-            "frame_limit" if limited else None,
-            f"Only the first {len(used)} of {available} exposures were searched; later exposures were not."
+            "frame_limit"
+            if available > len(used)
+            else "seed_limit"
             if limited
-            else f"Searched {len(used)} exposures.",
+            else None,
+            f"Searched {len(frames)} usable exposures from {available} inventoried exposures ({rejected} rejected)."
+            + (
+                f" Only the first {len(used)} of {available} exposures were examined."
+                if available > len(used)
+                else ""
+            )
+            + (
+                " Linking reached its seed-pair limit; some possible tracks were not searched."
+                if result["linked"].used_fallback
+                else ""
+            ),
             candidates,
             {
                 **result["summary"],
                 "fwhm_pixels": fwhm,
                 "candidates": len(candidates),
-                "frames_used": len(used),
+                "frames_used": len(frames),
                 "known_lookup": known,
             },
         )

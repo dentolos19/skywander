@@ -247,7 +247,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     let movementTimer: ReturnType<typeof setTimeout>;
     const element = container.current;
     const resize = new ResizeObserver(() => {
-      requestAnimationFrame(() => layoutLabels.current?.());
+      requestAnimationFrame(() => {
+        layoutLabels.current?.();
+        placeCandidate.current?.();
+      });
     });
     if (element) resize.observe(element);
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -512,6 +515,8 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     if (!candidateKey || !requestId || !snapshotId) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Invalidate the prior generation before reloading.
+    setCandidates(null);
     // oxlint-disable-next-line react/set-state-in-effect -- Clear the previous region's failure before reloading.
     setCandidateError("");
     const cancel = Effect.runCallback(
@@ -937,6 +942,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     <main
       className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground"
       data-analysis={mode === "spherex" || undefined}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") selectCandidate(undefined);
+      }}
     >
       <h1 className="sr-only">Space Tekong Atlas Map</h1>
       <div

@@ -4,6 +4,8 @@ import json
 import math
 import time
 from datetime import UTC, datetime
+from queue import Empty, Queue
+from threading import Thread
 from typing import Any
 
 import numpy as np
@@ -74,17 +76,42 @@ def sexagesimal(value: float, hours: bool) -> str:
 
 
 def request_json(params: dict[str, str], read_timeout: float = 300) -> dict[str, Any]:
+    """Bound the whole lookup, including retries and a trickling response body."""
+    deadline = time.monotonic() + read_timeout
+    result: Queue = Queue(maxsize=1)
+
+    def fetch() -> None:
+        try:
+            result.put((True, fetch_json(params, deadline)))
+        except Exception as error:  # noqa: BLE001 - propagate worker exceptions through the queue
+            result.put((False, error))
+
+    # The detector subprocess owns this daemon; a timed-out read cannot delay publication.
+    Thread(target=fetch, daemon=True).start()
+    try:
+        success, value = result.get(timeout=max(0, deadline - time.monotonic()))
+    except Empty:
+        raise requests.Timeout("JPL lookup reached its total time limit") from None
+    if not success:
+        raise value
+    return value
+
+
+def fetch_json(params: dict[str, str], deadline: float) -> dict[str, Any]:
     for attempt in range(3):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise requests.Timeout("JPL lookup reached its total time limit")
         try:
             with requests.get(
                 SB_IDENT_URL,
                 params=params,
                 stream=True,
-                timeout=(15, read_timeout),
+                timeout=(min(15, remaining), remaining),
                 allow_redirects=False,
             ) as response:
                 if response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                    time.sleep(2**attempt)
+                    time.sleep(min(2**attempt, max(0, deadline - time.monotonic())))
                     continue
                 response.raise_for_status()
                 if 300 <= response.status_code < 400:
@@ -92,6 +119,10 @@ def request_json(params: dict[str, str], read_timeout: float = 300) -> dict[str,
                 chunks = []
                 total = 0
                 for chunk in response.iter_content(1 << 20):
+                    if time.monotonic() >= deadline:
+                        raise requests.Timeout(
+                            "JPL lookup reached its total time limit"
+                        )
                     total += len(chunk)
                     if total > MAX_RESPONSE_BYTES:
                         raise ValueError("JPL response exceeds the size limit")
@@ -104,7 +135,7 @@ def request_json(params: dict[str, str], read_timeout: float = 300) -> dict[str,
         ):
             if attempt == 2:
                 raise
-            time.sleep(2**attempt)
+            time.sleep(min(2**attempt, max(0, deadline - time.monotonic())))
     raise RuntimeError("JPL small-body identification failed")
 
 

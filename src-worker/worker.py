@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import os
+import signal
 import socketserver
 import ssl
 import subprocess
@@ -26,7 +27,13 @@ import truststore
 truststore.inject_into_ssl()
 
 import requests
-from config import PIPELINE_VERSION
+from config import (
+    DETECTION_TIME_LIMIT,
+    DETECTION_TIME_RESERVE,
+    DETECTION_VERSION,
+    PIPELINE_VERSION,
+    RANKER_DEFAULT,
+)
 from database import connect
 from psycopg.types.json import Jsonb
 from region_budget import (
@@ -117,7 +124,6 @@ def region_config(parameters, request_id):
         "start": datetime.combine(start, day_time.min, UTC),
         "end": datetime.combine(end + timedelta(days=1), day_time.min, UTC),
         "wavelengths": [{"id": freq, "min_um": low, "max_um": high}],
-        "detection": True,
         "_request_limit": SOURCE_LIMIT,
     }
 
@@ -428,18 +434,8 @@ def execute(request_id, token):
                         )
                         detection = None
                         if snapshots:
-                            from detect_candidates import detect_region
-
                             quota.stage("publishing", {"detecting": 1})
-                            detection = detect_region(
-                                connection,
-                                storage,
-                                atlas,
-                                version,
-                                products,
-                                directory,
-                                quota,
-                            )
+                            detection = run_detection(quota, directory, len(products))
                             quota.stage("publishing", {"detecting": 0})
                         publish_generation(
                             connection,
@@ -484,6 +480,109 @@ def execute(request_id, token):
             return 1
 
 
+def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, Any]:
+    """Keep optional native computation and upstream waits outside imagery publication."""
+    deadline = min(
+        time.monotonic() + DETECTION_TIME_LIMIT, quota.deadline - DETECTION_TIME_RESERVE
+    )
+    result = {
+        "run": {
+            "id": str(uuid4()),
+            "request_id": quota.request_id,
+            "algorithm_version": DETECTION_VERSION,
+            "ranker": RANKER_DEFAULT,
+            "frame_hash": "",
+            "frame_count": 0,
+            "status": "skipped",
+            "summary": {
+                "reason": "time_limit",
+                "message": "Detection reached its time limit. The imagery is unaffected.",
+                "frames_available": available,
+                "frames_used": 0,
+            },
+        },
+        "candidates": [],
+    }
+    output = directory / "candidate-run.json"
+    command = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--detect",
+        quota.request_id,
+        quota.token,
+        str(quota.deadline),
+        str(output.resolve()),
+    ]
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        output.unlink(missing_ok=True)
+        quota.check()
+        if time.monotonic() >= deadline:
+            return result
+        with subprocess.Popen(command) as child:
+            try:
+                while True:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        return result
+                    try:
+                        child.wait(timeout=min(1, remaining))
+                        break
+                    except subprocess.TimeoutExpired:
+                        quota.check()
+                quota.check()
+                if child.returncode:
+                    raise RuntimeError(f"Detector exited with code {child.returncode}")
+                return json.loads(output.read_text())
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                child.wait()
+    except LeaseLost:
+        raise
+    except Exception as error:
+        logger.exception("Candidate subprocess failed")
+        result["run"]["status"] = "failed"
+        result["run"]["summary"].update(
+            reason="error",
+            message=f"Candidate detection failed ({type(error).__name__}). The imagery is unaffected.",
+        )
+        return result
+    finally:
+        try:
+            output.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Could not remove the temporary candidate result")
+
+
+def search_request(request_id: str, token: str, deadline: str, output: str) -> int:
+    from database import finite_json, keep_alive
+    from detect_candidates import detect_region
+    from discover import json_value
+    from inspect_fits import shared_reads
+
+    with connect(os.environ["DATABASE_URL"]) as ledger, keep_alive(ledger):
+        quota = Budget(ledger, request_id, token)
+        quota.deadline = float(deadline)
+        quota.check()
+        job = ledger.execute(
+            "SELECT * FROM atlas_region_requests WHERE id=%s AND lease_token=%s",
+            (request_id, token),
+        ).fetchone()
+        if not job:
+            raise LeaseLost("Request lease expired")
+        atlas = region_config(job["parameters"], request_id)
+        with limit_work(quota), shared_reads():
+            products, _, version = prepare_inventory(ledger, job, atlas, quota)
+            destination = Path(output)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            result = detect_region(atlas, version, products, destination.parent, quota)
+            destination.write_text(
+                json.dumps(json_value(finite_json(result)), allow_nan=False)
+            )
+    return 0
+
+
 def finish(connection, request_id, token, state, error):
     connection.execute(
         """UPDATE atlas_region_requests SET state=%s,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
@@ -525,7 +624,7 @@ def run_one(connection, job):
         token,
     ]
     started = time.monotonic()
-    with subprocess.Popen(command) as child:
+    with subprocess.Popen(command, start_new_session=os.name == "posix") as child:
         try:
             while True:
                 try:
@@ -549,7 +648,20 @@ def run_one(connection, job):
                     if not row:
                         return
         finally:
-            if child.poll() is None:
+            if os.name == "posix":
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                child.wait()
+            elif os.name == "nt":
+                subprocess.run(
+                    ["taskkill", "/PID", str(child.pid), "/T", "/F"],
+                    capture_output=True,
+                    check=False,
+                )
+                child.wait()
+            elif child.poll() is None:
                 child.terminate()
                 try:
                     child.wait(timeout=5)
@@ -681,6 +793,11 @@ def main():
         "--once", action="store_true", help="Process at most one queued request"
     )
     parser.add_argument(
+        "--detect",
+        nargs=4,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
         "--execute",
         nargs=2,
         metavar=("REQUEST_ID", "LEASE_TOKEN"),
@@ -688,6 +805,8 @@ def main():
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
+    if args.detect:
+        return search_request(*args.detect)
     if args.execute:
         return execute(*args.execute)
     if args.serve:
