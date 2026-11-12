@@ -58,11 +58,42 @@ Implementation identifiers use Atlas terminology: feature modules live in `src/l
 - Show catalog facts, coordinates, magnitude when available, and source links in a themed details panel. Load Wikipedia summaries and up to four article images on demand. Keep the title and close control visible in scrollable mobile panels. Missing descriptions or images leave catalog facts usable.
 - For bundled entries that share a name, match the selected name and exact catalog coordinates before name/alias fallback so each entry retains its own magnitude and category.
 
-Known-object labels and lookups provide reference information. They do not detect objects or motion in weekly SPHEREx images. Automatic change detection and candidate ranking remain outside scope.
+Known-object labels and lookups provide reference information. They do not detect objects or motion in SPHEREx images. Automated candidates are a separate analysis feature; see [Candidate detection](#candidate-detection).
 
 ### Detection and comparison status
 
-Known celestial-object labels and lookups are reference information. The current on-demand snapshot shows newest-valid pixels from potentially different observation times; it does not detect objects or motion. Automatic candidate detection and ranking remain outside scope. Earlier individual-frame and weekly-comparison interfaces are historical and have been retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+Known celestial-object labels and lookups are reference information. The on-demand snapshot shows newest-valid pixels from potentially different observation times; the image itself does not detect objects or motion. Earlier individual-frame and weekly-comparison interfaces are historical and have been retired under [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+
+### Candidate detection
+
+**Status**: Implemented and tested locally on November 12, 2026; not deployed. Decisions: [ADR 0054](adr/0054-request-scoped-candidate-detection.md) (detection), [ADR 0055](adr/0055-generation-scoped-candidate-catalog.md) (storage and API), [ADR 0056](adr/0056-time-boxed-known-object-lookup.md) (known objects). The stages and statuses come from [ADR 0035](adr/0035-automated-candidate-detection.md). Dated results are in the [development notes](development.md#candidate-detection-on-real-regions-november-12-2026).
+
+A candidate is a possible moving source that needs investigation. Every label, panel, pop-up, and API response says so; nothing is called a discovery.
+
+Worker behavior:
+
+- For each source, `assess` writes `<version>/sources/<assessment-id>/detection/fragment.fits` from the cutout already on disk: all calibrated wavelengths on the request grid, the snapshot per-pixel quality mask, and a `FLAGGED` layer marking masked `OVERFLOW`/`OUTLIER` pixels. `metadata.detection` records `accepted` with the key, or `rejected` with a reason. The cutout is kept when any calibrated pixel overlaps the region. Snapshots, their inputs, and their identities do not use these frames.
+- After snapshots and before publication, `detect_region` reads the inventory's accepted detection frames in time order (newest revision per exposure) and runs extraction, association, ranking, and validation from `source_detection.py`, `track_association.py`, `anomaly_detection.py`, and `candidate_validation.py`.
+- Run outcomes: `complete`; `incomplete` with reason `frame_limit` when more than 150 frames exist (the earliest 150 are searched); `skipped` with reason `too_few_frames` (fewer than three), `time_limit`, `input_bytes_limit`, or `output_bytes_limit`; `failed` with reason `error`. Each summary has a plain-language `message`, `frames_available`, and `frames_used`. Detection has 600 seconds, or less when under 120 seconds of the attempt would remain for publication. It is not run for an empty generation.
+- Only a lost lease propagates. Any other error produces a `failed` run and leaves the imagery publishable.
+- Known objects: after linking, JPL Small-Body Identification lookups cover the exposures of `eligible_for_review` candidates, whole tracks first, up to 12 exposures and 240 seconds, using header keywords stored with the assessment. `known_match.check` is `matched`, `no_match`, or `not_completed`. A `not_completed` candidate adds a soft warning and may carry `possible_name`; `name` is set only for `matched`. The run summary's `known_lookup` reports `complete`, `partial`, `unavailable`, or `not_needed`.
+- Evidence stores each detection's sky position, time, SNR, wavelength, and flags; the fitted path in sky coordinates per exposure; the three most deviant features in words; every rule with its value; warnings; and the known-object result.
+
+Storage and API:
+
+- `atlas_candidate_runs` (one per searched generation) and `atlas_candidates` are written in the generation's fenced transaction. A candidate-storage error records a `failed` run without rolling back the generation.
+- `GET /api/sky/region-requests/<request-id>/candidates?snapshot=<uuid>` returns `{ run, notice, candidates }` for one generation: the published one, or the one containing `snapshot`, preferring the published generation. `run` is `null` when that generation was never searched. At most 200 candidates are returned, by priority, then anomaly score.
+
+Viewer:
+
+- In SPHEREx Analysis, the selected region's candidates are drawn on the Aladin map: one marker per detection and a line along the fitted path across the detected span, coloured by status. Layers → Candidates toggles them. They redraw when the request, generation, or snapshot changes and are absent in Free Exploration.
+- Clicking or tapping a marker or trajectory selects the candidate and opens a compact pop-up anchored to its middle detection. Region selection and Identify Object take priority; a candidate takes priority over a label beneath it. Escape or the close control dismisses it. The pop-up follows the camera and hides while its anchor is off-screen.
+- The pop-up shows the status label and notice, the ranking model with its score and percentile, the other model scores, the explanation phrases, every validation rule with pass/fail/not-met and detail, warnings, the known-object result with exposures checked, and observation details (detections, exposures searched, time span, SNR range, wavelength range, speed, significance, χ²/dof, reference position).
+- The Candidates panel, beside Regions, states the run outcome and message, lists candidates, and can include those with insufficient evidence. Selecting one flies to it and opens the pop-up. It distinguishes "not searched", "skipped", "failed", "incomplete", and "searched with no candidates".
+- A candidate whose known-object check is `not_completed` is labelled "Unverified candidate", never "Unassociated candidate".
+- The `candidate` URL parameter restores the selected candidate.
+
+Verify detection, run outcomes, lookup states, and detection frames in [test_candidates.py](../tests/test_candidates.py); the API in [candidates.test.ts](../tests/candidates.test.ts); hit-testing in [candidate-layout.test.ts](../tests/candidate-layout.test.ts). Acceptance also requires real-data runs, recorded with dates in the development notes; synthetic tests alone do not establish it.
 
 ### Object exploration modules and validation
 
@@ -94,12 +125,13 @@ Historical shared links retain their complete generation's available dates. The 
 
 | Interface | Contract |
 | --- | --- |
-| Map URL | `mode`, `region`, `request`, `snapshot`, `freq`, `ra`, `dec`, `fov`, `projection`, and `labels` restore the selected on-demand region, exact snapshot, camera, and labels. Legacy frame-pair values are ignored. |
+| Map URL | `mode`, `region`, `request`, `snapshot`, `candidate`, `freq`, `ra`, `dec`, `fov`, `projection`, and `labels` restore the selected on-demand region, exact snapshot, selected candidate, camera, and labels. Legacy frame-pair values are ignored. |
 | `/api/sky/regions` | `POST` accepts coordinates, width, inclusive UTC dates, and wavelength; `GET` returns paginated published `regions` and sanitized active `processing` and recent `failed` requests. |
 | `/api/sky/region-requests/<request-id>` | `GET` returns state, counts, a sanitized outcome, current generation, and published snapshot summaries. |
 | `/api/sky/region-requests/<request-id>/retry` and `/refresh` | Same-origin `POST` retries eligible failed, canceled, or limited work, wakes queued or expired active work, or explicitly rediscovers. Missing or incompatible processing versions return 409 with Load Region guidance. Production quota failures include `retry_at` and `Retry-After`. |
 | `/api/sky/region-requests/<request-id>/cancel` | Same-origin anonymous `POST` atomically cancels active work and revokes its lease. Terminal requests remain unchanged; repeated requests are idempotent. |
 | `/api/sky/region-requests/<request-id>/observations` | `GET` paginates sanitized source evidence using `offset`, with optional `generation` or `snapshot` scope. Snapshot scope returns only revisions used by that snapshot. |
+| `/api/sky/region-requests/<request-id>/candidates` | `GET` returns one generation's detection run, a non-discovery notice, and up to 200 candidates; optional `snapshot` selects the generation. See [Candidate detection](#candidate-detection). |
 | `/api/sky/map/catalog?request=<uuid>&snapshot=<uuid>` | Returns one complete committed generation: current by default; with `snapshot`, prefer current if it contains that ID, otherwise the newest matching historical generation. Never append a historical row to a different generation. See [ADR 0051](adr/0051-generation-scoped-timelines.md). |
 | `/api/sky/snapshots/<snapshot-id>` | Returns metadata and app-owned layer URL for a snapshot in a committed on-demand generation. |
 | `/api/sky/tiles/<snapshot-id>/<resource>` | Streams validated, authorized immutable on-demand snapshot assets from private storage. |
@@ -113,7 +145,8 @@ Viewer request → durable Postgres queue → Cloudflare Container Python worker
     → IRSA SIA2 general + deep discovery → anonymous public S3 FITS sections
     → native spectral/quality masks → bounded TAN reprojection
     → latest-valid daily snapshots → private main FITS/HiPS assets
-    → lease-fenced committed generation → request-scoped app APIs
+    → full-band detection frames → candidate detection and validation
+    → lease-fenced committed generation with its candidate run → request-scoped app APIs
 ```
 
 The worker entry point is `src-worker/worker.py`. Its source, byte, time, and attempt limits, plus retry/cancel behavior, are specified in [On-Demand SPHEREx Regions](#on-demand-spherex-regions) and the [pipeline guide](../src-worker/README.md#on-demand-worker).
@@ -124,7 +157,7 @@ Assess each source only against the request's frozen inventory. Validate cloud l
 
 Read remote FITS sections through an ETag-keyed source block cache with 1 MiB blocks, at most four per source, and at most four sources retained. The 16 MiB per-container bound applies to cached blocks rather than total worker memory or the per-request input budget. See [ADR 0034](adr/0034-bounded-atlas-cells.md) and the [source cache guide](../src-worker/README.md#source-cache).
 
-Python and the request API share `src-worker/processing-version.json`; increment its version when calibration, quality, reprojection, or snapshot algorithms change. Version 5 persists `processing_version` in new request parameters and inventories. The retry/refresh API rejects missing or incompatible versions with HTTP 409 and directs the visitor to Load Region; the worker rejects them before reusing assessments or producing imagery. Legacy parameter decoding remains supported for historical reads. Drain older worker versions before admitting jobs for a different scientific version, including the version-5 transition; mixed-version queue routing is not implemented. Requests use a version/inventory-specific namespace, preserving existing on-demand generation IDs. See [ADR 0050](adr/0050-versioned-region-jobs.md).
+Python and the request API share `src-worker/processing-version.json`; increment its version when calibration, quality, reprojection, or snapshot algorithms change. Version 6 adds full-band detection frames and candidate runs ([ADR 0054](adr/0054-request-scoped-candidate-detection.md)); version 5 introduced persisting `processing_version` in new request parameters and inventories. The retry/refresh API rejects missing or incompatible versions with HTTP 409 and directs the visitor to Load Region; the worker rejects them before reusing assessments or producing imagery. Legacy parameter decoding remains supported for historical reads. Drain older worker versions before admitting jobs for a different scientific version, including the version-6 transition; mixed-version queue routing is not implemented. Requests use a version/inventory-specific namespace, preserving existing on-demand generation IDs. See [ADR 0050](adr/0050-versioned-region-jobs.md).
 
 ### Observation catalog and source contracts
 
@@ -174,7 +207,7 @@ The previous fixed-field GitHub Actions continuation described in [ADR 0011](adr
 | --- | --- |
 | TanStack Start, React, TypeScript, Effect, Cloudflare Workers | Atlas viewer, public region directory and request APIs, scoped catalog, and private asset streaming. |
 | Python scientific stack and Cloudflare Container | Bounded on-demand SIA discovery, FITS calibration, WCS reprojection, latest-valid snapshots, and HiPS publication. |
-| Postgres | Durable region requests, leases, frozen inventories, completed generations, source assessments, and snapshots. Seven preprocessing-only tables were removed in production. |
+| Postgres | Durable region requests, leases, frozen inventories, completed generations, source assessments, snapshots, and candidate runs. Seven preprocessing-only tables were removed in production. |
 | Private Neon `main` bucket; S3Mock locally | Private on-demand FITS and HiPS assets. Inventoried obsolete production objects were removed. |
 
 The Cloudflare Deployment workflow remains separate from region processing. It writes the app secrets to the selected environment file, and `just deploy` validates the file and runs migrations before uploading the prebuilt Worker. The on-demand Container uses the same database and storage credentials through its private binding. The November 10 deployment succeeded; resource costs remain unverified.
@@ -187,7 +220,7 @@ The Cloudflare Deployment workflow remains separate from region processing. It w
 | Aryan, viewer | Region selection, shared job directory, timeline, responsive layout, and shared views. |
 | Dennise, platform and integration | Worker deployment, Postgres migrations, private storage, failure recovery, and cost measurement. |
 
-All three review the end-to-end flow. Keep published imagery and its provenance complete before expanding sky coverage or adding detection.
+All three review the end-to-end flow. Keep published imagery and its provenance complete before expanding sky coverage; candidate detection must never block or alter it.
 
 ## Acceptance and remaining validation
 
@@ -195,7 +228,8 @@ All three review the end-to-end flow. Keep published imagery and its provenance 
 - Two same-day regions remain independent; exact on-demand snapshots and camera state survive shared URLs and refreshes.
 - Cancellation, retry, lease expiry, and publication failure preserve the last good generation and cannot expose stale or partially published assets.
 - Public production quotas, trusted development quota exemption, same-origin mutations, per-job budgets, and private storage boundaries retain their contracts.
-- Production browser imagery and timeline display, five-worker concurrency, physical-device gestures, broader scientific coverage, and operating costs require separate verification.
+- A region with three or more usable exposures reports a detection run; candidates and trajectories appear on the map for that region only, with a pop-up of scores, validation, and known-object results, and every outcome other than `complete` states its reason.
+- Production browser imagery and timeline display, five-worker concurrency, physical-device gestures, broader scientific coverage, candidate detection in production, and operating costs require separate verification.
 
 ## Historical implementation notes
 

@@ -129,8 +129,10 @@ def known_object_match(
 ) -> dict[str, Any]:
     """Count how many detections lie near one known object's predicted position."""
     hits: dict[str, list[float]] = {}
+    checked = 0
     for member in track.members:
         d = linked.detections[member]
+        checked += context.frames[d.frame].known_checked
         objects = context.frames[d.frame].known_objects
         if not objects:
             continue
@@ -142,15 +144,31 @@ def known_object_match(
             distance = float(np.hypot(d.east - e, d.north - n))
             if distance <= tolerance:
                 hits.setdefault(obj["name"], []).append(distance)
+    total = len(track.members)
     if not hits:
-        return {"name": None, "matched": 0, "median_offset_arcsec": None}
+        return {
+            "name": None,
+            "matched": 0,
+            "median_offset_arcsec": None,
+            "checked": checked,
+            "check": "no_match" if checked == total else "not_completed",
+        }
     name, offsets = max(
         hits.items(), key=lambda item: (len(item[1]), -np.median(item[1]))
     )
+    # Only a lookup for every detected exposure can confirm or exclude a match.
+    if checked < total:
+        check = "not_completed"
+    elif len(offsets) >= KNOWN_MATCH_FRACTION * total:
+        check = "matched"
+    else:
+        check = "no_match"
     return {
         "name": name,
         "matched": len(offsets),
         "median_offset_arcsec": round(float(np.median(offsets)), 2),
+        "checked": checked,
+        "check": check,
     }
 
 
@@ -197,13 +215,13 @@ def evaluate_rules(
             "observation_quality",
             True,
             None,
-            "Every frame passed the published-frame quality checks.",
+            "Every frame passed the source quality checks; flagged pixels are masked.",
         ),
         _rule(
             "registration",
             True,
             round(registration, 2),
-            "Frame registration met alignment acceptance; value is the measured residual scatter in arcsec.",
+            "Residual frame-to-frame scatter of stationary sources in arcsec; included in every position error.",
         ),
         _rule(
             "valid_coverage",
@@ -242,9 +260,13 @@ def evaluate_rules(
         ),
         _rule(
             "known_object_match",
-            match["name"] is not None and match["matched"] >= KNOWN_MATCH_FRACTION * n,
+            match["check"] == "matched",
             match["median_offset_arcsec"],
-            match["name"] or "",
+            {
+                "matched": f"Matches the JPL prediction for {match['name']}.",
+                "no_match": "No known small body brighter than the lookup limit is predicted along this track.",
+                "not_completed": f"Known-object check not completed ({match['checked']} of {n} exposures checked).",
+            }[match["check"]],
             hard=False,
         ),
         _rule(
@@ -281,6 +303,7 @@ def decide(rules: list[dict[str, Any]]) -> str:
 
 
 def soft_warnings(features: dict[str, float]) -> list[str]:
+    """Data-quality warnings only; they hold a candidate back from High priority."""
     warnings = []
     if features["flag_fraction"] > 0:
         warnings.append("overlaps OVERFLOW/OUTLIER pixels")
@@ -365,6 +388,9 @@ def build_candidate(
         path.append(
             {
                 "observation_id": frame.id,
+                "t": frame.observed_at.isoformat(),
+                "ra": round(float(pra[0]), 6),
+                "dec": round(float(pdec[0]), 6),
                 "x": round(x, 2),
                 "y": round(y, 2),
                 "covered": bool(
@@ -390,6 +416,8 @@ def build_candidate(
                     {
                         "observation_id": frame.id,
                         "name": obj["name"],
+                        "ra": obj["ra"],
+                        "dec": obj["dec"],
                         "x": obj["x"],
                         "y": obj["y"],
                         "vmag": obj["vmag"],
@@ -437,12 +465,22 @@ def build_candidate(
             },
             "explanation": explanation,
             "validation": rules,
-            "soft_warnings": soft_warnings(features),
+            "soft_warnings": soft_warnings(features)
+            + (
+                ["known-object check not completed"]
+                if match["check"] == "not_completed"
+                else []
+            ),
             "known_match": {
-                "name": match["name"]
-                if match["matched"] >= KNOWN_MATCH_FRACTION * len(members)
+                "check": match["check"],
+                "name": match["name"] if match["check"] == "matched" else None,
+                # A name seen in only some checked exposures is a lead, not a match.
+                "possible_name": match["name"]
+                if match["check"] == "not_completed"
                 else None,
                 "median_offset_arcsec": match["median_offset_arcsec"],
+                "checked_exposures": match["checked"],
+                "matched_exposures": match["matched"],
             },
             "predictions": nearby,
             "features": {k: round(float(v), 4) for k, v in features.items()},

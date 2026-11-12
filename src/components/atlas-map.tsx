@@ -4,6 +4,8 @@ import { Cause, Effect, Exit } from "effect";
 import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
+import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasLayers } from "#/components/atlas-layers";
 import { AtlasLibrary } from "#/components/atlas-library";
 import { AtlasMenu } from "#/components/atlas-menu";
@@ -15,6 +17,15 @@ import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
+import {
+  type Candidate,
+  CANDIDATE_NOTICE,
+  CANDIDATE_STATUSES,
+  type CandidateStatus,
+  RegionCandidates,
+  STATUS_COLORS,
+} from "#/lib/atlas/candidates";
 import { getJson, preload } from "#/lib/atlas/client";
 import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
 import { AtlasDataError } from "#/lib/atlas/errors";
@@ -47,6 +58,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const regionOutline = useRef<Overlay | null>(null);
   const cachedOutlines = useRef<Overlay | null>(null);
   const cachedMarkers = useRef<Catalog | null>(null);
+  const candidateTracks = useRef<Overlay | null>(null);
+  const candidateMarkers = useRef<Partial<Record<CandidateStatus | "selected", Catalog>>>({});
+  const shownCandidates = useRef<Candidate[]>([]);
+  const placeCandidate = useRef<(() => void) | null>(null);
   const camera = useRef<Camera>(initial);
   const frame = useRef<MapSnapshot | null>(null);
   const initialFrequency = useRef(initial.freq);
@@ -55,6 +70,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     region: initial.region,
     request: initial.request,
     snapshot: initial.snapshot,
+    candidate: initial.candidate,
     mode: initial.mode,
     labels: initial.labels,
     projection: initial.projection,
@@ -77,6 +93,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
+  const [showCandidates, setShowCandidates] = useState(true);
+  const [showInsufficient, setShowInsufficient] = useState(false);
+  const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
+  const [candidateError, setCandidateError] = useState("");
+  const [candidateId, setCandidateId] = useState(initial.candidate);
+  const [candidatePoint, setCandidatePoint] = useState<{ x: number; y: number } | null>(null);
   const regionGeneration = useRef<{ request?: string; generation?: string | null }>({ request: initial.request });
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
   const [snapshot, setSnapshot] = useState<MapSnapshot | null>(null);
@@ -112,6 +134,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       view.animateToRaDec(position.ra, position.dec, 1);
       view.zoomToFoV(position.fov, 1);
     }
+  }, []);
+
+  const selectCandidate = useCallback((id?: string) => {
+    choices.current.candidate = id;
+    setCandidateId(id);
   }, []);
 
   const clearObject = () => {
@@ -278,6 +305,24 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           sourceSize: 8,
         });
         view.addCatalog(cachedMarkers.current);
+        candidateTracks.current = api.graphicOverlay({
+          name: "Candidate Trajectories",
+          color: "#f472b6",
+          lineWidth: 2,
+        });
+        view.addOverlay(candidateTracks.current);
+        for (const status of [...CANDIDATE_STATUSES, "selected"] as const) {
+          const catalog = api.catalog({
+            name: status === "selected" ? "Selected Candidate" : `Candidate Detections (${status})`,
+            color: status === "selected" ? "#ffffff" : STATUS_COLORS[status],
+            displayLabel: false,
+            readOnly: true,
+            shape: "circle",
+            sourceSize: status === "selected" ? 18 : 10,
+          });
+          view.addCatalog(catalog);
+          candidateMarkers.current[status] = catalog;
+        }
         constellationLines.current.addFootprints(
           Object.values(CONSTELLATION_LINES)
             .flat()
@@ -371,7 +416,12 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             if (pressed && Math.hypot(x - pressed.x, y - pressed.y) > 5) pressed = null;
             element.toggleAttribute(
               "data-label-hover",
-              !identifying.current && !selecting.current && Boolean(labelAt(layout.targets, x, y)),
+              !identifying.current &&
+                !selecting.current &&
+                Boolean(
+                  labelAt(layout.targets, x, y) ||
+                  candidateAt(shownCandidates.current, (ra, dec) => view.world2pix(ra, dec), x, y),
+                ),
             );
           },
           { signal: interactions.signal },
@@ -399,6 +449,13 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             const wasSelecting = pressed?.selecting;
             pressed = null;
             if (!tap || identifying.current || selecting.current || wasSelecting) return;
+            // A candidate marker or trajectory takes the tap before any label underneath it.
+            const candidate = candidateAt(shownCandidates.current, (ra, dec) => view.world2pix(ra, dec), x, y);
+            if (candidate) {
+              setSuggestionsOpen(false);
+              selectCandidate(candidate);
+              return;
+            }
             const target = labelAt(layout.targets, x, y);
             if (!target) return;
             setSuggestionsOpen(false);
@@ -411,6 +468,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
+          placeCandidate.current?.();
           clearTimeout(movementTimer);
           movementTimer = setTimeout(updateUrl, 100);
         };
@@ -438,12 +496,93 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       regionOutline.current = null;
       cachedOutlines.current = null;
       cachedMarkers.current = null;
+      candidateTracks.current = null;
+      candidateMarkers.current = {};
       labelCatalogs.current = [];
       layoutLabels.current = null;
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
-  }, [lookupObject, lookupPosition]);
+  }, [lookupObject, lookupPosition, selectCandidate]);
+
+  const candidateKey = mode === "spherex" && requestId && snapshotId ? `${requestId}/${snapshotId}` : "";
+  const candidateData = candidates && candidates.key === candidateKey ? candidates.data : null;
+  const candidateList = candidateData?.candidates ?? [];
+  const selectedCandidate = candidateList.find((item) => item.id === candidateId);
+
+  useEffect(() => {
+    if (!candidateKey || !requestId || !snapshotId) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Clear the previous region's failure before reloading.
+    setCandidateError("");
+    const cancel = Effect.runCallback(
+      getJson(
+        RegionCandidates,
+        `/api/sky/region-requests/${requestId}/candidates?snapshot=${snapshotId}`,
+        "Candidates are temporarily unavailable for this region.",
+      ).pipe(
+        Effect.map((data) => setCandidates({ key: candidateKey, data })),
+        Effect.catch((error) => Effect.sync(() => setCandidateError(error.message))),
+      ),
+    );
+    return () => cancel();
+  }, [candidateKey, requestId, snapshotId, attempt]);
+
+  // Candidates are drawn on the sky itself: one marker per detection and the fitted path between them.
+  useEffect(() => {
+    const api = library.current;
+    const tracks = candidateTracks.current;
+    if (!api || !tracks) return;
+    tracks.removeAll();
+    for (const catalog of Object.values(candidateMarkers.current)) catalog.removeAll();
+    const shown =
+      mode === "spherex" && showCandidates
+        ? candidateList.filter(
+            (item) => showInsufficient || item.status !== "insufficient_evidence" || item.id === candidateId,
+          )
+        : [];
+    shownCandidates.current = shown;
+    for (const item of shown) {
+      const active = item.id === candidateId;
+      const track = candidateTrack(item);
+      if (track.length > 1) {
+        const line = api.polyline(track, {
+          color: STATUS_COLORS[item.status],
+          lineWidth: active ? 4 : 2,
+          opacity: active ? 1 : 0.8,
+        });
+        // shortcut: Aladin 3.8.2 has no read-only overlay option; the map does its own hit-testing.
+        line.isInStroke = () => false;
+        line.select = () => {};
+        tracks.addFootprints([line]);
+      }
+      const sources = item.evidence.detections.map((detection) => api.source(detection.ra, detection.dec));
+      candidateMarkers.current[item.status]?.addSources(sources);
+      if (active)
+        candidateMarkers.current.selected?.addSources(
+          item.evidence.detections.map((detection) => api.source(detection.ra, detection.dec)),
+        );
+    }
+    // candidateList is derived from candidateData on every render.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [initialized, candidateData, candidateId, showCandidates, showInsufficient, mode]);
+
+  useEffect(() => {
+    const place = () => {
+      const view = map.current;
+      const point = view && selectedCandidate ? view.world2pix(...candidateAnchor(selectedCandidate)) : null;
+      const [width, height] = view?.getSize() ?? [0, 0];
+      const visible = point && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height;
+      setCandidatePoint(visible ? { x: point[0], y: point[1] } : null);
+    };
+    placeCandidate.current = place;
+    place();
+    updateUrl();
+    return () => {
+      placeCandidate.current = null;
+    };
+    // selectedCandidate is derived from candidateData and candidateId.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [initialized, candidateData, candidateId, showCandidates, mode]);
 
   useEffect(() => {
     const api = library.current;
@@ -641,6 +780,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         region: search.region,
         request: search.request,
         snapshot: search.snapshot,
+        candidate: search.candidate,
         mode: search.mode,
         labels: search.labels,
         projection: search.projection,
@@ -661,6 +801,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       setFreq(search.freq || WAVELENGTHS[0]);
       setRequestId(search.request || undefined);
       setSnapshotId(search.snapshot);
+      setCandidateId(search.candidate);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -696,6 +837,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     const region = "region_id" in value ? value.region_id : value.id;
     const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
     const sameRequest = choices.current.request === id;
+    if (!sameRequest) selectCandidate(undefined);
     choices.current = {
       ...choices.current,
       request: id,
@@ -750,6 +892,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       selecting.current = false;
       setSelectingRegion(false);
       clearObject();
+      selectCandidate(undefined);
       return;
     }
     if (selecting.current && event.key === "Enter") {
@@ -975,7 +1118,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           mode={mode}
           setLabels={setLabels}
           setShowCached={setShowCached}
+          setShowCandidates={setShowCandidates}
           showCached={showCached}
+          showCandidates={showCandidates}
         />
         {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
@@ -1021,7 +1166,41 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             }}
           />
         )}
+        {mode === "spherex" && !selectingRegion && (
+          <AtlasCandidates
+            initialized={initialized}
+            hasRegion={Boolean(candidateKey)}
+            data={candidateData}
+            error={candidateError}
+            selected={candidateId}
+            showInsufficient={showInsufficient}
+            setShowInsufficient={setShowInsufficient}
+            onRetry={() => setAttempt((value) => value + 1)}
+            onSelect={(candidate) => {
+              setShowCandidates(true);
+              selectCandidate(candidate.id);
+              const [ra, dec] = candidateAnchor(candidate);
+              fly({ ra, dec, fov: Math.min(camera.current.fov, 0.3) });
+            }}
+          />
+        )}
       </ButtonGroup>
+      {mode === "spherex" && showCandidates && selectedCandidate && candidatePoint && (
+        <AtlasCandidatePopup
+          candidate={selectedCandidate}
+          run={candidateData?.run ?? null}
+          notice={candidateData?.notice ?? CANDIDATE_NOTICE}
+          position={candidatePoint}
+          bounds={{ width: container.current?.clientWidth ?? 0, height: container.current?.clientHeight ?? 0 }}
+          onClose={() => {
+            selectCandidate(undefined);
+            container.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      <p role="status" className="sr-only">
+        {selectedCandidate ? "Candidate details opened. This is a potential candidate, not a confirmed discovery." : ""}
+      </p>
       <TooltipProvider>
         <ButtonGroup className="absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
           <Tooltip>
@@ -1118,7 +1297,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       <p id="map-instructions" className="sr-only">
         Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
         {mode === "spherex" &&
-          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields."}{" "}
+          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields. Candidates lists potential moving sources found in the selected region; their detections and fitted trajectories are drawn on the map, and selecting one opens its scores, validation and known-object check. None is a confirmed discovery."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object looks up a clicked position through
         SIMBAD. Escape cancels identification and closes object details. Click or tap a visible label to open its
         details without moving the camera. Layers controls star, galaxy, celestial object, and constellation names. The

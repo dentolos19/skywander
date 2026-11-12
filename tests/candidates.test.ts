@@ -1,15 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { Effect } from "effect";
-
+import { candidateLabel, knownLabel } from "../src/lib/atlas/candidates";
 import { end, execute, run } from "./database";
-const { decodeCandidateFilter, getCandidate, getCandidates } = await import("../src/lib/atlas/candidates.server");
+const { getRegionCandidates } = await import("../src/lib/atlas/candidates.server");
 
-const frameId = (index: number) => `00000000-0000-5000-8000-${String(index).padStart(12, "0")}`;
+const request = "00000000-0000-4000-8000-000000000001";
+const generation = "00000000-0000-4000-8000-000000000002";
+const runId = "00000000-0000-4000-8000-000000000003";
 const evidence = {
   detections: [
     {
-      observation_id: frameId(1),
+      observation_id: "frame-1",
       t: "2026-08-05T10:00:00Z",
       ra: 237.5,
       dec: -27.5,
@@ -18,89 +19,142 @@ const evidence = {
       sigma_arcsec: 1.2,
       snr: 40,
       wavelength_um: 0.9,
-      flags: ["OVERFLOW/OUTLIER"],
+      flags: [],
     },
   ],
   fit: {
     vx_arcsec_hr: 4,
     vy_arcsec_hr: -1,
     chi2_dof: 0.8,
-    path: [{ observation_id: frameId(1), x: 10, y: 20, covered: true }],
+    path: [
+      { observation_id: "frame-1", t: "2026-08-05T10:00:00Z", ra: 237.5, dec: -27.5, x: 10, y: 20, covered: true },
+    ],
   },
   explanation: ["moves 41σ beyond position error"],
   validation: [{ rule: "motion_significance", passed: true, value: 41.2, detail: "", hard: true }],
   soft_warnings: [],
-  known_match: { name: "29 Amphitrite", median_offset_arcsec: 2.1 },
-  predictions: [{ observation_id: frameId(1), name: "29 Amphitrite", x: 10, y: 20, vmag: 10.9, covered: true }],
+  known_match: {
+    check: "matched",
+    name: "29 Amphitrite",
+    possible_name: null,
+    median_offset_arcsec: 2.1,
+    checked_exposures: 1,
+    matched_exposures: 1,
+  },
+  features: { speed: 4.1 },
 };
-const summary = {
+const row = {
   id: "0123456789abcdef",
-  region: "amphitrite",
-  grid: "grid",
   status: "known_object_match",
   priority: "high",
   ranker: "iforest",
   anomalyScore: 0.7,
+  rankPercentile: 0.98,
+  scoreIforest: 0.7,
+  scoreLof: 1.2,
+  scoreRobust: 9,
   motionSignificance: 41.2,
   chi2Dof: 0.8,
   detectionCount: 12,
   ra: 237.5,
   dec: -27.5,
+  referenceEpoch: "2026-08-08T12:00:00.000000Z",
   speedArcsecHr: 4.1,
   evidence,
-  runAt: "2026-11-10T00:00:00.000000Z",
 };
+const runRow = {
+  id: runId,
+  generation,
+  status: "complete",
+  algorithmVersion: "2.0.0",
+  ranker: "iforest",
+  frameCount: 12,
+  createdAt: "2026-11-12T00:00:00.000000Z",
+  summary: {
+    reason: null,
+    message: "Searched 12 exposures.",
+    frames_available: 12,
+    frames_used: 12,
+    known_lookup: { status: "complete", requested: 12, completed: 12, source: "JPL", error: null },
+  },
+};
+
 afterEach(() => {
   execute.mockReset();
   end.mockClear();
 });
 
-test("candidate filters accept known values and reject unknown ones", async () => {
-  expect(await Effect.runPromise(decodeCandidateFilter({ status: "eligible_for_review", priority: "" }))).toEqual({
-    status: "eligible_for_review",
-  });
-  for (const bad of [{ status: "discovery" }, { priority: "urgent" }, { region: "../x" }]) {
-    await expect(Effect.runPromise(decodeCandidateFilter(bad))).rejects.toThrow("Invalid candidate filter");
-  }
+test("candidates come from the selected region's generation with scores, evidence and a notice", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([runRow]);
+  execute.mockResolvedValueOnce([row]);
+  const result = await run(getRegionCandidates(request));
+  expect(result.run?.status).toBe("complete");
+  expect(result.run?.knownLookup).toEqual({ status: "complete", requested: 12, completed: 12 });
+  expect(result.notice).toContain("None is a confirmed discovery");
+  const [candidate] = result.candidates;
+  expect(candidate.scores).toEqual({ iforest: 0.7, lof: 1.2, robust: 9 });
+  expect(candidate.evidence.fit.path[0].ra).toBe(237.5);
+  expect(knownLabel(candidate)).toBe("Matches 29 Amphitrite");
+  expect(end).toHaveBeenCalledTimes(3);
 });
 
-test("the list maps rows to summaries with the known-object name and explanation", async () => {
-  execute.mockResolvedValueOnce([summary]);
-  const [candidate] = await run(getCandidates({ region: "amphitrite" }));
-  expect(candidate.knownName).toBe("29 Amphitrite");
-  expect(candidate.explanation).toEqual(["moves 41σ beyond position error"]);
-  expect(end).toHaveBeenCalledTimes(1);
+test("a generation without a detection run is reported as not searched", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([]);
+  expect(await run(getRegionCandidates(request))).toMatchObject({ run: null, candidates: [] });
 });
 
-test("a malformed catalog row is a bad-gateway error, not a partial result", async () => {
-  execute.mockResolvedValueOnce([{ ...summary, status: "confirmed_discovery" }]);
-  await expect(run(getCandidates())).rejects.toThrow("catalog is invalid");
-});
-
-test("detail returns the evidence, frames and a non-discovery notice", async () => {
+test("skipped runs keep their reason instead of looking like an empty result", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
   execute.mockResolvedValueOnce([
     {
-      ...summary,
-      scoreIforest: 0.7,
-      scoreLof: 1.2,
-      scoreRobust: 9,
-      vx: 4,
-      vy: -1,
-      referenceEpoch: "2026-08-08T12:00:00.000000Z",
+      ...runRow,
+      status: "skipped",
+      frameCount: 0,
+      summary: {
+        reason: "too_few_frames",
+        message: "Detection needs at least 3 usable exposures.",
+        frames_available: 2,
+      },
     },
   ]);
-  execute.mockResolvedValueOnce([
-    { id: frameId(1), observedAt: "2026-08-05T10:00:00.000000Z", width: 580, height: 580 },
-  ]);
-  const detail = await run(getCandidate(summary.id));
-  expect(detail.frames).toHaveLength(1);
-  expect(detail.image).toEqual({ width: 580, height: 580 });
-  expect(detail.notice).toContain("not a confirmed discovery");
-  expect(detail.evidence.validation[0].rule).toBe("motion_significance");
+  execute.mockResolvedValueOnce([]);
+  const result = await run(getRegionCandidates(request));
+  expect(result.run).toMatchObject({
+    status: "skipped",
+    reason: "too_few_frames",
+    framesAvailable: 2,
+    knownLookup: null,
+  });
+  expect(result.candidates).toEqual([]);
 });
 
-test("unknown or malformed candidate IDs are not found", async () => {
-  await expect(run(getCandidate("../etc"))).rejects.toThrow("not found");
+test("an unfinished known-object check is never labelled unassociated", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([runRow]);
+  execute.mockResolvedValueOnce([
+    {
+      ...row,
+      status: "eligible_for_review",
+      evidence: {
+        ...evidence,
+        known_match: { ...evidence.known_match, check: "not_completed", name: null, possible_name: "29 Amphitrite" },
+      },
+    },
+  ]);
+  const [candidate] = (await run(getRegionCandidates(request))).candidates;
+  expect(candidateLabel(candidate)).toBe("Unverified candidate");
+  expect(knownLabel(candidate)).toContain("not completed");
+});
+
+test("invalid identifiers, unknown regions and malformed rows are rejected", async () => {
+  await expect(run(getRegionCandidates("../etc"))).rejects.toThrow("Invalid region request ID");
+  await expect(run(getRegionCandidates(request, "nope"))).rejects.toThrow("Invalid snapshot ID");
   execute.mockResolvedValueOnce([]);
-  await expect(run(getCandidate("0123456789abcdef"))).rejects.toThrow("not found");
+  await expect(run(getRegionCandidates(request))).rejects.toThrow("no published analysis");
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([runRow]);
+  execute.mockResolvedValueOnce([{ ...row, status: "confirmed_discovery" }]);
+  await expect(run(getRegionCandidates(request))).rejects.toThrow("catalog is invalid");
 });

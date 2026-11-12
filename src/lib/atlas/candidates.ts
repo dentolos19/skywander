@@ -5,6 +5,9 @@ import { Timestamp } from "#/lib/manifest";
 import { Uuid } from "./selection";
 
 // A candidate is a possible moving source that needs investigation, never a confirmed discovery.
+export const CANDIDATE_NOTICE =
+  "Automated candidates are possible moving sources that need investigation. None is a confirmed discovery.";
+
 export const CANDIDATE_STATUSES = [
   "eligible_for_review",
   "known_object_match",
@@ -18,51 +21,36 @@ export type CandidateStatus = typeof CandidateStatus.Type;
 export type CandidatePriority = typeof CandidatePriority.Type;
 
 export const STATUS_LABELS: Record<CandidateStatus, string> = {
-  known_object_match: "Known object",
+  known_object_match: "Known object candidate",
   eligible_for_review: "Unassociated candidate",
   artifact_suspect: "Artifact suspect",
   insufficient_evidence: "Insufficient evidence",
 };
+export const STATUS_COLORS: Record<CandidateStatus, string> = {
+  eligible_for_review: "#f472b6",
+  known_object_match: "#7dd3fc",
+  artifact_suspect: "#fbbf24",
+  insufficient_evidence: "#a1a1aa",
+};
+export const RANKER_LABELS: Record<string, string> = {
+  iforest: "Isolation Forest",
+  lof: "Local Outlier Factor",
+  robust: "Robust z-score",
+  motion: "Motion significance",
+};
+export const KNOWN_CHECK_LABELS = {
+  matched: "Matches a known object",
+  no_match: "No known object matched",
+  not_completed: "Known-object check not completed",
+} as const;
 
-export const CANDIDATE_KEY_PATTERN = /^[0-9a-f]{16}$/;
-export const CandidateKey = Schema.String.check(Schema.isPattern(CANDIDATE_KEY_PATTERN));
-const Name = Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/));
-
-export const CandidateFilter = Schema.Struct({
-  region: Schema.optional(Name),
-  grid: Schema.optional(Name),
-  status: Schema.optional(CandidateStatus),
-  priority: Schema.optional(CandidatePriority),
-});
-export type CandidateFilter = typeof CandidateFilter.Type;
-
-export const CandidateSummary = Schema.Struct({
-  id: CandidateKey,
-  region: Schema.String,
-  grid: Schema.String,
-  status: CandidateStatus,
-  priority: CandidatePriority,
-  ranker: Schema.String,
-  anomalyScore: Schema.Finite,
-  motionSignificance: Schema.Finite,
-  chi2Dof: Schema.Finite,
-  detectionCount: Schema.Int,
-  ra: Schema.Finite,
-  dec: Schema.Finite,
-  speedArcsecHr: Schema.Finite,
-  knownName: Schema.NullOr(Schema.String),
-  explanation: Schema.mutable(Schema.Array(Schema.String)),
-  runAt: Timestamp,
-});
-export type CandidateSummary = typeof CandidateSummary.Type;
+export const CandidateKey = Schema.String.check(Schema.isPattern(/^[0-9a-f]{16}$/));
 
 const Detection = Schema.Struct({
   observation_id: Schema.String,
   t: Timestamp,
   ra: Schema.Finite,
   dec: Schema.Finite,
-  x: Schema.Finite,
-  y: Schema.Finite,
   sigma_arcsec: Schema.Finite,
   snr: Schema.Finite,
   wavelength_um: Schema.NullOr(Schema.Finite),
@@ -70,16 +58,9 @@ const Detection = Schema.Struct({
 });
 const PathPoint = Schema.Struct({
   observation_id: Schema.String,
-  x: Schema.Finite,
-  y: Schema.Finite,
-  covered: Schema.Boolean,
-});
-const Prediction = Schema.Struct({
-  observation_id: Schema.String,
-  name: Schema.String,
-  x: Schema.Finite,
-  y: Schema.Finite,
-  vmag: Schema.Finite,
+  t: Timestamp,
+  ra: Schema.Finite,
+  dec: Schema.Finite,
   covered: Schema.Boolean,
 });
 const ValidationRule = Schema.Struct({
@@ -101,32 +82,76 @@ export const CandidateEvidence = Schema.Struct({
   validation: Schema.mutable(Schema.Array(ValidationRule)),
   soft_warnings: Schema.mutable(Schema.Array(Schema.String)),
   known_match: Schema.Struct({
+    check: Schema.Literals(["matched", "no_match", "not_completed"]),
     name: Schema.NullOr(Schema.String),
+    possible_name: Schema.NullOr(Schema.String),
     median_offset_arcsec: Schema.NullOr(Schema.Finite),
+    checked_exposures: Schema.Int,
+    matched_exposures: Schema.Int,
   }),
-  predictions: Schema.mutable(Schema.Array(Prediction)),
 });
 export type CandidateEvidence = typeof CandidateEvidence.Type;
 
-export const CandidateFrame = Schema.Struct({
-  id: Uuid,
-  observedAt: Timestamp,
-});
-export const CandidateDetail = Schema.Struct({
-  ...CandidateSummary.fields,
-  scores: Schema.Struct({
-    iforest: Schema.Finite,
-    lof: Schema.Finite,
-    robust: Schema.Finite,
-  }),
-  velocity: Schema.Struct({ vxArcsecHr: Schema.Finite, vyArcsecHr: Schema.Finite }),
+export const Candidate = Schema.Struct({
+  id: CandidateKey,
+  status: CandidateStatus,
+  priority: CandidatePriority,
+  ranker: Schema.String,
+  anomalyScore: Schema.Finite,
+  rankPercentile: Schema.Finite,
+  scores: Schema.Struct({ iforest: Schema.Finite, lof: Schema.Finite, robust: Schema.Finite }),
+  motionSignificance: Schema.Finite,
+  chi2Dof: Schema.Finite,
+  detectionCount: Schema.Int,
+  ra: Schema.Finite,
+  dec: Schema.Finite,
   referenceEpoch: Timestamp,
+  speedArcsecHr: Schema.Finite,
   evidence: CandidateEvidence,
-  frames: Schema.mutable(Schema.Array(CandidateFrame)),
-  image: Schema.Struct({ width: Schema.Int, height: Schema.Int }),
-  notice: Schema.String,
 });
-export type CandidateDetail = typeof CandidateDetail.Type;
+export type Candidate = typeof Candidate.Type;
 
-export const CANDIDATE_NOTICE =
-  "An automated candidate is a possible moving source that needs investigation. It is not a confirmed discovery.";
+export const CandidateRunStatus = Schema.Literals(["complete", "incomplete", "skipped", "failed"]);
+export const CandidateRun = Schema.Struct({
+  id: Uuid,
+  generation: Uuid,
+  status: CandidateRunStatus,
+  reason: Schema.NullOr(Schema.String),
+  message: Schema.String,
+  algorithmVersion: Schema.String,
+  ranker: Schema.String,
+  framesUsed: Schema.Int,
+  framesAvailable: Schema.Int,
+  knownLookup: Schema.NullOr(
+    Schema.Struct({
+      status: Schema.Literals(["complete", "partial", "unavailable", "not_needed"]),
+      requested: Schema.Int,
+      completed: Schema.Int,
+    }),
+  ),
+  createdAt: Timestamp,
+});
+export type CandidateRun = typeof CandidateRun.Type;
+
+// `run` is null when the generation predates detection: nothing was searched, which differs from finding nothing.
+export const RegionCandidates = Schema.Struct({
+  run: Schema.NullOr(CandidateRun),
+  notice: Schema.String,
+  candidates: Schema.mutable(Schema.Array(Candidate)),
+});
+export type RegionCandidates = typeof RegionCandidates.Type;
+
+export function knownLabel(candidate: Candidate) {
+  const match = candidate.evidence.known_match;
+  if (match.check === "matched" && match.name) return `Matches ${match.name}`;
+  if (match.check === "not_completed" && match.possible_name)
+    return `${KNOWN_CHECK_LABELS.not_completed} (possibly ${match.possible_name})`;
+  return KNOWN_CHECK_LABELS[match.check];
+}
+
+// "Unassociated" is only earned by a completed known-object check.
+export function candidateLabel(candidate: Candidate) {
+  if (candidate.status === "eligible_for_review" && candidate.evidence.known_match.check === "not_completed")
+    return "Unverified candidate";
+  return STATUS_LABELS[candidate.status];
+}

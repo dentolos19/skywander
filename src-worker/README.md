@@ -42,9 +42,23 @@ On November 9, 2026, a fresh local container received the configured development
 2. Read anonymous FITS sections from NASA S3, retaining native wavelength calibration and flags. Validate SIA and FITS dates, celestial WCS, calibrated units, variance, source ETag, and allowable source URLs.
 3. Select wavelength per pixel, mask bad flags and invalid/nonpositive variance, and reject sources with more than 10% unusable wavelength-selected pixels. Reproject valid samples onto the requested TAN grid while propagating variance. Unobserved or invalid pixels remain transparent.
 4. Construct cumulative daily snapshots with each pixel's latest valid source through the cutoff. Retain observation timestamps, wavelength/bandwidth ranges, quality warnings, source evidence, and per-pixel observation time in the aligned FITS. WCS-WAVE is suitable for visualization; this is not a motion detection or a science-grade photometry product.
-5. Create sparse HiPS tiles at orders 3–6, with content-addressed PNG objects. Upload required assets before committing the immutable snapshot rows, then fence and commit the completed request generation. Catalog and tile routes expose only snapshots in committed on-demand generations.
+5. Before the generation is committed, search the region's full-band detection frames for moving-source candidates and validate them. See [Candidate Detection](#candidate-detection); a detection problem never blocks the imagery.
+6. Create sparse HiPS tiles at orders 3–6, with content-addressed PNG objects. Upload required assets before committing the immutable snapshot rows, then fence and commit the completed request generation. Catalog and tile routes expose only snapshots in committed on-demand generations.
 
-Python and TypeScript share the scientific identity version in `src-worker/processing-version.json`. Version 5 stores it in request parameters and frozen inventories; the API and worker reject missing or incompatible versions before resuming or refreshing. Load Region creates a compatible request; historical cached generations remain readable. Drain older worker versions before admitting jobs for a different scientific version, including pre-fix workers before version 5. The queue does not route between mixed scientific versions. No schema migration is required. Increment the version when calibration, quality, reprojection, or snapshot algorithms change. See [ADR 0050](../docs/adr/0050-versioned-region-jobs.md).
+Python and TypeScript share the scientific identity version in `src-worker/processing-version.json`. Version 6 adds detection frames and candidate runs; since version 5 it is stored in request parameters and frozen inventories; the API and worker reject missing or incompatible versions before resuming or refreshing. Load Region creates a compatible request; historical cached generations remain readable. Drain older worker versions before admitting jobs for a different scientific version, including version-5 workers before version 6. The queue does not route between mixed scientific versions. No schema migration is required. Increment the version when calibration, quality, reprojection, or snapshot algorithms change. See [ADR 0050](../docs/adr/0050-versioned-region-jobs.md).
+
+## Candidate Detection
+
+Each generation with imagery is searched for moving-source candidates ([ADR 0054](../docs/adr/0054-request-scoped-candidate-detection.md), [specification](../docs/specs.md#candidate-detection)). Candidates are possible moving sources for investigation, never discoveries. This is implemented locally and not deployed.
+
+- `atlas_run.assess` writes one detection frame per source from the cutout it already holds: all calibrated wavelengths, the snapshot quality mask, and a `FLAGGED` layer for masked `OVERFLOW`/`OUTLIER` pixels. A cutout is now kept whenever calibrated pixels overlap the region, so more exposures are stored than the narrow band alone would keep.
+- `detect_candidates.detect_region` runs after snapshots. It reads accepted frames in time order, extracts sources (`source_detection.py`), removes stationary sources and links movers (`track_association.py`), ranks tracks with Isolation Forest, Local Outlier Factor and a robust z-score (`anomaly_detection.py`), and applies the fixed validation rules (`candidate_validation.py`).
+- `known_objects.py` asks the JPL Small-Body Identification API about the exposures of candidates that pass the rules, within `KNOWN_LOOKUP_MAX_FRAMES` and `KNOWN_LOOKUP_TIME_LIMIT` ([ADR 0056](../docs/adr/0056-time-boxed-known-object-lookup.md)). A candidate is `matched`, `no_match`, or `not_completed`.
+- `database.save_candidate_run` stores the run and candidates in the generation's fenced transaction ([ADR 0055](../docs/adr/0055-generation-scoped-candidate-catalog.md)). Apply migration `20261112044258_request_candidates` first.
+
+A run ends as `complete`, `incomplete` (more than `DETECTION_MAX_FRAMES` exposures; the earliest are searched), `skipped` (fewer than three frames, or a time or byte limit), or `failed`. The reason and a message are stored in the run summary and shown in the viewer. Request progress reports `detecting` in `counts` during the search. Thresholds are named constants in `config.py` (`DETECTION_*`, `LINK_*`, `STATIONARY_*`, `PRIORITY_*`, `KNOWN_*`); they were tuned on synthetic scenes.
+
+`candidate_evaluation.py` still provides known-object recovery, ranker comparison, and injection completeness for in-memory frames; it has no command-line entry point. The synthetic demo seeder was removed with the fixed-region pipeline it depended on.
 
 ## Source Cache
 
@@ -61,6 +75,7 @@ Current on-demand products are stored under a request/inventory-derived 24-chara
 ```text
 <version>/sources/<assessment-id>/source.fits
 <version>/sources/<assessment-id>/<wavelength>/fragment.fits
+<version>/sources/<assessment-id>/detection/fragment.fits
 <version>/snapshots/<snapshot-id>/aligned.fits
 <version>/snapshots/<snapshot-id>/a/...
 <version>/tiles/<sha256>.png

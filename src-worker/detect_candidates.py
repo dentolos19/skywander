@@ -1,119 +1,52 @@
-"""Detect and rank moving-source candidates from a moving-object region's published frames."""
+"""Detect and rank moving-source candidates from a requested region's per-exposure frames."""
 
-import argparse
 import hashlib
 import json
-import os
-import sys
-from datetime import UTC, datetime, timedelta
+import logging
+import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import numpy as np
-import truststore
-
-truststore.inject_into_ssl()
-
 from align import make_output_wcs
 from anomaly_detection import rank_tracks
-from astropy.io import fits
-from astropy.wcs import WCS
+from atlas import revision_id
 from candidate_validation import Context, build_candidates
 from config import (
+    DETECTION_MAX_FRAMES,
+    DETECTION_TIME_LIMIT,
+    DETECTION_TIME_RESERVE,
     DETECTION_VERSION,
-    FLAG_OUTLIER_BIT,
-    FLAG_OVERFLOW_BIT,
+    KNOWN_LOOKUP_MAX_FRAMES,
+    KNOWN_LOOKUP_READ_TIMEOUT,
+    KNOWN_LOOKUP_TIME_LIMIT,
     LINK_MAX_RATE_ARCSEC_HR,
+    LINK_MIN_DETECTIONS,
     RANKER_DEFAULT,
-    load_config,
 )
-from database import (
-    connect,
-    group_lock,
-    latest_candidate_hash,
-    preferred_frames,
-    record_failed_candidate_run,
-    save_candidate_run,
+from detection_frames import read_frame
+from known_objects import (
+    SB_IDENT_SOURCE,
+    header_from_cards,
+    mark_coverage,
+    predict_known_objects,
 )
-from logger import get_logger
-from publish import download_reference, storage_client
-from reproject import reproject_interp
+from publish import download_reference
+from region_budget import LeaseLost, WorkLimit
 from source_detection import Detection, FrameData, detect_frame
 from track_association import TangentPlane, associate, summary
 
-logger = get_logger("candidates")
+logger = logging.getLogger("candidates")
 
 
 def reference_epoch(region: dict) -> datetime:
     """A fixed epoch, so candidate keys do not move as frames are added."""
     start = region["start"]
-    if region.get("end_date"):
-        end = datetime.combine(
-            region["end_date"], datetime.min.time(), UTC
-        ) + timedelta(days=1)
-        return start + (end - start) / 2
+    if region.get("end"):
+        return start + (region["end"] - start) / 2
     return start
-
-
-def retained_flag_mask(
-    source_path: Path, output_wcs: WCS, shape: tuple[int, int]
-) -> np.ndarray:
-    """OVERFLOW/OUTLIER pixels of the source cutout on the output grid (nearest neighbour).
-
-    The aligned FITS keeps only a validity mask, so the cause of a flagged pixel lives in the source.
-    """
-    with fits.open(source_path, memmap=False) as hdul:
-        flags = np.asarray(hdul["FLAGS"].data).astype(np.int64)
-        wcs = WCS(hdul["IMAGE"].header, naxis=2)
-    bits = (1 << FLAG_OVERFLOW_BIT) | (1 << FLAG_OUTLIER_BIT)
-    mask, _ = reproject_interp(
-        (((flags & bits) != 0).astype(np.float32), wcs),
-        output_wcs,
-        shape_out=shape,
-        order="nearest-neighbor",
-    )
-    return np.nan_to_num(mask) > 0.5
-
-
-def load_frames(
-    connection: Any,
-    storage: Any,
-    region: dict,
-    grid_id: str,
-    directory: Path,
-    rows: list[dict[str, Any]] | None = None,
-) -> list[FrameData]:
-    wcs, shape = make_output_wcs(region)
-    directory.mkdir(parents=True, exist_ok=True)
-    frames = []
-    for row in rows if rows is not None else preferred_frames(connection, grid_id):
-        aligned = directory / f"{row['id']}-aligned.fits"
-        source = directory / f"{row['id']}-source.fits"
-        if not aligned.exists():
-            download_reference(storage, row["aligned_key"], aligned)
-        if not source.exists():
-            download_reference(storage, row["source_key"], source)
-        with fits.open(aligned, memmap=False) as hdul:
-            image = hdul["IMAGE"].data.astype(np.float32)
-            wavelength = hdul["WAVELENGTH"].data.astype(np.float32)
-            bandwidth = hdul["BANDWIDTH"].data.astype(np.float32)
-        metadata = row["metadata"]
-        shift = metadata["quality"]["registration_shift_pixels"]
-        frames.append(
-            FrameData(
-                id=str(row["id"]),
-                observed_at=row["observed_at"],
-                image=image,
-                wcs=wcs,
-                shift=(float(shift[0]), float(shift[1])),
-                wavelength=wavelength,
-                bandwidth=bandwidth,
-                retained_flags=retained_flag_mask(source, wcs, shape),
-                known_objects=metadata.get("known_objects", {}).get("objects", []),
-            )
-        )
-    return frames
 
 
 def frame_hash(ids: list[str], ranker: str) -> str:
@@ -163,6 +96,8 @@ def detect(
         "rows": rows,
         "scores": scores,
         "ranks": ranks,
+        "explanations": explanations,
+        "context": context,
         "candidates": candidates,
         "summary": {
             **summary(linked),
@@ -172,125 +107,224 @@ def detect(
     }
 
 
-def detect_grid(
+def detection_rows(connection: Any, version: str, products: list[dict]) -> list[dict]:
+    """Accepted detection frames of this inventory, newest revision per exposure, in time order."""
+    inventory = {
+        revision_id(version, p["source_id"], p["processing_version"]) for p in products
+    }
+    rows = connection.execute(
+        """SELECT id,source_id,observed_at,metadata->'detection' AS detection,
+             metadata->'revision' AS revision
+           FROM atlas_sources WHERE atlas_version=%s""",
+        (version,),
+    ).fetchall()
+    preferred: dict[str, dict] = {}
+    for row in rows:
+        if str(row["id"]) not in inventory:
+            continue
+        if (row["detection"] or {}).get("status") != "accepted":
+            continue
+        previous = preferred.get(row["source_id"])
+        if previous is None or row["revision"] > previous["revision"]:
+            preferred[row["source_id"]] = row
+    return sorted(preferred.values(), key=lambda r: (r["observed_at"], r["source_id"]))
+
+
+def lookup_plan(candidates: list[dict], limit: int) -> list[str]:
+    """Exposures to check, covering whole tracks in review order until the lookup limit."""
+    chosen: list[str] = []
+    for item in candidates:
+        if item["status"] != "eligible_for_review":
+            continue
+        needed = [
+            d["observation_id"]
+            for d in item["evidence"]["detections"]
+            if d["observation_id"] not in chosen
+        ]
+        if len(chosen) + len(needed) <= limit:
+            chosen.extend(needed)
+    return chosen
+
+
+def known_object_lookup(
+    connection: Any,
+    atlas: dict,
+    frames: list[FrameData],
+    candidates: list[dict],
+    deadline: float,
+    predict=predict_known_objects,
+) -> dict[str, Any]:
+    """Time-boxed JPL lookups. A frame stays unchecked unless its lookup answered."""
+    plan = lookup_plan(candidates, KNOWN_LOOKUP_MAX_FRAMES)
+    wanted = sum(c["status"] == "eligible_for_review" for c in candidates)
+    report: dict[str, Any] = {
+        "source": SB_IDENT_SOURCE,
+        "requested": len(plan),
+        "completed": 0,
+        "error": None,
+    }
+    by_id = {frame.id: frame for frame in frames}
+    stop = min(deadline, time.monotonic() + KNOWN_LOOKUP_TIME_LIMIT)
+    for identity in plan:
+        remaining = stop - time.monotonic()
+        if remaining <= 5:
+            report["error"] = "time limit"
+            break
+        try:
+            row = connection.execute(
+                "SELECT metadata->'fits_headers'->'IMAGE' AS cards FROM atlas_sources WHERE id=%s",
+                (identity,),
+            ).fetchone()
+            found = predict(
+                header_from_cards(row["cards"]),
+                atlas,
+                min(KNOWN_LOOKUP_READ_TIMEOUT, remaining),
+            )
+        except Exception as error:  # noqa: BLE001 - a lookup failure must not fail detection
+            logger.warning("Known-object lookup failed: %s", type(error).__name__)
+            report["error"] = type(error).__name__
+            break
+        frame = by_id[identity]
+        mark_coverage(found["objects"], np.isfinite(frame.image))
+        frame.known_objects = found["objects"]
+        frame.known_checked = True
+        report["completed"] += 1
+    if not wanted:
+        report["status"] = "not_needed"
+    elif not report["completed"]:
+        report["status"] = "unavailable"
+    elif report["completed"] < len(plan) or report["error"]:
+        report["status"] = "partial"
+    else:
+        report["status"] = "complete"
+    return report
+
+
+def detect_region(
     connection: Any,
     storage: Any,
-    region: dict,
-    wavelength: dict,
+    atlas: dict,
+    version: str,
+    products: list[dict],
     directory: Path,
-    ranker: str = RANKER_DEFAULT,
-    force: bool = False,
-) -> dict[str, int]:
-    """Run detection for one grid and store it in one transaction. Returns count deltas."""
-    grid_id = wavelength["grid_id"]
-    with group_lock(connection, grid_id):
-        rows = preferred_frames(connection, grid_id)
-        if len(rows) < 3:
-            logger.info(
-                "%s: %s published frames; detection needs 3", grid_id, len(rows)
-            )
-            return {"candidates_skipped": 1}
-        digest = frame_hash([str(row["id"]) for row in rows], ranker)
-        if not force and latest_candidate_hash(connection, grid_id) == digest:
-            logger.info("%s: candidates are current for %s frames", grid_id, len(rows))
-            return {"candidates_skipped": 1}
-        frames = load_frames(connection, storage, region, grid_id, directory, rows)
-        run = {
-            "id": str(uuid4()),
-            "region_id": region["id"],
-            "grid_id": grid_id,
-            "algorithm_version": DETECTION_VERSION,
-            "ranker": ranker,
-            "frame_hash": digest,
-            "frame_count": len(frames),
+    quota: Any = None,
+    predict=predict_known_objects,
+) -> dict[str, Any]:
+    """Detection for one request inventory; only a lost lease is raised.
+
+    Returns the run record and its candidates. The caller stores both with the generation,
+    so a skipped, incomplete or failed run is reported instead of an empty result.
+    """
+    run: dict[str, Any] = {
+        "id": str(uuid4()),
+        "request_id": atlas["request_id"],
+        "algorithm_version": DETECTION_VERSION,
+        "ranker": RANKER_DEFAULT,
+        "frame_hash": "",
+        "frame_count": 0,
+        "status": "failed",
+        "summary": {},
+    }
+
+    def finish(
+        status: str,
+        reason: str | None,
+        message: str,
+        candidates: list[dict] | None = None,
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        run["status"] = status
+        run["summary"] = {
+            **run["summary"],
+            **(extra or {}),
+            "reason": reason,
+            "message": message,
         }
-        try:
-            result = detect(frames, region, grid_id, ranker, run["id"])
-            run["summary"] = result["summary"]
-            stored = save_candidate_run(connection, run, result["candidates"])
-        except Exception as error:  # noqa: BLE001
-            logger.error("Candidate detection failed for %s: %s", grid_id, error)
-            record_failed_candidate_run(connection, run, str(error))
-            return {"candidates_failed": 1}
-        logger.info(
-            "%s: stored %s candidates from %s frames", grid_id, stored, len(frames)
+        logger.info("Candidate detection %s: %s", status, message)
+        return {"run": run, "candidates": candidates or []}
+
+    try:
+        rows = detection_rows(connection, version, products)
+        available = len(rows)
+        run["summary"] = {"frames_available": available, "frames_used": 0}
+        if available < LINK_MIN_DETECTIONS:
+            return finish(
+                "skipped",
+                "too_few_frames",
+                f"Detection needs at least {LINK_MIN_DETECTIONS} usable exposures; this region has {available}.",
+            )
+        used = rows[:DETECTION_MAX_FRAMES]
+        run["frame_hash"] = frame_hash([str(row["id"]) for row in used], RANKER_DEFAULT)
+        deadline = time.monotonic() + DETECTION_TIME_LIMIT
+        if quota is not None:
+            deadline = min(deadline, quota.deadline - DETECTION_TIME_RESERVE)
+        wcs, _ = make_output_wcs(atlas)
+        frames: list[FrameData] = []
+        per_frame: list[list[Detection]] = []
+        fwhm: list[float] = []
+        path = directory / "detection-frame.fits"
+        for row in used:
+            if quota is not None:
+                quota.check()
+            if time.monotonic() >= deadline:
+                return finish(
+                    "skipped",
+                    "time_limit",
+                    f"Detection stopped at its time limit after reading {len(frames)} of {len(used)} exposures. No candidates were produced.",
+                )
+            download_reference(storage, row["detection"]["key"], path)
+            frame = read_frame(path, str(row["id"]), row["observed_at"], wcs)
+            extracted = detect_frame(frame)
+            # Wavelength is already attached to each detection; drop the maps to bound memory.
+            frame.wavelength = frame.bandwidth = None
+            frames.append(frame)
+            per_frame.append(extracted.detections)
+            fwhm.append(round(extracted.fwhm_pixels, 2))
+        run["frame_count"] = len(frames)
+        result = detect(
+            frames, atlas, version, RANKER_DEFAULT, run["id"], detections=per_frame
         )
-        return {"candidates_runs": 1, "candidates_stored": stored}
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--config", type=Path, default=Path(__file__).with_name("config.toml")
-    )
-    parser.add_argument("--region", required=True, help="Moving-object region ID")
-    parser.add_argument("--ranker", default=RANKER_DEFAULT)
-    parser.add_argument(
-        "--force", action="store_true", help="Run even if frames are unchanged"
-    )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="Detect and print without storing"
-    )
-    parser.add_argument(
-        "--evaluate", action="store_true", help="Write the evaluation report"
-    )
-    parser.add_argument(
-        "--inject", action="store_true", help="Add the injection completeness test"
-    )
-    args = parser.parse_args()
-    config = load_config(args.config)
-    region = next((r for r in config["regions"] if r["id"] == args.region), None)
-    if region is None or not region.get("moving_objects"):
-        parser.error("--region must name a moving-object region")
-    scratch = Path.cwd() / ".tmp"
-    scratch.mkdir(exist_ok=True)
-    storage = storage_client()
-    totals: dict[str, int] = {}
-    with connect(os.environ["DATABASE_URL"]) as connection:
-        for wavelength in region["wavelengths"]:
-            directory = scratch / "candidates" / wavelength["grid_id"]
-            if args.dry_run or args.evaluate:
-                frames = load_frames(
-                    connection, storage, region, wavelength["grid_id"], directory
-                )
-                result = detect(frames, region, wavelength["grid_id"], args.ranker)
-                print(json.dumps(result["summary"], indent=2))
-                for item in result["candidates"][:20]:
-                    print(
-                        item["priority"],
-                        item["status"],
-                        item["candidate_key"],
-                        round(item["motion_significance"], 1),
-                        item["evidence"]["known_match"]["name"],
-                    )
-                if args.evaluate:
-                    from candidate_evaluation import evaluate
-
-                    report = evaluate(
-                        frames,
-                        region,
-                        wavelength["grid_id"],
-                        args.ranker,
-                        inject=args.inject,
-                    )
-                    path = scratch / "candidate-evaluation.json"
-                    path.write_text(json.dumps(report, indent=2, default=str))
-                    logger.info("Wrote %s", path)
-            else:
-                outcome = detect_grid(
-                    connection,
-                    storage,
-                    region,
-                    wavelength,
-                    directory,
-                    args.ranker,
-                    args.force,
-                )
-                for key, value in outcome.items():
-                    totals[key] = totals.get(key, 0) + value
-    print(json.dumps(totals))
-    return 1 if totals.get("candidates_failed") else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+        candidates = result["candidates"]
+        known = known_object_lookup(
+            connection, atlas, frames, candidates, deadline, predict
+        )
+        if known["completed"]:
+            candidates = build_candidates(
+                result["linked"],
+                result["rows"],
+                result["scores"],
+                result["ranks"],
+                result["explanations"],
+                result["context"],
+            )
+        limited = available > len(used)
+        return finish(
+            "incomplete" if limited else "complete",
+            "frame_limit" if limited else None,
+            f"Only the first {len(used)} of {available} exposures were searched; later exposures were not."
+            if limited
+            else f"Searched {len(used)} exposures.",
+            candidates,
+            {
+                **result["summary"],
+                "fwhm_pixels": fwhm,
+                "candidates": len(candidates),
+                "frames_used": len(used),
+                "known_lookup": known,
+            },
+        )
+    except LeaseLost:
+        raise
+    except WorkLimit as error:
+        return finish(
+            "skipped",
+            "time_limit" if error.reason == "time" else f"{error.reason}_limit",
+            f"Detection stopped at a processing limit. No candidates were produced. {error}",
+        )
+    except Exception as error:
+        logger.exception("Candidate detection failed")
+        return finish(
+            "failed",
+            "error",
+            f"Candidate detection failed ({type(error).__name__}). The imagery is unaffected.",
+        )

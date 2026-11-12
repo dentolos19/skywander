@@ -72,27 +72,6 @@ def connect(url):
     return psycopg.Connection[dict].connect(url, autocommit=True, row_factory=dict_row)
 
 
-def preferred_frames(connection: Any, grid_id: str) -> list[dict[str, Any]]:
-    """Published frames in time order, preferring the newest processing revision of each source."""
-    return connection.execute(
-        """SELECT * FROM (
-             SELECT DISTINCT ON (source_id) id, observed_at, aligned_key, source_key, metadata
-             FROM atlas_observations WHERE grid_id = %s AND status = 'published'
-             ORDER BY source_id, processing_order DESC, created_at DESC, id DESC
-           ) preferred ORDER BY observed_at, id""",
-        (grid_id,),
-    ).fetchall()
-
-
-def latest_candidate_hash(connection: Any, grid_id: str) -> str | None:
-    row = connection.execute(
-        """SELECT frame_hash FROM atlas_candidate_runs
-           WHERE grid_id = %s AND status = 'complete' ORDER BY created_at DESC LIMIT 1""",
-        (grid_id,),
-    ).fetchone()
-    return row["frame_hash"] if row else None
-
-
 def finite_json(value: Any) -> Any:
     """JSON has no NaN or infinity; store them as null."""
     if isinstance(value, float) and not math.isfinite(value):
@@ -106,8 +85,6 @@ def finite_json(value: Any) -> Any:
 
 CANDIDATE_COLUMNS = (
     "candidate_key",
-    "region_id",
-    "grid_id",
     "status",
     "priority",
     "ranker",
@@ -115,6 +92,7 @@ CANDIDATE_COLUMNS = (
     "score_iforest",
     "score_lof",
     "score_robust",
+    "rank_percentile",
     "motion_significance",
     "chi2_dof",
     "detection_count",
@@ -125,64 +103,70 @@ CANDIDATE_COLUMNS = (
     "vy_arcsec_hr",
     "speed_arcsec_hr",
 )
+RUN_INSERT = """INSERT INTO atlas_candidate_runs (id, request_id, generation_id, algorithm_version,
+       ranker, frame_hash, frame_count, status, summary)
+   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+
+
+def _run_values(run: dict[str, Any], generation_id: str, status: str, summary: Any):
+    return (
+        run["id"],
+        run["request_id"],
+        generation_id,
+        run["algorithm_version"],
+        run["ranker"],
+        run["frame_hash"],
+        run["frame_count"],
+        status,
+        Jsonb(finite_json(summary)),
+    )
 
 
 def save_candidate_run(
-    connection: Any, run: dict[str, Any], candidates: list[dict[str, Any]]
+    connection: Any,
+    run: dict[str, Any],
+    candidates: list[dict[str, Any]],
+    generation_id: str,
 ) -> int:
-    """One transaction per run: a failure leaves earlier runs and every snapshot untouched."""
+    """Store a detection run with its generation, inside the caller's transaction.
+
+    The candidates are written under a savepoint: if they cannot be stored, the generation still
+    commits and the run is recorded as failed instead of appearing to have found nothing.
+    """
     from uuid import uuid4
 
     seen: set[str] = set()
     placeholders = ", ".join(["%s"] * (len(CANDIDATE_COLUMNS) + 3))
     columns = ", ".join(("id", "run_id", *CANDIDATE_COLUMNS, "evidence"))
-    with connection.transaction():
-        connection.execute(
-            """INSERT INTO atlas_candidate_runs (id, region_id, grid_id, algorithm_version, ranker,
-                   frame_hash, frame_count, status, summary)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, 'complete', %s)""",
-            (
-                run["id"],
-                run["region_id"],
-                run["grid_id"],
-                run["algorithm_version"],
-                run["ranker"],
-                run["frame_hash"],
-                run["frame_count"],
-                Jsonb(finite_json(run["summary"])),
-            ),
-        )
-        for item in candidates:
-            if item["candidate_key"] in seen:
-                continue
-            seen.add(item["candidate_key"])
+    try:
+        with connection.transaction():
             connection.execute(
-                f"INSERT INTO atlas_candidates ({columns}) VALUES ({placeholders})",
-                (
-                    str(uuid4()),
-                    run["id"],
-                    *(item[name] for name in CANDIDATE_COLUMNS),
-                    Jsonb(finite_json(item["evidence"])),
-                ),
+                RUN_INSERT,
+                _run_values(run, generation_id, run["status"], run["summary"]),
             )
+            for item in candidates:
+                if item["candidate_key"] in seen:
+                    continue
+                seen.add(item["candidate_key"])
+                connection.execute(
+                    f"INSERT INTO atlas_candidates ({columns}) VALUES ({placeholders})",
+                    (
+                        str(uuid4()),
+                        run["id"],
+                        *(item[name] for name in CANDIDATE_COLUMNS),
+                        Jsonb(finite_json(item["evidence"])),
+                    ),
+                )
+    except Exception as error:
+        if connection.closed:
+            raise
+        summary = {
+            **run["summary"],
+            "reason": "error",
+            "message": f"Candidates could not be stored ({type(error).__name__}). The imagery is unaffected.",
+        }
+        connection.execute(
+            RUN_INSERT, _run_values(run, generation_id, "failed", summary)
+        )
+        return 0
     return len(seen)
-
-
-def record_failed_candidate_run(
-    connection: Any, run: dict[str, Any], error: str
-) -> None:
-    connection.execute(
-        """INSERT INTO atlas_candidate_runs (id, region_id, grid_id, algorithm_version, ranker,
-               frame_hash, frame_count, status, summary)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, 'failed', %s)""",
-        (
-            run["id"],
-            run["region_id"],
-            run["grid_id"],
-            run["algorithm_version"],
-            run["ranker"],
-            run["frame_hash"],
-            run["frame_count"],
-            Jsonb({"error": error[:500]}),
-        ),
-    )

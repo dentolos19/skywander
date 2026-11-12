@@ -117,6 +117,7 @@ def region_config(parameters, request_id):
         "start": datetime.combine(start, day_time.min, UTC),
         "end": datetime.combine(end + timedelta(days=1), day_time.min, UTC),
         "wavelengths": [{"id": freq, "min_um": low, "max_um": high}],
+        "detection": True,
         "_request_limit": SOURCE_LIMIT,
     }
 
@@ -252,7 +253,15 @@ def source_evidence(connection, version, products, wave):
 
 
 def publish_generation(
-    connection, quota, request_id, token, fingerprint, evidence, snapshots, discovered
+    connection,
+    quota,
+    request_id,
+    token,
+    fingerprint,
+    evidence,
+    snapshots,
+    discovered,
+    detection=None,
 ):
     generation = str(uuid4())
     error = (
@@ -272,6 +281,12 @@ def publish_generation(
             VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING""",
             (generation, request_id, Jsonb(snapshots), fingerprint, Jsonb(evidence)),
         )
+        if detection:
+            from database import save_candidate_run
+
+            save_candidate_run(
+                connection, detection["run"], detection["candidates"], generation
+            )
         connection.execute(
             """UPDATE atlas_region_requests SET state=%s,
             published_generation_id=CASE WHEN NOT %s AND EXISTS (
@@ -411,6 +426,21 @@ def execute(request_id, token):
                         evidence = source_evidence(
                             connection, version, products, atlas["wavelengths"][0]["id"]
                         )
+                        detection = None
+                        if snapshots:
+                            from detect_candidates import detect_region
+
+                            quota.stage("publishing", {"detecting": 1})
+                            detection = detect_region(
+                                connection,
+                                storage,
+                                atlas,
+                                version,
+                                products,
+                                directory,
+                                quota,
+                            )
+                            quota.stage("publishing", {"detecting": 0})
                         publish_generation(
                             connection,
                             quota,
@@ -420,6 +450,7 @@ def execute(request_id, token):
                             evidence,
                             snapshots,
                             len(products),
+                            detection,
                         )
             return 0
         except LeaseLost:

@@ -1,6 +1,6 @@
 # 0035: Automated candidate detection for moving-object regions
 
-Status: Accepted. Implemented and tested locally on synthetic scenes; not yet run on real SPHEREx frames, and no production rollout.
+Status: Accepted. The moving-object-region scope and entry point are superseded by [0054](0054-request-scoped-candidate-detection.md); the four stages, statuses, and labelling policy remain.
 Date: 2026-11-10
 Supersedes: The detection policy of [0001](0001-no-automated-detection-for-october.md). Known-object predictions from [0022](0022-moving-object-regions.md) stay reference information.
 
@@ -45,6 +45,6 @@ This beats the alternatives because the motion decision stays explainable and te
 
 ## References
 
-- [Candidate detection specification](../specs.md#candidate-detection) and [pipeline guide](../../scripts/README.md#candidate-detection).
+- [Candidate detection specification](../specs.md#candidate-detection) and [worker guide](../../src-worker/README.md#candidate-detection).
 - Catalog and API: [0036](0036-run-scoped-candidate-catalog.md).
-- Code: [source_detection.py](../../scripts/source_detection.py), [track_association.py](../../scripts/track_association.py), [anomaly_detection.py](../../scripts/anomaly_detection.py), [candidate_validation.py](../../scripts/candidate_validation.py), [detect_candidates.py](../../scripts/detect_candidates.py), tests in [test_candidates.py](../../tests/test_candidates.py).
+- Code: [source_detection.py](../../src-worker/source_detection.py), [track_association.py](../../src-worker/track_association.py), [anomaly_detection.py](../../src-worker/anomaly_detection.py), [candidate_validation.py](../../src-worker/candidate_validation.py), [detect_candidates.py](../../src-worker/detect_candidates.py), tests in [test_candidates.py](../../tests/test_candidates.py).

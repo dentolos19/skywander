@@ -1,6 +1,6 @@
 # 0036: Run-scoped candidate catalog and read API
 
-Status: Accepted. Migrated and tested locally; no production rollout.
+Status: Superseded by [0055](0055-generation-scoped-candidate-catalog.md). It was migrated and tested locally and never rolled out.
 Date: 2026-11-10
 Supersedes: None. Adds to the catalog in [0007](0007-automated-sky-catalog.md) and [0014](0014-atlas-table-names.md). Implements storage for [0035](0035-automated-candidate-detection.md).
 
@@ -34,4 +34,4 @@ Store each detection run, and its candidates, in two additive tables, `atlas_can
 
 ## References
 
-- [Specification](../specs.md#candidate-detection), [schema](../../src/lib/database/schema.ts), [migration](../../migrations/20261109161242_candidate_detection/migration.sql), [queries](../../src/lib/atlas/candidates.server.ts), [tests](../../tests/candidates.test.ts).
+- [Specification](../specs.md#candidate-detection), [schema](../../src/lib/database/schema.ts), [migration](../../migrations/20261109161242_candidate_detection/migration.sql), and the current [queries](../../src/lib/atlas/candidates.server.ts) and [tests](../../tests/candidates.test.ts), which now follow 0055.

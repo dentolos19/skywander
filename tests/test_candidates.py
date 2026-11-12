@@ -2,15 +2,19 @@
 
 import os
 import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 import numpy as np
 from align import make_output_wcs
 from anomaly_detection import FEATURES, explain, score_rankers
+from astropy.io import fits
 from candidate_evaluation import completeness, evaluate, fifty_percent
 from candidate_validation import candidate_key, common_motion, decide
 from detect_candidates import detect
@@ -352,62 +356,266 @@ class EvaluationTests(unittest.TestCase):
         )
 
 
+class FakeConnection:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, statement, parameters=None):
+        cards = [["DATE-OBS", "2026-08-05T00:00:00", ""]]
+        rows = self.rows if "detection" in statement else [{"cards": cards}]
+        return SimpleNamespace(fetchall=lambda: rows, fetchone=lambda: rows[0])
+
+
+class RegionDetectionTests(unittest.TestCase):
+    """The request-scoped runner: frames come from an inventory, results always carry a reason."""
+
+    def run_region(self, frames, predict=None, limit=None, deadline=None):
+        import detect_candidates
+
+        products = [
+            {"source_id": frame.id, "processing_version": "v1"} for frame in frames
+        ]
+        ids = [
+            detect_candidates.revision_id("version", frame.id, "v1") for frame in frames
+        ]
+        by_id = dict(zip(ids, frames, strict=True))
+        rows = [
+            {
+                "id": identity,
+                "source_id": frame.id,
+                "observed_at": frame.observed_at,
+                "detection": {"status": "accepted", "key": identity},
+                "revision": [1],
+            }
+            for identity, frame in by_id.items()
+        ]
+
+        def read(_path, identity, _observed_at, _wcs):
+            frame = by_id[identity]
+            self.known[identity] = frame.known_objects
+            frame.id, frame.known_objects, frame.known_checked = identity, [], False
+            return frame
+
+        self.known = {}
+        self.lookups = 0
+
+        def answer(_header, _region, _timeout):
+            identity = ids[self.lookups]
+            self.lookups += 1
+            return {"objects": [dict(item) for item in self.known[identity]]}
+
+        patches = [
+            patch.object(detect_candidates, "download_reference"),
+            patch.object(detect_candidates, "read_frame", read),
+        ]
+        if limit:
+            patches.append(
+                patch.object(detect_candidates, "DETECTION_MAX_FRAMES", limit)
+            )
+        if deadline is not None:
+            patches.append(
+                patch.object(detect_candidates, "DETECTION_TIME_LIMIT", deadline)
+            )
+        atlas = {**REGION, "request_id": "request", "end": START + timedelta(days=2)}
+        with tempfile.TemporaryDirectory() as directory:
+            for item in patches:
+                item.start()
+            try:
+                return detect_candidates.detect_region(
+                    FakeConnection(rows),
+                    None,
+                    atlas,
+                    "version",
+                    products,
+                    Path(directory),
+                    None,
+                    predict or answer,
+                )
+            finally:
+                for item in patches:
+                    item.stop()
+
+    def test_complete_run_matches_the_known_object_through_the_lookup(self):
+        result = self.run_region(scene())
+        self.assertEqual(result["run"]["status"], "complete")
+        self.assertEqual(result["run"]["frame_count"], 12)
+        self.assertEqual(result["run"]["summary"]["known_lookup"]["status"], "complete")
+        top = result["candidates"][0]
+        self.assertEqual(top["status"], "known_object_match")
+        self.assertEqual(top["evidence"]["known_match"]["check"], "matched")
+        self.assertEqual(top["evidence"]["known_match"]["name"], "Test Asteroid")
+        point = top["evidence"]["fit"]["path"][0]
+        self.assertTrue({"ra", "dec", "t"} <= point.keys())
+
+    def test_unanswered_lookup_is_not_a_no_match(self):
+        def offline(*_):
+            raise ConnectionError("offline")
+
+        result = self.run_region(scene(), predict=offline)
+        self.assertEqual(result["run"]["status"], "complete")
+        self.assertEqual(
+            result["run"]["summary"]["known_lookup"]["status"], "unavailable"
+        )
+        top = result["candidates"][0]
+        self.assertEqual(top["status"], "eligible_for_review")
+        self.assertEqual(top["evidence"]["known_match"]["check"], "not_completed")
+        self.assertIsNone(top["evidence"]["known_match"]["name"])
+        self.assertIn(
+            "known-object check not completed", top["evidence"]["soft_warnings"]
+        )
+
+    def test_answered_lookup_without_objects_is_a_no_match(self):
+        result = self.run_region(scene(names=False))
+        top = result["candidates"][0]
+        self.assertEqual(top["status"], "eligible_for_review")
+        self.assertEqual(top["evidence"]["known_match"]["check"], "no_match")
+
+    def test_too_few_frames_is_a_reported_skip(self):
+        result = self.run_region(scene(hours=(0, 3)))
+        self.assertEqual(result["run"]["status"], "skipped")
+        self.assertEqual(result["run"]["summary"]["reason"], "too_few_frames")
+        self.assertEqual(result["run"]["summary"]["frames_available"], 2)
+        self.assertEqual(result["candidates"], [])
+
+    def test_frame_limit_is_reported_as_incomplete(self):
+        result = self.run_region(scene(), limit=8)
+        self.assertEqual(result["run"]["status"], "incomplete")
+        self.assertEqual(result["run"]["summary"]["reason"], "frame_limit")
+        self.assertEqual(result["run"]["summary"]["frames_used"], 8)
+        self.assertEqual(result["run"]["summary"]["frames_available"], 12)
+        self.assertIn("8 of 12", result["run"]["summary"]["message"])
+
+    def test_time_limit_is_a_reported_skip(self):
+        result = self.run_region(scene(), deadline=0)
+        self.assertEqual(result["run"]["status"], "skipped")
+        self.assertEqual(result["run"]["summary"]["reason"], "time_limit")
+        self.assertEqual(result["candidates"], [])
+
+    def test_errors_become_a_failed_run_and_lost_leases_propagate(self):
+        import detect_candidates
+        from region_budget import LeaseLost
+
+        with patch.object(detect_candidates, "detect", side_effect=ValueError("boom")):
+            result = self.run_region(scene())
+        self.assertEqual(result["run"]["status"], "failed")
+        self.assertIn("ValueError", result["run"]["summary"]["message"])
+        with (
+            patch.object(detect_candidates, "detect", side_effect=LeaseLost("gone")),
+            self.assertRaises(LeaseLost),
+        ):
+            self.run_region(scene())
+
+
+class DetectionFrameTests(unittest.TestCase):
+    def test_full_band_frame_keeps_the_quality_mask_and_flag_evidence(self):
+        from atlas import fragment, prepare_source, write_arrays
+        from detection_frames import detection_arrays, read_frame
+        from fixtures import configuration, make_fits
+
+        region = configuration()["regions"][0]
+        with tempfile.TemporaryDirectory() as directory:
+            path = make_fits(Path(directory) / "source.fits", region)
+            with fits.open(path, memmap=False) as hdul:
+                output = fits.HDUList([h.copy() for h in hdul])
+                output.append(
+                    fits.ImageHDU(
+                        np.ones(hdul["IMAGE"].data.shape, dtype=np.float32),
+                        header=fits.Header({"BUNIT": "MJy2 / sr2"}),
+                        name="VARIANCE",
+                    )
+                )
+            output.writeto(path, overwrite=True)
+            with fits.open(path, mode="update", memmap=False) as hdul:
+                # Move the narrow band off the field and flag one block as OVERFLOW.
+                hdul["WCS-WAVE"].data["VALUES"][0][:, :, 0] += 0.2
+                hdul["FLAGS"].data[40:44, 40:44] = 1 << 1
+            source = prepare_source(path, region)
+            with self.assertRaises(ValueError):
+                fragment(source, region["wavelengths"][0])
+            arrays = detection_arrays(source)
+            self.assertGreater(int(arrays["count"].sum()), 0.9 * arrays["count"].size)
+            self.assertTrue(arrays["flagged"].any())
+            # The snapshot quality mask still applies: flagged pixels carry no image value.
+            self.assertFalse(np.isfinite(arrays["image"][arrays["flagged"] > 0]).any())
+            output = Path(directory) / "detection.fits"
+            write_arrays(output, arrays, source["target"])
+            frame = read_frame(output, "frame", source["observed_at"], source["target"])
+            self.assertFalse(frame.known_checked)
+            self.assertEqual(frame.image.shape, source["shape"])
+            self.assertTrue(frame.retained_flags.any())
+
+
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class CandidateStorageTests(unittest.TestCase):
-    def test_run_is_atomic_and_reruns_keep_keys(self):
+    def test_run_is_stored_with_its_generation_and_bad_rows_become_a_failed_run(self):
         from uuid import uuid4
 
         from database import connect, save_candidate_run
+        from psycopg.types.json import Jsonb
 
-        frames = scene()
-        grid = f"test-{uuid4().hex[:8]}"
-        first = detect(frames, REGION, grid, ranker="robust")
+        result = detect(scene(), REGION, "grid", ranker="robust")
         with connect(os.environ["DATABASE_URL"]) as connection:
-            runs = []
-            for _ in range(2):
-                run = {
-                    "id": str(uuid4()),
-                    "region_id": "synthetic",
-                    "grid_id": grid,
-                    "algorithm_version": "test",
-                    "ranker": "robust",
-                    "frame_hash": "x",
-                    "frame_count": len(frames),
-                    "summary": first["summary"],
-                }
-                runs.append(run["id"])
-                save_candidate_run(
-                    connection,
-                    run,
-                    detect(frames, REGION, grid, ranker="robust")["candidates"],
-                )
-            keys = [
-                {
-                    r["candidate_key"]
-                    for r in connection.execute(
-                        "SELECT candidate_key FROM atlas_candidates WHERE run_id = %s",
-                        (rid,),
-                    )
-                }
-                for rid in runs
-            ]
-            self.assertEqual(keys[0], keys[1])
-            self.assertTrue(keys[0])
-            bad = dict(first["candidates"][0], status="bogus")
-            before = connection.execute(
-                "SELECT count(*) AS n FROM atlas_candidate_runs WHERE grid_id = %s",
-                (grid,),
-            ).fetchone()["n"]
-            with self.assertRaises(Exception):  # noqa: B017
-                save_candidate_run(connection, {**run, "id": str(uuid4())}, [bad])
-            after = connection.execute(
-                "SELECT count(*) AS n FROM atlas_candidate_runs WHERE grid_id = %s",
-                (grid,),
-            ).fetchone()["n"]
-            self.assertEqual(before, after)
+            region, request = str(uuid4()), str(uuid4())
             connection.execute(
-                "DELETE FROM atlas_candidate_runs WHERE grid_id = %s", (grid,)
+                "INSERT INTO atlas_regions (id,geometry_hash,geometry) VALUES (%s,%s,'{}')",
+                (region, region),
             )
+            connection.execute(
+                "INSERT INTO atlas_region_requests (id,region_id,request_hash,parameters) VALUES (%s,%s,%s,'{}')",
+                (request, region, request),
+            )
+            try:
+                outcomes = {}
+                for name, candidates in (
+                    ("good", result["candidates"]),
+                    ("bad", [dict(result["candidates"][0], status="bogus")]),
+                ):
+                    generation = str(uuid4())
+                    run = {
+                        "id": str(uuid4()),
+                        "request_id": request,
+                        "algorithm_version": "test",
+                        "ranker": "robust",
+                        "frame_hash": "x",
+                        "frame_count": 12,
+                        "status": "complete",
+                        "summary": result["summary"],
+                    }
+                    with connection.transaction():
+                        connection.execute(
+                            "INSERT INTO atlas_region_generations (id,request_id,snapshot_ids,inventory_fingerprint,evidence) VALUES (%s,%s,%s,'x',%s)",
+                            (generation, request, Jsonb([]), Jsonb([])),
+                        )
+                        stored = save_candidate_run(
+                            connection, run, candidates, generation
+                        )
+                    row = connection.execute(
+                        """SELECT r.status, r.summary, count(c.id) AS n FROM atlas_candidate_runs r
+                           LEFT JOIN atlas_candidates c ON c.run_id=r.id
+                           WHERE r.generation_id=%s GROUP BY r.id""",
+                        (generation,),
+                    ).fetchone()
+                    outcomes[name] = (stored, row)
+                stored, row = outcomes["good"]
+                self.assertEqual(row["status"], "complete")
+                self.assertEqual(row["n"], stored)
+                self.assertGreater(stored, 0)
+                stored, row = outcomes["bad"]
+                # The generation committed; the run says why it has no candidates.
+                self.assertEqual((stored, row["n"], row["status"]), (0, 0, "failed"))
+                self.assertIn("could not be stored", row["summary"]["message"])
+            finally:
+                connection.execute(
+                    "DELETE FROM atlas_candidate_runs WHERE request_id=%s", (request,)
+                )
+                connection.execute(
+                    "DELETE FROM atlas_region_generations WHERE request_id=%s",
+                    (request,),
+                )
+                connection.execute(
+                    "DELETE FROM atlas_region_requests WHERE id=%s", (request,)
+                )
+                connection.execute("DELETE FROM atlas_regions WHERE id=%s", (region,))
 
 
 if __name__ == "__main__":

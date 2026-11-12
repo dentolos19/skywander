@@ -18,16 +18,21 @@ export function AtlasLayers({
   mode,
   setLabels,
   setShowCached,
+  setShowCandidates,
   showCached,
+  showCandidates,
 }: {
   initialized: boolean;
   labels: MapSearch["labels"];
   mode: MapSearch["mode"];
   setLabels: Dispatch<SetStateAction<MapSearch["labels"]>>;
   setShowCached: Dispatch<SetStateAction<boolean>>;
+  setShowCandidates: Dispatch<SetStateAction<boolean>>;
   showCached: boolean;
+  showCandidates: boolean;
 }) {
   const descriptionId = useId();
+  const candidatesId = useId();
   const all = labels.length === LABEL_KINDS.length;
   const mixed = labels.length > 0 && !all;
 
@@ -111,6 +116,20 @@ export function AtlasLayers({
                   </label>
                   <p id={descriptionId} className="px-2 pb-2 text-xs leading-5 text-muted-foreground">
                     Outlines show requested footprints. Actual valid-pixel coverage may be smaller.
+                  </p>
+                  <label className={rowClass}>
+                    <span>Candidates</span>
+                    <input
+                      className={checkboxClass}
+                      type="checkbox"
+                      checked={showCandidates}
+                      aria-describedby={candidatesId}
+                      onChange={(event) => setShowCandidates(event.currentTarget.checked)}
+                    />
+                  </label>
+                  <p id={candidatesId} className="px-2 pb-2 text-xs leading-5 text-muted-foreground">
+                    Detections and fitted trajectories of potential moving sources in the selected region. None is a
+                    confirmed discovery.
                   </p>
                 </div>
               </section>

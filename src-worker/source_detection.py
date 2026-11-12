@@ -44,6 +44,8 @@ class FrameData:
     bandwidth: np.ndarray | None = None
     retained_flags: np.ndarray | None = None  # True where OVERFLOW or OUTLIER was set
     known_objects: list[dict[str, Any]] = field(default_factory=list)
+    # False until a known-object lookup has answered for this exposure.
+    known_checked: bool = True
 
 
 @dataclass

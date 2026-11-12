@@ -58,8 +58,8 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0029](0029-dss2-mast-mirror.md) | Direct MAST mirror for the DSS2 Color reference background. |
 | [0030](0030-selectable-map-projection.md) | Selectable spherical and all-sky projections, persisted in shared URLs. |
 | [0031](0031-resumable-discovery.md) | Durable complete-window discovery and fixed refresh horizons. |
-| [0035](0035-automated-candidate-detection.md) | Automated candidate detection for moving-object regions; supersedes the detection policy in 0001. |
-| [0036](0036-run-scoped-candidate-catalog.md) | Run-scoped candidate tables, stable candidate keys and read API. |
+| [0035](0035-automated-candidate-detection.md) | Candidate detection stages, statuses and labelling; supersedes the detection policy in 0001. Region scope superseded by 0054. Shares its number with the on-demand record below. |
+| [0036](0036-run-scoped-candidate-catalog.md) | Run-scoped candidate tables and read API, superseded by 0055. Shares its number with the rejected-jobs record below. |
 | [0032](0032-committed-registration.md) | Committed moving-reference pixels, replay order and disposable checkpoints. |
 | [0033](0033-independent-generation-workloads.md) | Preserved generation, independent workloads and explicit weekly maintenance. |
 | [0034](0034-bounded-atlas-cells.md) | Bounded cell layers, stable bands and shared immutable PNGs. |
@@ -82,3 +82,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0051](0051-generation-scoped-timelines.md) | Complete single-generation timelines for current and historical shared snapshots. |
 | [0052](0052-private-main-bucket.md) | One private `main` bucket for on-demand products and a coordinated `atlas` retirement. |
 | [0053](0053-retire-legacy-catalog.md) | Retired seven preprocessing-only tables while retaining on-demand source and snapshot tables. |
+| [0054](0054-request-scoped-candidate-detection.md) | Candidate detection inside the on-demand worker on full-band frames, with reported run outcomes; processing version 6. |
+| [0055](0055-generation-scoped-candidate-catalog.md) | Candidate runs and candidates stored with a committed generation; request-scoped read API. |
+| [0056](0056-time-boxed-known-object-lookup.md) | Time-boxed JPL known-object lookup with matched, no-match and not-completed outcomes. |
