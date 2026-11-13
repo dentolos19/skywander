@@ -4,6 +4,7 @@ set dotenv-override
 
 environment := ""
 dotenv_file := if environment == "" { ".env" } else { ".env." + environment }
+mode := if environment == "preview" { "preview" } else { "production" }
 
 setup mode="": install
     just environment={{ quote(environment) }} compose
@@ -39,9 +40,10 @@ migrate: compose
     bun run db:migrate
     just environment={{ quote(environment) }} decompose
 
-deploy: install build
+deploy: install
     #!/usr/bin/env bash
     set -euo pipefail
+    umask 077
     secrets=(
         AWS_ACCESS_KEY_ID
         AWS_ENDPOINT_URL_S3
@@ -51,9 +53,19 @@ deploy: install build
     )
     test -f {{ quote(dotenv_file) }}
     for secret in "${secrets[@]}"; do if [[ -z "${!secret:-}" ]] || ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${secret}[[:space:]]*=" {{ quote(dotenv_file) }}; then echo "Missing secret value: $secret" >&2; exit 1; fi; done
-    if grep -qE '^[[:space:]]*(export[[:space:]]+)?CLOUDFLARE_(ACCOUNT_ID|API_TOKEN)[[:space:]]*=' {{ quote(dotenv_file) }}; then echo "Keep Cloudflare credentials outside the secrets file" >&2; exit 1; fi
+    if [[ {{ quote(mode) }} == preview ]]; then
+        if [[ ! "${CF_PREVIEW_ID:-}" =~ ^[a-z0-9][a-z0-9-]{0,34}$ ]]; then echo "Set a valid CF_PREVIEW_ID before deploying a preview" >&2; exit 1; fi
+        CI=true just environment={{ quote(environment) }} migrate
+        bun x --no-install cf previews deploy "tekong-preview-$CF_PREVIEW_ID"
+        exit
+    fi
+    just environment={{ quote(environment) }} build
     CI=true just environment={{ quote(environment) }} migrate
-    bun run deploy --prebuilt --secrets-file {{ quote(dotenv_file) }}
+    mkdir -p .tmp
+    secrets_file=$(mktemp .tmp/worker-secrets.XXXXXX)
+    trap 'rm -f "$secrets_file"' EXIT
+    python3 -c 'import json, os, sys; print("\n".join(f"{key}={json.dumps(os.environ[key])}" for key in sys.argv[1:]))' "${secrets[@]}" > "$secrets_file"
+    bun run deploy --prebuilt --mode {{ quote(mode) }} --secrets-file "$secrets_file"
 
 worker: compose
     uv run --locked python src-worker/worker.py

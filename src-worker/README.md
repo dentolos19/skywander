@@ -61,6 +61,10 @@ A run ends as `complete`, `incomplete` (`frame_limit` or `seed_limit`), `skipped
 
 `candidate_evaluation.py` still provides known-object recovery, ranker comparison, and injection completeness for in-memory frames; it has no command-line entry point. The synthetic demo seeder was removed with the fixed-region pipeline it depended on.
 
+## Branch Deployments
+
+Native Worker Previews run under the parent `tekong` Worker. Cloudflare provisions an isolated Container application and Durable Object namespace for each Preview, while Neon supplies a separate queue and private `main` bucket endpoint. The Preview binding names local class `Worker` without a production `script_name`. The five-slot pool, production quotas, and scientific budgets apply independently to each Preview. A new Neon branch inherits the parent's rows and objects, including queued work that may become eligible; later writes remain isolated. Git branch deletion does not remove hosted resources, and deleting a Cloudflare Preview does not delete its Neon branch. See [Preview Setup And Cleanup](../docs/development.md#branch-previews) and [ADR 0061](../docs/adr/0061-native-worker-previews.md). The native `feature/region-explorer` Preview deployed successfully on November 13, 2026; see the [rollout record](../docs/deployment.md#native-preview-rollout-november-13-2026).
+
 ## Source Cache
 
 Completed source cutouts and SHA-256 hashes may be reused from `.tmp/atlas-cache/` in the processing environment. Cache identity includes upstream revision/ETag, field geometry, wavelength-independent inputs, and processing version. Validate size and digest on hits; corrupt and incomplete entries are replaced. A filesystem lock protects access and least-recently-used eviction, with a 2 GiB cap. Container-local storage is disposable; durable source and processed assets live in the private `main` bucket.

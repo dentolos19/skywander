@@ -29,3 +29,12 @@ The temporary migration-check branch `cutover-check-20261110` (`br-rapid-night-a
 The Notion Secrets page's Development and Production values already matched the active environment files, so no value changes were needed. No deployment notes were added to Notion.
 
 Five-way concurrent processing, browser image/timeline display, scientific coverage for other regions, and operating cost remain unverified.
+
+
+## Native Preview Rollout November 13, 2026
+
+The [Production workflow](https://github.com/dentolos19/tekong/actions/runs/43354997302) at commit `f351f5b` and [native Preview workflow](https://github.com/dentolos19/tekong/actions/runs/43355071630) at commit `ccbaaf8` completed successfully on November 13, 2026. Production's previous run failed because `cf` rejected explicit build-mode flags for TanStack Start. Build and native Preview commands now use the default production mode; the prebuilt production upload still specifies `--mode production`.
+
+The previous `feature/region-explorer` run was rejected by Production's environment policy because that branch retained the old workflow. Deployment-only files and their documentation were synchronized to the feature branch, preserving its application code and keeping Production's branch restriction. Its new workflow selects Preview and creates a separate Neon database/storage branch through `neondatabase/create-branch-action@v6`.
+
+The native Preview is served at [https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev](https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev) under parent Worker `tekong`. Cloudflare reports a separate Preview Container application and Durable Object namespace, and the successful Production deployment applied the preview-only `dennise.dev` domain configuration. The Preview deploy log includes both that custom-domain URL and a `workers.dev` URL. These are deployment results, not an application-behavior or scientific-processing assessment. Neon branches still require separate cleanup after deleting a Cloudflare Preview.

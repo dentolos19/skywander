@@ -1,5 +1,6 @@
 """Worker packaging and deployment safeguards."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -27,14 +28,34 @@ class WorkflowTests(unittest.TestCase):
             )
             script = """
 import assert from 'node:assert/strict';
-import {loadAndParseConfig, registerConfigHooks} from '@cloudflare/config';
+import {loadAndParseConfig, registerConfigHooks, convertToWranglerConfig} from '@cloudflare/config';
 registerConfigHooks();
-for (const mode of ['development', 'production']) {
-  const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview: false});
+const secrets = ['AWS_ACCESS_KEY_ID','AWS_ENDPOINT_URL_S3','AWS_REGION','AWS_SECRET_ACCESS_KEY','DATABASE_URL'];
+for (const key of secrets) process.env[key] = 'preview-fixture';
+process.env.NEON_API_KEY = 'must-not-be-uploaded';
+for (const [mode, isPreview] of [['development',false], ['production',false], ['preview',true], ['development',true]]) {
+  const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview});
   if (!result.success) throw result.error;
   assert.equal(result.data.containers[0].maxInstances, 5);
-  assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development');
+  assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development' && !isPreview);
+  assert.equal(result.data.worker.name, 'tekong');
+  assert.equal(result.data.containers[0].name, 'tekong-worker');
+  assert.deepEqual(result.data.worker.domains, isPreview ? [] : [
+    {hostname:'tekong.dennise.me',production:true,previews:false},
+    {hostname:'dennise.dev',production:false,previews:true},
+  ]);
+  const converted = convertToWranglerConfig(result.data);
+  if (isPreview) {
+    const bindings = converted.unsafe.bindings;
+    assert.deepEqual(bindings.filter(binding => binding.type === 'secret_text').map(binding => binding.name).sort(), secrets.toSorted());
+    for (const binding of bindings.filter(binding => binding.type === 'secret_text')) assert.equal(binding.text, 'preview-fixture');
+    assert.deepEqual(bindings.find(binding => binding.name === 'WORKER'), {name:'WORKER',type:'durable_object_namespace',class_name:'Worker'});
+    assert.ok(!JSON.stringify(converted).includes('must-not-be-uploaded'));
+  }
 }
+await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPreview:false}), /Use cf previews deploy/);
+delete process.env.DATABASE_URL;
+await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPreview:true}), /Missing preview secret: DATABASE_URL/);
 """
             subprocess.run(
                 [
@@ -57,7 +78,7 @@ for (const mode of ['development', 'production']) {
         deployment = yaml.load(
             (workflows / "deploy.yml").read_text(), Loader=yaml.BaseLoader
         )
-        self.assertEqual(deployment["on"]["push"]["branches"], ["main"])
+        self.assertFalse(deployment["on"]["push"])
         self.assertEqual(set(deployment["on"]), {"push", "workflow_dispatch"})
         self.assertFalse(deployment["on"]["workflow_dispatch"])
         self.assertEqual(deployment["concurrency"]["cancel-in-progress"], "true")
@@ -68,8 +89,11 @@ for (const mode of ['development', 'production']) {
         self.assertEqual(deployment["permissions"], {"contents": "read"})
         self.assertEqual(set(deployment["jobs"]), {"deploy"})
         deploy = deployment["jobs"]["deploy"]
-        self.assertNotIn("if", deploy)
-        self.assertEqual(deploy["environment"], "Production")
+        self.assertEqual(deploy["if"], "github.ref_type == 'branch'")
+        self.assertEqual(
+            deploy["environment"]["name"],
+            "${{ github.ref_name == 'main' && 'Production' || 'Preview' }}",
+        )
         self.assertNotIn("timeout-minutes", deploy)
         self.assertIn("just deploy", [step.get("run") for step in deploy["steps"]])
         self.assertNotIn("just migrate", [step.get("run") for step in deploy["steps"]])
@@ -89,11 +113,26 @@ for (const mode of ['development', 'production']) {
                 )
             },
         )
+        self.assertEqual(secret_file["if"], "github.ref_name == 'main'")
         deploy_step = next(
             step for step in deploy["steps"] if step.get("run") == "just deploy"
         )
         self.assertLess(
             deploy["steps"].index(secret_file), deploy["steps"].index(deploy_step)
+        )
+        self.assertEqual(deploy_step["if"], "github.ref_name == 'main'")
+        preview = next(
+            step for step in deploy["steps"] if step["name"] == "Deploy Preview Worker"
+        )
+        self.assertEqual(preview["if"], "github.ref_name != 'main'")
+        self.assertEqual(preview["run"], "just environment=preview deploy")
+        neon = next(step for step in deploy["steps"] if step.get("id") == "neon")
+        self.assertEqual(neon["if"], "github.ref_name != 'main'")
+        self.assertEqual(
+            neon["with"]["branch_name"], "preview/${{ env.CF_PREVIEW_ID }}"
+        )
+        self.assertEqual(
+            neon["with"]["parent_branch"], "${{ vars.NEON_PARENT_BRANCH_ID }}"
         )
         self.assertFalse(
             any("workflow run" in step.get("run", "") for step in deploy["steps"])
@@ -109,12 +148,110 @@ for (const mode of ['development', 'production']) {
                     self.assertNotIn("just generate", command, path.name)
                     self.assertNotIn("gh workflow run generate", command, path.name)
 
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js")
+    def test_preview_identity_and_secret_isolation(self):
+        deployment = yaml.load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        steps = {step["name"]: step for step in deployment["jobs"]["deploy"]["steps"]}
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
+            directory = Path(temp)
+            (directory / ".tmp").mkdir()
+            environment = {
+                **os.environ,
+                "GITHUB_ENV": str(directory / "github-env"),
+                "GITHUB_OUTPUT": str(directory / "github-output"),
+                "GITHUB_STEP_SUMMARY": str(directory / "summary"),
+                **dict.fromkeys(
+                    [
+                        "NEON_DATABASE_NAME",
+                        "NEON_PARENT_BRANCH_ID",
+                        "NEON_PROJECT_ID",
+                        "NEON_ROLE_NAME",
+                    ],
+                    "fixture",
+                ),
+            }
+            identities = []
+            for branch in [
+                "feature/a-b",
+                "feature/a/b",
+                "FEATURE/a-b",
+                "x" * 300,
+                "星",
+            ]:
+                subprocess.run(
+                    ["bash", "-eu", "-c", steps["Configure Preview"]["run"]],
+                    cwd=directory,
+                    env={**environment, "BRANCH_NAME": branch},
+                    check=True,
+                    capture_output=True,
+                )
+                identity = (
+                    (directory / "github-env")
+                    .read_text()
+                    .splitlines()[-1]
+                    .split("=", 1)[1]
+                )
+                self.assertRegex(identity, r"^[a-z0-9][a-z0-9-]{0,34}$")
+                self.assertIn(
+                    f"url=https://tekong-preview-{identity}.dennise.dev",
+                    (directory / "github-output").read_text(),
+                )
+                identities.append(identity)
+            self.assertEqual(len(identities), len(set(identities)))
+
+            storage = {
+                "AWS_ACCESS_KEY_ID": "preview-key",
+                "AWS_ENDPOINT_URL_S3": "https://br-preview.storage.c-1.us-east-2.aws.neon.tech",
+                "AWS_REGION": "us-east-2",
+                "AWS_SECRET_ACCESS_KEY": "preview-secret",
+                "NEON_API_KEY": "must-not-be-uploaded",
+                "DATABASE_URL": "must-not-use-cli-default-database",
+            }
+            script = (
+                steps["Download Preview Secrets"]["run"]
+                .split("<<'JS'\n", 1)[1]
+                .rsplit("\nJS", 1)[0]
+            )
+            for endpoint, succeeds in [
+                (storage["AWS_ENDPOINT_URL_S3"], True),
+                ("https://br-production.storage.c-1.us-east-2.aws.neon.tech", False),
+            ]:
+                storage["AWS_ENDPOINT_URL_S3"] = endpoint
+                (directory / ".tmp/neon.env").write_text(
+                    "\n".join(
+                        f"{key}={json.dumps(value)}" for key, value in storage.items()
+                    )
+                )
+                result = subprocess.run(
+                    ["node", "--input-type=module", "-e", script],
+                    cwd=directory,
+                    env={
+                        **environment,
+                        "NEON_BRANCH_ID": "br-preview",
+                        "PREVIEW_DATABASE_URL": "postgresql://preview:secret@ep-preview.neon.tech/main",
+                    },
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, succeeds, result.stderr)
+                if succeeds:
+                    contents = (directory / ".env.preview").read_text()
+                    self.assertNotIn("must-not", contents)
+                    self.assertEqual(len(contents.splitlines()), 5)
+                    self.assertIn(
+                        'DATABASE_URL="postgresql://preview:secret@ep-preview.neon.tech/main"',
+                        contents,
+                    )
+
     @unittest.skipUnless(shutil.which("just"), "Requires Just")
     def test_deploy_migrates_before_upload(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
             directory = Path(temp)
             (directory / "Justfile").write_text((ROOT / "Justfile").read_text())
-            (directory / ".env.production").write_text(
+            secrets = (
                 "\n".join(
                     f"{name}=fixture"
                     for name in (
@@ -126,27 +263,41 @@ for (const mode of ['development', 'production']) {
                     )
                 )
                 + "\n"
+                + "NEON_API_KEY=must-not-be-uploaded\n"
+                + "NEON_PROJECT_ID=must-not-be-uploaded\n"
             )
+            for selected in ("production", "preview"):
+                (directory / f".env.{selected}").write_text(secrets)
             log = directory / "commands"
             for command in ("docker", "bun", "uv"):
                 path = directory / command
                 path.write_text(
                     '#!/bin/sh\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$WORKFLOW_TEST_LOG"\n'
                     'if [ "${0##*/}:$1:$2" = "bun:run:db:migrate" ]; then exit "${MIGRATION_EXIT:-0}"; fi\n'
+                    'if [ "${0##*/}:$1:$2" = "bun:run:deploy" ]; then for arg; do :; done; cp "$arg" "$WORKFLOW_TEST_SECRETS"; fi\n'
                 )
                 path.chmod(0o755)
-            for migration_exit in (0, 17):
-                with self.subTest(migration_exit=migration_exit):
+            for selected, migration_exit in (
+                ("production", 0),
+                ("production", 17),
+                ("preview", 0),
+                ("preview", 17),
+            ):
+                with self.subTest(environment=selected, migration_exit=migration_exit):
                     log.write_text("")
                     result = subprocess.run(
-                        ["just", "--no-deps", "environment=production", "deploy"],
+                        ["just", "--no-deps", f"environment={selected}", "deploy"],
                         cwd=directory,
                         check=False,
                         env={
                             **os.environ,
                             "CI": "false",
+                            "CF_PREVIEW_ID": "feature-example-0123456789",
                             "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
                             "WORKFLOW_TEST_LOG": str(log),
+                            "WORKFLOW_TEST_SECRETS": str(
+                                directory / "uploaded-secrets"
+                            ),
                             "MIGRATION_EXIT": str(migration_exit),
                         },
                         capture_output=True,
@@ -156,16 +307,48 @@ for (const mode of ['development', 'production']) {
                     self.assertFalse(
                         any(line.startswith("docker ") for line in commands)
                     )
+                    if selected == "production":
+                        self.assertEqual(
+                            commands.pop(0), "bun run build"
+                        )
                     self.assertEqual(commands[0], "bun run db:migrate")
                     if migration_exit:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertEqual(commands, ["bun run db:migrate"])
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
-                        self.assertEqual(
-                            commands[1],
-                            "bun run deploy --prebuilt --secrets-file .env.production",
+                        if selected == "preview":
+                            self.assertEqual(
+                                commands[1],
+                                "bun x --no-install cf previews deploy tekong-preview-feature-example-0123456789",
+                            )
+                            continue
+                        self.assertTrue(
+                            commands[1].startswith(
+                                f"bun run deploy --prebuilt --mode {selected} --secrets-file .tmp/worker-secrets."
+                            )
                         )
+                        uploaded = (directory / "uploaded-secrets").read_text()
+                        self.assertNotIn("must-not-be-uploaded", uploaded)
+                        self.assertEqual(len(uploaded.splitlines()), 5)
+                        self.assertEqual(
+                            list((directory / ".tmp").glob("worker-secrets.*")), []
+                        )
+            for invalid_id in ("", "../main", "x" * 36):
+                log.write_text("")
+                result = subprocess.run(
+                    ["just", "--no-deps", "environment=preview", "deploy"],
+                    cwd=directory,
+                    env={
+                        **os.environ,
+                        "CF_PREVIEW_ID": invalid_id,
+                        "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                        "WORKFLOW_TEST_LOG": str(log),
+                    },
+                    capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(log.read_text(), "")
 
     @unittest.skipUnless(shutil.which("just"), "Requires Just")
     def test_local_services_skip_ci(self):
