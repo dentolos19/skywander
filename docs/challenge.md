@@ -2,7 +2,7 @@
 
 ## Requested On-Demand Direction — November 9, 2026
 
-The user wants visitors to select bounded sky regions, request SPHEREx observations and metadata, and reuse processed products from the existing private `atlas` bucket without an account. In SPHEREx Analysis, Analysis opens the request form, Regions lists shared active, failed/canceled, and cached work, and Layers highlights published footprints. Any visitor can cancel active shared work; existing published on-demand imagery remains available. The Worker runs in Cloudflare Containers. Fixed-field generation, moving-object/weekly comparison paths, and their old APIs have been retired; shared scientific processing remains. Stored historical data is preserved. The changes have not been deployed. See [ADR 0044](adr/0044-retire-preprocessing-paths.md) and the [implementation plan](on-demand-spherex-plan.md).
+The user wants visitors to select bounded sky regions, request SPHEREx observations and metadata, and reuse processed products from the private `main` bucket without an account. In SPHEREx Analysis, Analysis opens the request form, Regions lists shared active, failed/canceled, and cached work, and Layers highlights published footprints. Any visitor can cancel active shared work; existing published on-demand imagery remains available. The Worker runs in Cloudflare Containers. Fixed-field generation, moving-object/weekly comparison paths, and their old APIs have been retired; shared scientific processing remains. The release was deployed November 10, 2026 at 15:59:04 UTC, and inventoried obsolete production tables, rows, and bucket objects were removed during cutover. See [ADR 0052](adr/0052-private-main-bucket.md), [ADR 0053](adr/0053-retire-legacy-catalog.md), and the [deployment record](deployment.md).
 
 ## Atlas expansion update — November 3, 2026
 
@@ -44,15 +44,16 @@ The [specifications](specs.md) define the current scope and implementation. The 
 - Move the date slider through cumulative images that retain the latest valid pixel available by each cutoff.
 - Use the region timeline to inspect cumulative images by date; preserve source times, wavelengths, quality warnings, and provenance in scoped metadata APIs.
 - Share the exact on-demand request and snapshot, camera, mode, and label visibility.
+- Keep historical shared timelines within their committed generation, and process new work only with its recorded scientific version.
 - Inspect known-object reference information without treating catalog labels as SPHEREx detections.
 
 An earlier moving-object design used a region around main-belt asteroid 29 Amphitrite's August 5–11, 2026 QR3 visit. That processor and its comparison paths have been retired. [ADR 0022](adr/0022-moving-object-regions.md) preserves the historical design; [ADR 0044](adr/0044-retire-preprocessing-paths.md) records the retirement.
 
-The web app runs on Cloudflare Workers. GitHub Actions remains available for deployment; the image-generation workflow was removed under [ADR 0037](adr/0037-remove-actions-image-pipeline.md). A pool capped at five Cloudflare Containers processes independent region requests concurrently, with excess work waiting in Postgres. See [ADR 0046](adr/0046-bounded-worker-pool.md). Private Neon bucket `atlas` holds immutable on-demand FITS and HiPS assets. Historical `main` products remain stored but have no active viewer/API path. Earlier local weekly-comparison results are historical evidence. Production rollout and the $20 monthly cost cap require separate verification.
+The web app runs on Cloudflare Workers. GitHub Actions remains available for deployment; the image-generation workflow was removed under [ADR 0037](adr/0037-remove-actions-image-pipeline.md). A pool capped at five Cloudflare Containers processes independent region requests concurrently, with excess work waiting in Postgres. See [ADR 0046](adr/0046-bounded-worker-pool.md). Private Neon bucket `main` stores immutable on-demand FITS and HiPS assets; inventoried obsolete production preprocessing products were removed. Earlier local weekly-comparison results are historical evidence. Five-way concurrency and the $20 monthly cost cap require separate verification.
 
-Catalog tables share the `atlas_` prefix. Region, request, generation, source, and snapshot tables support the current flow. Historical observation, mosaic, comparison, and bookmark tables remain declared to preserve stored data and migration safety. The earlier catalog rename preserved identities; [ADR 0044](adr/0044-retire-preprocessing-paths.md) subsequently retires the legacy product APIs.
+Catalog tables share the `atlas_` prefix. Region, request, generation, source, and snapshot tables support the current flow. Production migration removed seven unused observation, mosaic, comparison, bookmark, retry, and discovery tables while retaining historical migration records. The earlier catalog rename preserved identities; [ADR 0044](adr/0044-retire-preprocessing-paths.md) retired the legacy product APIs, and [ADR 0053](adr/0053-retire-legacy-catalog.md) records the table cleanup.
 
-The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state; see [the operational record](../src-worker/README.md#automation-and-rollout). The on-demand implementation remains local and undeployed.
+The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state. The first production on-demand request reached Ready on November 11, 2026 at 00:06:48 Singapore time after processing 16 observations and publishing one snapshot with 24.56% valid-pixel coverage. Browser display remains unverified; see the [deployment record](deployment.md).
 
 Automatic motion detection and candidate ranking remain outside scope. Known-object identification is catalog reference information, and comparisons do not confirm discoveries. Object markers are temporary and are not restored by shared URLs.
 
@@ -78,7 +79,7 @@ A successful solution should:
 
 The team still needs to:
 
-- Verify production on-demand publication and recovery after rollout.
+- Verify production browser imagery and timeline display, five-way concurrency, and recovery after rollout.
 - Complete the two-minute user test and physical-device gesture checks.
 - Assess calibration and quality behavior on further real examples without presenting candidate changes as confirmed discoveries.
 - Measure processing, database, and storage costs within the monthly cap.

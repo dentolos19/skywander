@@ -31,8 +31,7 @@ export class AtlasStorage extends Context.Service<
           service: "s3",
           retries: 0,
         });
-        const bucket = key.startsWith("sky/") ? "main" : "atlas";
-        const path = [bucket, ...key.split("/")].map(encodeURIComponent).join("/");
+        const path = ["main", ...key.split("/")].map(encodeURIComponent).join("/");
         const response = yield* Effect.tryPromise({
           try: (signal) =>
             client.fetch(`${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`, {

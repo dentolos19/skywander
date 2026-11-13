@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { Schema } from "effect";
 
-import { regionFootprint, RegionInput, regionRequestKey } from "../src/lib/atlas/regions";
+import {
+  PROCESSING_VERSION,
+  regionFootprint,
+  RegionInput,
+  RegionParameters,
+  regionParameters,
+  regionRequestKey,
+} from "../src/lib/atlas/regions";
 
 const parse = Schema.decodeUnknownSync(RegionInput);
 const region = { ra: 0, dec: 0, size_deg: 0.3, start_date: "2026-07-01", end_date: "2026-07-31", freq: "0.910um" };
@@ -15,6 +22,27 @@ describe("region requests", () => {
     expect(() => parse({ ...region, end_date: "2026-02-31" })).toThrow();
     expect(() => parse({ ...region, size_deg: 1.01 })).toThrow();
     expect(() => parse({ ...region, freq: "1.0um" })).toThrow();
+  });
+
+  test("persists the processing version without changing canonical key order", () => {
+    const input = parse(region);
+    const { processing_version, ...parameters } = regionParameters(input);
+    expect(processing_version).toBe(PROCESSING_VERSION);
+    expect(regionRequestKey(input)).toBe(
+      JSON.stringify({
+        ra: 0,
+        dec: 0,
+        size_deg: 0.3,
+        start_date: "2026-07-01",
+        end_date: "2026-07-31",
+        freq: "0.910um",
+        collection: "spherex_qr3",
+        pixel_scale_arcsec: 6.2,
+        collections: ["spherex_qr3", "spherex_qr3_deep"],
+        processing_version: PROCESSING_VERSION,
+      }),
+    );
+    expect(Schema.decodeUnknownSync(RegionParameters)(parameters)).toEqual(parameters);
   });
 
   test("keeps TAN footprint corners finite across RA wrap and poles", () => {

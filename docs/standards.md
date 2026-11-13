@@ -2,9 +2,9 @@
 
 ## Region Request Contracts
 
-The November 9 [on-demand plan](on-demand-spherex-plan.md) is implemented locally; production rollout remains pending. Scientific request identities must include geometry, absolute dates, wavelength, collection, pixel scale, and processing rules; inventories retain exact source revisions. Region-scoped publication must preserve immutable IDs and last-good generations, and a stale lease must never publish over a current worker. The user selected Cloudflare Containers for the Python worker; see [ADR 0038](adr/0038-cloudflare-region-worker.md).
+The [on-demand plan](on-demand-spherex-plan.md) was deployed on November 10, 2026; its first production request reached Ready with one published snapshot on November 11 in Asia/Singapore. See the [cutover record](deployment.md). Scientific request identities must include geometry, absolute dates, wavelength, collection, pixel scale, and processing rules; inventories retain exact source revisions. Region-scoped publication must preserve immutable IDs and last-good generations, and a stale lease must never publish over a current worker. The user selected Cloudflare Containers for the Python worker; see [ADR 0038](adr/0038-cloudflare-region-worker.md).
 
-Keep anonymous NASA S3 reads separate from authenticated private `atlas` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
+Keep anonymous NASA S3 reads separate from authenticated private `main` writes. Validate mutation inputs, cumulative public work budgets, upstream hosts, and published asset membership. Never label overflow, partial assessment, upstream errors, or zero valid spectral pixels as a complete usable result. Cached outlines describe requested geometry unless explicitly labeled as measured coverage.
 
 Work budgets permit at most 1,000 distinct sources, 8 GiB read, and 2 GiB uploaded per request across retries, with 30 minutes per attempt and three claims. A limited request may retry against the current remaining allowance without resetting its inventory or accounting; explicit Refresh rediscovers and resets that allowance. Keep production rolling quotas and the five-container cap separate. See [ADR 0047](adr/0047-region-work-budgets.md).
 
@@ -12,7 +12,7 @@ Same-origin cancellation revokes only an active request's lease, preserves its i
 
 Enforce rolling attempt and wake quotas in production and return the reset time with a quota rejection. The trusted server build's `import.meta.env.DEV` bypasses those rolling quotas only; request input, source, byte, time, and three-attempt limits remain active. Client input cannot select the bypass. See [ADR 0043](adr/0043-region-quota-scope-and-reset.md).
 
-Python and the region-request API share `src-worker/processing-version.json`. Bump its `version` when calibration, quality, reprojection, or snapshot algorithms change, so prior request identities cannot silently reuse incompatible imagery.
+Python and the region-request API share `src-worker/processing-version.json`. Persist its version in request parameters and frozen inventories, and enforce equality before recovery or processing. Version 5 introduces this guard; older or untagged work cannot resume or refresh under new rules. Load Region creates a current-version request while historical cached reads remain available. Drain older worker versions before admitting jobs for a different scientific version, including the version-5 transition. The queue does not route between mixed scientific versions. Bump the version when calibration, quality, reprojection, or snapshot algorithms change. See [ADR 0050](adr/0050-versioned-region-jobs.md).
 
 Bound region processing to five fixed Container/Durable Object slots and one active job per container. Start capacity for outstanding work rather than prewarming all slots; leave excess work in Postgres and use `SKIP LOCKED` claims, leases, and fencing. An idle slot must not remain awake solely because another healthy worker has an active lease. Do not terminate supervision of healthy busy or claimable work at a fixed wall-clock deadline. Failed wake RPCs may use spare slot identities within the same five-slot bound; repeated startup and health failures retain their three-failure cutoff. See [ADR 0049](adr/0049-active-worker-supervision.md). Preserve existing quotas and per-request budgets. See [ADR 0046](adr/0046-bounded-worker-pool.md).
 
@@ -26,7 +26,7 @@ Keep TLS verification enabled for upstream access. Python combines system trust 
 
 ## Resumable generation contract
 
-The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs without deleting stored data. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
+The fixed-field processing and GitHub Actions continuation described by [ADRs 0031–0034](adr/0031-resumable-discovery.md) are historical. [ADR 0044](adr/0044-retire-preprocessing-paths.md) retires their entry points and APIs; [ADR 0053](adr/0053-retire-legacy-catalog.md) removes their unused catalog tables. Current on-demand retries retain their frozen inventory and cumulative limits; explicit refresh rediscovers sources. Never certify a failed or partial inventory as complete, expose private keys, or allow a stale lease to publish.
 
 ## Python (src-worker/)
 
@@ -48,13 +48,14 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 
 - Use `Atlas`/`atlas` for feature identifiers, components, internal modules, CSS classes, comments, and diagnostics. Frontend modules live in `src/lib/atlas/`.
 - Keep `/api/sky/` for current on-demand routes and retain historical table names, migrations, and ADR names. Standard HiPS names include `Allsky.png` and `moc_sky_fraction`.
-- Temporary work and source cache files live under `.tmp/`. The fixed-field CLI, observation routes, and weekly-comparison routes are retired; historical database rows and object keys are not deleted.
+- Temporary work and source cache files live under `.tmp/`. The fixed-field CLI, observation routes, and weekly-comparison routes are retired; obsolete historical database rows and object keys are cleanup targets, while committed on-demand generations must remain available.
 
 ## Catalog Contract
 
 - Camera URLs accept `fov` values from 0.01° through 360° and `projection=AIT|SIN`, capped to the projection maximum. Preserve legacy `labels=objects`/`labels=other` mappings.
-- Region/request and generation records govern snapshot visibility. The scoped map catalog requires a request, and metadata/tile routes expose only snapshots belonging to a committed on-demand generation. Historical preprocessed products remain stored but are not served through the app.
-- Store on-demand assets under version-rooted keys in private `atlas`. Upload all required assets before committing publication; never expose private object keys or credentials to the browser.
+- Region/request and generation records govern snapshot visibility. The scoped map catalog requires a request, and metadata/tile routes expose only snapshots belonging to a committed on-demand generation. Historical preprocessed products are not served through the app.
+- A catalog contains one generation's complete timeline: current by default, or a generation containing the explicitly requested snapshot, preferring current and then newest matching historical. Match the selected snapshot ID before any timestamp fallback. Never combine historical and current inventories into duplicate date dots. See [ADR 0051](adr/0051-generation-scoped-timelines.md).
+- Store on-demand assets under version-rooted keys in private `main`. Upload all required assets before committing publication; never expose private object keys or credentials to the browser. Copy and verify existing committed on-demand assets at unchanged keys before removing `atlas`; see [ADR 0052](adr/0052-private-main-bucket.md).
 - Keep cumulative latest-valid snapshots, per-pixel observation times, and transparent missing areas. Do not fabricate coverage or detections. Known-object labels are reference information, not SPHEREx detections.
 - Python publication uses a direct Postgres session, advisory locks, idle heartbeats, and lease fencing. Failure or cancellation must not publish partial or stale work.
 
@@ -74,7 +75,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 
 - `deploy.yml` deploys branch pushes and branch-only manual dispatch: `main` runs `just deploy` through Production; other branches run `just environment=preview deploy` through Preview using native Worker Previews under `tekong` and a reusable Neon database/storage branch. Cloudflare isolates Container applications and local DO namespaces automatically. Never add a production `script_name` to the Preview's `WORKER` binding. Production owns `tekong.dennise.me`; preview-only domain `dennise.dev` supplies `tekong-preview-<id>.dennise.dev`. See [ADR 0061](adr/0061-native-worker-previews.md).
 - The deploy recipe migrates before uploading and stops on migration failure. Production builds before migration and uploads prebuilt output; Preview deployment lets `cf previews deploy` build with native Preview intent after migration. A preview requires a valid `CF_PREVIEW_ID`. Upload only the five allowlisted app settings: production uses a private temporary file; Preview configuration uses encrypted secret metadata. Provisioning credentials can remain in local `.env`. Never publish Preview Build Output containing upload values as an artifact. Neon cleanup remains manual. See [ADR 0060](adr/0060-allowlist-deployment-secrets.md), [ADR 0061](adr/0061-native-worker-previews.md), and [Preview Setup](development.md#branch-previews).
-- No GitHub Actions image-generation workflow, fixed-field CLI, or automatic catch-up remains in this checkout. The hosted generation workflow was disabled on November 9, 2026; local removal has not been pushed. See [ADR 0037](adr/0037-remove-actions-image-pipeline.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+- No GitHub Actions image-generation workflow, fixed-field CLI, or automatic catch-up remains in this checkout. The hosted generation workflow was disabled on November 9, 2026, and its removal shipped with the November 10 release. See [ADR 0037](adr/0037-remove-actions-image-pipeline.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).
 - Use `just worker` or `just worker-once` to process queued on-demand requests. Preserve source/byte/time/attempt bounds, complete inventory, upload-before-publication, and lease fencing.
 - Compose startup and teardown skip Docker when `CI=true`. Local `start`, `worker`, `worker-once`, `migrate`, and `test` start Postgres and S3Mock; installation, builds, and lint/type checks do not require Compose.
 

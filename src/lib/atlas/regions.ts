@@ -4,6 +4,8 @@ import processing from "../../../src-worker/processing-version.json";
 import { SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
 
+export const PROCESSING_VERSION = processing.version;
+
 const Day = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
   Schema.makeFilter((value) => {
@@ -38,6 +40,7 @@ export const RegionParameters = Schema.Struct({
   ...RegionInput.fields,
   collection: Schema.Literal("spherex_qr3"),
   pixel_scale_arcsec: Schema.Literal(6.2),
+  processing_version: Schema.optionalKey(Schema.String),
 });
 export type RegionParameters = typeof RegionParameters.Type;
 
@@ -51,14 +54,16 @@ export function regionParameters(input: RegionInput): RegionParameters {
     freq: input.freq,
     collection: "spherex_qr3",
     pixel_scale_arcsec: 6.2,
+    processing_version: PROCESSING_VERSION,
   };
 }
 
 export function regionRequestKey(input: RegionInput) {
+  const { processing_version, ...parameters } = regionParameters(input);
   return JSON.stringify({
-    ...regionParameters(input),
+    ...parameters,
     collections: ["spherex_qr3", "spherex_qr3_deep"],
-    processing_version: processing.version,
+    processing_version,
   });
 }
 

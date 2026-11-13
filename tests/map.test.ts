@@ -2,7 +2,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 import type { MapCatalog, MapSearch } from "../src/lib/atlas/map";
 import { end, execute, run } from "./database";
-const { LABEL_KINDS, parseMapSearch, resourcePath, worldAt } = await import("../src/lib/atlas/map");
+const { LABEL_KINDS, parseMapSearch, resourcePath, timelineIndex, worldAt } = await import("../src/lib/atlas/map");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
@@ -163,6 +163,15 @@ test("snapshot URLs, latest defaults, and historical wavelength changes", async 
   expect(chooseSnapshot(catalog, "0.931um", undefined, last.cutoff_at)?.id).toBe(other.id);
   expect(chooseSnapshot(catalog, undefined, first.id)?.id).toBe(first.id);
   expect(chooseSnapshot(catalog, "0.910um", undefined, "2026-07-20T00:00:00Z")).toBeUndefined();
+});
+
+test("timeline selects an exact snapshot before matching the displayed cutoff", () => {
+  const first = { id, freq: "0.910um", cutoff_at: "2026-07-23T00:00:00Z", coverage: 0.5 };
+  const second = { ...first, id: id.replace(/1$/, "2") };
+  const dates = [first, second];
+  expect(timelineIndex(dates, second.id, first.cutoff_at)).toBe(1);
+  expect(timelineIndex(dates, "missing", "2026-07-23T00:00:00+00:00")).toBe(0);
+  expect(timelineIndex(dates, "missing")).toBe(0);
 });
 
 test("snapshot assets require publication and never expose storage keys", async () => {

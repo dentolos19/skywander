@@ -1,6 +1,6 @@
 import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
-import { Cause, DateTime, Effect, Exit } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
@@ -38,6 +38,7 @@ import {
   MapSnapshot,
   parseMapSearch,
   PROJECTION_FOV,
+  timelineIndex,
   WAVELENGTHS,
   worldAt,
 } from "#/lib/atlas/map";
@@ -899,16 +900,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const timeline = (requestId && catalogRequest === requestId ? catalog.snapshots : [])
     .filter((row) => row.freq === freq)
     .sort((a, b) => a.cutoff_at.localeCompare(b.cutoff_at));
-  const index = Math.max(
-    0,
-    timeline.findIndex(
-      (row) =>
-        row.id === (pendingSnapshot || snapshotId) ||
-        (!pendingSnapshot &&
-          snapshot &&
-          DateTime.toEpochMillis(DateTime.makeUnsafe(row.cutoff_at)) ===
-            DateTime.toEpochMillis(DateTime.makeUnsafe(snapshot.cutoff_at))),
-    ),
+  const index = timelineIndex(
+    timeline,
+    pendingSnapshot || snapshotId,
+    pendingSnapshot ? undefined : snapshot?.cutoff_at,
   );
   const currentDate = timeline[index]?.id;
   const dateIds = timeline.map((row) => row.id).join(",");
