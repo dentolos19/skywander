@@ -83,3 +83,10 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 ## Documentation and decisions
 
 Update docs and specs with behavior, contract, configuration, and workflow changes during the task. Follow [the ADR guide](adr/README.md) for significant architecture decisions. Keep validation notes dated and distinguish local results from production rollout.
+
+## Integrated Comparison and Exposure Contracts
+
+- Cumulative daily snapshots, general individual-exposure sequences, and candidate-centered cutouts are distinct products. Describe time, coverage, spectral differences and optional/unavailable evidence explicitly. None confirms a discovery or provides calibrated photometry.
+- Compare and candidate controls live in the current Sky Viewer; retain Sky names for general controls and Atlas names for SPHEREx processing. Shared links must preserve exact generation membership and never mix a refreshed snapshot with historical evidence.
+- Candidate/exposure private keys are validated against the owning committed generation and region/version namespace. Never return storage keys in public metadata. Optional sprites consume the existing bounded worker allowance and never run during public GETs.
+- Imported branch ADRs were renumbered 0064–0067 to preserve existing decision identities; general exposure playback is 0068. Preserve historical rationale and record new rollout separately.

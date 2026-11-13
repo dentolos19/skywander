@@ -160,7 +160,8 @@ def crop_fits(hdul, region, destination):
     wave, bandwidth = spectral_wcs(image.header, hdul).pixel_to_world(xx, yy)
     wave, bandwidth = wave.to_value(u.um), bandwidth.to_value(u.um)
     usable = inside & np.isfinite(wave) & np.isfinite(bandwidth) & (bandwidth > 0)
-    if not any(
+    # Detection frames use every calibrated wavelength, so the cutout is kept without the narrow band.
+    if not (region.get("detection") and usable.any()) and not any(
         (usable & (wave >= group["min_um"]) & (wave <= group["max_um"])).any()
         for group in region["wavelengths"]
     ):

@@ -5,16 +5,16 @@ import type { RegionInput } from "./regions";
 export const MIN_REGION_DEG = 0.05;
 export const MAX_REGION_DEG = 1;
 
-/** Measured local range (ADR 0050): low = N x 6 s, high = N x 12 s + 60 s, in whole minutes. */
+/** Local timing estimate: low = N x 6 s, high = N x 12 s + 60 s, in whole minutes. */
 export function estimateMinutes(photos: number) {
   return { low: Math.max(1, Math.ceil((photos * 6) / 60)), high: Math.ceil((photos * 12 + 60) / 60) };
 }
 
 export function estimateText(photos: number) {
-  if (photos === 0) return "No public SPHEREx photos here for these dates.";
+  if (photos === 0) return "No matching QR3 detector 1 records were found for these dates.";
   const { low, high } = estimateMinutes(photos);
-  const noun = photos === 1 ? "photo matches" : "photos match";
-  return `${photos} ${noun}. This usually takes ${low}–${high} minutes.`;
+  const noun = photos === 1 ? "record" : "records";
+  return `About ${photos} QR3 detector 1 ${noun} match; usable images may differ. Estimated time: ${low}–${high} minutes.`;
 }
 
 const mjd = (day: string, offsetDays = 0) =>
@@ -49,7 +49,7 @@ export function regionFromView(center: readonly [number, number], fovDeg: number
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 
 const NUMBER = String.raw`[+-]?\d+(?:\.\d+)?`;
-const SEPARATED = String.raw`([+-]?\d+)[h:\s]\s*(\d+)[m:\s]\s*(\d+(?:\.\d+)?)s?`;
+const SEPARATED = String.raw`(\+?\d+)[h:\s]\s*(\d+)[m:\s]\s*(\d+(?:\.\d+)?)s?`;
 const SEPARATED_DEC = String.raw`([+-]?)(\d+)[d°:\s]\s*(\d+)['m:\s]\s*(\d+(?:\.\d+)?)(?:"|s|'')?`;
 
 /**

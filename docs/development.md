@@ -131,18 +131,18 @@ Validated on local Windows 11 with `bun run dev`, local Postgres from the timing
 
 Seven requests ran one at a time on local Windows 11 against real IRSA discovery and NASA S3 data, with local Postgres and S3Mock and a cold source cache. `cf dev` does not run containers on Windows, so the production worker image built from `src-worker/Dockerfile` ran `worker.py --once` against request rows inserted the way `createRegion` inserts them. The Durable Object wake and the five-slot pool were not exercised. All seven requests became ready on their first attempt.
 
-| Field, width, UTC dates, 0.910 µm | Photos (TAP = worker) | Total seconds | Input MB |
-| --- | --- | --- | --- |
-| R Dra (248.167, +66.755), 0.1°, Aug 21 | 20 | 114 | 132 |
-| R Dra, 0.3°, Aug 21 | 20 | 170 | 159 |
-| R Dra, 1.0°, Aug 21 | 23 | 210 | 343 |
-| R Dra, 0.3°, Aug 27 – Sep 2 | 69 | 574 | 598 |
-| Barnard's Star (269.452, +4.693), 0.3°, Aug 23–29 | 19 | 176 | 150 |
-| R Dra, 1.0°, Aug 27 – Sep 2 | 78 | 877 | 1,477 |
-| Amphitrite field (237.58, −27.57), 1.0°, Aug 5–11 | 20 | 162 | 284 |
+| Field, width, UTC dates, 0.910 µm                 | Photos (TAP = worker) | Total seconds | Input MB |
+| ------------------------------------------------- | --------------------- | ------------- | -------- |
+| R Dra (248.167, +66.755), 0.1°, Aug 21            | 20                    | 114           | 132      |
+| R Dra, 0.3°, Aug 21                               | 20                    | 170           | 159      |
+| R Dra, 1.0°, Aug 21                               | 23                    | 210           | 343      |
+| R Dra, 0.3°, Aug 27 – Sep 2                       | 69                    | 574           | 598      |
+| Barnard's Star (269.452, +4.693), 0.3°, Aug 23–29 | 19                    | 176           | 150      |
+| R Dra, 1.0°, Aug 27 – Sep 2                       | 78                    | 877           | 1,477    |
+| Amphitrite field (237.58, −27.57), 1.0°, Aug 5–11 | 20                    | 162           | 284      |
 
 - An IRSA TAP count of detector-1 footprints intersecting the region's enclosing circle matched the worker's discovered count in every run.
-- Processing took 5.7–11.2 s per discovered photo in total. A rejected photo took about 3.7 s. An accepted photo took about 8 s at 0.1°, 13 s at 0.3°, and 16–17 s at 1.0°. Discovery added about 1.6 s per photo, and publishing was under 2% of the total. Every run fell inside the [ADR 0050](adr/0050-pre-submit-photo-count-and-time-range.md) range. The largest run used 1.48 GB of input, 0.36 GB of output, and 877 of 1,800 seconds.
+- Processing took 5.7–11.2 s per discovered photo in total. A rejected photo took about 3.7 s. An accepted photo took about 8 s at 0.1°, 13 s at 0.3°, and 16–17 s at 1.0°. Discovery added about 1.6 s per photo, and publishing was under 2% of the total. Every run fell inside the [ADR 0064](adr/0064-pre-submit-photo-count-and-time-range.md) range. The largest run used 1.48 GB of input, 0.36 GB of output, and 877 of 1,800 seconds.
 - The Amphitrite request (`21493e4d-ad85-4dd8-9231-17959629f02b`) published August 5 and August 7 snapshots with 5.0% and 13.8% coverage. The August 7 snapshot shows a 24.5 MJy/sr peak, against a median of 0.357, within 3 pixels of JPL's predicted position. Its `OBSERVED_AT` is the August 7 16:11:25 UTC exposure. The August 5 snapshot does not cover the predicted position.
 - These are home-network timings with one sample per configuration. They do not establish production timing.
 
@@ -185,13 +185,13 @@ Every repository branch push can deploy. `main` continues to use GitHub's Produc
 
 Before the first preview, configure the GitHub Preview environment or repository with these settings:
 
-| Setting | Purpose |
-| --- | --- |
-| Secret `NEON_API_KEY` | Neon API access to create branches and retrieve branch-scoped storage credentials. |
-| Variable `NEON_PROJECT_ID` | Existing Tekong Neon project. |
-| Variable `NEON_PARENT_BRANCH_ID` | Explicit branch ID to fork, normally the production branch. |
-| Variable `NEON_DATABASE_NAME` | Existing database to migrate and use on each child branch. |
-| Variable `NEON_ROLE_NAME` | Existing Postgres role for that database. |
+| Setting                                                 | Purpose                                                                                       |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Secret `NEON_API_KEY`                                   | Neon API access to create branches and retrieve branch-scoped storage credentials.            |
+| Variable `NEON_PROJECT_ID`                              | Existing Tekong Neon project.                                                                 |
+| Variable `NEON_PARENT_BRANCH_ID`                        | Explicit branch ID to fork, normally the production branch.                                   |
+| Variable `NEON_DATABASE_NAME`                           | Existing database to migrate and use on each child branch.                                    |
+| Variable `NEON_ROLE_NAME`                               | Existing Postgres role for that database.                                                     |
 | Secrets `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Existing repository credentials, available to Preview; allow Worker and Container deployment. |
 
 Keep the five production app secrets scoped to Production. Preview pulls its own values from Neon. The bucket remains named `main` on the child branch; its branch-specific S3 endpoint and credentials address that branch's private bucket view. Both the viewer and Python Container receive those values. Ensure Preview's deployment policy allows the intended branches. On November 13, 2026, the GitHub Preview environment was configured with `NEON_API_KEY` and all four Neon variables. They target project `cold-cloud-98100371`, parent branch `br-dawn-smoke-azdsk9ux` (`production`), database `main`, and role `app`. The user-supplied API key and the same variables are stored in ignored local `.env` with owner-only permissions, preserving the existing local database and S3 settings. Production and native `feature/region-explorer` Preview deployment completed successfully on November 13, 2026; see the [rollout record](deployment.md#native-preview-rollout-november-13-2026).
@@ -269,3 +269,86 @@ New requests write to private `main/regions/<region-id>/<version>/`. The region 
 Production was deployed and its 17 objects migrated on November 13, 2026 in Asia/Singapore, preserving the existing request, generation, source assessments, snapshot, and public asset URLs. Old copies were removed after the new paths served the imagery. Preview and local data were left unchanged. See the [production migration record](deployment.md#production-region-storage-migration--november-13-2026).
 
 The November 13 local review tightened missing-region handling and migration ownership checks. Focused reader tests, migration copy/ownership regressions, and snapshot integration against the already-running local Postgres/S3Mock passed. The integration used temporary tables and removed its random-version objects. No production data migration or deployment was repeated during review.
+
+## Integrated Exploration — November 13, 2026
+
+The `feature/region-explorer` and `zuhair` features are integrated with the current Sky Viewer naming, region focus controls, and region-scoped storage. This section describes local implementation, not a production rollout.
+
+Open a cached region in SPHEREx Analysis. View Tools compares two cumulative dates with blink, fade, or red/cyan layers and offers contrast/stretch controls. The date timeline also supports playback. Exposures opens a general sequence of individual observations without requiring a detected candidate. Playbacks start paused; missing coverage and different wavelengths remain explicit. A stale generation may lack exposure evidence; Load Region under version 7 prepares a compatible request.
+
+Analysis adds Coordinates or Name, including sexagesimal coordinates, and Use Current View. Counts and time ranges are estimates of detector-1 archive metadata, not guarantees of usable image coverage or production completion times. Estimates run only while the panel is open.
+
+Apply local migrations using `just migrate` with `.env` pointing to local Postgres/S3Mock. Imported migrations add candidate runs and generation ownership; the active on-demand tables and region asset layout remain intact. Deployment must drain older workers before admitting version-7 work. This task does not publish to production.
+
+## Candidate Investigation
+
+In SPHEREx Analysis, load a region or select a cached region, then open Candidates beside Regions. The panel distinguishes an unsearched historical generation from a skipped, failed, incomplete, or completed search. Frame counts distinguish inventoried exposures from usable exposures searched. An incomplete run states whether its exposure or linking limit was reached.
+
+Selecting a candidate flies to its sky position and opens details with scores, fixed-rule outcomes, warnings, known-object checks, and observation evidence. The fitted path and individual detections appear on the map; Layers → Candidates toggles them. Show Insufficient Evidence includes lower-evidence entries. Candidates never represent confirmed discoveries. A candidate with an unfinished known-object check is labeled Unverified Candidate, including when another candidate's check completed.
+
+Escape dismisses details from the map, the details, or the Candidates trigger after keyboard selection. The close control stays visible while the details scroll, and details remain anchored when the viewport changes size. The `candidate` URL parameter restores selection with the request and snapshot.
+
+Candidate migrations must be applied locally before processing version-6 requests. `worker.run_detection` uses a disposable subprocess after imagery assets are ready, with at most 600 seconds including startup and a 120-second publication reserve. It derives full-band frames from the verified local source cache and uploads only bounded candidate cutout PNGs after required imagery assets. A cache miss can add input reads within the shared budget. See [ADR 0057](adr/0057-isolated-candidate-work.md) and the [worker guide](../src-worker/README.md#candidate-detection).
+
+### Inspecting and Blinking Exposures
+
+Select a candidate, then choose Inspect Exposure Cutouts. The investigation keeps the title and close control visible and provides a UTC exposure selector, Previous/Next, and Start/Pause Blink. Blink is paused initially; manual selection stops it. The whole image sequence loads before blinking, so changing frames does not trigger a network request. On short screens, controls and imagery share the scrollable body while the close control stays visible.
+
+A solid circle marks a measured detection; a dashed circle marks the fitted position for an exposure without a detection. Checkerboard pixels are missing or quality-masked, and the panel states whether the candidate position is covered. Exposure central-wavelength ranges refer to the usable requested-region overlap and vary across pixels. Every image uses the same orientation, registration, pixel scale, and brightness stretch; changes in brightness alone do not establish motion.
+
+Sequences show at most 12 exposures, with explicit sampling counts. Historical generations without cutouts show an unavailable explanation; open Analysis and Refresh to generate new evidence. Failed image reads offer Retry Images. These are optional private evidence products from detector 2.2.1, and no schema migration or production rollout has occurred. See [ADR 0058](adr/0058-candidate-exposure-cutouts.md).
+
+### Exposure Investigation Local Record November 13, 2026
+
+The November 12, 23:56:53 Singapore local refresh of request `900b3d45-97e4-48c0-ad3e-e9d65beb234f` committed generation `f83755dc-59fa-46eb-8b89-a2b708b28404` with detector 2.2.0, 16 exposures, and three candidate strips totaling 14,016 uploaded bytes. Required imagery was reused. The sequences contained eight, five, and nine exposures, including partial coverage and nondetections. The generation-owned PNG API served all three strips and rejected an unrelated generation. This run preceded the final checkpoint, duplicate-key, and sampling guards; focused local regressions cover those guards.
+
+The built-in browser displayed the actual strips, changing UTC dates, central wavelengths, and coverage labels; Start/Pause Blink advanced and stopped the sequence, and manual selection paused playback. The controls remained accessible at 568×320 and 390×844. Synthetic image cases covered fixed-star alignment, moving markers, transparent holes, shared brightness scaling, and preserving nondetections in longer sampled sequences. These results establish local display behavior, not physical-device behavior or scientific completeness. No production deployment occurred.
+
+### Multi-Region Local Walkthrough November 13, 2026
+
+The restored `zuhair` working tree ran on the local Cloudflare development runtime with Compose Postgres and S3Mock. The existing core field at RA 266.755815°, Dec 65.519527°, width 0.05°, July 20–21, 2026, 0.910 µm retained two imagery dates and three candidates. The built-in browser exercised all three categories, cutout dates, blink advancement and pause, manual selection, and uncovered-position labels.
+
+A new eastern request `7857c224-7fb7-4038-8cc3-fa5fb5797b73` at RA 267.854438°, Dec 65.57842°, width 0.15°, July 20–21, 2026, 0.931 µm published two imagery dates and nine candidates from 16 exposures under generation `2803c1d9-f37b-49bf-add2-dca8099e4d30`. Four candidates were eligible for review, three artifact suspects, and two insufficient evidence. All nine PNG strips loaded with dimensions matching their public metadata; a cross-request asset read returned 404. Five of seven planned JPL lookups answered, and the browser preserved unverified labels for unfinished checks. A sampled sequence displayed 12 of 16 exposures explicitly.
+
+A new northern request `9f3cf5b4-1191-4cc6-b39e-1b84bbce029b` at RA 262.182166°, Dec 68.990856°, width 0.15°, July 20–23, 2026, 0.910 µm published two imagery dates after processing 39 exposures under generation `79a5dec5-5b71-428a-b620-654f4fc16b02`. Its candidate run failed with `ZeroDivisionError: Weights sum to zero, can't be normalized` in `fit_track`, called by `link_tracks` after refinement. A focused local reproducer demonstrated that `_refine` can return an empty member list after its final iteration, which causes the same error in the fitter. This failure was unresolved during the walkthrough; the 2.2.1 rerun below resolves it. An empty candidate list from a failed run must not be interpreted as a successful search with no movers. The browser showed Search Failed while imagery remained usable.
+
+Screenshots, request/candidate JSON, the focused reproducer, and an HTML gallery are in `.tmp/region-walkthrough/`. Aladin logged an external telemetry fetch error while images and controls remained usable. These local results do not establish scientific completeness, and no production deployment occurred.
+
+### Northern Field Detector Fix and Rerun November 13, 2026
+
+Detector 2.2.1 rejects a refined group with fewer than three detections after the final iteration, before returning it to the weighted fitter. Focused regression cases reproduced the previous empty and two-member returns; the candidate suite passed after the fix. Linking thresholds, scientific imagery version 6, and the 600-second detector budget are unchanged.
+
+The same northern request `9f3cf5b4-1191-4cc6-b39e-1b84bbce029b` was refreshed locally. The cold Cloudflare development container reached the detector time limit. A cached container retry was interrupted by a concurrent Cloudflare configuration edit restarting the development server. The final rerun used the repository's native Python worker on macOS with the verified source cache, normal durable queue claims, leases, budgets, and generation publication; the browser used the local Cloudflare dev app. This establishes local recovery, not completion within the cold container time budget.
+
+At November 13, 12:31:59 Singapore time, generation `0752f9df-9711-4696-805b-c90cca047623` committed run `01ee3ccb-50fd-46d6-8fe3-fb9e378dc94b`, complete under detector 2.2.1: 39 of 39 usable exposures searched, zero rejected, 18 candidates. Four were eligible for review, eleven artifact suspects, and three insufficient evidence. All 18 had exposure cutout sequences, totaling 390,318 uploaded bytes; the two imagery snapshots were reused. Five of eleven planned JPL lookups completed, so unchecked candidates retain unverified labels. None is a confirmed moving object.
+
+The new request/candidate JSON, native worker log, cold timeout record, screenshots, and HTML report are in `.tmp/northern-rerun/`. No production deployment occurred. Cold-container completion and scientific completeness remain unestablished.
+
+### Candidate Detection on Real Regions November 12, 2026
+
+The local Cloudflare development app processed live IRSA/NASA QR3 sources with the Linux Python 3.13.18 container, Compose Postgres, and S3Mock. This was the `zuhair` working tree based on `75b3ba3`, with the isolated detection fixes and algorithm 2.1.0. It did not use production services or deploy code. The candidate migrations applied successfully to the existing local migration history before the run.
+
+The request at RA 266.755815°, Dec 65.519527°, width 0.05°, July 20–21, 2026, and 0.910 µm reached Ready on November 12 at 23:00:35 in Asia/Singapore. It processed 16 frozen exposure revisions and committed two imagery snapshots. Coverage was 90.13% through July 20 and 98.57% through July 21; uploaded imagery totaled 12,410,968 bytes. Total input, including detection cache misses, was 368,351,134 bytes. No detection frames or additional detection-only source objects were uploaded.
+
+- Request: `900b3d45-97e4-48c0-ad3e-e9d65beb234f`.
+- Generation: `4eb3bbbf-3cb4-4b9e-b4fd-65f07477ea60`.
+- Detection run: `c49feab4-9987-4f50-ab72-c3ecc823d71d`; complete, with all 16 exposures usable and searched.
+- The result contained three candidates: one eligible for review, one artifact suspect, and one with insufficient evidence. The eligible candidate had four detections, motion significance 4.54σ, and speed 0.32″/hour. All four of its planned JPL lookups answered without a match. The other candidates retain their own unfinished-check labels; the run summary describes lookups of eligible candidates only.
+
+The built-in browser displayed the published imagery and generation-scoped candidate list. Keyboard selection returned focus to the Candidates trigger, and Escape dismissed details and removed the candidate URL parameter. The close control, last observation rows, and scrolling remained usable at a 390×844 viewport and after restoring the desktop viewport. Reopening the candidate's shared URL restored its details. The final layout gives details priority over overlapping toolbar controls. Aladin emitted an external telemetry fetch error while its imagery and controls remained usable; no application error overlay appeared.
+
+Focused local regressions also covered the 9.08σ slow mover, bounded seed allocation and empty clustering, total JPL retry/blocked-read timeouts, a hard-killed detector with publication time remaining, shared input/lease accounting, and candidate storage failure recovery. Both the candidate and existing worker integration checks passed against local Postgres. These synthetic and integration cases complement the real request; they do not establish scientific completeness.
+
+This run confirms ingestion, generation publication, live JPL responses, and the candidate investigation flow in the local Linux container. It does not confirm that any candidate is a real moving object, recover a cataloged asteroid, measure a real-frame injection completeness curve, or establish sensitivity in other regions. Thresholds remain preliminary. Production rollout, physical-device behavior, and native Windows process-tree cleanup after a parent crash remain unverified.
+
+### Integrated Feature UI
+
+View Tools provides date comparison, individual exposures and optional display adjustments. Loading imagery uses stable skeleton placeholders; candidate panels explain missing, incomplete and failed search states before detailed evidence. Candidate markers stay hidden initially unless a shared link selects a candidate; selecting a result enables them. General exposure playback remains usable without selecting a candidate. Playback controls honor reduced motion and stop when another investigation opens.
+
+## Integration Review — November 13, 2026
+
+Environment: local macOS, local Postgres on port 5433, S3Mock on port 9090, and the development Sky Viewer at `localhost:3000`. The integrated viewer passed 130 TypeScript tests in the full suite with the database-backed generation test enabled, static type/lint checks, and the frontend/Container production build. All 112 Python tests passed with local integration mode against Postgres/S3Mock, including the data-preserving storage migration. A live archive estimate also returned HTTP 200 with 16 metadata matches. Logs and the interface capture are in ignored `.tmp/` artifacts. These checks establish local behavior; they do not establish production rollout or real celestial discoveries.
+
+The built-in browser exercised coordinate conversion, cached snapshots, A/B comparison, legacy exposure-unavailable guidance, general exposure playback, candidate list/details, Escape dismissal, phone layout at 390×844, and reduced-motion manual stepping. A guarded two-frame synthetic sprite exercised the available metadata/image path; its temporary summary fields and private objects were removed afterward, preserving the existing runs and candidates. Scientific completeness for the five challenge targets remains open. Physical-device behavior and operating costs were not measured. Optional Aladin startup logging was disabled after its remote telemetry request failed; astronomy data access remains separate.
+
+A final source review identified that legacy candidate cutout references also need migration when version-root storage is moved to region paths. The migration now handles or rejects such evidence before deleting original objects; never assume a successful snapshot-only move establishes candidate cutout readiness.

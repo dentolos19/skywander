@@ -1,6 +1,7 @@
 """Focused on-demand region identity and publication checks."""
 
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -52,10 +53,14 @@ class WorkerTest(unittest.TestCase):
         child.__enter__.return_value = child
         child.wait.side_effect = [subprocess.TimeoutExpired("worker", 15), 0]
         child.poll.return_value = None
-        with patch("worker.subprocess.Popen", return_value=child):
+        with (
+            patch("worker.subprocess.Popen", return_value=child),
+            patch("worker.os.killpg", create=True) as kill_group,
+        ):
             run_one(connection, (str(uuid4()), str(uuid4())))
-        child.terminate.assert_called_once()
-        self.assertEqual(child.wait.call_args_list, [call(timeout=15), call(timeout=5)])
+        if os.name == "posix":
+            kill_group.assert_called_once_with(child.pid, signal.SIGKILL)
+            self.assertEqual(child.wait.call_args_list, [call(timeout=15), call()])
         self.assertEqual(connection.execute.call_count, 1)
 
     def test_work_limit_explains_which_boundary_was_reached(self):

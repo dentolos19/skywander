@@ -8,7 +8,6 @@ The user wants visitors to select bounded sky regions, request SPHEREx observati
 
 The local implementation expands SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength. Immutable daily manifests display their layers together; source observation times and invalid pixels remain explicit. Resumable discovery and independent moving/atlas workloads reduce restart coupling. Broader usable coverage still depends on actual accepted SPHEREx measurements. Cell overlaps use deterministic layer precedence, not an instantaneous or globally timestamp-arbitrated exposure. Production publication and operating costs remain separate rollout work. See the [processing specification](specs.md#resumable-atlas-processing).
 
-
 ## Official Challenge
 
 Tekong is pursuing the NASA Space Apps challenge [Planet X and SPHEREx](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/).
@@ -57,7 +56,7 @@ Catalog tables share the `atlas_` prefix. Region, request, generation, source, a
 
 The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state. The first production on-demand request reached Ready on November 11, 2026 at 00:06:48 Singapore time after processing 16 observations and publishing one snapshot with 24.56% valid-pixel coverage. Browser display remains unverified; see the [deployment record](deployment.md).
 
-Automatic motion detection and candidate ranking remain outside scope. Known-object identification is catalog reference information, and comparisons do not confirm discoveries. Object markers are temporary and are not restored by shared URLs.
+Automated candidates are an analysis aid, described below. Known-object identification is catalog reference information, and neither comparisons nor candidates confirm discoveries. Object markers are temporary and are not restored by shared URLs.
 
 ## Data Approach and Evidence
 
@@ -76,6 +75,10 @@ A successful solution should:
 - Preserve exact on-demand request and snapshot revisions, camera, mode, and label visibility in shared URLs.
 - Explain that visual changes do not establish motion or confirm discoveries.
 - Keep the last good public catalog available when an on-demand processing job fails.
+
+## Automated Candidates and Sensitivity
+
+Each requested region is searched for automated candidates (see [ADR 0054](adr/0054-request-scoped-candidate-detection.md)). They are possible moving sources for investigation, never discoveries. Inspect Exposure Cutouts connects candidates to dated, sky-aligned observations with manual blink playback, wavelength labels, and transparent missing pixels ([ADR 0058](adr/0058-candidate-exposure-cutouts.md)). The detector needs three or more exposures at SNR 5 or more within one request of at most 31 days, so it can only find objects bright enough and moving enough to be seen that way; a distant, slow planet is outside that reach. No injection completeness curve has been measured on real frames, and neither the synthetic tests nor the [real-region runs](development.md#candidate-detection-on-real-regions-november-12-2026) support a claim about undiscovered planets.
 
 ## Open Questions
 

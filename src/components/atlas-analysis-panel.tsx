@@ -1,10 +1,11 @@
 import { cn } from "cn";
-import { ArrowRightIcon, CalendarDaysIcon, CrosshairIcon, ImagesIcon } from "lucide-react";
+import { ArrowRightIcon, CalendarDaysIcon, CrosshairIcon, ImagesIcon, ScanIcon, SearchIcon } from "lucide-react";
 import { type FormEventHandler, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "#/components/ui/field";
 import { ScrollArea } from "#/components/ui/scroll-area";
+import { estimateMinutes } from "#/lib/atlas/region-guide";
 import type { RegionInput, RegionRequest } from "#/lib/atlas/regions";
 
 const fieldClass =
@@ -15,21 +16,31 @@ export function AtlasAnalysisPanel({
   busy,
   cancelError,
   canceling,
+  estimate,
   fields,
+  finding,
+  findMessage,
   job,
   message,
   onCancel,
+  onFind,
+  onFindChange,
   onRefresh,
   onRetry,
   onSelectMap,
   onSubmit,
+  onUseView,
   stage,
   statusError,
+  viewMessage,
 }: {
   active: boolean;
   busy: boolean;
   cancelError?: string;
   canceling?: string;
+  estimate: string;
+  finding: boolean;
+  findMessage: string;
   fields: {
     ra: string;
     dec: string;
@@ -48,14 +59,19 @@ export function AtlasAnalysisPanel({
   job: RegionRequest | null;
   message: string;
   onCancel: () => void;
+  onFind: (text: string) => void;
+  onFindChange: () => void;
   onRefresh: () => void;
   onRetry: () => void;
   onSelectMap: () => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
+  onUseView: () => void;
   stage: string;
   statusError: string;
+  viewMessage: string;
 }) {
   const [action, setAction] = useState<"form" | "job">("form");
+  const [findText, setFindText] = useState("");
   const discovered = Math.max(0, job?.counts.discovered ?? 0);
   const processed = Math.max(0, Math.min(discovered, job?.counts.processed ?? 0));
   const snapshots = job?.snapshots.length ?? 0;
@@ -67,6 +83,12 @@ export function AtlasAnalysisPanel({
       job.state === "limited" ||
       (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000) ||
       stalled);
+  const slow =
+    active &&
+    job?.state !== "queued" &&
+    !stalled &&
+    discovered > 0 &&
+    Date.now() - Date.parse(job?.created_at ?? "") > estimateMinutes(discovered).high * 60_000;
 
   return (
     <form
@@ -116,6 +138,12 @@ export function AtlasAnalysisPanel({
                     </div>
                   )}
                 </div>
+              )}
+              {slow && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  This request was created longer ago than the estimated processing time. Recent updates have been
+                  received.
+                </p>
               )}
               {snapshots > 0 && (
                 <p className="text-xs text-muted-foreground">
@@ -223,11 +251,55 @@ export function AtlasAnalysisPanel({
               <FieldLegend variant="label" className="mb-2">
                 Sky Region
               </FieldLegend>
-              <Button type="button" variant="outline" className="h-10 w-full" onClick={onSelectMap}>
-                <CrosshairIcon data-icon="inline-start" /> Select Center On Map
-              </Button>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Click or tap the sky, or focus the map and press Enter. Escape cancels.
+              <Field className="min-w-0 gap-1.5">
+                <FieldLabel htmlFor="analysis-find" className="text-xs">
+                  Coordinates Or Name
+                </FieldLabel>
+                <div className="flex gap-2">
+                  <input
+                    id="analysis-find"
+                    className={fieldClass}
+                    type="text"
+                    placeholder="08h55m10.8s -07d14m42s, or R Draconis"
+                    value={findText}
+                    onChange={(event) => {
+                      onFindChange();
+                      setFindText(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      if (findText.trim() && !finding) onFind(findText);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 shrink-0"
+                    aria-label="Find Coordinates Or Name"
+                    disabled={finding || !findText.trim()}
+                    onClick={() => onFind(findText)}
+                  >
+                    <SearchIcon />
+                  </Button>
+                </div>
+                {findMessage && (
+                  <p role="status" className="text-xs leading-5 text-muted-foreground">
+                    {findMessage}
+                  </p>
+                )}
+              </Field>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" variant="outline" className="h-10 w-full" onClick={onUseView}>
+                  <ScanIcon data-icon="inline-start" /> Use Current View
+                </Button>
+                <Button type="button" variant="outline" className="h-10 w-full" onClick={onSelectMap}>
+                  <CrosshairIcon data-icon="inline-start" /> Pick On Map
+                </Button>
+              </div>
+              <p role={viewMessage ? "status" : undefined} className="text-xs leading-5 text-muted-foreground">
+                {viewMessage ||
+                  "Use the current view up to 1° wide, or select a center on the sky. Escape cancels map selection."}
               </p>
               <FieldGroup className="grid grid-cols-2 gap-3">
                 <Field className="min-w-0 gap-1.5">
@@ -345,6 +417,11 @@ export function AtlasAnalysisPanel({
         {message && (!job || action === "form") && (
           <p role="alert" className="max-h-20 overflow-y-auto text-xs leading-5 break-words">
             {message}
+          </p>
+        )}
+        {estimate && (
+          <p role="status" aria-live="polite" className="text-xs leading-5 text-muted-foreground">
+            {estimate}
           </p>
         )}
         <Button type="submit" className="h-10 w-full" disabled={busy} aria-busy={busy && action === "form"}>

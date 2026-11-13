@@ -223,7 +223,9 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         **environment,
                         "BRANCH_NAME": branch,
                         "GITHUB_SHA": sha,
-                        "PREVIEW_TEST_BRANCHES": json.dumps([branches[:1], branches[1:]]),
+                        "PREVIEW_TEST_BRANCHES": json.dumps(
+                            [branches[:1], branches[1:]]
+                        ),
                     },
                     capture_output=True,
                     text=True,

@@ -1,4 +1,4 @@
-/** Browser-side comparison and display settings for loaded SPHEREx snapshots (ADR 0051). */
+/** Browser-side comparison and display settings for loaded SPHEREx snapshots (ADR 0065). */
 
 export const STRETCHES = ["linear", "sqrt", "asinh", "log"] as const;
 export type Stretch = (typeof STRETCHES)[number];

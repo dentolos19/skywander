@@ -1,4 +1,4 @@
-# 0051: Compare Dates and Adjust the Display in the Browser with Aladin Layers
+# 0065: Compare Dates and Adjust the Display in the Browser with Aladin Layers
 
 Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
 Date: 2026-11-10

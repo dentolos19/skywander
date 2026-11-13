@@ -61,6 +61,7 @@ function render(state: RegionRequest["state"], age: number, photos = 0, createdA
       onRefresh: noop,
       onRetry: noop,
       onFind: noop,
+      onFindChange: noop,
       onSelectMap: noop,
       onSubmit: noop,
       onUseView: noop,
@@ -86,10 +87,10 @@ test("queued and terminal recovery retain their existing conditions", () => {
 
 test("slow requests with recent heartbeats keep guidance while stalled requests offer recovery", () => {
   const running = render("processing", 0, 20, 360_000);
-  expect(running).toContain("This is taking longer than usual. It is still working.");
+  expect(running).toContain("This request was created longer ago than the estimated processing time.");
   expect(running).not.toContain(">Retry</button>");
   const stalled = render("processing", 121_000, 20, 360_000);
   expect(stalled).toContain("No recent updates. Retry to resume processing.");
   expect(stalled).toContain(">Retry</button>");
-  expect(stalled).not.toContain("It is still working.");
+  expect(stalled).not.toContain("Recent updates have been received.");
 });

@@ -38,8 +38,10 @@ describe("region guidance", () => {
     }
     expect(estimateMinutes(20)).toEqual({ low: 2, high: 5 });
     expect(estimateMinutes(1)).toEqual({ low: 1, high: 2 });
-    expect(estimateText(0)).toBe("No public SPHEREx photos here for these dates.");
-    expect(estimateText(20)).toBe("20 photos match. This usually takes 2–5 minutes.");
+    expect(estimateText(0)).toBe("No matching QR3 detector 1 records were found for these dates.");
+    expect(estimateText(20)).toBe(
+      "About 20 QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
+    );
   });
 
   test("builds the IRSA count query over whole UTC days and the enclosing circle", () => {
@@ -71,5 +73,7 @@ describe("region guidance", () => {
     expect(Option.isNone(parseCoordinates("400 10"))).toBe(true);
     expect(Option.isNone(parseCoordinates("10 95"))).toBe(true);
     expect(Option.isNone(parseCoordinates("08h75m10s -07d14m42s"))).toBe(true);
+    expect(Option.isNone(parseCoordinates("-00h30m00s +07d14m42s"))).toBe(true);
+    expect(Option.isNone(parseCoordinates("-01h30m00s +07d14m42s"))).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-# 0050: Show a Photo Count and Measured Time Range Before Loading a Region
+# 0064: Show a Photo Count and Measured Time Range Before Loading a Region
 
 Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
 

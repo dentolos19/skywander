@@ -6,6 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SkyViewer } from "../src/components/sky-viewer";
 import { maxFov, parseMapSearch } from "../src/lib/sky/map";
 
+test("candidate links restore only valid candidate identities", () => {
+  expect(parseMapSearch({ candidate: "a123456789abcdef" }).candidate).toBe("a123456789abcdef");
+  expect(parseMapSearch({ candidate: "" }).candidate).toBeUndefined();
+  expect(() => parseMapSearch({ candidate: "../candidate" })).toThrow();
+});
+
 test("region zoom limits retain close-up framing in either projection and release to the full sky", () => {
   for (const projection of ["AIT", "SIN"] as const) {
     expect(maxFov(projection, 0.05)).toBeCloseTo(0.15);

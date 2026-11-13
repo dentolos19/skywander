@@ -96,6 +96,7 @@ def prepare_source(path, atlas):
             raise Rejected(f"Invalid source calibration: {error}") from error
     return {
         "data": data,
+        "flags": flags,
         "variance": variance,
         "waves": waves,
         "widths": widths,
@@ -111,7 +112,7 @@ def prepare_source(path, atlas):
     }
 
 
-def fragment(source, wavelength):
+def fragment(source, wavelength, quality_limit=QUALITY_LIMIT):
     selected = (
         source["inside"]
         & source["spectral"]
@@ -121,7 +122,7 @@ def fragment(source, wavelength):
     if not selected.any():
         raise Rejected("No pixels in this wavelength group inside the atlas")
     bad_fraction = float(source["bad"][selected].mean())
-    if bad_fraction * 100 > QUALITY_LIMIT:
+    if bad_fraction * 100 > quality_limit:
         raise Rejected(f"Unusable wavelength-selected pixels: {bad_fraction:.1%}")
     valid = selected & ~source["bad"]
 

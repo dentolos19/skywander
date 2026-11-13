@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-investigation";
+import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
+import { AtlasCandidates } from "#/components/atlas-candidates";
+import { AtlasDisplay } from "#/components/atlas-display";
+import { AtlasExposures } from "#/components/atlas-exposures";
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { AtlasTimeline } from "#/components/atlas-timeline";
@@ -29,6 +34,23 @@ import { ButtonGroup } from "#/components/ui/button-group";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
+import {
+  type Candidate,
+  CANDIDATE_NOTICE,
+  CANDIDATE_STATUSES,
+  type CandidateStatus,
+  RegionCandidates,
+  STATUS_COLORS,
+} from "#/lib/atlas/candidates";
+import {
+  BLINK_MS,
+  COMPARE_COLORMAPS,
+  DEFAULT_COMPARE,
+  DEFAULT_DISPLAY,
+  displayCuts,
+  layerStyles,
+} from "#/lib/atlas/display";
 import { chooseSnapshot, MapCatalog, MapSnapshot, timelineIndex, WAVELENGTHS } from "#/lib/atlas/map";
 import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
 import { getJson, preload } from "#/lib/client";
@@ -59,6 +81,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const imageOutline = useRef<Overlay | null>(null);
   const cachedOutlines = useRef<Overlay | null>(null);
   const cachedMarkers = useRef<Catalog | null>(null);
+  const candidateTracks = useRef<Overlay | null>(null);
+  const candidateMarkers = useRef<Partial<Record<CandidateStatus | "selected", Catalog>>>({});
+  const shownCandidates = useRef<Candidate[]>([]);
+  const placeCandidate = useRef<(() => void) | null>(null);
   const camera = useRef<Camera>(initial);
   const frame = useRef<MapSnapshot | null>(null);
   const initialFrequency = useRef(initial.freq);
@@ -67,6 +93,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     region: initial.region,
     request: initial.request,
     snapshot: initial.snapshot,
+    candidate: initial.candidate,
     mode: initial.mode,
     labels: initial.labels,
     projection: initial.projection,
@@ -91,6 +118,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
+  const [showCandidates, setShowCandidates] = useState(Boolean(initial.candidate));
+  const [showInsufficient, setShowInsufficient] = useState(false);
+  const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
+  const [candidateError, setCandidateError] = useState("");
+  const [candidateId, setCandidateId] = useState(initial.candidate);
+  const [investigating, setInvestigating] = useState(false);
+  const [showExposures, setShowExposures] = useState(false);
+  const [candidatePoint, setCandidatePoint] = useState<{ x: number; y: number } | null>(null);
   const regionGeneration = useRef<{ request?: string; generation?: string | null }>({ request: initial.request });
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
   const [snapshot, setSnapshot] = useState<MapSnapshot | null>(null);
@@ -115,6 +150,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
   const [guide, setGuide] = useState(true);
+  const compareLayers = useRef<Survey[]>([]);
+  const [display, setDisplay] = useState(DEFAULT_DISPLAY);
+  const [compare, setCompare] = useState(DEFAULT_COMPARE);
+  const [compareReady, setCompareReady] = useState(false);
+  const [compareMessage, setCompareMessage] = useState("");
+  const [blinkOn, setBlinkOn] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   const fly = useCallback((position: Camera) => {
     const view = map.current;
@@ -127,6 +169,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       view.animateToRaDec(position.ra, position.dec, 1);
       view.zoomToFoV(Math.min(position.fov, maxFov(choices.current.projection, viewing.current?.size_deg)), 1);
     }
+  }, []);
+
+  const selectCandidate = useCallback((id?: string) => {
+    setInvestigating(false);
+    if (id) setShowExposures(false);
+    choices.current.candidate = id;
+    setCandidateId(id);
   }, []);
 
   const focusRegion = (parameters: RegionRequest["parameters"] | null) => {
@@ -247,8 +296,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     const element = container.current;
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     reduced.current = preference.matches;
+    setReducedMotion(preference.matches);
     const change = () => {
       reduced.current = preference.matches;
+      setReducedMotion(preference.matches);
       if (preference.matches) {
         map.current?.stopAnimation();
       }
@@ -265,6 +316,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           fov: camera.current.fov,
           survey: "https://stpubdata.s3.us-east-1.amazonaws.com/mast/skybackgrounds/DSSColor",
           cooFrame: "ICRSd",
+          log: false,
           projection: choices.current.projection,
           showZoomControl: false,
           showFullscreenControl: false,
@@ -302,6 +354,24 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           sourceSize: 8,
         });
         view.addCatalog(cachedMarkers.current);
+        candidateTracks.current = api.graphicOverlay({
+          name: "Candidate Trajectories",
+          color: "#f472b6",
+          lineWidth: 2,
+        });
+        view.addOverlay(candidateTracks.current);
+        for (const status of [...CANDIDATE_STATUSES, "selected"] as const) {
+          const catalog = api.catalog({
+            name: status === "selected" ? "Selected Candidate" : `Candidate Detections (${status})`,
+            color: status === "selected" ? "#ffffff" : STATUS_COLORS[status],
+            displayLabel: false,
+            readOnly: true,
+            shape: "circle",
+            sourceSize: status === "selected" ? 18 : 10,
+          });
+          view.addCatalog(catalog);
+          candidateMarkers.current[status] = catalog;
+        }
         constellationLines.current.addFootprints(
           Object.values(CONSTELLATION_LINES)
             .flat()
@@ -366,6 +436,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             if (size[0] === dimensions[0] && size[1] === dimensions[1]) return;
             dimensions = size;
             layoutLabels.current?.();
+            placeCandidate.current?.();
           },
           { signal: interactions.signal },
         );
@@ -405,7 +476,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             if (pressed && Math.hypot(x - pressed.x, y - pressed.y) > 5) pressed = null;
             element.toggleAttribute(
               "data-label-hover",
-              !identifying.current && !selecting.current && Boolean(labelAt(layout.targets, x, y)),
+              !identifying.current &&
+                !selecting.current &&
+                Boolean(
+                  labelAt(layout.targets, x, y) ||
+                  candidateAt(shownCandidates.current, (ra, dec) => view.world2pix(ra, dec), x, y),
+                ),
             );
           },
           { signal: interactions.signal },
@@ -433,6 +509,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             const wasSelecting = pressed?.selecting;
             pressed = null;
             if (!tap || identifying.current || selecting.current || wasSelecting) return;
+            // A candidate marker or trajectory takes the tap before any label underneath it.
+            const candidate = candidateAt(shownCandidates.current, (ra, dec) => view.world2pix(ra, dec), x, y);
+            if (candidate) {
+              setSuggestionsOpen(false);
+              selectCandidate(candidate);
+              return;
+            }
             const target = labelAt(layout.targets, x, y);
             if (!target) return;
             setSuggestionsOpen(false);
@@ -447,6 +530,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
+          placeCandidate.current?.();
           clearTimeout(movementTimer);
           movementTimer = setTimeout(updateUrl, 100);
         };
@@ -474,12 +558,95 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       imageOutline.current = null;
       cachedOutlines.current = null;
       cachedMarkers.current = null;
+      candidateTracks.current = null;
+      candidateMarkers.current = {};
       labelCatalogs.current = [];
       layoutLabels.current = null;
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
-  }, [lookupObject, lookupPosition]);
+  }, [lookupObject, lookupPosition, selectCandidate]);
+
+  const candidateKey = mode === "spherex" && requestId && snapshotId ? `${requestId}/${snapshotId}` : "";
+  const candidateData = candidates && candidates.key === candidateKey ? candidates.data : null;
+  const candidateList = candidateData?.candidates ?? [];
+  const selectedCandidate = candidateList.find((item) => item.id === candidateId);
+
+  useEffect(() => {
+    if (!candidateKey || !requestId || !snapshotId) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Invalidate the prior generation before reloading.
+    setCandidates(null);
+    // oxlint-disable-next-line react/set-state-in-effect -- Clear the previous region's failure before reloading.
+    setCandidateError("");
+    const cancel = Effect.runCallback(
+      getJson(
+        RegionCandidates,
+        `/api/sky/region-requests/${requestId}/candidates?snapshot=${snapshotId}`,
+        "Candidates are temporarily unavailable for this region.",
+      ).pipe(
+        Effect.map((data) => setCandidates({ key: candidateKey, data })),
+        Effect.catch((error) => Effect.sync(() => setCandidateError(error.message))),
+      ),
+    );
+    return () => cancel();
+  }, [candidateKey, requestId, snapshotId, attempt]);
+
+  // Candidates are drawn on the sky itself: one marker per detection and the fitted path between them.
+  useEffect(() => {
+    const api = library.current;
+    const tracks = candidateTracks.current;
+    if (!api || !tracks) return;
+    tracks.removeAll();
+    for (const catalog of Object.values(candidateMarkers.current)) catalog.removeAll();
+    const shown =
+      mode === "spherex" && showCandidates
+        ? candidateList.filter(
+            (item) => showInsufficient || item.status !== "insufficient_evidence" || item.id === candidateId,
+          )
+        : [];
+    shownCandidates.current = shown;
+    for (const item of shown) {
+      const active = item.id === candidateId;
+      const track = candidateTrack(item);
+      if (track.length > 1) {
+        const line = api.polyline(track, {
+          color: STATUS_COLORS[item.status],
+          lineWidth: active ? 4 : 2,
+          opacity: active ? 1 : 0.8,
+        });
+        // shortcut: Aladin 3.8.2 has no read-only overlay option; the map does its own hit-testing.
+        line.isInStroke = () => false;
+        line.select = () => {};
+        tracks.addFootprints([line]);
+      }
+      const sources = item.evidence.detections.map((detection) => api.source(detection.ra, detection.dec));
+      candidateMarkers.current[item.status]?.addSources(sources);
+      if (active)
+        candidateMarkers.current.selected?.addSources(
+          item.evidence.detections.map((detection) => api.source(detection.ra, detection.dec)),
+        );
+    }
+    // candidateList is derived from candidateData on every render.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [initialized, candidateData, candidateId, showCandidates, showInsufficient, mode]);
+
+  useEffect(() => {
+    const place = () => {
+      const view = map.current;
+      const point = view && selectedCandidate ? view.world2pix(...candidateAnchor(selectedCandidate)) : null;
+      const [width, height] = view?.getSize() ?? [0, 0];
+      const visible = point && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height;
+      setCandidatePoint(visible ? { x: point[0], y: point[1] } : null);
+    };
+    placeCandidate.current = place;
+    place();
+    updateUrl();
+    return () => {
+      placeCandidate.current = null;
+    };
+    // selectedCandidate is derived from candidateData and candidateId.
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [initialized, candidateData, candidateId, showCandidates, mode]);
 
   useEffect(() => {
     const api = library.current;
@@ -664,6 +831,116 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
   }, [ready, mode, requestId]);
+
+  useEffect(() => {
+    if (!initialized) return;
+    for (const [name, colors] of Object.entries(COMPARE_COLORMAPS)) map.current?.addColormap(name, colors);
+  }, [initialized]);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Dates are scoped to a region request.
+    setCompare(DEFAULT_COMPARE);
+  }, [requestId]);
+
+  const compareSnapshot = mode === "spherex" && compare.mode !== "off" ? compare.snapshot : undefined;
+  const loadedSnapshot = ready ? snapshot?.id : undefined;
+  useEffect(() => {
+    const api = library.current;
+    const view = map.current;
+    let disposed = false;
+    let failed = false;
+    let names: string[] = [];
+    let images: Survey[] = [];
+    const clear = () => {
+      for (const name of names) view?.removeImageLayer(name);
+      if (compareLayers.current === images) compareLayers.current = [];
+    };
+    // oxlint-disable-next-line react/set-state-in-effect -- Image layer callbacks update external readiness.
+    setCompareReady(false);
+    setCompareMessage("");
+    if (!api || !view || !loadedSnapshot || !compareSnapshot || compareSnapshot === loadedSnapshot) return;
+    const cancel = Effect.runCallback(
+      getJson(MapSnapshot, `/api/sky/snapshots/${compareSnapshot}`, "The comparison date could not be loaded.").pipe(
+        Effect.tap((data) =>
+          Effect.sync(() => {
+            if (disposed) return;
+            const roots = data.layers ?? [data.layer];
+            const id = crypto.randomUUID();
+            names = roots.map((_, index) => `compare-${data.id}-${index}-${id}`);
+            let pending = roots.length;
+            images = roots.map((url, index) => {
+              const image = api.imageHiPS(new URL(url, window.location.origin).href, {
+                name: "SPHEREx Comparison Date",
+                imgFormat: "png",
+                opacity: 0,
+                successCallback: (survey: Survey) => {
+                  survey.setOpacity(0);
+                  if (disposed || failed) {
+                    window.setTimeout(() => view.removeImageLayer(names[index]), 0);
+                    return;
+                  }
+                  pending -= 1;
+                  if (pending === 0) setCompareReady(true);
+                },
+                errorCallback: () => {
+                  if (disposed || failed) return;
+                  failed = true;
+                  setCompareReady(false);
+                  setCompareMessage("The comparison date could not be loaded. Select another date or mode to retry.");
+                  clear();
+                },
+              });
+              view.setOverlayImageLayer(image, names[index]);
+              return image;
+            });
+            compareLayers.current = images;
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!disposed) setCompareMessage(error.message);
+          }),
+        ),
+      ),
+    );
+    return () => {
+      disposed = true;
+      cancel();
+      clear();
+    };
+  }, [compareSnapshot, loadedSnapshot]);
+
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Exposure images belong to the selected generation.
+    setShowExposures(false);
+  }, [requestId, snapshotId, mode]);
+
+  useEffect(() => {
+    if (compare.mode !== "blink" || !compareReady || !ready || mode !== "spherex" || reducedMotion) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setBlinkOn((value) => !value);
+    }, BLINK_MS);
+    return () => window.clearInterval(timer);
+  }, [compare.mode, compareReady, ready, mode, reducedMotion]);
+
+  useEffect(() => {
+    const visible = mode === "spherex" && Boolean(requestId) && ready;
+    const comparing = visible && compareReady ? compare : DEFAULT_COMPARE;
+    const styles = layerStyles(display, comparing, blinkOn);
+    const [low, high] = displayCuts(display);
+    for (const layer of layers.current) {
+      layer.setColormap(styles.a.colormap, { stretch: display.stretch, reversed: styles.a.reversed });
+      layer.setCuts(low, high);
+      layer.setOpacity(visible ? styles.a.opacity : 0);
+    }
+    for (const layer of compareLayers.current) {
+      layer.setColormap(styles.b.colormap, { stretch: display.stretch, reversed: styles.b.reversed });
+      layer.setCuts(low, high);
+      layer.setBlendingConfig(styles.b.additive);
+      layer.setOpacity(visible ? styles.b.opacity : 0);
+    }
+  }, [display, compare, compareReady, blinkOn, ready, mode, requestId, snapshot]);
+
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
     const maximum = maxFov(value, viewing.current?.size_deg);
     const bounded = Math.min(fov, maximum);
@@ -695,6 +972,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         region: search.region,
         request: search.request,
         snapshot: search.snapshot,
+        candidate: search.candidate,
         mode: search.mode,
         labels: search.labels,
         projection: search.projection,
@@ -715,6 +993,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       setFreq(search.freq || WAVELENGTHS[0]);
       setRequestId(search.request || undefined);
       setSnapshotId(search.snapshot);
+      setCandidateId(search.candidate);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -754,6 +1033,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     const region = "region_id" in value ? value.region_id : value.id;
     const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
     const sameRequest = choices.current.request === id;
+    if (!sameRequest) selectCandidate(undefined);
     choices.current = {
       ...choices.current,
       request: id,
@@ -806,6 +1086,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const leaveRegion = () => {
     focusRegion(null);
     clearObject();
+    selectCandidate(undefined);
     selecting.current = false;
     setSelectingRegion(false);
     choices.current = { ...choices.current, request: undefined, region: undefined, snapshot: undefined };
@@ -828,6 +1109,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
+      if (candidateId) {
+        selectCandidate(undefined);
+        return;
+      }
       if (!selecting.current && !identifying.current && !object && viewing.current) {
         leaveRegion();
         return;
@@ -835,6 +1120,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       selecting.current = false;
       setSelectingRegion(false);
       clearObject();
+      selectCandidate(undefined);
       return;
     }
     if (selecting.current && event.key === "Enter") {
@@ -875,12 +1161,28 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     pendingSnapshot || snapshotId,
     pendingSnapshot ? undefined : snapshot?.cutoff_at,
   );
+  const currentDate = timeline[index]?.id;
+  const dateIds = timeline.map((row) => row.id).join(",");
+  useEffect(() => {
+    if (compare.mode === "off" || !currentDate) return;
+    const ids = dateIds.split(",");
+    if (compare.snapshot && compare.snapshot !== currentDate && ids.includes(compare.snapshot)) return;
+    const position = ids.indexOf(currentDate);
+    const nearest = ids[position - 1] ?? ids[position + 1];
+    // oxlint-disable-next-line react/set-state-in-effect -- A comparison needs a distinct date in the current generation.
+    setCompare((value) => (nearest ? { ...value, snapshot: nearest } : { ...value, mode: "off" }));
+  }, [compare.mode, compare.snapshot, currentDate, dateIds]);
   const loading = message === "Loading Sky Viewer…" || message === "Loading SPHEREx Snapshot…";
   return (
     <main
       className="dark sky-viewer relative h-svh overflow-hidden bg-[#030816] text-foreground"
       data-analysis={mode === "spherex" || undefined}
       onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented && candidateId) {
+          event.preventDefault();
+          selectCandidate(undefined);
+          return;
+        }
         if (
           event.key === "Escape" &&
           !event.defaultPrevented &&
@@ -1143,9 +1445,28 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           mode={mode}
           setLabels={setLabels}
           setShowCached={setShowCached}
+          setShowCandidates={setShowCandidates}
           showCached={showCached}
+          showCandidates={showCandidates}
         />
         {mode === "explore" && <SkyLibrary initialized={initialized} onSelect={selectSuggestion} />}
+        {mode === "spherex" && requestId && ready && (
+          <AtlasDisplay
+            compare={compare}
+            current={timeline[index]}
+            dates={timeline}
+            display={display}
+            message={compareMessage}
+            onExposures={() => {
+              setCompare(DEFAULT_COMPARE);
+              selectCandidate(undefined);
+              setShowExposures(true);
+            }}
+            reducedMotion={reducedMotion}
+            setCompare={setCompare}
+            setDisplay={setDisplay}
+          />
+        )}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}
@@ -1157,6 +1478,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             watchVersion={watchVersion}
             directory={regionDirectory}
             onPreview={previewRegion}
+            getView={() => {
+              const view = map.current;
+              return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;
+            }}
+            resolveName={(name) =>
+              library.current
+                ? resolveObject(library.current, name)
+                : Effect.fail(new DataError({ message: "The map is still loading.", status: 503 }))
+            }
             onSelectMap={() => {
               clearObject();
               selecting.current = true;
@@ -1189,7 +1519,73 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             }}
           />
         )}
+        {mode === "spherex" && !selectingRegion && (
+          <AtlasCandidates
+            initialized={initialized}
+            hasRegion={Boolean(candidateKey)}
+            data={candidateData}
+            error={candidateError}
+            selected={candidateId}
+            showInsufficient={showInsufficient}
+            setShowInsufficient={setShowInsufficient}
+            onRetry={() => setAttempt((value) => value + 1)}
+            onSelect={(candidate) => {
+              setShowCandidates(true);
+              selectCandidate(candidate.id);
+              const [ra, dec] = candidateAnchor(candidate);
+              fly({ ra, dec, fov: Math.min(camera.current.fov, 0.3) });
+            }}
+          />
+        )}
       </ButtonGroup>
+      {mode === "spherex" && showExposures && requestId && snapshotId && (
+        <AtlasExposures
+          key={`${requestId}/${snapshotId}`}
+          requestId={requestId}
+          snapshot={snapshotId}
+          onClose={() => {
+            setShowExposures(false);
+            container.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {mode === "spherex" && showCandidates && selectedCandidate && candidatePoint && !investigating && (
+        <AtlasCandidatePopup
+          candidate={selectedCandidate}
+          onInvestigate={() => {
+            setCompare(DEFAULT_COMPARE);
+            setInvestigating(true);
+          }}
+          run={candidateData?.run ?? null}
+          notice={candidateData?.notice ?? CANDIDATE_NOTICE}
+          position={candidatePoint}
+          bounds={{ width: container.current?.clientWidth ?? 0, height: container.current?.clientHeight ?? 0 }}
+          onClose={() => {
+            selectCandidate(undefined);
+            container.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {mode === "spherex" &&
+        showCandidates &&
+        investigating &&
+        selectedCandidate &&
+        requestId &&
+        candidateData?.run && (
+          <AtlasCandidateInvestigation
+            key={`${candidateData.run.generation}/${selectedCandidate.id}`}
+            candidate={selectedCandidate}
+            requestId={requestId}
+            generation={candidateData.run.generation}
+            onClose={() => {
+              setInvestigating(false);
+              container.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
+      <p role="status" className="sr-only">
+        {selectedCandidate ? "Candidate details opened. This is a potential candidate, not a confirmed discovery." : ""}
+      </p>
       <TooltipProvider>
         <ButtonGroup className="sky-zoom absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
           <Tooltip>
@@ -1323,8 +1719,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       )}
       {mode === "spherex" && timeline.length > 0 && (
         <AtlasTimeline
+          key={`${requestId}/${dateIds}`}
           dates={timeline.map((row) => row.cutoff_at)}
           index={index}
+          ready={ready}
+          disabled={reducedMotion || showExposures || investigating || (!ready && !loading)}
+          onPlay={() => setCompare(DEFAULT_COMPARE)}
           onValueChange={(value) => setPendingSnapshot(timeline[value]?.id)}
           onValueCommit={(value) => {
             setPendingSnapshot(undefined);

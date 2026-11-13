@@ -42,6 +42,7 @@ const MapSearchInput = Schema.Struct({
   freq: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
   request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
     Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
@@ -59,6 +60,7 @@ export function parseMapSearch(input: Record<string, unknown>) {
     ...input,
     region: input.region === "" ? undefined : input.region,
     freq: input.freq === "" ? undefined : input.freq,
+    candidate: input.candidate === "" ? undefined : input.candidate,
   });
   return {
     ...search,

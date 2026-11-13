@@ -1,13 +1,16 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { SlidersHorizontalIcon } from "lucide-react";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { estimateText, parseCoordinates, regionFromView } from "#/lib/atlas/region-guide";
 import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 import { getJson } from "#/lib/client";
+import { DataError } from "#/lib/errors";
+import type { SkyObject } from "#/lib/sky/objects";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
 export const stages: Record<RegionRequest["state"], string> = {
@@ -23,6 +26,11 @@ export const stages: Record<RegionRequest["state"], string> = {
   canceled: "Canceled",
 };
 const statusMessage = "Region information is temporarily unavailable. Please try again.";
+const RegionEstimate = Schema.Struct({
+  cached: Schema.Boolean,
+  photos: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+const estimateUnavailable = "Observation estimate unavailable. You can still load this region.";
 
 export function regionRequestError(data: unknown) {
   const error = Schema.decodeUnknownOption(
@@ -68,6 +76,8 @@ export function AtlasRegions({
   watchVersion,
   directory,
   onPreview,
+  getView,
+  resolveName,
   onSelectMap,
   onCancelSelect,
   onOpen,
@@ -83,6 +93,8 @@ export function AtlasRegions({
   watchVersion: number;
   directory: ReturnType<typeof useAtlasRegionDirectory>;
   onPreview: (center: [number, number], size: number) => void;
+  getView: () => { center: [number, number]; fov: number } | null;
+  resolveName: (name: string) => Effect.Effect<SkyObject, DataError>;
   onSelectMap: () => void;
   onCancelSelect: () => void;
   onOpen: (value: RegionRequest | CachedRegion) => void;
@@ -100,25 +112,39 @@ export function AtlasRegions({
   const [message, setMessage] = useState("");
   const [statusError, setStatusError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [viewMessage, setViewMessage] = useState("");
+  const [findMessage, setFindMessage] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [estimate, setEstimate] = useState("");
   const [refreshIndex, setRefreshIndex] = useState(0);
   const callback = useRef(onUpdate);
   callback.current = onUpdate;
   const seen = useRef("");
   const populatedJob = useRef("");
   const mounted = useRef(false);
+  const lookup = useRef<AbortController | null>(null);
+
+  const cancelFind = useCallback(() => {
+    lookup.current?.abort();
+    lookup.current = null;
+    setFinding(false);
+    setFindMessage("");
+  }, []);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      lookup.current?.abort();
     };
   }, []);
 
   useEffect(() => {
     if (!center) return;
+    cancelFind();
     setRa(String(Number(center[0].toFixed(6))));
     setDec(String(Number(center[1].toFixed(6))));
-  }, [center]);
+  }, [center, cancelFind]);
 
   useEffect(() => {
     if (selectionVersion) setOpen(true);
@@ -138,6 +164,7 @@ export function AtlasRegions({
 
   useEffect(() => {
     if (!job || populatedJob.current === job.id) return;
+    cancelFind();
     populatedJob.current = job.id;
     const parameters = job.parameters;
     setRa(String(parameters.ra));
@@ -146,7 +173,7 @@ export function AtlasRegions({
     setStart(parameters.start_date);
     setEnd(parameters.end_date);
     setFreq(parameters.freq);
-  }, [job]);
+  }, [job, cancelFind]);
 
   useEffect(() => {
     if (!requestId) {
@@ -192,7 +219,102 @@ export function AtlasRegions({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [requestId, refreshIndex]);
+  }, [requestId, refreshIndex, directory.changeVersion]);
+
+  useEffect(() => {
+    if (!open || selecting) {
+      setEstimate("");
+      return;
+    }
+    const input = Schema.decodeUnknownOption(RegionInput)({
+      ra: ra === "" ? Number.NaN : Number(ra),
+      dec: dec === "" ? Number.NaN : Number(dec),
+      size_deg: width === "" ? Number.NaN : Number(width),
+      start_date: start,
+      end_date: end,
+      freq,
+    });
+    if (Option.isNone(input)) {
+      setEstimate("");
+      return;
+    }
+    const controller = new AbortController();
+    const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
+    const timer = setTimeout(() => {
+      setEstimate("Estimating matching QR3 detector 1 observations…");
+      fetch(`/api/sky/region-estimate?${params}`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(estimateUnavailable);
+          return Schema.decodeUnknownSync(RegionEstimate)(await response.json());
+        })
+        .then((value) => {
+          if (!controller.signal.aborted)
+            setEstimate(
+              value.cached
+                ? "This region is already loaded."
+                : value.photos === null
+                  ? estimateUnavailable
+                  : estimateText(value.photos),
+            );
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setEstimate(estimateUnavailable);
+        });
+    }, 750);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, selecting, ra, dec, width, start, end, freq]);
+
+  const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
+    setViewMessage("");
+    setRa(String(Number(nextRa.toFixed(6))));
+    setDec(String(Number(nextDec.toFixed(6))));
+    if (Number.isFinite(nextWidth) && nextWidth >= 0.05 && nextWidth <= 1) onPreview([nextRa, nextDec], nextWidth);
+  };
+  const fillFromView = () => {
+    cancelFind();
+    const view = getView();
+    if (!view) return;
+    const region = regionFromView(view.center, view.fov);
+    if (!region.ok) {
+      setViewMessage(region.message);
+      return;
+    }
+    setWidth(String(region.width));
+    place(region.ra, region.dec, region.width);
+  };
+  const find = (text: string) => {
+    cancelFind();
+    const coordinates = parseCoordinates(text);
+    if (Option.isSome(coordinates)) {
+      place(coordinates.value.ra, coordinates.value.dec);
+      return;
+    }
+    const controller = new AbortController();
+    lookup.current = controller;
+    setFinding(true);
+    setFindMessage("Looking up name…");
+    void Effect.runPromise(resolveName(text), { signal: controller.signal })
+      .then((found) => {
+        if (!mounted.current || controller.signal.aborted) return;
+        place(found.ra, found.dec);
+        setFindMessage(`Centered on ${found.name}.`);
+      })
+      .catch((error: unknown) => {
+        if (mounted.current && !controller.signal.aborted)
+          setFindMessage(error instanceof DataError ? error.message : "That name could not be found.");
+      })
+      .finally(() => {
+        if (mounted.current && !controller.signal.aborted) {
+          lookup.current = null;
+          setFinding(false);
+        }
+      });
+  };
 
   const preview = () => {
     const nextRa = Number(ra),
@@ -272,6 +394,7 @@ export function AtlasRegions({
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
+          if (!value) cancelFind();
           if (value) {
             setMessage("");
             if (selecting) onCancelSelect();
@@ -301,7 +424,33 @@ export function AtlasRegions({
             busy={busy}
             cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
             canceling={directory.canceling}
-            fields={{ ra, dec, width, start, end, freq, setRa, setDec, setWidth, setStart, setEnd, setFreq, preview }}
+            estimate={estimate}
+            finding={finding}
+            findMessage={findMessage}
+            fields={{
+              ra,
+              dec,
+              width,
+              start,
+              end,
+              freq,
+              setRa: (value) => {
+                cancelFind();
+                setRa(value);
+              },
+              setDec: (value) => {
+                cancelFind();
+                setDec(value);
+              },
+              setWidth: (value) => {
+                cancelFind();
+                setWidth(value);
+              },
+              setStart,
+              setEnd,
+              setFreq,
+              preview,
+            }}
             job={job}
             message={message}
             onCancel={() => {
@@ -309,13 +458,18 @@ export function AtlasRegions({
             }}
             onRefresh={() => void restart("refresh")}
             onRetry={() => void restart("retry")}
+            onFind={find}
+            onFindChange={cancelFind}
+            onUseView={fillFromView}
             onSelectMap={() => {
+              cancelFind();
               setOpen(false);
               onSelectMap();
             }}
             onSubmit={(event) => void submit(event)}
             stage={job ? stages[job.state] : ""}
             statusError={statusError}
+            viewMessage={viewMessage}
           />
         </SkyPanel>
       </Popover>

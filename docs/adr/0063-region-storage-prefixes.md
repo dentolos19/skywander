@@ -27,3 +27,7 @@ Region assets are easier to locate. Tile reuse remains scoped to one region/vers
 - [Storage Contract](../specs.md#atlas-storage-buckets).
 - [Worker Paths And Migration](../../src-worker/README.md#atlas-products).
 - [Migration Implementation](../../src-worker/migrate_storage.py).
+
+## Candidate Evidence Integration — November 13, 2026
+
+The integrated candidate catalog adds generation-owned cutout keys and exposure-summary keys. The same storage decision applies: when the tables exist, the migration locks them, validates ownership through the request, committed generation and snapshot version, and rewrites their metadata only after verified copies. Unsupported or ambiguous evidence stops migration. A second locked verification phase checks the committed regional references and destinations before deleting legacy objects. This fixes reference coverage without changing scientific identities or permitting data loss on metadata rollback. Environments without candidate tables retain the original source/snapshot migration path.

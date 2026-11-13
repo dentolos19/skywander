@@ -470,8 +470,26 @@
   .sky-selection {
     top: 132px;
   }
+  .sky-tools {
+    right: 16px;
+    width: auto;
+  }
+  .sky-tools > button {
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    height: auto;
+    padding: 7px 3px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .sky-tools > button > svg {
+    width: 16px;
+    height: 16px;
+  }
   .sky-zoom {
-    bottom: 78px;
+    bottom: 84px;
   }
   .map-objects,
   .map-objects[data-analysis] {

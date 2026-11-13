@@ -4,6 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { Database, query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
+import { countRegionPhotos } from "./photo-count.server";
 import {
   CachedRegion,
   PROCESSING_VERSION,
@@ -455,4 +456,68 @@ export const cancelRegion = Effect.fn("cancelRegion")(function* (request: Reques
     }
   });
   return Response.json(yield* getRegionRequest(id), { status: 200, headers });
+});
+
+const searchNumber = (params: URLSearchParams, key: string) => {
+  const value = params.get(key)?.trim();
+  return value ? Number(value) : Number.NaN;
+};
+
+export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URLSearchParams) {
+  const input = yield* Schema.decodeUnknownEffect(RegionInput)({
+    ra: searchNumber(params, "ra"),
+    dec: searchNumber(params, "dec"),
+    size_deg: searchNumber(params, "size_deg"),
+    start_date: params.get("start_date"),
+    end_date: params.get("end_date"),
+    freq: params.get("freq"),
+  }).pipe(Effect.mapError(() => new DataError({ message: "Enter valid region coordinates and dates.", status: 400 })));
+  const now = yield* DateTime.now;
+  if (input.end_date > DateTime.formatIsoDateUtc(now))
+    return yield* new DataError({ message: "Observation dates cannot be in the future.", status: 400 });
+  const requestHash = yield* Effect.tryPromise({
+    try: () => digest(regionRequestKey(input)),
+    catch: () => new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
+  });
+  const [ready] = yield* query(
+    sql`SELECT id FROM atlas_region_requests WHERE request_hash=${requestHash} AND state='ready'`,
+    Id,
+  );
+  if (ready) return { cached: true as const, photos: null };
+  const database = yield* Database;
+  return yield* Effect.acquireUseRelease(
+    database.connect,
+    (connection) =>
+      Effect.tryPromise({
+        try: async (signal) => {
+          await connection.execute(sql`BEGIN`);
+          try {
+            const [lock] = await rows(
+              connection,
+              sql`SELECT pg_try_advisory_xact_lock(620372029) AS acquired`,
+              Schema.Struct({ acquired: Schema.Boolean }),
+            );
+            if (!lock.acquired)
+              throw new DataError({
+                message: "Another observation estimate is in progress. Try again shortly.",
+                status: 429,
+                retry_after_seconds: 10,
+              });
+            const photos = await Effect.runPromise(countRegionPhotos(input), { signal });
+            return { cached: false as const, photos };
+          } finally {
+            await connection.execute(sql`ROLLBACK`);
+          }
+        },
+        catch: (error) =>
+          error instanceof DataError
+            ? error
+            : new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
+      }),
+    (connection) =>
+      Effect.tryPromise({
+        try: () => connection.$client.end({ timeout: 5 }),
+        catch: () => new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
+      }),
+  );
 });

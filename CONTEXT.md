@@ -14,7 +14,7 @@ Production enforces rolling attempt and wake quotas and returns reset metadata w
 
 The GitHub Actions image-generation workflow was disabled on November 9, 2026 and removed. The on-demand release was deployed on November 10; its first production request reached Ready on November 11 in Asia/Singapore, processing 16 observations into one published snapshot with 24.56% valid-pixel coverage. The temporary migration-check branch was removed. Five-way concurrency, browser rendering, broader scientific coverage, and operating costs remain unverified. See the [deployment record](docs/deployment.md), [specifications](docs/specs.md), and [Worker operations](src-worker/README.md#on-demand-worker).
 
-New jobs and inventories persist scientific processing version 5. Recovery rejects older or untagged work; Load Region creates a compatible request while historical cached generations remain readable. Historical snapshot links use their own generation's timeline, and stalled active jobs expose a guarded Retry after two minutes without updates. See [ADR 0050](docs/adr/0050-versioned-region-jobs.md) and [ADR 0051](docs/adr/0051-generation-scoped-timelines.md).
+New jobs and inventories persist scientific processing version 7. Recovery rejects older or untagged work; Load Region creates a compatible request while historical cached generations remain readable. Historical snapshot links use their own generation's timeline, and stalled active jobs expose a guarded Retry after two minutes without updates. See [ADR 0050](docs/adr/0050-versioned-region-jobs.md) and [ADR 0051](docs/adr/0051-generation-scoped-timelines.md).
 
 ## Language
 
@@ -29,7 +29,7 @@ New jobs and inventories persist scientific processing version 5. Recovery rejec
 - **Catalog**: Public request and snapshot metadata derived from Postgres. App-owned URLs proxy authorized assets from private storage; credentials and private keys remain server-side.
 - **Cutout**: A bounded FITS section read anonymously from NASA S3 and cropped locally, preserving native calibration and WCS.
 - **Known Celestial Object**: Reference information from bundled labels or CDS/SIMBAD lookups, not a SPHEREx detection.
-- **Candidate**: A possible change requiring investigation. Automatic detection and ranking remain outside current scope; the app does not invent detections.
+- **Candidate**: A possible change requiring investigation. Optional automated detection ranks possible moving sources; candidates and visual changes are never confirmed discoveries.
 
 ## Implementation Names and History
 
@@ -40,3 +40,7 @@ As of November 13, 2026, the general feature is Sky Viewer. Its components use `
 On-demand state uses `atlas_regions`, `atlas_region_requests`, and `atlas_region_generations`; imagery uses `atlas_sources` and `atlas_snapshots`. Production migration removed seven unused preprocessing tables without dropping these five active tables. The app writes region-scoped assets under `regions/<region-id>/<version>/` in private `main` and reads historical version-rooted references during migration; the former production `atlas` bucket has been removed. Existing committed on-demand assets must be copied to matching keys before removing any other prior bucket.
 
 Past resets and storage moves are historical rollout records, not proof of current production state. See [development history](docs/development.md) and the [decision log](docs/adr/README.md).
+
+## Integrated Exploration — November 13, 2026
+
+Local integration brings region-explorer coordinate/display helpers and zuhair's generation-scoped candidates into the renamed Sky Viewer. Candidate-independent full-band exposure sprites add manual and automatic playback for loaded regions without requiring a detection. Cumulative timelines remain a distinct product. New sprites and candidate cutouts use region-scoped storage and processing version 7; optional work cannot fail required imagery. Imported migrations and older-worker draining are required before rollout. See [the integration specification](docs/specs.md#region-exposure-playback) and [ADR 0068](docs/adr/0068-region-exposure-playback.md). The five named challenge targets, submission materials and production rollout remain separate completion work.
