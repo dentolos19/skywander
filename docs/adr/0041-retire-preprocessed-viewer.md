@@ -11,7 +11,7 @@ The user requested removing the remaining app features that rely on preprocessed
 
 ## Decision
 
-Use AtlasMap for every root-page visit. Ignore legacy frame-pair URL parameters before map validation and remove the retired viewer, its selection controls, server loader, and exclusive styles. Keep on-demand region loading, shared cached imagery, and timelines for those requested products.
+Use AtlasMap (renamed `SkyViewer` on November 13, 2026) for every root-page visit. Ignore legacy frame-pair URL parameters before map validation and remove the retired viewer, its selection controls, server loader, and exclusive styles. Keep on-demand region loading, shared cached imagery, and timelines for those requested products.
 
 ## Alternatives Considered
 
@@ -23,6 +23,6 @@ Old frame-pair links open the atlas rather than an individual-observation compar
 
 ## References
 
-- [Viewer Specifications](../specs.md#atlas-viewer).
+- [Viewer Specifications](../specs.md#sky-viewer).
 - [Viewer Usage](../development.md#viewer-controls).
 - [Root Route](../../src/routes/index.tsx).

@@ -22,7 +22,7 @@ The entire reference sky is visible at maximum zoom-out, with projection distort
 
 ## References
 
-- [Viewer behavior and acceptance](../specs.md#atlas-viewer).
+- [Viewer behavior and acceptance](../specs.md#sky-viewer).
 - [Viewer controls](../development.md#viewer-controls).
 - [Persistent sky map](0008-weekly-sky-map.md).
 - [Aladin Lite all-sky example](https://cds-astro.github.io/aladin-lite/).

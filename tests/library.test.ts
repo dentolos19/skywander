@@ -1,16 +1,16 @@
 import { expect, test } from "bun:test";
 
-import { CONSTELLATIONS } from "../src/lib/atlas/constellations";
-import { ATLAS_LABELS, LABEL_LAYERS } from "../src/lib/atlas/labels";
-import { ATLAS_LIBRARY, objectPreview } from "../src/lib/atlas/library";
+import { CONSTELLATIONS } from "../src/lib/sky/constellations";
+import { LABEL_LAYERS, SKY_LABELS } from "../src/lib/sky/labels";
+import { objectPreview, SKY_LIBRARY } from "../src/lib/sky/library";
 
 test("library follows catalog categories and uses constellation framing", () => {
-  expect(ATLAS_LIBRARY.map(({ id }) => id)).toEqual(LABEL_LAYERS.map(({ id }) => id));
-  for (const { id, objects } of ATLAS_LIBRARY) {
-    expect(objects).toHaveLength(id === "constellations" ? 88 : ATLAS_LABELS[id].length);
+  expect(SKY_LIBRARY.map(({ id }) => id)).toEqual(LABEL_LAYERS.map(({ id }) => id));
+  for (const { id, objects } of SKY_LIBRARY) {
+    expect(objects).toHaveLength(id === "constellations" ? 88 : SKY_LABELS[id].length);
   }
   const [name, , ra, dec, fov] = CONSTELLATIONS[0];
-  expect(ATLAS_LIBRARY.find(({ id }) => id === "constellations")?.objects[0]).toEqual({
+  expect(SKY_LIBRARY.find(({ id }) => id === "constellations")?.objects[0]).toEqual({
     name,
     ra,
     dec,
@@ -20,7 +20,7 @@ test("library follows catalog categories and uses constellation framing", () => 
 });
 
 test("preview URLs use catalog coordinates and bounded fields", () => {
-  const star = ATLAS_LIBRARY.find(({ id }) => id === "stars")!.objects[0];
+  const star = SKY_LIBRARY.find(({ id }) => id === "stars")!.objects[0];
   const url = new URL(objectPreview(star));
   expect(url.origin).toBe("https://gsss.stsci.edu");
   expect(url.searchParams.get("POS")).toBe(`${star.ra},${star.dec}`);

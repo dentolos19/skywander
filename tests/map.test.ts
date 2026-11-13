@@ -1,8 +1,10 @@
 import { afterEach, expect, mock, test } from "bun:test";
 
-import type { MapCatalog, MapSearch } from "../src/lib/atlas/map";
+import type { MapCatalog } from "../src/lib/atlas/map";
+import type { MapSearch } from "../src/lib/sky/map";
 import { end, execute, run } from "./database";
-const { LABEL_KINDS, parseMapSearch, resourcePath, timelineIndex, worldAt } = await import("../src/lib/atlas/map");
+const { resourcePath, timelineIndex } = await import("../src/lib/atlas/map");
+const { LABEL_KINDS, parseMapSearch, worldAt } = await import("../src/lib/sky/map");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";

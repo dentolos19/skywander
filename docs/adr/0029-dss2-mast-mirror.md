@@ -22,7 +22,7 @@ Reference imagery depends on the MAST mirror's availability, with no automatic f
 
 ## References
 
-- [Viewer specification](../specs.md#atlas-viewer).
+- [Viewer specification](../specs.md#sky-viewer).
 - [Viewer controls](../development.md#viewer-controls).
 - [Persistent sky map](0008-weekly-sky-map.md).
 - [CDS mirror registry](https://alasky.cds.unistra.fr/MocServer/query?ID=CDS%2FP%2FDSS2%2Fcolor&fmt=html&get=record).

@@ -25,6 +25,6 @@ Snapshot-only atlas links without an on-demand request show the reference sky. S
 
 ## References
 
-- [Viewer Specifications](../specs.md#atlas-viewer).
+- [Viewer Specifications](../specs.md#sky-viewer).
 - [Viewer Usage](../development.md#viewer-controls).
 - [Implementation Plan](../on-demand-spherex-plan.md#visitor-flow).

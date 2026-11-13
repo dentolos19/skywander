@@ -4,7 +4,7 @@ import "./container";
 import "./database";
 
 const { enforceQuota, quotaError } = await import("../src/lib/atlas/regions.server");
-const { AtlasDataError } = await import("../src/lib/atlas/errors");
+const { DataError } = await import("../src/lib/errors");
 const { atlasErrorResponse } = await import("../src/lib/atlas/runtime.server");
 const originalDev = process.env.DEV;
 
@@ -80,7 +80,7 @@ test("development bypasses quotas while ordinary errors retain their response sh
     true,
   );
   expect(executed).toBe(false);
-  const response = atlasErrorResponse(new AtlasDataError({ message: "Missing.", status: 404 }));
+  const response = atlasErrorResponse(new DataError({ message: "Missing.", status: 404 }));
   expect(response.headers.get("Retry-After")).toBeNull();
   expect(await response.json()).toEqual({ error: "Missing." });
 });

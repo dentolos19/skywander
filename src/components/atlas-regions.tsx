@@ -3,11 +3,11 @@ import { SlidersHorizontalIcon } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
-import { AtlasPanel } from "#/components/atlas-panel";
+import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import { getJson } from "#/lib/atlas/client";
 import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
+import { getJson } from "#/lib/client";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
 export const stages: Record<RegionRequest["state"], string> = {
@@ -287,7 +287,7 @@ export function AtlasRegions({
             <SlidersHorizontalIcon /> Analysis
           </Button>
         </PopoverTrigger>
-        <AtlasPanel
+        <SkyPanel
           className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
           title="Load SPHEREx"
           closeLabel="Close Analysis"
@@ -317,7 +317,7 @@ export function AtlasRegions({
             stage={job ? stages[job.state] : ""}
             statusError={statusError}
           />
-        </AtlasPanel>
+        </SkyPanel>
       </Popover>
       {selecting && (
         <Button variant="outline" aria-label="Cancel region selection" onClick={onCancelSelect}>

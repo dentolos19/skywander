@@ -3,14 +3,18 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AtlasMap } from "../src/components/atlas-map";
-import { parseMapSearch } from "../src/lib/atlas/map";
+import { SkyViewer } from "../src/components/sky-viewer";
+import { parseMapSearch } from "../src/lib/sky/map";
 
 test("SPHEREx controls appear only in analysis mode", () => {
   const request = "00000000-0000-5000-8000-000000000001";
   const render = (mode: string) =>
-    renderToStaticMarkup(createElement(AtlasMap, { initial: parseMapSearch({ mode, request }) }));
+    renderToStaticMarkup(createElement(SkyViewer, { initial: parseMapSearch({ mode, request }) }));
   const exploration = render("explore");
+  expect(exploration).toContain("Space Tekong Sky Viewer");
+  expect(exploration).toContain('aria-label="Sky Viewer"');
+  expect(exploration).toContain("Search the Sky…");
+  expect(exploration).not.toContain("Atlas Map");
   expect(exploration).toContain("Identify Object");
   expect(exploration).toContain("Library</button>");
   expect(exploration).not.toContain("Analysis</button>");
@@ -24,7 +28,7 @@ test("SPHEREx controls appear only in analysis mode", () => {
   expect(analysis).toContain("Cached Regions");
   expect(analysis).not.toContain('aria-label="SPHEREx Region Controls"');
   expect(analysis).not.toContain("SPHEREx Timeline");
-  const noRegion = renderToStaticMarkup(createElement(AtlasMap, { initial: parseMapSearch({ mode: "spherex" }) }));
+  const noRegion = renderToStaticMarkup(createElement(SkyViewer, { initial: parseMapSearch({ mode: "spherex" }) }));
   expect(noRegion).not.toContain("SPHEREx Timeline");
   expect(noRegion).not.toContain("No SPHEREx Imagery Yet");
 });

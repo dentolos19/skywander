@@ -26,4 +26,4 @@ Cell footprints can overlap, and their layers use deterministic precedence. Obse
 
 ## References
 
-- Cell orchestration was retired by [0044](0044-retire-preprocessing-paths.md). Shared [snapshots](../../src-worker/snapshots.py) and the [viewer](../../src/components/atlas-map.tsx) remain; see the [historical specification](../specs.md#resumable-atlas-processing).
+- Cell orchestration was retired by [0044](0044-retire-preprocessing-paths.md). Shared [snapshots](../../src-worker/snapshots.py) and the [viewer](../../src/components/sky-viewer.tsx) remain; see the [historical specification](../specs.md#resumable-atlas-processing).

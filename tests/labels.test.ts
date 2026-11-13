@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
 
-const { labelObject, LABEL_LAYERS, ATLAS_LABELS } = await import("../src/lib/atlas/labels");
+const { labelObject, LABEL_LAYERS, SKY_LABELS } = await import("../src/lib/sky/labels");
 
-const allLabels = Object.entries(ATLAS_LABELS).flatMap(([kind, labels]) =>
+const allLabels = Object.entries(SKY_LABELS).flatMap(([kind, labels]) =>
   labels.map(([name, ra, dec, magnitude]) => ({ kind, name, ra, dec, magnitude })),
 );
 
-test("provides independently toggleable atlas label categories", () => {
+test("provides independently toggleable sky label categories", () => {
   expect(LABEL_LAYERS).toEqual([
     { id: "stars", name: "Stars", color: "#e2e8f0" },
     { id: "galaxies", name: "Galaxies", color: "#93c5fd" },
@@ -18,15 +18,15 @@ test("provides independently toggleable atlas label categories", () => {
     { id: "doubles", name: "Double Stars", color: "#fdba74" },
     { id: "constellations", name: "Constellations", color: "#c4b5fd" },
   ]);
-  expect(ATLAS_LABELS.stars).toHaveLength(493);
-  expect(ATLAS_LABELS.galaxies).toHaveLength(42);
-  expect(ATLAS_LABELS.nebulae).toHaveLength(13);
-  expect(ATLAS_LABELS.clusters).toHaveLength(70);
-  expect(ATLAS_LABELS.remnants).toHaveLength(1);
-  expect(ATLAS_LABELS.asterisms).toHaveLength(2);
-  expect(ATLAS_LABELS.clouds).toHaveLength(1);
-  expect(ATLAS_LABELS.doubles).toHaveLength(1);
-  expect(ATLAS_LABELS.constellations).toHaveLength(89);
+  expect(SKY_LABELS.stars).toHaveLength(493);
+  expect(SKY_LABELS.galaxies).toHaveLength(42);
+  expect(SKY_LABELS.nebulae).toHaveLength(13);
+  expect(SKY_LABELS.clusters).toHaveLength(70);
+  expect(SKY_LABELS.remnants).toHaveLength(1);
+  expect(SKY_LABELS.asterisms).toHaveLength(2);
+  expect(SKY_LABELS.clouds).toHaveLength(1);
+  expect(SKY_LABELS.doubles).toHaveLength(1);
+  expect(SKY_LABELS.constellations).toHaveLength(89);
 });
 
 test("keeps all label coordinates and magnitudes finite and in celestial ranges", () => {
@@ -42,9 +42,9 @@ test("keeps all label coordinates and magnitudes finite and in celestial ranges"
 });
 
 test("includes recognizable bright named stars", () => {
-  const starNames = new Set(ATLAS_LABELS.stars.map(([name]) => name));
+  const starNames = new Set(SKY_LABELS.stars.map(([name]) => name));
   for (const name of ["Sirius", "Rigel", "Polaris"]) expect(starNames.has(name)).toBe(true);
-  expect(ATLAS_LABELS.stars.every(([, , , magnitude]) => magnitude <= 6)).toBe(true);
+  expect(SKY_LABELS.stars.every(([, , , magnitude]) => magnitude <= 6)).toBe(true);
 });
 
 test("includes all Messier objects once and named Magellanic Clouds", () => {
@@ -67,7 +67,7 @@ test("includes all Messier objects once and named Magellanic Clouds", () => {
 });
 
 test("includes label points for the 88 IAU constellations, including both Serpens regions", () => {
-  const names = ATLAS_LABELS.constellations.map(([name]) => name);
+  const names = SKY_LABELS.constellations.map(([name]) => name);
   const officialNames = new Set(names.map((name) => (name.startsWith("Serpens ") ? "Serpens" : name)));
   expect(names).toHaveLength(89);
   expect(officialNames).toHaveLength(88);
@@ -76,7 +76,7 @@ test("includes label points for the 88 IAU constellations, including both Serpen
 });
 
 test("separates galaxies from nebulae and clusters without duplicate objects", () => {
-  const galaxies = ATLAS_LABELS.galaxies.map(([name]) => name);
+  const galaxies = SKY_LABELS.galaxies.map(([name]) => name);
   const other = allLabels
     .filter(({ kind }) => !["stars", "galaxies", "constellations"].includes(kind))
     .map(({ name }) => name);
@@ -99,7 +99,7 @@ test("classifies objects by catalog type rather than words in their names", () =
     ["clouds", "M24", "Star Cloud"],
     ["doubles", "M40", "Double Star"],
   ] as const) {
-    const index = ATLAS_LABELS[kind].findIndex(([name]) => name.endsWith(` · ${id}`) || name === id);
+    const index = SKY_LABELS[kind].findIndex(([name]) => name.endsWith(` · ${id}`) || name === id);
     expect(index).toBeGreaterThanOrEqual(0);
     expect(labelObject(kind, index).type).toBe(type);
   }

@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "#/components/ui/dropdown-menu";
 
-export function AtlasMenu({
+export function SkyMenu({
   mode,
   onModeChange,
   projection,
@@ -74,9 +74,9 @@ export function AtlasMenu({
       </DropdownMenu>
       <Dialog.Root open={about} onOpenChange={setAbout}>
         <Dialog.Portal>
-          <Dialog.Overlay className="atlas-about-overlay" />
+          <Dialog.Overlay className="sky-about-overlay" />
           <Dialog.Content
-            className="dark atlas-about-dialog bg-card text-card-foreground"
+            className="dark sky-about-dialog bg-card text-card-foreground"
             onCloseAutoFocus={(event) => {
               event.preventDefault();
               trigger.current?.focus();
@@ -91,7 +91,7 @@ export function AtlasMenu({
               </Dialog.Close>
             </div>
             <Dialog.Description className="mt-4 text-sm text-muted-foreground">
-              Explore the atlas and compare SPHEREx infrared observations across time.
+              Explore the sky in the Sky Viewer and compare SPHEREx infrared observations across time.
             </Dialog.Description>
             <div className="mt-4 flex flex-col gap-4 text-sm leading-relaxed">
               <p>
@@ -121,9 +121,9 @@ export function AtlasMenu({
                 explore these images and look for changes.
               </p>
               <p>
-                Use Free Exploration to browse the reference atlas. Switch to SPHEREx Analysis and use Analysis to
-                choose a sky region, dates, and wavelength. Open Regions to load cached imagery, then select a date
-                on its timeline. Layers can highlight cached region footprints.
+                Use Free Exploration to browse the reference sky. Switch to SPHEREx Analysis to view the SPHEREx Atlas
+                and use Analysis to choose a sky region, dates, and wavelength. Open Regions to load cached imagery,
+                then select a date on its timeline. Layers can highlight cached region footprints.
               </p>
               <p>
                 DSS2 Color provides the static reference background wherever SPHEREx imagery is unavailable. SPHEREx
@@ -131,11 +131,11 @@ export function AtlasMenu({
               </p>
               <p>
                 These temporal composites are visualizations. They do not automatically detect motion or confirm new
-                astronomical objects. Each pixel shows its newest valid observation available through the selected
-                date; different pixels can come from different observation times.
+                astronomical objects. Each pixel shows its newest valid observation available through the selected date;
+                different pixels can come from different observation times.
               </p>
               <p className="text-muted-foreground">
-                Atlas navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
+                Sky navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
                 through DSS, STScI, and CDS.
               </p>
               <p className="text-muted-foreground">

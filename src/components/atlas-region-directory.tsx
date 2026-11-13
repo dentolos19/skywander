@@ -1,8 +1,8 @@
 import { ChevronRightIcon, MapPinnedIcon } from "lucide-react";
 import { useState } from "react";
 
-import { AtlasPanel } from "#/components/atlas-panel";
 import { stages, type useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
@@ -59,7 +59,7 @@ export function AtlasRegionDirectory({
           <MapPinnedIcon /> Regions
         </Button>
       </PopoverTrigger>
-      <AtlasPanel
+      <SkyPanel
         className="h-[min(36rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
         title="Regions"
         description="Requests are shared. Canceling stops processing for everyone."
@@ -231,7 +231,7 @@ export function AtlasRegionDirectory({
             )}
           </div>
         </ScrollArea>
-      </AtlasPanel>
+      </SkyPanel>
     </Popover>
   );
 }

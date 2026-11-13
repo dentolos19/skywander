@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 
 import { query } from "#/lib/database/database.server";
 
-import { AtlasDataError } from "./errors";
+import { DataError } from "../errors";
 import { type MapSnapshot, resourcePath, SnapshotMetadata, SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
 
@@ -20,19 +20,19 @@ const visibleSnapshot = sql`EXISTS (
 )`;
 
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: string, snapshotId?: string) {
-  if (!requestId) return yield* new AtlasDataError({ message: "A region request is required.", status: 400 });
+  if (!requestId) return yield* new DataError({ message: "A region request is required.", status: 400 });
   yield* Schema.decodeUnknownEffect(Uuid)(requestId).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid region request ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
   );
   const [exists] = yield* query(
     sql`SELECT id FROM atlas_region_requests WHERE id=${requestId}::uuid`,
     Schema.Struct({ id: Uuid }),
   );
-  if (!exists) return yield* new AtlasDataError({ message: "This region request is not available.", status: 404 });
+  if (!exists) return yield* new DataError({ message: "This region request is not available.", status: 404 });
   let generationId: string | null = null;
   if (snapshotId) {
     yield* Schema.decodeUnknownEffect(Uuid)(snapshotId).pipe(
-      Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
+      Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
     );
     const [member] = yield* query(
       sql`SELECT g.id FROM atlas_region_generations g JOIN atlas_region_requests r ON r.id=g.request_id
@@ -40,8 +40,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
       ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
       Schema.Struct({ id: Uuid }),
     );
-    if (!member)
-      return yield* new AtlasDataError({ message: "This snapshot does not belong to the region.", status: 404 });
+    if (!member) return yield* new DataError({ message: "This snapshot does not belong to the region.", status: 404 });
     generationId = member.id;
   }
   const snapshots = yield* query(
@@ -57,13 +56,13 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
 
 const snapshotRow = Effect.fn("snapshotRow")(function* (id: string) {
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
   );
   const [row] = yield* query(
     sql`SELECT s.id,s.freq,s.object_prefix,s.metadata FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
     SnapshotRow,
   );
-  if (!row) return yield* new AtlasDataError({ message: "This atlas snapshot is not available.", status: 404 });
+  if (!row) return yield* new DataError({ message: "This atlas snapshot is not available.", status: 404 });
   return row;
 });
 
@@ -80,9 +79,9 @@ export const getMapSnapshot = Effect.fn("getMapSnapshot")(function* (id: string)
 });
 
 export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (id: string, path: string) {
-  if (!resourcePath("a", path)) return yield* new AtlasDataError({ message: "Invalid map resource.", status: 404 });
+  if (!resourcePath("a", path)) return yield* new DataError({ message: "Invalid map resource.", status: 404 });
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
   );
   const [row] = yield* query(
     sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}'::jsonb) AS asset_keys,
@@ -96,22 +95,22 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
       asset_keys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     }),
   );
-  if (!row) return yield* new AtlasDataError({ message: "This atlas snapshot is not available.", status: 404 });
+  if (!row) return yield* new DataError({ message: "This atlas snapshot is not available.", status: 404 });
   if (
     !/^(?:regions\/[a-f0-9-]{36}\/)?[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
     (row.object_prefix.startsWith("regions/") && !row.object_prefix.startsWith(`regions/${row.region_id}/`)) ||
     !row.object_prefix.endsWith(`/snapshots/${row.id}`)
   )
-    return yield* new AtlasDataError({ message: "Invalid map assets.", status: 503 });
+    return yield* new DataError({ message: "Invalid map assets.", status: 503 });
   if (!row.assets.includes(`a/${path}`)) {
     if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
-    return yield* new AtlasDataError({ message: "Map resource was not published.", status: 404 });
+    return yield* new DataError({ message: "Map resource was not published.", status: 404 });
   }
   const shared = row.asset_keys?.[`a/${path}`];
   if (shared) {
     const prefix = row.object_prefix.slice(0, -`/snapshots/${row.id}`.length);
     if (!new RegExp(`^${prefix}/tiles/[a-f0-9]{64}\\.png$`).test(shared))
-      return yield* new AtlasDataError({ message: "Invalid shared tile.", status: 503 });
+      return yield* new DataError({ message: "Invalid shared tile.", status: 503 });
     return shared;
   }
   return `${row.object_prefix}/a/${path}`;

@@ -8,8 +8,8 @@ import { database, end, execute, run } from "./database";
 import { mockFetch } from "./http";
 
 const { query } = await import("../src/lib/database/database.server");
-const { getJson, preload } = await import("../src/lib/atlas/client");
-const { AtlasDataError } = await import("../src/lib/atlas/errors");
+const { getJson, preload } = await import("../src/lib/client");
+const { DataError } = await import("../src/lib/errors");
 const { readAtlasObject, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const { runResponse, atlasRuntime } = await import("../src/lib/atlas/runtime.server");
@@ -49,7 +49,7 @@ test("malformed database rows fail validation after the connection closes", asyn
   const error = await run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String }))).catch(
     (error) => error,
   );
-  expect(error).toBeInstanceOf(AtlasDataError);
+  expect(error).toBeInstanceOf(DataError);
   expect(error.status).toBe(502);
   expect(end).toHaveBeenCalledTimes(1);
 });
@@ -57,13 +57,13 @@ test("malformed database rows fail validation after the connection closes", asyn
 test("connection cleanup failures still fail the request", async () => {
   execute.mockResolvedValueOnce([]);
   end.mockRejectedValueOnce(new Error("private connection details"));
-  await expect(
-    run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String }))),
-  ).rejects.toThrow("temporarily unavailable");
+  await expect(run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String })))).rejects.toThrow(
+    "temporarily unavailable",
+  );
 });
 
 test("HTTP errors retain domain status codes and unexpected defects stay private", async () => {
-  const known = await runResponse(Effect.fail(new AtlasDataError({ message: "Observation missing.", status: 404 })));
+  const known = await runResponse(Effect.fail(new DataError({ message: "Observation missing.", status: 404 })));
   expect(known.status).toBe(404);
   const unexpected = await runResponse(Effect.die(new Error("private storage credentials")));
   expect(unexpected.status).toBe(503);
@@ -115,7 +115,10 @@ test("preloaded image bitmaps close after decoding", async () => {
   globalThis.createImageBitmap = mock(async () => ({ width: 1, height: 1, close }));
   await Effect.runPromise(
     preload("https://example.test/tile.png").pipe(
-      Effect.provideService(FetchHttpClient.Fetch, mockFetch(async () => new Response(new Uint8Array([1])))),
+      Effect.provideService(
+        FetchHttpClient.Fetch,
+        mockFetch(async () => new Response(new Uint8Array([1]))),
+      ),
     ),
   );
   expect(close).toHaveBeenCalledTimes(1);

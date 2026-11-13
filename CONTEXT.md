@@ -2,7 +2,7 @@
 
 ## Current Direction — November 11, 2026
 
-Space Tekong is a public atlas for exploring known celestial objects and viewing SPHEREx observations without an account. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, and a request-scoped date timeline. Source and snapshot metadata remain available through their scoped APIs.
+Space Tekong provides a public Sky Viewer for exploring known celestial objects and viewing SPHEREx observations without an account. Atlas refers to the SPHEREx imagery displayed within the Sky Viewer. Free Exploration shows the DSS2 Color reference sky, labels, search, and identification. SPHEREx Analysis adds on-demand region loading, shared job progress, cached imagery, and a request-scoped date timeline. Source and snapshot metadata remain available through their scoped APIs.
 
 Analysis contains the request form. Regions lists active work and cached generations, with recent failed/limited/canceled requests in an expandable section. Layers, Analysis, and Regions open above the bottom-left toolbar through the same panel layout. Any visitor can cancel an active shared request; cancellation revokes its lease and preserves the previous generation and retry accounting. Limited requests expose Retry and Refresh in Analysis; work remains bounded to 1,000 sources, 8 GiB read, 2 GiB uploaded, and 30 minutes per attempt. Layers → Cached Regions highlights published requested footprints. Those footprints are not measured valid-pixel coverage. The timeline appears only when the selected request has published snapshots.
 
@@ -18,6 +18,8 @@ New jobs and inventories persist scientific processing version 5. Recovery rejec
 
 ## Language
 
+- **Sky Viewer**: The general celestial map, reference imagery, camera, search, labels, and known-object exploration.
+- **Atlas**: SPHEREx imagery and its region-scoped snapshots, metadata, and processing displayed within the Sky Viewer.
 - **Requested Region**: A bounded celestial footprint with a stable geometry identity.
 - **Region Request**: Geometry plus absolute dates, collection, wavelength, pixel scale, and processing rules.
 - **Observation**: One SPHEREx exposure with its exact observation time, source ID, detector, and processing revision. A reprocessed exposure is not a new observation time.
@@ -32,7 +34,7 @@ New jobs and inventories persist scientific processing version 5. Recovery rejec
 
 Branch deployment support deployed to Production and native `feature/region-explorer` Preview on November 13, 2026. See the [rollout record](docs/deployment.md#native-preview-rollout-november-13-2026). `main` retains Production; other repository branches use native Worker Previews under `tekong`, with automatically isolated Container apps and local DO namespaces plus reusable Neon database/storage branches. See [ADR 0061](docs/adr/0061-native-worker-previews.md) and [setup](docs/development.md#branch-previews). The GitHub Preview credentials and Neon variables are configured. The updated preview-only parent domain `tekong.dennise.dev` supplies `<branch-name>.tekong.dennise.dev`, with one stable Preview per normalized branch name. The nested domain and native `zuhair` Preview deployed successfully on November 13, 2026; see the [nested rollout record](docs/deployment.md#nested-preview-rollout-november-13-2026). See [ADR 0062](docs/adr/0062-stable-branch-preview-hostnames.md). Provisioning settings in local `.env` remain excluded from app deployment under [ADR 0060](docs/adr/0060-allowlist-deployment-secrets.md). Neon branches require manual cleanup even after deleting a Cloudflare Preview.
 
-The feature is Atlas Viewer. Components and modules use Atlas terminology; frontend modules live in `src/lib/atlas/`. Python worker and container code live in `src-worker/`; each pool slot uses a Worker Durable Object. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
+As of November 13, 2026, the general feature is Sky Viewer. Its components use `Sky` names and its camera, labels, known-object library, and search modules live in `src/lib/sky/`. Reserve `Atlas` names and `src/lib/atlas/` for SPHEREx imagery, region requests, catalogs, processing, and storage. The naming change is local and has not been deployed. Python worker and container code live in `src-worker/`; each pool slot uses a Worker Durable Object. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
 
 On-demand state uses `atlas_regions`, `atlas_region_requests`, and `atlas_region_generations`; imagery uses `atlas_sources` and `atlas_snapshots`. Production migration removed seven unused preprocessing tables without dropping these five active tables. The app writes region-scoped assets under `regions/<region-id>/<version>/` in private `main` and reads historical version-rooted references during migration; the former production `atlas` bucket has been removed. Existing committed on-demand assets must be copied to matching keys before removing any other prior bucket.
 

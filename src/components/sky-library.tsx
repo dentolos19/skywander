@@ -1,24 +1,24 @@
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon } from "lucide-react";
 import { useState } from "react";
 
-import { AtlasPanel } from "#/components/atlas-panel";
+import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import { ATLAS_LIBRARY, objectPreview } from "#/lib/atlas/library";
-import type { AtlasObject } from "#/lib/atlas/objects";
-import { atlasSuggestions } from "#/lib/atlas/suggestions";
+import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
+import type { SkyObject } from "#/lib/sky/objects";
+import { skySuggestions } from "#/lib/sky/suggestions";
 
 const PAGE_SIZE = 12;
 
-function LibraryCard({ object, onSelect }: { object: AtlasObject; onSelect: (object: AtlasObject) => void }) {
+function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (object: SkyObject) => void }) {
   const [failed, setFailed] = useState(false);
   const [name, identifier] = object.name.split(" · ");
 
   return (
     <button
       type="button"
-      aria-label={`View ${object.name} in Atlas`}
+      aria-label={`View ${object.name} in Sky Viewer`}
       className="group flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onSelect(object)}
     >
@@ -44,25 +44,21 @@ function LibraryCard({ object, onSelect }: { object: AtlasObject; onSelect: (obj
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className="text-sm leading-5 font-medium break-words">{name}</span>
         <span className="text-xs text-muted-foreground">{identifier ?? object.type}</span>
-        <span className="mt-auto pt-2 text-xs text-muted-foreground group-hover:text-foreground">View in Atlas</span>
+        <span className="mt-auto pt-2 text-xs text-muted-foreground group-hover:text-foreground">
+          View in Sky Viewer
+        </span>
       </div>
     </button>
   );
 }
 
-export function AtlasLibrary({
-  initialized,
-  onSelect,
-}: {
-  initialized: boolean;
-  onSelect: (object: AtlasObject) => void;
-}) {
+export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; onSelect: (object: SkyObject) => void }) {
   const [open, setOpen] = useState(false);
   const [categoryId, setCategoryId] = useState("galaxies");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
-  const category = ATLAS_LIBRARY.find(({ id }) => id === categoryId)!;
-  const matches = query.trim() ? atlasSuggestions(query, Infinity) : category.objects;
+  const category = SKY_LIBRARY.find(({ id }) => id === categoryId)!;
+  const matches = query.trim() ? skySuggestions(query, Infinity) : category.objects;
   const objects = query.trim()
     ? category.objects.filter((object) => matches.some((match) => match.name === object.name))
     : category.objects;
@@ -77,9 +73,9 @@ export function AtlasLibrary({
           Library
         </Button>
       </PopoverTrigger>
-      <AtlasPanel
+      <SkyPanel
         title="Library"
-        description="Browse known celestial objects and open them on the atlas."
+        description="Browse known celestial objects and open them in the Sky Viewer."
         className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
       >
         <div className="flex shrink-0 flex-col gap-3 border-b py-4">
@@ -93,7 +89,7 @@ export function AtlasLibrary({
                 setPage(0);
               }}
             >
-              {ATLAS_LIBRARY.map(({ id, name, objects }) => (
+              {SKY_LIBRARY.map(({ id, name, objects }) => (
                 <option key={id} value={id}>
                   {name} ({objects.length})
                 </option>
@@ -173,7 +169,7 @@ export function AtlasLibrary({
             .
           </p>
         </footer>
-      </AtlasPanel>
+      </SkyPanel>
     </Popover>
   );
 }

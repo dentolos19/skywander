@@ -29,9 +29,11 @@ Help a first-time visitor explore the sky, request real SPHEREx observations, an
 
 The [challenge context](challenge.md) records the broader problem. [ADR 0035](adr/0035-on-demand-spherex-regions.md) defines on-demand regions, [ADR 0038](adr/0038-cloudflare-region-worker.md) the Cloudflare worker, and [ADR 0044](adr/0044-retire-preprocessing-paths.md) the retirement of fixed-field processing and legacy APIs. ADRs explain the choices; this specification records behavior, interfaces, data flow, and acceptance checks.
 
-## Atlas viewer
+## Sky Viewer
 
-Implementation identifiers use Atlas terminology: feature modules live in `src/lib/atlas/`, components use `Atlas` names, and CSS/DOM identifiers use `atlas-`. Existing URLs, observation keys, standard HiPS names, and historical records follow the [compatibility exceptions](standards.md#atlas-naming). Pipeline diagnostics and temporary work paths use atlas names without changing processing identities or database schema.
+Sky Viewer is the general celestial viewer; Atlas names the SPHEREx imagery displayed within it. General controls, camera, reference-object labels, search, and the known-object library use `Sky` identifiers and `src/lib/sky/`. SPHEREx snapshots, catalogs, region processing, and storage retain `Atlas` identifiers and `src/lib/atlas/`. This is a terminology change: public `/api/sky/` URLs, shareable parameters, persisted identities, database tables, and storage keys retain their contracts.
+
+Implementation identifiers follow the [Sky Viewer and Atlas naming rules](standards.md#sky-viewer-and-atlas-naming). Shared HTTP helpers and `DataError` live directly under `src/lib/`; the error discriminant remains `AtlasDataError` for compatibility. Pipeline diagnostics and temporary work paths retain Atlas names without changing processing identities or database schema.
 
 - Open in Free Exploration on a persistent Aladin Lite 3.8.2 ICRS map with a static DSS2 Color reference background served directly from the [MAST mirror](https://stpubdata.s3.us-east-1.amazonaws.com/mast/skybackgrounds/DSSColor/properties), following [ADR 0029](adr/0029-dss2-mast-mirror.md). Pan, zoom, grid, search, identification, and label layers remain usable without a SPHEREx catalog. Acceptance: reference imagery loads when the CDS hosts are unreachable and the MAST mirror is reachable.
 - Default to the Aitoff (`AIT`) all-sky projection at 360°, following [ADR 0028](adr/0028-all-sky-default-view.md). Menu → Projection switches between All-Sky (Oval, `AIT`, maximum 360°) and Spherical (Circle, `SIN`, maximum 180°), following [ADR 0030](adr/0030-selectable-map-projection.md). Preserve the center, mode, imagery, and labels when switching. Retain a narrower field of view, clamping it to the selected projection's maximum; a fully zoomed-out view stays fully zoomed out. Reset uses the selected projection's widest view and the initial center. Shared URLs store `projection`, defaulting to `AIT`, and clamp `fov` to its maximum. Object searches without a known angular size retain their 3.6° framing limit. Acceptance: switch both ways, reload each shared URL, restore browser history, and reset and zoom out in both projections; the circle shows one hemisphere and the oval shows the whole sky.
@@ -66,9 +68,9 @@ Known celestial-object labels and lookups are reference information. The current
 
 ### Object exploration modules and validation
 
-Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `src/components/atlas-map.tsx` and `src/components/atlas-object-details.tsx`. Keep bundled coordinates and categories in `src/lib/atlas/labels.ts`, constellation names and figures in `constellations.ts`, suggestion matching in `suggestions.ts`, CDS Sesame/SIMBAD lookups in `objects.ts`, and Wikipedia enrichment in `object-info.ts`, all under `src/lib/atlas/`.
+Implement [ADR 0009](adr/0009-custom-celestial-object-exploration.md) through `src/components/sky-viewer.tsx` and `src/components/sky-object-details.tsx`. Keep bundled coordinates and categories in `src/lib/sky/labels.ts`, constellation names and figures in `constellations.ts`, suggestion matching in `suggestions.ts`, CDS Sesame/SIMBAD lookups in `objects.ts`, and Wikipedia enrichment in `object-info.ts`, all under `src/lib/sky/`.
 
-`src/components/atlas-library.tsx` reuses that catalog through `src/lib/atlas/library.ts`, which assembles category entries and constructs fixed-host DSS preview URLs. Reuse suggestion matching with an explicit unlimited result count for Library filtering; typeahead retains its eight-result default. Library category, filter, pagination, and open state are temporary UI state. The pipeline and public app APIs are unchanged.
+`src/components/sky-library.tsx` reuses that catalog through `src/lib/sky/library.ts`, which assembles category entries and constructs fixed-host DSS preview URLs. Reuse suggestion matching with an explicit unlimited result count for Library filtering; typeahead retains its eight-result default. Library category, filter, pagination, and open state are temporary UI state. The pipeline and public app APIs are unchanged.
 
 - Pin d3-celestial data to commit `7e720a3de062059d4c5400a379146a601d9010e0` and retain `public/licenses/celestial-BSD-3-Clause.txt`. Serpens has separate Caput/Cauda label positions.
 - Use `label-layout.ts` for overlap avoidance and text hit targets. Hidden or overlapping labels cannot open details, and active identification takes priority. Preserve click/tap selection without treating pan or pinch as a label selection.
@@ -182,7 +184,7 @@ The previous fixed-field GitHub Actions continuation described in [ADR 0011](adr
 
 | Part | Responsibility |
 | --- | --- |
-| TanStack Start, React, TypeScript, Effect, Cloudflare Workers | Atlas viewer, public region directory and request APIs, scoped catalog, and private asset streaming. |
+| TanStack Start, React, TypeScript, Effect, Cloudflare Workers | Sky Viewer, public region directory and request APIs, scoped catalog, and private asset streaming. |
 | Python scientific stack and Cloudflare Container | Bounded on-demand SIA discovery, FITS calibration, WCS reprojection, latest-valid snapshots, and HiPS publication. |
 | Postgres | Durable region requests, leases, frozen inventories, completed generations, source assessments, and snapshots. Seven preprocessing-only tables were removed in production. |
 | Private Neon `main` bucket; S3Mock locally | Private on-demand FITS and HiPS assets. Inventoried obsolete production objects were removed. |

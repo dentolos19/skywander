@@ -1,18 +1,18 @@
 import { LayersIcon } from "lucide-react";
 import { type Dispatch, type SetStateAction, useId } from "react";
 
-import { AtlasPanel } from "#/components/atlas-panel";
+import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import { LABEL_LAYERS } from "#/lib/atlas/labels";
-import { LABEL_KINDS, type MapSearch } from "#/lib/atlas/map";
+import { LABEL_LAYERS } from "#/lib/sky/labels";
+import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
 
 const rowClass = "flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted";
 const checkboxClass =
   "size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
-export function AtlasLayers({
+export function SkyLayers({
   initialized,
   labels,
   mode,
@@ -39,7 +39,7 @@ export function AtlasLayers({
           Layers
         </Button>
       </PopoverTrigger>
-      <AtlasPanel
+      <SkyPanel
         className="h-[min(34rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
         title="Layers"
         closeLabel="Close Layers"
@@ -117,7 +117,7 @@ export function AtlasLayers({
             )}
           </div>
         </ScrollArea>
-      </AtlasPanel>
+      </SkyPanel>
     </Popover>
   );
 }

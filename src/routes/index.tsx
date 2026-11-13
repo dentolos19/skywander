@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { AtlasMap } from "#/components/atlas-map";
-import { parseMapSearch } from "#/lib/atlas/map";
+import { SkyViewer } from "#/components/sky-viewer";
+import { parseMapSearch } from "#/lib/sky/map";
 
 export const Route = createFileRoute("/")({
   validateSearch: parseMapSearch,
@@ -9,5 +9,5 @@ export const Route = createFileRoute("/")({
 });
 
 function App() {
-  return <AtlasMap initial={Route.useSearch()} />;
+  return <SkyViewer initial={Route.useSearch()} />;
 }

@@ -12,7 +12,7 @@ import {
   PopoverTitle,
 } from "#/components/ui/popover";
 
-export function AtlasPanel({
+export function SkyPanel({
   children,
   className,
   closeLabel,

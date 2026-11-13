@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
-import { AtlasDataError } from "./errors";
+import { DataError } from "./errors";
 
 export const getJson = Effect.fn("getJson")(
   <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string, message: string) =>
@@ -9,7 +9,7 @@ export const getJson = Effect.fn("getJson")(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
       Effect.timeout("15 seconds"),
-      Effect.mapError(() => new AtlasDataError({ message, status: 503 })),
+      Effect.mapError(() => new DataError({ message, status: 503 })),
       Effect.provide(FetchHttpClient.layer),
     ),
 );
@@ -27,8 +27,8 @@ export const preload = Effect.fn("preload")(
   Effect.timeout("15 seconds"),
   Effect.mapError(
     () =>
-      new AtlasDataError({
-        message: "A atlas image could not be loaded. Please try again.",
+      new DataError({
+        message: "An Atlas image could not be loaded. Please try again.",
         status: 503,
       }),
   ),

@@ -44,9 +44,10 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
 - Library preview URLs use only bundled celestial coordinates and bounded dimensions on the fixed HTTPS STScI DSS JPG host. Load images lazily on paginated cards, attribute DSS/STScI, and retain navigation with an unavailable-image fallback. Previews are reference sky fields, not SPHEREx products. See [ADR 0048](adr/0048-library-sky-previews.md).
 
-## Atlas naming
+## Sky Viewer and Atlas Naming
 
-- Use `Atlas`/`atlas` for feature identifiers, components, internal modules, CSS classes, comments, and diagnostics. Frontend modules live in `src/lib/atlas/`.
+- Use **Sky Viewer** for the general celestial viewer. Use `Sky`/`sky` for its components, styles, DOM IDs, camera, labels, search, and known-object library. Viewer modules live in `src/lib/sky/`; `SkyViewer` is the root viewer component.
+- Reserve **Atlas** and `Atlas`/`atlas` for SPHEREx imagery, snapshots, region requests, catalogs, processing, and storage. Those domain modules remain in `src/lib/atlas/`, with `AtlasRegions`, `AtlasRegionDirectory`, `AtlasAnalysisPanel`, and `AtlasTimeline` controls. The bundled star named Atlas keeps its astronomical name.
 - Keep `/api/sky/` for current on-demand routes and retain historical table names, migrations, and ADR names. Standard HiPS names include `Allsky.png` and `moc_sky_fraction`.
 - Temporary work and source cache files live under `.tmp/`. The fixed-field CLI, observation routes, and weekly-comparison routes are retired; obsolete historical database rows and object keys are cleanup targets, while committed on-demand generations must remain available.
 

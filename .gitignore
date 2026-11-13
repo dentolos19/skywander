@@ -26,4 +26,4 @@ out/
 
 !.env*.template
 !.gitkeep
-!src/lib/atlas/aladin.d.ts
+!src/lib/sky/aladin.d.ts

@@ -5,7 +5,7 @@ Status: The on-demand viewer, APIs, Python worker, and Cloudflare Container conf
 
 ## Direction and Confirmed Preferences
 
-Replace fixed-field SPHEREx generation with processing requested from the atlas viewer. Compatible on-demand generations remain reusable; inventoried historical preprocessed products were removed at cutover and are not served by the app. “On demand” means discovery, FITS processing, and publication begin after a request; visitors consume the resulting cache rather than running astronomy processing in their browsers.
+Replace fixed-field SPHEREx generation with processing requested from the sky viewer. Compatible on-demand generations remain reusable; inventoried historical preprocessed products were removed at cutover and are not served by the app. “On demand” means discovery, FITS processing, and publication begin after a request; visitors consume the resulting cache rather than running astronomy processing in their browsers.
 
 The user confirmed:
 
@@ -181,6 +181,6 @@ No per-region latency, operating-cost ceiling, or production readiness is claime
 ## Context Reviewed
 
 - [Image Pipeline](thread://01a11b95-eaee-7d13-8151-2b1ae841147c?hostId=local): Prior discovery failures, source caching, publication, and bounded-cell work.
-- [Atlas Viewer](thread://01a19f3e-e31c-79e0-9130-eea9c41acad0?hostId=local): All-sky defaults, projection switching, and reference imagery mirror.
+- [Sky Viewer](thread://01a19f3e-e31c-79e0-9130-eea9c41acad0?hostId=local): All-sky defaults, projection switching, and reference imagery mirror.
 - [Space Tekong](chatgpt-conversation://6aa17a15-ba78-83ec-b93b-4cd52bbd4577): On-demand SIA/S3 discussion; suggested FastAPI and Parquet assumptions were evaluated against current code and primary sources.
 - [Current Specifications](specs.md), [Pipeline Operations](../src-worker/README.md), and related ADRs. The Notion project page was consulted; repository plans remain in this repository under the user's shared-context rules.

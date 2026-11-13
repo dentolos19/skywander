@@ -24,6 +24,6 @@ The circular view displays one hemisphere rather than the entire sky. The app mu
 
 ## References
 
-- [Viewer behavior and acceptance](../specs.md#atlas-viewer).
+- [Viewer behavior and acceptance](../specs.md#sky-viewer).
 - [Viewer controls](../development.md#viewer-controls).
 - [Aladin projection API](https://cds-astro.github.io/aladin-lite/Aladin.html#setProjection).

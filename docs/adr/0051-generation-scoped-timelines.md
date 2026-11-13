@@ -22,6 +22,6 @@ Historical links retain their selected image and the corresponding observation d
 
 ## References
 
-- [Viewer Specification](../specs.md#atlas-viewer).
+- [Viewer Specification](../specs.md#sky-viewer).
 - [Shared URL Contracts](../specs.md#shared-urls-and-interfaces).
 - [Catalog Implementation](../../src/lib/atlas/map.server.ts).

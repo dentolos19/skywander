@@ -6,9 +6,9 @@ import { FetchHttpClient } from "effect/http";
 
 import { mockFetch } from "./http";
 
-const { identifyObject, resolveObject } = await import("../src/lib/atlas/objects");
-const { AtlasDataError } = await import("../src/lib/atlas/errors");
-const { CONSTELLATIONS, CONSTELLATION_LINES } = await import("../src/lib/atlas/constellations");
+const { identifyObject, resolveObject } = await import("../src/lib/sky/objects");
+const { DataError } = await import("../src/lib/errors");
+const { CONSTELLATIONS, CONSTELLATION_LINES } = await import("../src/lib/sky/constellations");
 
 type ResolveName = typeof A.Utils.Sesame.resolveAstronomicalName;
 const apiWithResolver = (resolveAstronomicalName: ResolveName) => ({ Utils: { Sesame: { resolveAstronomicalName } } });
@@ -114,7 +114,9 @@ test("distinguishes an unresolved name from a Sesame service failure", async () 
 });
 
 test("ignores a Sesame response that arrives after interruption", async () => {
-  let success: Parameters<ResolveName>[1] = () => { throw new Error("Resolver did not start."); };
+  let success: Parameters<ResolveName>[1] = () => {
+    throw new Error("Resolver did not start.");
+  };
   const resolver = mock<ResolveName>((_name, onSuccess) => {
     success = onSuccess;
   });
@@ -162,9 +164,9 @@ test("rejects invalid coordinates and malformed SIMBAD rows", async () => {
     Effect.runPromise(identifyObject(ra, dec, radius).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
   const inputError = await identify(Number.NaN, 0, 0.01).catch((error) => error);
   const radiusError = await identify(0, 0, 1.01).catch((error) => error);
-  expect(inputError).toBeInstanceOf(AtlasDataError);
+  expect(inputError).toBeInstanceOf(DataError);
   expect(inputError.status).toBe(400);
-  expect(radiusError).toBeInstanceOf(AtlasDataError);
+  expect(radiusError).toBeInstanceOf(DataError);
   expect(radiusError.status).toBe(400);
   await expect(identify(0, 0, 0.01)).rejects.toThrow("SIMBAD could not identify");
   expect(fetch).toHaveBeenCalledTimes(1);

@@ -2,7 +2,7 @@
 
 ## On-Demand Processing
 
-The atlas processes SPHEREx data only for region requests submitted in SPHEREx Analysis. A Cloudflare Container runs the Python worker; Postgres stores durable requests, inventories, leases, and completed generations. NASA's public S3 holds the upstream FITS files; the existing private Neon S3-compatible `main` bucket stores source cutouts and processed products. The [implementation plan](../docs/on-demand-spherex-plan.md) and [specifications](../docs/specs.md#on-demand-spherex-regions) define the user-facing flow and HTTP contracts.
+The Atlas pipeline processes SPHEREx data only for region requests submitted in the Sky Viewer’s SPHEREx Analysis mode. Sky Viewer names the general exploration interface; Atlas names the SPHEREx imagery and processing domain. A Cloudflare Container runs the Python worker; Postgres stores durable requests, inventories, leases, and completed generations. NASA's public S3 holds the upstream FITS files; the existing private Neon S3-compatible `main` bucket stores source cutouts and processed products. The [implementation plan](../docs/on-demand-spherex-plan.md) and [specifications](../docs/specs.md#on-demand-spherex-regions) define the user-facing flow and HTTP contracts.
 
 The GitHub Actions image-generation workflow was disabled on November 9, 2026, and its file was removed. The old fixed-field processing entry points and preprocessed-image APIs are retired. The deployment workflow remains. Production migration removed seven obsolete tables while historical migrations remain; inventoried preprocessing rows and objects were removed during cutover. See [ADR 0037](../docs/adr/0037-remove-actions-image-pipeline.md) and [ADR 0053](../docs/adr/0053-retire-legacy-catalog.md).
 

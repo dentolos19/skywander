@@ -37,7 +37,9 @@ The initial proposal was a guided time explorer for people without astronomy exp
 
 ## Current Product Direction
 
-The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent atlas map, SPHEREx snapshot pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
+The general exploration interface is **Sky Viewer**; **Atlas** refers to the SPHEREx imagery and processing shown within it.
+
+The [specifications](specs.md) define the current scope and implementation. The repository now has a persistent Sky Viewer, SPHEREx snapshot pipeline, database-backed catalog, and custom celestial-object controls. Jian Wei owns data processing, Aryan owns the viewer, and Dennise owns platform integration. The October 31, 2026 prototype should help a first-time visitor:
 
 - Explore the reference sky and identify known stars, deep-sky objects, and constellations.
 - Switch to SPHEREx Analysis, request a region and wavelength, and follow active jobs or open cached imagery from Regions.

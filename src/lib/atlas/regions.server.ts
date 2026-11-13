@@ -3,7 +3,7 @@ import { DateTime, Effect, Schema } from "effect";
 
 import { Database, query } from "#/lib/database/database.server";
 
-import { AtlasDataError } from "./errors";
+import { DataError } from "../errors";
 import {
   CachedRegion,
   PROCESSING_VERSION,
@@ -46,7 +46,7 @@ export const startWorkers = Effect.fn("startWorkers")(function* () {
   yield* Effect.tryPromise({
     try: () => wakeWorker(pool.slots),
     catch: () =>
-      new AtlasDataError({
+      new DataError({
         message: "The region was queued, but the processor could not be started. Try again.",
         status: 503,
       }),
@@ -76,15 +76,15 @@ const transaction = Effect.fn("regionTransaction")(function* <T>(work: (connecti
           }
         },
         catch: (error) => {
-          if (error instanceof AtlasDataError) return error;
+          if (error instanceof DataError) return error;
           console.error("Region request transaction failed.", error instanceof Error ? error.name : "Unknown error");
-          return new AtlasDataError({ message: "Region requests are temporarily unavailable.", status: 503 });
+          return new DataError({ message: "Region requests are temporarily unavailable.", status: 503 });
         },
       }),
     (connection) =>
       Effect.tryPromise({
         try: () => connection.$client.end({ timeout: 5 }),
-        catch: () => new AtlasDataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+        catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
       }),
   );
 });
@@ -115,7 +115,7 @@ export function quotaError(quota: typeof Quota.Type, wakeOnly: boolean) {
   }
   const until = Math.ceil(Math.max(...windows));
   const name = limits.join(" and ");
-  return new AtlasDataError({
+  return new DataError({
     message: `${name[0].toUpperCase()}${name.slice(1)} ${limits.length === 1 ? "has" : "have"} been reached.`,
     status: 429,
     retry_at: DateTime.formatIso(DateTime.makeUnsafe(until)),
@@ -166,10 +166,10 @@ async function wakeExisting(connection: Connection, id: string, client: string) 
 
 async function body(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin)
-    throw new AtlasDataError({ message: "Region requests must come from this site.", status: 403 });
+    throw new DataError({ message: "Region requests must come from this site.", status: 403 });
   if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json")
-    throw new AtlasDataError({ message: "Send a JSON region request.", status: 415 });
-  if (!request.body) throw new AtlasDataError({ message: "Enter a region request.", status: 400 });
+    throw new DataError({ message: "Send a JSON region request.", status: 415 });
+  if (!request.body) throw new DataError({ message: "Enter a region request.", status: 400 });
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
@@ -180,7 +180,7 @@ async function body(request: Request) {
       length += value.byteLength;
       if (length > 2048) {
         await reader.cancel();
-        throw new AtlasDataError({ message: "Region request is too large.", status: 413 });
+        throw new DataError({ message: "Region request is too large.", status: 413 });
       }
       chunks.push(value);
     }
@@ -192,8 +192,8 @@ async function body(request: Request) {
     }
     return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
   } catch (error) {
-    if (error instanceof AtlasDataError) throw error;
-    throw new AtlasDataError({ message: "Invalid region request.", status: 400 });
+    if (error instanceof DataError) throw error;
+    throw new DataError({ message: "Invalid region request.", status: 400 });
   } finally {
     reader.releaseLock();
   }
@@ -224,19 +224,19 @@ const requestColumns = sql`r.id,r.region_id,r.parameters,r.state,r.counts,
 
 export const getRegionRequest = Effect.fn("getRegionRequest")(function* (id: string) {
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid region request ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
   );
   const [request] = yield* query(
     sql`SELECT ${requestColumns} FROM atlas_region_requests r WHERE r.id=${id}::uuid`,
     RegionRequest,
   );
-  if (!request) return yield* new AtlasDataError({ message: "This region request is not available.", status: 404 });
+  if (!request) return yield* new DataError({ message: "This region request is not available.", status: 404 });
   return request;
 });
 
 export const listRegions = Effect.fn("listRegions")(function* (cursor: string | null) {
   if (cursor && !/^(0|[1-9]\d{0,4})$/.test(cursor))
-    return yield* new AtlasDataError({ message: "Invalid region cursor.", status: 400 });
+    return yield* new DataError({ message: "Invalid region cursor.", status: 400 });
   const offset = cursor ? Number(cursor) : 0;
   const [regions, processing, failed] = yield* Effect.all(
     [
@@ -280,18 +280,18 @@ export const regionObservations = Effect.fn("regionObservations")(function* (
   snapshot: string | null,
 ) {
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid region request ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
   );
   if (generation)
     yield* Schema.decodeUnknownEffect(Uuid)(generation).pipe(
-      Effect.mapError(() => new AtlasDataError({ message: "Invalid generation ID.", status: 400 })),
+      Effect.mapError(() => new DataError({ message: "Invalid generation ID.", status: 400 })),
     );
   if (snapshot)
     yield* Schema.decodeUnknownEffect(Uuid)(snapshot).pipe(
-      Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
+      Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
     );
   if (offsetText && !/^(0|[1-9]\d{0,3})$/.test(offsetText))
-    return yield* new AtlasDataError({ message: "Invalid observation offset.", status: 400 });
+    return yield* new DataError({ message: "Invalid observation offset.", status: 400 });
   const [row] = yield* query(
     sql`SELECT g.evidence,coalesce(s.metadata->'observations','[]'::jsonb) AS snapshot_observations
     FROM atlas_region_requests r JOIN atlas_region_generations g ON g.request_id=r.id
@@ -307,7 +307,7 @@ export const regionObservations = Effect.fn("regionObservations")(function* (
       ),
     }),
   );
-  if (!row) return yield* new AtlasDataError({ message: "Observation metadata is not available.", status: 404 });
+  if (!row) return yield* new DataError({ message: "Observation metadata is not available.", status: 404 });
   const offset = offsetText ? Number(offsetText) : 0;
   const used = new Set(
     row.snapshot_observations.map((item) => JSON.stringify([item.source_id, item.processing_version])),
@@ -325,12 +325,12 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
   const raw = yield* Effect.tryPromise({
     try: () => body(request),
     catch: (error) =>
-      error instanceof AtlasDataError ? error : new AtlasDataError({ message: "Invalid region request.", status: 400 }),
+      error instanceof DataError ? error : new DataError({ message: "Invalid region request.", status: 400 }),
   });
   const input = yield* Schema.decodeUnknownEffect(RegionInput)(raw).pipe(
     Effect.mapError(
       () =>
-        new AtlasDataError({
+        new DataError({
           message: "Enter valid coordinates, a width from 0.05° to 1°, and at most 31 UTC days.",
           status: 400,
         }),
@@ -338,7 +338,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
   );
   const now = yield* DateTime.now;
   if (input.end_date > DateTime.formatIsoDateUtc(now))
-    return yield* new AtlasDataError({ message: "Observation dates cannot be in the future.", status: 400 });
+    return yield* new DataError({ message: "Observation dates cannot be in the future.", status: 400 });
   const parameters = regionParameters(input);
   const geometry = {
     ra: parameters.ra,
@@ -356,7 +356,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
         digest(regionRequestKey(input)),
         digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
       ]),
-    catch: () => new AtlasDataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+    catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
   });
   const result = yield* transaction(async (connection) => {
     const [existing] = await rows(
@@ -392,14 +392,14 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
 
 export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Request, id: string, refresh: boolean) {
   if (!origin(request))
-    return yield* new AtlasDataError({ message: "Region requests must come from this site.", status: 403 });
+    return yield* new DataError({ message: "Region requests must come from this site.", status: 403 });
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid region request ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
   );
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
     try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
-    catch: () => new AtlasDataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+    catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
   });
   const wake = yield* transaction(async (connection) => {
     const [current] = await rows(
@@ -409,19 +409,19 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
         FROM atlas_region_requests WHERE id=${id}::uuid`,
       Resumable,
     );
-    if (!current) throw new AtlasDataError({ message: "This region request is not available.", status: 404 });
+    if (!current) throw new DataError({ message: "This region request is not available.", status: 404 });
     if (current.processing_version !== PROCESSING_VERSION || !current.inventory_compatible)
-      throw new AtlasDataError({ message: versionError, status: 409 });
+      throw new DataError({ message: versionError, status: 409 });
     if (["queued", "discovering", "reading", "processing", "publishing"].includes(current.state)) {
       return wakeExisting(connection, id, client);
     }
     if (!refresh && current.state !== "failed" && current.state !== "canceled" && current.state !== "limited")
-      throw new AtlasDataError({
+      throw new DataError({
         message: "This region request cannot be retried. Choose Refresh or adjust the region.",
         status: 409,
       });
     if (!refresh && current.attempts >= 3)
-      throw new AtlasDataError({ message: "This region request has reached its retry limit.", status: 409 });
+      throw new DataError({ message: "This region request has reached its retry limit.", status: 409 });
     await enforceQuota(connection, client);
     await connection.execute(sql`UPDATE atlas_region_requests SET state='queued', error=NULL, lease_token=NULL, lease_expires_at=NULL,
       inventory=CASE WHEN ${refresh} THEN NULL ELSE inventory END,
@@ -437,9 +437,9 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
 
 export const cancelRegion = Effect.fn("cancelRegion")(function* (request: Request, id: string) {
   if (!origin(request))
-    return yield* new AtlasDataError({ message: "Region requests must come from this site.", status: 403 });
+    return yield* new DataError({ message: "Region requests must come from this site.", status: 403 });
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "Invalid region request ID.", status: 400 })),
+    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
   );
   yield* transaction(async (connection) => {
     const [updated] = await rows(
@@ -451,7 +451,7 @@ export const cancelRegion = Effect.fn("cancelRegion")(function* (request: Reques
     );
     if (!updated) {
       const [existing] = await rows(connection, sql`SELECT id FROM atlas_region_requests WHERE id=${id}::uuid`, Id);
-      if (!existing) throw new AtlasDataError({ message: "This region request is not available.", status: 404 });
+      if (!existing) throw new DataError({ message: "This region request is not available.", status: 404 });
     }
   });
   return Response.json(yield* getRegionRequest(id), { status: 200, headers });

@@ -129,27 +129,27 @@
   }
 }
 
-.atlas-stage {
+.sky-stage {
   position: absolute;
   inset: 0;
   touch-action: none;
   cursor: grab;
   outline-offset: -4px;
 }
-.atlas-stage:active {
+.sky-stage:active {
   cursor: grabbing;
 }
-.atlas-stage:focus-visible {
+.sky-stage:focus-visible {
   outline: 2px solid var(--ring);
 }
-.atlas-field {
+.sky-field {
   position: absolute;
   left: 50%;
   top: 50%;
   width: max(100vw, 100svh);
   aspect-ratio: 1;
 }
-.atlas-image {
+.sky-image {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -159,7 +159,7 @@
   user-select: none;
   image-rendering: pixelated;
 }
-.atlas-image-grid {
+.sky-image-grid {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -169,7 +169,7 @@
   background-position: center;
   background-size: 80px 80px;
 }
-.atlas-image-status {
+.sky-image-status {
   position: absolute;
   z-index: 5;
   top: 50%;
@@ -182,14 +182,14 @@
   border: 1px solid #263650;
   border-radius: 12px;
 }
-.atlas-image-status button {
+.sky-image-status button {
   margin-top: 16px;
 }
-.atlas-map .aladin-container {
+.sky-viewer .aladin-container {
   width: 100%;
   height: 100%;
 }
-.atlas-map a:has(> .aladin-logo) {
+.sky-viewer a:has(> .aladin-logo) {
   display: none;
 }
 .map-objects {
@@ -210,10 +210,10 @@
   max-height: inherit;
   overscroll-behavior: contain;
 }
-.atlas-map [data-label-hover] .aladin-catalogCanvas {
+.sky-viewer [data-label-hover] .aladin-catalogCanvas {
   cursor: pointer !important;
 }
-.atlas-map [data-identifying] .aladin-catalogCanvas {
+.sky-viewer [data-identifying] .aladin-catalogCanvas {
   cursor: crosshair !important;
 }
 .map-status {
@@ -252,13 +252,13 @@
   transform: translateX(-50%);
   white-space: nowrap;
 }
-.atlas-about-overlay {
+.sky-about-overlay {
   position: fixed;
   z-index: 50;
   inset: 0;
   background: #0009;
 }
-.atlas-about-dialog {
+.sky-about-dialog {
   position: fixed;
   z-index: 50;
   top: 50%;
@@ -283,10 +283,10 @@
   }
 }
 @media (max-width: 640px) {
-  .atlas-toolbar {
+  .sky-toolbar {
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .atlas-actions {
+  .sky-actions {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;

@@ -4,40 +4,29 @@ import { Cause, Effect, Exit } from "effect";
 import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import { AtlasLayers } from "#/components/atlas-layers";
-import { AtlasLibrary } from "#/components/atlas-library";
-import { AtlasMenu } from "#/components/atlas-menu";
-import { AtlasObjectDetails } from "#/components/atlas-object-details";
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { AtlasTimeline } from "#/components/atlas-timeline";
+import { SkyLayers } from "#/components/sky-layers";
+import { SkyLibrary } from "#/components/sky-library";
+import { SkyMenu } from "#/components/sky-menu";
+import { SkyObjectDetails } from "#/components/sky-object-details";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
-import { getJson, preload } from "#/lib/atlas/client";
-import { CONSTELLATION_LINES } from "#/lib/atlas/constellations";
-import { AtlasDataError } from "#/lib/atlas/errors";
-import { labelAt, labelLayout } from "#/lib/atlas/label-layout";
-import { ATLAS_LABELS, LABEL_LAYERS, labelObject } from "#/lib/atlas/labels";
-import {
-  type Camera,
-  chooseSnapshot,
-  INITIAL_CAMERA,
-  MapCatalog,
-  type MapSearch,
-  MapSnapshot,
-  parseMapSearch,
-  PROJECTION_FOV,
-  timelineIndex,
-  WAVELENGTHS,
-  worldAt,
-} from "#/lib/atlas/map";
-import { type AtlasObject, identifyObject, resolveObject } from "#/lib/atlas/objects";
+import { chooseSnapshot, MapCatalog, MapSnapshot, timelineIndex, WAVELENGTHS } from "#/lib/atlas/map";
 import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
-import { atlasSuggestions } from "#/lib/atlas/suggestions";
+import { getJson, preload } from "#/lib/client";
+import { DataError } from "#/lib/errors";
+import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
+import { labelAt, labelLayout } from "#/lib/sky/label-layout";
+import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
+import { type Camera, INITIAL_CAMERA, type MapSearch, parseMapSearch, PROJECTION_FOV, worldAt } from "#/lib/sky/map";
+import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
+import { skySuggestions } from "#/lib/sky/suggestions";
 
-export function AtlasMap({ initial }: { initial: MapSearch }) {
+export function SkyViewer({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<Aladin | null>(null);
   const library = useRef<typeof A | null>(null);
@@ -84,7 +73,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
-  const [message, setMessage] = useState("Loading Atlas Map…");
+  const [message, setMessage] = useState("Loading Sky Viewer…");
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
   const identifying = useRef(false);
@@ -95,9 +84,9 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const suggestionList = useRef<HTMLUListElement>(null);
-  const suggestions = atlasSuggestions(query);
+  const suggestions = skySuggestions(query);
   const showSuggestions = suggestionsOpen && Boolean(query.trim());
-  const [object, setObject] = useState<AtlasObject | null>(null);
+  const [object, setObject] = useState<SkyObject | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
 
@@ -124,14 +113,14 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     setObjectMessage("");
   };
   const lookupObject = useCallback(
-    (lookup: Effect.Effect<AtlasObject | null, AtlasDataError>, move = false) => {
+    (lookup: Effect.Effect<SkyObject | null, DataError>, move = false) => {
       objectCancel.current?.();
       objectMarker.current?.removeAll();
       identifying.current = false;
       setPointer(false);
       setObject(null);
       setObjectBusy(true);
-      setObjectMessage(move ? "Searching the atlas…" : "Identifying the object…");
+      setObjectMessage(move ? "Searching the sky…" : "Identifying the object…");
       objectCancel.current = Effect.runCallback(
         lookup.pipe(
           Effect.tap((found) =>
@@ -159,7 +148,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                   setObjectBusy(false);
                   const error = Cause.squash(cause);
                   setObjectMessage(
-                    error instanceof AtlasDataError ? error.message : "Object lookup failed. Please try again.",
+                    error instanceof DataError ? error.message : "Object lookup failed. Please try again.",
                   );
                 }),
           ),
@@ -176,7 +165,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
     },
     [lookupObject],
   );
-  const selectSuggestion = (found: AtlasObject) => {
+  const selectSuggestion = (found: SkyObject) => {
     setQuery(found.name);
     setSuggestionsOpen(false);
     setActiveSuggestion(-1);
@@ -322,9 +311,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             sourceSize: 6,
             filter: (source: { data: { id: number } }) => layout.visible[id].has(source.data.id),
           });
-          catalog.addSources(
-            ATLAS_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })),
-          );
+          catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
           view.addCatalog(catalog);
           if (!choices.current.labels.includes(id)) catalog.hide();
           return { id, catalog };
@@ -421,7 +408,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         Effect.catchCause((cause) =>
           Cause.hasInterruptsOnly(cause)
             ? Effect.void
-            : Effect.sync(() => setMessage("The atlas map could not start. WebGL2 is required. Please try again.")),
+            : Effect.sync(() => setMessage("The sky viewer could not start. WebGL2 is required. Please try again.")),
         ),
       ),
     );
@@ -538,7 +525,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         const images = yield* Effect.forEach(
           data.layers ?? [data.layer],
           (url, index) =>
-            Effect.callback<Survey, AtlasDataError>((resume, signal) => {
+            Effect.callback<Survey, DataError>((resume, signal) => {
               const image = api.imageHiPS(new URL(url, window.location.origin).href, {
                 name: "SPHEREx Latest Available",
                 imgFormat: "png",
@@ -552,7 +539,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                   view.removeImageLayer(names[index]);
                   resume(
                     Effect.fail(
-                      new AtlasDataError({
+                      new DataError({
                         message: "A snapshot layer could not be loaded. Please try again.",
                         status: 503,
                       }),
@@ -594,7 +581,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
                 if (disposed) return;
                 const error = Cause.squash(cause);
                 setMessage(
-                  error instanceof AtlasDataError
+                  error instanceof DataError
                     ? error.message
                     : "A snapshot layer could not be loaded. Please try again.",
                 );
@@ -792,22 +779,22 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   );
   return (
     <main
-      className="dark atlas-map relative h-svh overflow-hidden bg-[#030816] text-foreground"
+      className="dark sky-viewer relative h-svh overflow-hidden bg-[#030816] text-foreground"
       data-analysis={mode === "spherex" || undefined}
     >
-      <h1 className="sr-only">Space Tekong Atlas Map</h1>
+      <h1 className="sr-only">Space Tekong Sky Viewer</h1>
       <div
         ref={container}
         className="absolute inset-0"
         data-identifying={pointer || selectingRegion || undefined}
         role="region"
-        aria-label="Navigable atlas map"
+        aria-label="Sky Viewer"
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
       />
-      <header className="atlas-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-        <AtlasMenu
+      <header className="sky-toolbar absolute inset-x-4 top-4 z-30 grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
+        <SkyMenu
           mode={mode}
           onModeChange={switchMode}
           projection={projection}
@@ -817,7 +804,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           role="search"
           aria-label="Object Search"
           aria-busy={objectBusy}
-          className="atlas-search relative w-full max-w-80 min-w-0"
+          className="sky-search relative w-full max-w-80 min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
             if (!query.trim() || !library.current) return;
@@ -839,11 +826,11 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={showSuggestions}
-            aria-controls={showSuggestions ? "atlas-suggestions" : undefined}
+            aria-controls={showSuggestions ? "sky-suggestions" : undefined}
             aria-activedescendant={
-              showSuggestions && suggestions[activeSuggestion] ? `atlas-suggestion-${activeSuggestion}` : undefined
+              showSuggestions && suggestions[activeSuggestion] ? `sky-suggestion-${activeSuggestion}` : undefined
             }
-            placeholder="Search the Atlas…"
+            placeholder="Search the Sky…"
             autoComplete="off"
             enterKeyHint="search"
             maxLength={200}
@@ -883,16 +870,16 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           {showSuggestions && (
             <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border bg-background shadow-lg">
               <ul
-                id="atlas-suggestions"
+                id="sky-suggestions"
                 ref={suggestionList}
                 role="listbox"
-                aria-label="Atlas Search Suggestions"
+                aria-label="Sky Search Suggestions"
                 className="max-h-[min(50svh,20rem)] overflow-y-auto overscroll-contain p-1"
               >
                 {suggestions.map((found, index) => (
                   <li
                     key={`${found.name}-${found.ra}`}
-                    id={`atlas-suggestion-${index}`}
+                    id={`sky-suggestion-${index}`}
                     role="option"
                     aria-selected={activeSuggestion === index}
                     onPointerDown={(event) => event.preventDefault()}
@@ -913,7 +900,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           )}
         </form>
         <TooltipProvider>
-          <div className="atlas-actions flex gap-2">
+          <div className="sky-actions flex gap-2">
             <ButtonGroup aria-label="Display Controls">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -969,7 +956,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
         className="absolute bottom-4 left-4 z-10 max-[400px]:[&_svg]:hidden max-[400px]:[&>button]:px-1.5"
         aria-label="Layer Controls"
       >
-        <AtlasLayers
+        <SkyLayers
           initialized={initialized}
           labels={labels}
           mode={mode}
@@ -977,7 +964,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           setShowCached={setShowCached}
           showCached={showCached}
         />
-        {mode === "explore" && <AtlasLibrary initialized={initialized} onSelect={selectSuggestion} />}
+        {mode === "explore" && <SkyLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}
@@ -1072,7 +1059,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
             </p>
           )}
           {object && (
-            <AtlasObjectDetails
+            <SkyObjectDetails
               key={`${object.name}-${object.ra}-${object.dec}`}
               object={object}
               onClose={() => {
@@ -1116,7 +1103,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
       )}
 
       <p id="map-instructions" className="sr-only">
-        Drag or touch to pan across the atlas. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
+        Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
         {mode === "spherex" &&
           " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object looks up a clicked position through

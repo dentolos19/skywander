@@ -2,7 +2,7 @@
 // Upstream data credits and source catalog references are documented in its data/readme.md.
 // shortcut: includes named stars to magnitude 6, Messier objects, and mapped bright DSOs; add a deeper catalog if broader coverage is needed.
 
-import type { AtlasObject } from "./objects";
+import type { SkyObject } from "./objects";
 
 export const LABEL_LAYERS = [
   { id: "stars", name: "Stars", color: "#e2e8f0" },
@@ -17,7 +17,7 @@ export const LABEL_LAYERS = [
 ] as const;
 
 export type LabelKind = (typeof LABEL_LAYERS)[number]["id"];
-export type AtlasLabel = [name: string, ra: number, dec: number, magnitude: number];
+export type SkyLabel = [name: string, ra: number, dec: number, magnitude: number];
 
 export const LABEL_TYPES: Record<LabelKind, string> = {
   stars: "Star",
@@ -31,8 +31,8 @@ export const LABEL_TYPES: Record<LabelKind, string> = {
   constellations: "Constellation",
 };
 
-export function labelObject(kind: LabelKind, index: number): AtlasObject {
-  const [name, ra, dec] = ATLAS_LABELS[kind][index];
+export function labelObject(kind: LabelKind, index: number): SkyObject {
+  const [name, ra, dec] = SKY_LABELS[kind][index];
   return {
     name,
     ra,
@@ -41,7 +41,7 @@ export function labelObject(kind: LabelKind, index: number): AtlasObject {
   };
 }
 
-export const ATLAS_LABELS: Record<LabelKind, AtlasLabel[]> = {
+export const SKY_LABELS: Record<LabelKind, SkyLabel[]> = {
   stars: [
     ["Sirius", 101.2872, -16.7161, -1.44],
     ["Canopus", 95.988, -52.6957, -0.62],
@@ -768,7 +768,7 @@ export const ATLAS_LABELS: Record<LabelKind, AtlasLabel[]> = {
   ],
 };
 
-export const ATLAS_OBJECT_ALIASES: Record<string, string[]> = {
+export const SKY_OBJECT_ALIASES: Record<string, string[]> = {
   "PGC 17223": ["LMC"],
   "C 41": ["Mel 25"],
   "Cr 39": ["Mel 20"],

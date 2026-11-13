@@ -5,11 +5,11 @@ import { FetchHttpClient } from "effect/http";
 
 import { mockFetch } from "./http";
 
-const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/atlas/object-info");
-const { labelObject, ATLAS_LABELS } = await import("../src/lib/atlas/labels");
+const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/sky/object-info");
+const { labelObject, SKY_LABELS } = await import("../src/lib/sky/labels");
 const galaxy = labelObject(
   "galaxies",
-  ATLAS_LABELS.galaxies.findIndex(([name]) => name.endsWith("M31")),
+  SKY_LABELS.galaxies.findIndex(([name]) => name.endsWith("M31")),
 );
 const thumbnail = "https://upload.wikimedia.org/wikipedia/commons/a/a1/Galaxy.jpg";
 const summary = {
@@ -44,7 +44,7 @@ test("maps catalog objects, aliases, and constellation regions to astronomy arti
 });
 
 test("uses the selected coordinates when catalog stars share a name", () => {
-  const index = ATLAS_LABELS.stars.findIndex(([name, ra]) => name === "Alnair" && ra === 208.8849);
+  const index = SKY_LABELS.stars.findIndex(([name, ra]) => name === "Alnair" && ra === 208.8849);
   expect(objectFacts(labelObject("stars", index))).toContainEqual(["Apparent Magnitude", "2.55"]);
 });
 
@@ -119,7 +119,9 @@ test("omits missing, malformed, disambiguation, and unrelated articles", async (
 
 test("interrupting object enrichment aborts its request", async () => {
   let signal: AbortSignal | null | undefined;
-  let started: () => void = () => { throw new Error("Request did not start."); };
+  let started: () => void = () => {
+    throw new Error("Request did not start.");
+  };
   const ready = new Promise<void>((resolve) => {
     started = resolve;
   });
