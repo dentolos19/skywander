@@ -5,8 +5,9 @@ import { LABEL_LAYERS, SKY_LABELS } from "../src/lib/sky/labels";
 import { objectPreview, SKY_LIBRARY } from "../src/lib/sky/library";
 
 test("library follows catalog categories and uses constellation framing", () => {
-  expect(SKY_LIBRARY.map(({ id }) => id)).toEqual(LABEL_LAYERS.map(({ id }) => id));
+  expect(SKY_LIBRARY.map(({ id }) => id)).toEqual(["all", ...LABEL_LAYERS.map(({ id }) => id)]);
   for (const { id, objects } of SKY_LIBRARY) {
+    if (id === "all") continue;
     expect(objects).toHaveLength(id === "constellations" ? 88 : SKY_LABELS[id].length);
   }
   const [name, , ra, dec, fov] = CONSTELLATIONS[0];
@@ -17,6 +18,13 @@ test("library follows catalog categories and uses constellation framing", () => 
     fov,
     type: "Constellation",
   });
+});
+
+test("All includes every category without merging objects that share a name", () => {
+  const all = SKY_LIBRARY.find(({ id }) => id === "all")!.objects;
+  expect(all).toEqual(SKY_LIBRARY.filter(({ id }) => id !== "all").flatMap(({ objects }) => objects));
+  expect(all.filter(({ name }) => name === "Markeb")).toHaveLength(2);
+  expect(all.filter(({ type }) => type === "Constellation")).toHaveLength(88);
 });
 
 test("preview URLs use catalog coordinates and bounded fields", () => {

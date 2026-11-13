@@ -51,7 +51,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
         </Button>
       </div>
       {loading && (
-        <div className="px-4 pt-4" role="status">
+        <div className="p-4" role="status">
           <span className="sr-only">Loading object description and photos…</span>
           <Skeleton aria-hidden="true" className="h-48 max-h-[35svh] w-full rounded-lg sm:h-52" />
         </div>

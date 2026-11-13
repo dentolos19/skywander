@@ -86,3 +86,28 @@ test("each deep-sky category renders and hit-tests independently", () => {
     for (const candidate of LABEL_KINDS) expect(visible[candidate].size).toBe(candidate === kind ? 1 : 0);
   }
 });
+
+test("Identify finds the correct Markeb near its star position without relying on visible labels", async () => {
+  const { nearbyObject } = await import("../src/lib/sky/label-layout");
+  const view = {
+    world2pix: (ra: number, dec: number): [number, number] | null => {
+      if (ra === 140.5284 && dec === -55.0107) return [100, 100];
+      if (ra === 138.9378 && dec === -37.4131) return [130, 100];
+      return null;
+    },
+  };
+  expect(nearbyObject(view, 108, 106)).toEqual({ name: "Markeb", ra: 140.5284, dec: -55.0107, type: "Star" });
+  expect(nearbyObject(view, 128, 100)).toMatchObject({ ra: 138.9378, dec: -37.4131 });
+  expect(nearbyObject(view, 100, 116)).toBeUndefined();
+  expect(
+    nearbyObject(
+      {
+        world2pix: () => {
+          throw new TypeError("off projection");
+        },
+      },
+      100,
+      100,
+    ),
+  ).toBeUndefined();
+});

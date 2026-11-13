@@ -1,6 +1,6 @@
 import type { Aladin } from "aladin-lite";
 
-import { SKY_LABELS } from "./labels";
+import { labelObject, SKY_LABELS } from "./labels";
 import { LABEL_KINDS, type MapSearch } from "./map";
 
 type LabelKind = MapSearch["labels"][number];
@@ -63,4 +63,29 @@ export function labelLayout(
 
 export function labelAt(targets: LabelTarget[], x: number, y: number) {
   return targets.find(({ bottom, left, right, top }) => x >= left && x <= right && y >= top && y <= bottom);
+}
+
+export function nearbyObject(view: Pick<Aladin, "world2pix">, x: number, y: number) {
+  let nearest: ReturnType<typeof labelObject> | undefined;
+  let distance = 15;
+  for (const kind of LABEL_KINDS) {
+    if (kind === "constellations") continue;
+    for (let index = 0; index < SKY_LABELS[kind].length; index++) {
+      const [, ra, dec] = SKY_LABELS[kind][index];
+      let point: [number, number] | null;
+      try {
+        point = view.world2pix(ra, dec);
+      } catch (error) {
+        if (error instanceof TypeError) continue;
+        throw error;
+      }
+      if (!point) continue;
+      const separation = Math.hypot(point[0] - x, point[1] - y);
+      if (separation <= distance) {
+        distance = separation;
+        nearest = labelObject(kind, index);
+      }
+    }
+  }
+  return nearest;
 }

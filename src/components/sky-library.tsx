@@ -1,4 +1,4 @@
-import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { SkyPanel } from "#/components/sky-panel";
@@ -50,9 +50,6 @@ function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (objec
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className="text-sm leading-5 font-medium break-words">{name}</span>
         <span className="text-xs text-muted-foreground">{identifier ?? object.type}</span>
-        <span className="mt-auto flex items-center gap-1 pt-2 text-xs text-muted-foreground group-hover:text-foreground">
-          View in Sky Viewer <ArrowRightIcon aria-hidden="true" className="size-3" />
-        </span>
       </div>
     </button>
   );
@@ -60,7 +57,7 @@ function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (objec
 
 export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; onSelect: (object: SkyObject) => void }) {
   const [open, setOpen] = useState(false);
-  const [categoryId, setCategoryId] = useState("galaxies");
+  const [categoryId, setCategoryId] = useState("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const search = useRef<HTMLInputElement>(null);
@@ -83,7 +80,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
       <SkyPanel
         title="Library"
         description="Browse known celestial objects and open them in the Sky Viewer."
-        className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+        className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem]"
       >
         <div className="flex shrink-0 flex-col gap-3 border-b py-4">
           <label className="flex flex-col gap-2 text-sm font-medium">
@@ -115,7 +112,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
               id="library-search"
               ref={search}
               type="search"
-              placeholder={`Search ${category.name}…`}
+              placeholder={categoryId === "all" ? "Search All Objects…" : `Search ${category.name}…`}
               autoComplete="off"
               value={query}
               onChange={(event) => {
@@ -126,7 +123,8 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             />
           </div>
           <p role="status" className="text-xs text-muted-foreground">
-            {objects.length} {objects.length === 1 ? "object" : "objects"} in {category.name}.
+            {objects.length} {objects.length === 1 ? "object" : "objects"}{" "}
+            {categoryId === "all" ? "across all categories" : `in ${category.name}`}.
           </p>
         </div>
         <ScrollArea key={`${categoryId}-${page}-${query}`} className="min-h-0 flex-1" type="always">
@@ -190,18 +188,6 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
               <ChevronRightIcon />
             </Button>
           </nav>
-          <p className="text-xs leading-5 text-muted-foreground">
-            A curated catalog. Previews show reference sky fields, including constellation centers. Images:{" "}
-            <a
-              href="https://archive.stsci.edu/dss/acknowledging.html"
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-4"
-            >
-              DSS / STScI
-            </a>
-            .
-          </p>
         </footer>
       </SkyPanel>
     </Popover>

@@ -272,10 +272,13 @@
   inset: 16px 16px auto;
   z-index: 30;
   display: grid;
-  grid-template-columns: auto minmax(160px, 400px) auto;
+  grid-template-columns: 40px minmax(120px, 400px) minmax(max-content, 1fr);
   justify-content: space-between;
   align-items: center;
-  gap: 12px 20px;
+  gap: 12px 8px;
+}
+.sky-actions {
+  justify-self: end;
 }
 .sky-navigation {
   display: flex;
@@ -327,22 +330,6 @@
 .sky-viewer:has(.sky-navigation button[aria-expanded="true"]) .sky-guide {
   visibility: hidden;
 }
-.sky-survey-key {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-  color: var(--muted-foreground);
-  font-size: 11px;
-}
-.sky-survey-key > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--primary);
-}
 .sky-region-focus,
 .sky-selection {
   position: absolute;
@@ -379,16 +366,16 @@
 }
 @media (max-width: 640px) {
   .sky-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 40px minmax(0, 1fr);
     gap: 12px;
   }
   .sky-search {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .sky-actions {
     grid-column: 2;
     grid-row: 1;
+  }
+  .sky-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .sky-mode button {
     min-height: 32px;
@@ -405,10 +392,6 @@
   .sky-guide p {
     font-size: 12px;
     line-height: 1.6;
-  }
-  .sky-survey-key {
-    margin-top: 12px;
-    padding-top: 10px;
   }
   .sky-region-focus,
   .sky-selection {

@@ -56,7 +56,7 @@ import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/at
 import { getJson, preload } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
-import { labelAt, labelLayout } from "#/lib/sky/label-layout";
+import { labelAt, labelLayout, nearbyObject } from "#/lib/sky/label-layout";
 import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
 import {
   type Camera,
@@ -199,9 +199,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setObjectMessage("");
   };
   const lookupObject = useCallback(
-    (lookup: Effect.Effect<SkyObject | null, DataError>, move = false) => {
+    (lookup: Effect.Effect<SkyObject | null, DataError>, move = false, position?: [number, number]) => {
       objectCancel.current?.();
       objectMarker.current?.removeAll();
+      if (position && library.current)
+        objectMarker.current?.addSources([library.current.source(...position, { name: "Selected Sky Position" })]);
       identifying.current = false;
       setPointer(false);
       setObject(null);
@@ -214,7 +216,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               setObjectBusy(false);
               setObject(found);
               setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
-              if (found && found.type !== "Constellation" && library.current)
+              if (found && !position && found.type !== "Constellation" && library.current)
                 objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
               if (found && move) {
                 const [width, height] = map.current?.getSize() ?? [1, 1];
@@ -246,8 +248,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const lookupPosition = useCallback(
     (ra: number, dec: number) => {
       const view = map.current;
-      if (view)
-        lookupObject(identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))));
+      if (view) {
+        const point = view.world2pix(ra, dec);
+        const known = point ? nearbyObject(view, ...point) : undefined;
+        lookupObject(
+          known
+            ? Effect.succeed(known)
+            : identifyObject(ra, dec, Math.min(1, (15 * view.getFov()[0]) / Math.max(...view.getSize()))),
+          false,
+          [ra, dec],
+        );
+      }
     },
     [lookupObject],
   );
@@ -392,7 +403,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           labelColor: "#a5d7ff",
           readOnly: true,
           shape: "circle",
-          sourceSize: 12,
+          sourceSize: 16,
         });
         view.addCatalog(objectMarker.current);
         const glyph = document.createElement("canvas");
@@ -1206,24 +1217,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             projection={projection}
             onProjectionChange={initialized ? switchProjection : undefined}
           />
-          <nav className="sky-mode" aria-label="Viewer Mode">
-            <Button
-              variant="ghost"
-              aria-label="Free Exploration"
-              aria-pressed={mode === "explore"}
-              onClick={() => switchMode("explore")}
-            >
-              <CompassIcon aria-hidden="true" /> Explore
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label="SPHEREx Analysis"
-              aria-pressed={mode === "spherex"}
-              onClick={() => switchMode("spherex")}
-            >
-              <TelescopeIcon aria-hidden="true" /> SPHEREx
-            </Button>
-          </nav>
         </div>
         <form
           role="search"
@@ -1329,7 +1322,25 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           )}
         </form>
         <TooltipProvider>
-          <div className="sky-actions flex gap-2">
+          <div className="sky-actions flex items-center gap-3">
+            <nav className="sky-mode" aria-label="Viewer Mode">
+              <Button
+                variant="ghost"
+                aria-label="Free Exploration"
+                aria-pressed={mode === "explore"}
+                onClick={() => switchMode("explore")}
+              >
+                <CompassIcon aria-hidden="true" /> Explore
+              </Button>
+              <Button
+                variant="ghost"
+                aria-label="SPHEREx Analysis"
+                aria-pressed={mode === "spherex"}
+                onClick={() => switchMode("spherex")}
+              >
+                <TelescopeIcon aria-hidden="true" /> SPHEREx
+              </Button>
+            </nav>
             <ButtonGroup aria-label="Display Controls">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1398,9 +1409,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             <Button variant="ghost" size="icon-sm" aria-label="Dismiss Getting Started" onClick={() => setGuide(false)}>
               <XIcon />
             </Button>
-          </div>
-          <div className="sky-survey-key">
-            <span aria-hidden="true" /> DSS2 Color · Reference Sky
           </div>
         </aside>
       )}
@@ -1731,10 +1739,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
         {mode === "spherex" &&
           " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
-        Search by object name or constellation name or abbreviation. Identify Object looks up a clicked position through
-        SIMBAD. Escape cancels identification and closes object details. Click or tap a visible label to open its
-        details without moving the camera. Layers controls star, galaxy, celestial object, and constellation names. The
-        Constellations option also shows lines connecting the stars.
+        Search by object name or constellation name or abbreviation. Identify Object checks nearby bundled objects
+        first, then looks up other positions through SIMBAD. Escape cancels identification and closes object details.
+        Click or tap a visible label to open its details without moving the camera. Layers controls star, galaxy,
+        celestial object, and constellation names. The Constellations option also shows lines connecting the stars.
         {mode === "explore" && " Library browses known objects by category with image previews."}
         {mode === "spherex" &&
           timeline.length > 0 &&
