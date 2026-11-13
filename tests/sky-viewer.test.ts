@@ -4,7 +4,17 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SkyViewer } from "../src/components/sky-viewer";
-import { parseMapSearch } from "../src/lib/sky/map";
+import { maxFov, parseMapSearch } from "../src/lib/sky/map";
+
+test("region zoom limits retain close-up framing in either projection and release to the full sky", () => {
+  for (const projection of ["AIT", "SIN"] as const) {
+    expect(maxFov(projection, 0.05)).toBeCloseTo(0.15);
+    expect(maxFov(projection, 0.3)).toBeCloseTo(0.9);
+    expect(maxFov(projection, 1)).toBe(3);
+  }
+  expect(maxFov("AIT")).toBe(360);
+  expect(maxFov("SIN")).toBe(180);
+});
 
 test("SPHEREx controls appear only in analysis mode", () => {
   const request = "00000000-0000-5000-8000-000000000001";

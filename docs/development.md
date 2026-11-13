@@ -2,6 +2,8 @@
 
 ## On-Demand Region Controls
 
+Opening a region focuses its view at twice its requested width (at least 0.1°) and permits zooming out to three times its width, leaving extra surrounding space. For example, a 0.3° region opens at 0.6° and can zoom out to 0.9°. Zooming in remains available. The floating **Viewing SPHEREx Region** label shows its coordinates and width; select **Escape**, or press Escape with the map focused, to return to the full sky and clear the selected imagery and timeline. This leaves shared processing and cached data intact. Reset recenters the focused region instead of leaving it, and projection changes preserve the zoom cap. Shared request links acquire the same cap when their metadata loads. Escape first dismisses map selection or object details when those are active.
+
 Visible SPHEREx imagery has thin light-blue coverage borders that follow the selected timeline snapshot, including separate patches and gaps. These borders appear automatically in SPHEREx Analysis and are independent of Layers → Cached Regions, which highlights requested region footprints. They outline the composite coverage rather than each original exposure.
 
 On November 10, 2026, a read-only inventory of Neon production branch `br-dawn-smoke-azdsk9ux` found no on-demand region tables, 9,237 legacy source rows, 266 legacy snapshot rows, and seven preprocessing-only tables. The `atlas` bucket contained 20,070 objects totaling 170,217,658,592 bytes; `main` contained 153 objects totaling 636,978,219 bytes. The inventory reflects that moment, not a post-cleanup state. [Production deployment run 42626788488](https://github.com/dentolos19/tekong/actions/runs/42626788488) used the older `a3a9455` release, which depends on the legacy schema and `atlas`.

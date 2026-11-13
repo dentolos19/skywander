@@ -1,7 +1,7 @@
 import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
 import { Cause, Effect, Exit } from "effect";
-import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
+import { CrosshairIcon, Grid2X2Icon, InfoIcon, LogOutIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
@@ -22,7 +22,15 @@ import { DataError } from "#/lib/errors";
 import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
 import { labelAt, labelLayout } from "#/lib/sky/label-layout";
 import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
-import { type Camera, INITIAL_CAMERA, type MapSearch, parseMapSearch, PROJECTION_FOV, worldAt } from "#/lib/sky/map";
+import {
+  type Camera,
+  INITIAL_CAMERA,
+  type MapSearch,
+  maxFov,
+  parseMapSearch,
+  PROJECTION_FOV,
+  worldAt,
+} from "#/lib/sky/map";
 import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
 import { skySuggestions } from "#/lib/sky/suggestions";
 
@@ -58,6 +66,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [catalogRequest, setCatalogRequest] = useState<string>();
   const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
   const [requestId, setRequestId] = useState(initial.request || undefined);
+  const viewing = useRef<RegionRequest["parameters"] | null>(null);
+  const [viewingRegion, setViewingRegion] = useState<RegionRequest["parameters"] | null>(null);
   const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
   const [regionSize, setRegionSize] = useState(0.3);
   const [selectingRegion, setSelectingRegion] = useState(false);
@@ -97,12 +107,23 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     view.stopAnimation();
     if (reduced.current) {
       view.gotoRaDec(position.ra, position.dec);
-      view.setFoV(position.fov);
+      view.setFoV(Math.min(position.fov, maxFov(choices.current.projection, viewing.current?.size_deg)));
     } else {
       view.animateToRaDec(position.ra, position.dec, 1);
-      view.zoomToFoV(position.fov, 1);
+      view.zoomToFoV(Math.min(position.fov, maxFov(choices.current.projection, viewing.current?.size_deg)), 1);
     }
   }, []);
+
+  const focusRegion = (parameters: RegionRequest["parameters"] | null) => {
+    viewing.current = parameters;
+    setViewingRegion(parameters);
+    const view = map.current;
+    if (!view) return;
+    const maximum = maxFov(choices.current.projection, parameters?.size_deg);
+    view.stopAnimation();
+    view.setFoVRange(0.01, maximum);
+    if (view.getFov()[0] > maximum) view.setFoV(maximum);
+  };
 
   const clearObject = () => {
     objectCancel.current?.();
@@ -396,7 +417,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           },
           { signal: interactions.signal },
         );
-        view.setFoVRange(0.01, PROJECTION_FOV[choices.current.projection]);
+        const maximum = maxFov(choices.current.projection, viewing.current?.size_deg);
+        view.setFoVRange(0.01, maximum);
+        if (view.getFov()[0] > maximum) view.setFoV(maximum);
         const moved = () => {
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
@@ -620,13 +643,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
   }, [ready, mode, requestId]);
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
-    const bounded = Math.min(fov, PROJECTION_FOV[value]);
+    const maximum = maxFov(value, viewing.current?.size_deg);
+    const bounded = Math.min(fov, maximum);
     choices.current.projection = value;
     setProjection(value);
     const view = map.current;
     if (view) {
       view.stopAnimation();
-      view.setFoVRange(0.01, PROJECTION_FOV[value]);
+      view.setFoVRange(0.01, maximum);
       view.setProjection(value);
       view.setFoV(bounded);
     }
@@ -638,6 +662,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
+      if (search.mode === "explore" || search.request !== choices.current.request) focusRegion(null);
       if (search.request !== choices.current.request || search.snapshot !== choices.current.snapshot) {
         setReady(false);
         setSnapshot(null);
@@ -675,6 +700,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   const switchMode = (value: MapSearch["mode"]) => {
     if (value === "explore") {
+      focusRegion(null);
       selecting.current = false;
       setSelectingRegion(false);
       setSelectionVersion(0);
@@ -692,7 +718,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   };
   const zoom = (factor: number) =>
     map.current?.setFoV(
-      Math.max(0.01, Math.min(PROJECTION_FOV[choices.current.projection], camera.current.fov * factor)),
+      Math.max(
+        0.01,
+        Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), camera.current.fov * factor),
+      ),
     );
   const previewRegion = useCallback((center: [number, number], size: number) => {
     setRegionCenter(center);
@@ -716,6 +745,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       generation: "published_generation_id" in value ? value.published_generation_id : undefined,
     };
     setRequestId(id);
+    if (choices.current.mode === "spherex") focusRegion(value.parameters);
     if (activate) setMode("spherex");
     setFreq(value.parameters.freq);
     setSnapshotId(newest?.id);
@@ -736,6 +766,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   };
   const updateRegion = (value: RegionRequest) => {
     if (value.id !== choices.current.request) return;
+    if (choices.current.mode === "spherex" && !viewing.current) focusRegion(value.parameters);
     const previous = regionGeneration.current;
     const changed =
       previous.request === value.id &&
@@ -750,10 +781,35 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       updateUrl();
     }
   };
+  const leaveRegion = () => {
+    focusRegion(null);
+    clearObject();
+    selecting.current = false;
+    setSelectingRegion(false);
+    choices.current = { ...choices.current, request: undefined, region: undefined, snapshot: undefined };
+    regionGeneration.current = {};
+    setRequestId(undefined);
+    setSnapshotId(undefined);
+    setPendingSnapshot(undefined);
+    setRegionCenter(null);
+    setReady(false);
+    setSnapshot(null);
+    frame.current = null;
+    layers.current.forEach((layer) => layer.setOpacity(0));
+    fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] });
+    updateUrl();
+    container.current?.focus({ preventScroll: true });
+  };
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
     if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!selecting.current && !identifying.current && !object && viewing.current) {
+        leaveRegion();
+        return;
+      }
       selecting.current = false;
       setSelectingRegion(false);
       clearObject();
@@ -801,6 +857,20 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     <main
       className="dark sky-viewer relative h-svh overflow-hidden bg-[#030816] text-foreground"
       data-analysis={mode === "spherex" || undefined}
+      onKeyDown={(event) => {
+        if (
+          event.key === "Escape" &&
+          !event.defaultPrevented &&
+          viewing.current &&
+          !selecting.current &&
+          !identifying.current &&
+          !object &&
+          !(event.target as HTMLElement).closest("input, textarea, [contenteditable=true]")
+        ) {
+          event.preventDefault();
+          leaveRegion();
+        }
+      }}
     >
       <h1 className="sr-only">Space Tekong Sky Viewer</h1>
       <div
@@ -972,6 +1042,22 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           </div>
         </TooltipProvider>
       </header>
+      {mode === "spherex" && viewingRegion && (
+        <section
+          aria-label="Viewing SPHEREx Region"
+          className="absolute inset-x-4 top-16 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-3 rounded-xl border bg-background/95 px-3 py-2 shadow-lg"
+        >
+          <div className="text-xs leading-5" role="status">
+            <p className="font-medium">Viewing SPHEREx Region</p>
+            <p className="text-muted-foreground tabular-nums">
+              RA {viewingRegion.ra.toFixed(3)}°, Dec {viewingRegion.dec.toFixed(3)}° · {viewingRegion.size_deg}°
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={leaveRegion} aria-keyshortcuts="Escape">
+            <LogOutIcon /> Escape
+          </Button>
+        </section>
+      )}
       <ButtonGroup
         className="absolute bottom-4 left-4 z-10 max-[400px]:[&_svg]:hidden max-[400px]:[&>button]:px-1.5"
         aria-label="Layer Controls"
@@ -1037,7 +1123,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 variant="outline"
                 size="icon"
                 aria-label="Reset view"
-                onClick={() => fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] })}
+                onClick={() =>
+                  fly(
+                    viewingRegion
+                      ? {
+                          ra: viewingRegion.ra,
+                          dec: viewingRegion.dec,
+                          fov: maxFov(choices.current.projection, viewingRegion.size_deg),
+                        }
+                      : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
+                  )
+                }
               >
                 <RotateCcwIcon />
               </Button>
@@ -1062,6 +1158,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         aria-label="Find Celestial Objects"
         onKeyDown={(event) => {
           if (event.key === "Escape") {
+            event.stopPropagation();
             clearObject();
             container.current?.focus({ preventScroll: true });
           }
@@ -1125,7 +1222,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       <p id="map-instructions" className="sr-only">
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
         {mode === "spherex" &&
-          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields."}{" "}
+          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object looks up a clicked position through
         SIMBAD. Escape cancels identification and closes object details. Click or tap a visible label to open its
         details without moving the camera. Layers controls star, galaxy, celestial object, and constellation names. The

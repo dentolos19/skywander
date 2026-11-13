@@ -5,6 +5,9 @@ import { Uuid } from "../atlas/selection";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
 export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
+export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: number) {
+  return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
+}
 const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
 export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
 export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
