@@ -1,6 +1,7 @@
 # 0034: Compose bounded atlas cells with shared immutable tiles
 
 Status: Accepted. Implemented locally; production publication pending.
+Retirement amendment, 2026-11-13: Aggregate snapshot routing and multi-layer viewer adapters are superseded by [0069](0069-retire-remaining-preprocessing-adapters.md). The original decision and rationale below remain historical.
 Amendment: [0035](0035-on-demand-spherex-regions.md) replaces configured default expansion with requested region caching while retaining bounded grids and immutable assets. Production rollout is separate.
 Operational amendment, 2026-11-09: Each on-demand reader uses 1 MiB source blocks, retaining up to four blocks for each of four ETag-keyed sources, for at most 16 MiB of cached blocks per container. The 128 MiB figure in Consequences records the earlier fixed-cell implementation.
 Date: 2026-11-03

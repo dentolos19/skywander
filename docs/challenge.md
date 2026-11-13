@@ -6,7 +6,7 @@ The user wants visitors to select bounded sky regions, request SPHEREx observati
 
 ## Atlas expansion update — November 3, 2026
 
-The local implementation expands SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength. Immutable daily manifests display their layers together; source observation times and invalid pixels remain explicit. Resumable discovery and independent moving/atlas workloads reduce restart coupling. Broader usable coverage still depends on actual accepted SPHEREx measurements. Cell overlaps use deterministic layer precedence, not an instantaneous or globally timestamp-arbitrated exposure. Production publication and operating costs remain separate rollout work. See the [processing specification](specs.md#resumable-atlas-processing).
+The November 3 local implementation expanded SPHEREx imagery through adjacent bounded northern cells, independently versioned per wavelength, and displayed their layers together. That fixed-cell approach is historical; the current on-demand viewer publishes one HiPS layer per requested-region snapshot. Broader usable coverage still depends on actual accepted SPHEREx measurements. See the [processing specification](specs.md#resumable-atlas-processing).
 
 ## Official Challenge
 
@@ -54,7 +54,7 @@ The web app runs on Cloudflare Workers. GitHub Actions remains available for dep
 
 Catalog tables share the `atlas_` prefix. Region, request, generation, source, and snapshot tables support the current flow. Production migration removed seven unused observation, mosaic, comparison, bookmark, retry, and discovery tables while retaining historical migration records. The earlier catalog rename preserved identities; [ADR 0044](adr/0044-retire-preprocessing-paths.md) retired the legacy product APIs, and [ADR 0053](adr/0053-retire-legacy-catalog.md) records the table cleanup.
 
-The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state. The first production on-demand request reached Ready on November 11, 2026 at 00:06:48 Singapore time after processing 16 observations and publishing one snapshot with 24.56% valid-pixel coverage. Browser display remains unverified; see the [deployment record](deployment.md).
+The October 17 user-requested reset and subsequent repopulation and storage moves are historical rollout records. They do not establish the current production catalog state. The first production on-demand request reached Ready on November 11, 2026 at 00:06:48 Singapore time after processing 16 observations and publishing one snapshot with 24.56% valid-pixel coverage. Its cached snapshot and one-date timeline rendered in the production browser on November 13; see the [deployment record](deployment.md).
 
 Automated candidates are an analysis aid, described below. Known-object identification is catalog reference information, and neither comparisons nor candidates confirm discoveries. Object markers are temporary and are not restored by shared URLs.
 
@@ -84,7 +84,7 @@ Each requested region is searched for automated candidates (see [ADR 0054](adr/0
 
 The team still needs to:
 
-- Verify production browser imagery and timeline display, five-way concurrency, and recovery after rollout.
+- Verify fresh version-7 production processing, multi-date playback, five-way concurrency, and recovery after rollout.
 - Complete the two-minute user test and physical-device gesture checks.
 - Assess calibration and quality behavior on further real examples without presenting candidate changes as confirmed discoveries.
 - Measure processing, database, and storage costs within the monthly cap.

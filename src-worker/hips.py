@@ -55,10 +55,10 @@ def coverage(mask, wcs):
     }
 
 
-def export_hips(a, b, mask, wcs, scale, directory, identity):
+def export_hips(a, mask, wcs, scale, directory, identity):
     y, x = np.nonzero(mask)
     ra, dec = wcs.all_pix2world(x, y, 0)
-    images = {"a": a} if b is None else {"a": a, "b": b}
+    images = {"a": a}
     paths = {layer: [] for layer in images}
     tile_index = {}
     for layer in paths:

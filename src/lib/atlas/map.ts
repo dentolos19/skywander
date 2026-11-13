@@ -31,7 +31,6 @@ export const SnapshotSummary = Schema.Struct({
 });
 export type SnapshotSummary = typeof SnapshotSummary.Type;
 export const SnapshotMetadata = Schema.Struct({
-  cell_snapshots: Schema.optional(Schema.mutable(Schema.Array(Uuid))),
   cutoff_at: Timestamp,
   first_observed_at: Timestamp,
   input_count: Schema.Int.check(Schema.isGreaterThan(0)),
@@ -60,7 +59,6 @@ export const MapSnapshot = Schema.Struct({
   id: Uuid,
   freq: Schema.String,
   layer: Schema.String,
-  layers: Schema.optional(Schema.mutable(Schema.Array(Schema.String))),
 });
 export type MapSnapshot = typeof MapSnapshot.Type;
 export const MapCatalog = Schema.Struct({
@@ -94,8 +92,7 @@ export function timelineIndex(snapshots: readonly SnapshotSummary[], id?: string
   );
 }
 
-export function resourcePath(layer: string, resource: string) {
-  if (!/^[ab]$/.test(layer)) return false;
+export function resourcePath(resource: string) {
   if (["properties", "Moc.fits", "coverage.json", "Norder3/Allsky.png"].includes(resource)) return true;
   const tile = /^Norder([3-6])\/Dir(0|[1-9]\d*)\/Npix(0|[1-9]\d*)\.png$/.exec(resource);
   if (!tile) return false;

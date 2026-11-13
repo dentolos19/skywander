@@ -6,7 +6,7 @@ from scipy.stats import rankdata
 from sklearn.ensemble import IsolationForest
 from sklearn.neighbors import LocalOutlierFactor
 from sklearn.preprocessing import RobustScaler
-from track_association import Linked, Track
+from track_association import Linked
 
 FEATURES = [
     "motion_significance",
@@ -181,7 +181,3 @@ def rank_tracks(
     if ranker not in scores:
         raise ValueError(f"Unknown ranker {ranker}")
     return rows, scores, ranks, explain(rows)
-
-
-def moving_indices(tracks: list[Track]) -> list[int]:
-    return [i for i, track in enumerate(tracks) if not track.stationary]

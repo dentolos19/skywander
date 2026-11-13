@@ -111,16 +111,17 @@ test("map modes default to free exploration and validate explicit analysis links
   expect(() => parseMapSearch({ mode: "unknown" })).toThrow("Invalid map mode.");
 });
 
-test("HiPS paths reject traversal, invalid layers, directory mismatch and out-of-range tiles", () => {
-  expect(resourcePath("a", "Norder6/Dir10000/Npix12345.png")).toBe(true);
-  for (const [layer, path] of [
-    ["c", "properties"],
-    ["a", "../properties"],
-    ["a", "Norder6/Dir0/Npix12345.png"],
-    ["b", "Norder6/Dir40000/Npix49152.png"],
-    ["a", "Norder7/Dir0/Npix1.png"],
+test("HiPS paths reject traversal, layer prefixes, directory mismatch and out-of-range tiles", () => {
+  expect(resourcePath("Norder6/Dir10000/Npix12345.png")).toBe(true);
+  for (const path of [
+    "a/properties",
+    "b/properties",
+    "../properties",
+    "Norder6/Dir0/Npix12345.png",
+    "Norder6/Dir40000/Npix49152.png",
+    "Norder7/Dir0/Npix1.png",
   ])
-    expect(resourcePath(layer, path)).toBe(false);
+    expect(resourcePath(path)).toBe(false);
 });
 
 test("off-projection pixels cannot crash keyboard navigation", () => {
@@ -179,9 +180,13 @@ test("timeline selects an exact snapshot before matching the displayed cutoff", 
 
 test("snapshot assets require publication and never expose storage keys", async () => {
   const { getMapSnapshot, getSnapshotResource } = await import("../src/lib/atlas/map.server");
-  execute.mockResolvedValueOnce([snapshot]);
+  execute.mockResolvedValueOnce([
+    { ...snapshot, metadata: { ...snapshot.metadata, cell_snapshots: [id.replace(/1$/, "2")] } },
+  ]);
   const result = await run(getMapSnapshot(id));
   expect(result.layer).toBe(`/api/sky/tiles/${id}`);
+  expect(result).not.toHaveProperty("cell_snapshots");
+  expect(result).not.toHaveProperty("layers");
   expect(result).not.toHaveProperty("object_prefix");
   expect(result).not.toHaveProperty("assets");
   expect(result).not.toHaveProperty("weeks");

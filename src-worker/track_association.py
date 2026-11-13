@@ -675,10 +675,6 @@ def associate(
     )
 
 
-def track_frames(linked: Linked, track: Track) -> list[int]:
-    return [linked.detections[i].frame for i in track.members]
-
-
 def summary(linked: Linked) -> dict[str, Any]:
     stationary = sum(t.stationary for t in linked.tracks)
     return {

@@ -747,62 +747,57 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               : [],
           ),
         ];
-        const queue = (data.layers ?? [data.layer]).flatMap((root) => resources.map((path) => `${root}/${path}`));
+        const queue = resources.map((path) => `${data.layer}/${path}`);
         yield* Effect.forEach(queue, preload, { concurrency: 6, discard: true });
         if (disposed) return;
         for (const name of layerNames.current) view.removeImageLayer(name);
         layerNames.current = [];
-        const layerId = crypto.randomUUID();
-        const names = (data.layers ?? [data.layer]).map((_, index) => `snapshot-${data.id}-${index}-${layerId}`);
-        const images = yield* Effect.forEach(
-          data.layers ?? [data.layer],
-          (url, index) =>
-            Effect.callback<Survey, DataError>((resume, signal) => {
-              const image = api.imageHiPS(new URL(url, window.location.origin).href, {
-                name: "SPHEREx Latest Available",
-                imgFormat: "png",
-                opacity: 0,
-                successCallback: (survey: Survey) => {
-                  survey.setOpacity(0);
-                  if (disposed || signal.aborted) window.setTimeout(() => view.removeImageLayer(names[index]), 0);
-                  resume(Effect.succeed(survey));
-                },
-                errorCallback: () => {
-                  view.removeImageLayer(names[index]);
-                  resume(
-                    Effect.fail(
-                      new DataError({
-                        message: "A snapshot layer could not be loaded. Please try again.",
-                        status: 503,
-                      }),
-                    ),
-                  );
-                },
-              });
-              view.setOverlayImageLayer(image, names[index]);
-              return Effect.sync(() => view.removeImageLayer(names[index]));
-            }).pipe(Effect.timeout("15 seconds")),
-          { concurrency: "unbounded" },
-        ).pipe(
+        const name = `snapshot-${data.id}-${crypto.randomUUID()}`;
+        const image = yield* Effect.callback<Survey, DataError>((resume, signal) => {
+          const image = api.imageHiPS(new URL(data.layer, window.location.origin).href, {
+            name: "SPHEREx Latest Available",
+            imgFormat: "png",
+            opacity: 0,
+            successCallback: (survey: Survey) => {
+              survey.setOpacity(0);
+              if (disposed || signal.aborted) window.setTimeout(() => view.removeImageLayer(name), 0);
+              resume(Effect.succeed(survey));
+            },
+            errorCallback: () => {
+              view.removeImageLayer(name);
+              resume(
+                Effect.fail(
+                  new DataError({
+                    message: "A snapshot layer could not be loaded. Please try again.",
+                    status: 503,
+                  }),
+                ),
+              );
+            },
+          });
+          view.setOverlayImageLayer(image, name);
+          return Effect.sync(() => view.removeImageLayer(name));
+        }).pipe(
+          Effect.timeout("15 seconds"),
           Effect.onExit((exit) =>
             Exit.isFailure(exit)
               ? Effect.sync(() => {
-                  for (const name of names) view.removeImageLayer(name);
+                  view.removeImageLayer(name);
                 })
               : Effect.void,
           ),
         );
         if (disposed) {
-          for (const name of names) view.removeImageLayer(name);
+          view.removeImageLayer(name);
           return;
         }
-        layers.current = images;
-        layerNames.current = names;
+        layers.current = [image];
+        layerNames.current = [name];
         frame.current = data;
         choices.current = { ...choices.current, freq: data.freq, snapshot: data.id };
         setFreq(data.freq);
         setSnapshot(data);
-        images[0].setOpacity(1);
+        image.setOpacity(1);
         setReady(true);
         updateUrl();
       }).pipe(
@@ -864,35 +859,30 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         Effect.tap((data) =>
           Effect.sync(() => {
             if (disposed) return;
-            const roots = data.layers ?? [data.layer];
-            const id = crypto.randomUUID();
-            names = roots.map((_, index) => `compare-${data.id}-${index}-${id}`);
-            let pending = roots.length;
-            images = roots.map((url, index) => {
-              const image = api.imageHiPS(new URL(url, window.location.origin).href, {
-                name: "SPHEREx Comparison Date",
-                imgFormat: "png",
-                opacity: 0,
-                successCallback: (survey: Survey) => {
-                  survey.setOpacity(0);
-                  if (disposed || failed) {
-                    window.setTimeout(() => view.removeImageLayer(names[index]), 0);
-                    return;
-                  }
-                  pending -= 1;
-                  if (pending === 0) setCompareReady(true);
-                },
-                errorCallback: () => {
-                  if (disposed || failed) return;
-                  failed = true;
-                  setCompareReady(false);
-                  setCompareMessage("The comparison date could not be loaded. Select another date or mode to retry.");
-                  clear();
-                },
-              });
-              view.setOverlayImageLayer(image, names[index]);
-              return image;
+            const name = `compare-${data.id}-${crypto.randomUUID()}`;
+            names = [name];
+            const image = api.imageHiPS(new URL(data.layer, window.location.origin).href, {
+              name: "SPHEREx Comparison Date",
+              imgFormat: "png",
+              opacity: 0,
+              successCallback: (survey: Survey) => {
+                survey.setOpacity(0);
+                if (disposed || failed) {
+                  window.setTimeout(() => view.removeImageLayer(name), 0);
+                  return;
+                }
+                setCompareReady(true);
+              },
+              errorCallback: () => {
+                if (disposed || failed) return;
+                failed = true;
+                setCompareReady(false);
+                setCompareMessage("The comparison date could not be loaded. Select another date or mode to retry.");
+                clear();
+              },
             });
+            images = [image];
+            view.setOverlayImageLayer(image, name);
             compareLayers.current = images;
           }),
         ),

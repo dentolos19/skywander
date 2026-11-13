@@ -836,9 +836,9 @@ class RegionDetectionTests(unittest.TestCase):
 
 class DetectionFrameTests(unittest.TestCase):
     def test_full_band_frame_keeps_the_quality_mask_and_flag_evidence(self):
-        from atlas import fragment, prepare_source, write_arrays
-        from detection_frames import detection_arrays, read_frame
-        from fixtures import configuration, make_fits
+        from atlas import fragment, prepare_source
+        from detection_frames import detection_arrays, prepare_frame
+        from fixtures import configuration, make_fits, observation
 
         region = configuration()["regions"][0]
         with tempfile.TemporaryDirectory() as directory:
@@ -865,9 +865,18 @@ class DetectionFrameTests(unittest.TestCase):
             self.assertTrue(arrays["flagged"].any())
             # The snapshot quality mask still applies: flagged pixels carry no image value.
             self.assertFalse(np.isfinite(arrays["image"][arrays["flagged"] > 0]).any())
-            output = Path(directory) / "detection.fits"
-            write_arrays(output, arrays, source["target"])
-            frame = read_frame(output, "frame", source["observed_at"], source["target"])
+            self.assertEqual(arrays["image"].shape, source["shape"])
+            with patch(
+                "detection_frames.fetch_cached_fits",
+                side_effect=lambda _p, dest, *_: dest.write_bytes(path.read_bytes()),
+            ):
+                frame = prepare_frame(
+                    observation(),
+                    region,
+                    "grid",
+                    Path(directory) / "frame",
+                    Path(directory) / "cache",
+                )
             self.assertFalse(frame.known_checked)
             self.assertEqual(frame.image.shape, source["shape"])
             assert frame.retained_flags is not None

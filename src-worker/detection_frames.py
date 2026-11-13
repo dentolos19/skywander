@@ -5,7 +5,6 @@ from typing import Any
 
 import numpy as np
 from align import Rejected
-from astropy.io import fits
 from atlas import fragment, prepare_source, revision_id
 from cache import fetch_cached_fits
 from config import FLAG_OUTLIER_BIT, FLAG_OVERFLOW_BIT
@@ -62,17 +61,3 @@ def detection_arrays(source: dict[str, Any]) -> dict[str, np.ndarray]:
     # Masked in the image; kept so a detection beside such a pixel can be warned about.
     arrays["flagged"] = (flagged > 0.5).astype(np.uint8)
     return arrays
-
-
-def read_frame(path, identity, observed_at, wcs) -> FrameData:
-    with fits.open(path, memmap=False) as hdul:
-        return FrameData(
-            id=identity,
-            observed_at=observed_at,
-            image=hdul["IMAGE"].data.astype(np.float32),
-            wcs=wcs,
-            wavelength=hdul["WAVELENGTH"].data.astype(np.float32),
-            bandwidth=hdul["BANDWIDTH"].data.astype(np.float32),
-            retained_flags=hdul["FLAGGED"].data.astype(bool),
-            known_checked=False,
-        )

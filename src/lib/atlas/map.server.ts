@@ -73,13 +73,12 @@ export const getMapSnapshot = Effect.fn("getMapSnapshot")(function* (id: string)
     ...metadata,
     id: row.id,
     freq: row.freq,
-    layer: `/api/sky/tiles/${metadata.cell_snapshots?.[0] ?? id}`,
-    layers: metadata.cell_snapshots?.map((cell) => `/api/sky/tiles/${cell}`),
+    layer: `/api/sky/tiles/${id}`,
   } satisfies MapSnapshot;
 });
 
 export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (id: string, path: string) {
-  if (!resourcePath("a", path)) return yield* new DataError({ message: "Invalid map resource.", status: 404 });
+  if (!resourcePath(path)) return yield* new DataError({ message: "Invalid map resource.", status: 404 });
   yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
     Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
   );

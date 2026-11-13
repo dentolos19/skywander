@@ -200,7 +200,7 @@ def publish_snapshot(
     root.mkdir(parents=True, exist_ok=True)
     aligned = root / "aligned.fits"
     write_arrays(aligned, arrays, wcs)
-    paths, tiles = export_hips(arrays["image"], None, mask, wcs, scale, root, identity)
+    paths, tiles = export_hips(arrays["image"], mask, wcs, scale, root, identity)
     files = [aligned, *paths["a"]]
     storage_root = asset_prefix(atlas, version)
     prefix = f"{storage_root}/snapshots/{identity}"

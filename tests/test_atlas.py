@@ -132,7 +132,6 @@ class AtlasTest(unittest.TestCase):
             root = self.directory / f"stars-{dec}"
             _, tiles = export_hips(
                 scene,
-                scene,
                 np.ones(shape, dtype=bool),
                 wcs,
                 [0, 100],
@@ -166,7 +165,6 @@ class AtlasTest(unittest.TestCase):
         mask = np.ones(shape, dtype=bool)
         paths, index = export_hips(
             self.part["image"],
-            self.part["image"] + 1,
             mask,
             wcs,
             [10, 100],
@@ -174,18 +172,18 @@ class AtlasTest(unittest.TestCase):
             "synthetic",
         )
         self.assertTrue(index["6"])
-        self.assertNotEqual(
-            (self.directory / "hips/a/properties").read_text(),
-            (self.directory / "hips/b/properties").read_text(),
-        )
+        self.assertTrue((self.directory / "hips/a/properties").is_file())
+        seen_transparent = seen_opaque = False
         for path in paths["a"]:
             if not path.name.startswith("Npix"):
                 continue
             alpha = np.asarray(Image.open(path))[:, :, 3]
-            other = (
-                self.directory / "hips/b" / path.relative_to(self.directory / "hips/a")
-            )
-            np.testing.assert_array_equal(alpha, np.asarray(Image.open(other))[:, :, 3])
+            self.assertEqual(alpha.shape, (512, 512))
+            if "Norder6" in str(path):
+                self.assertTrue(np.isin(alpha, [0, 255]).all())
+                seen_transparent |= bool((alpha == 0).any())
+                seen_opaque |= bool((alpha == 255).any())
+        self.assertTrue(seen_transparent and seen_opaque)
         for ra, dec in ((359.999, 0), (0.001, 0), (270, 89.999), (30, -89.999)):
             hp = HEALPix(nside=64, order="nested")
             pixel = int(hp.lonlat_to_healpix(ra * u.deg, dec * u.deg))
