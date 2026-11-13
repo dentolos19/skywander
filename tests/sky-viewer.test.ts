@@ -42,3 +42,15 @@ test("SPHEREx controls appear only in analysis mode", () => {
   expect(noRegion).not.toContain("SPHEREx Timeline");
   expect(noRegion).not.toContain("No SPHEREx Imagery Yet");
 });
+
+test("initial loading exposes mode choices without presenting a retry as an error", () => {
+  for (const mode of ["explore", "spherex"] as const) {
+    const markup = renderToStaticMarkup(createElement(SkyViewer, { initial: parseMapSearch({ mode }) }));
+    expect(markup).toContain('aria-label="Viewer Mode"');
+    expect(markup).toContain(`aria-label="Free Exploration" aria-pressed="${mode === "explore"}"`);
+    expect(markup).toContain(`aria-label="SPHEREx Analysis" aria-pressed="${mode === "spherex"}"`);
+    expect(markup).toContain('role="status" aria-busy="true"');
+    expect(markup).toContain('data-slot="skeleton"');
+    expect(markup).not.toContain("Try Again");
+  }
+});

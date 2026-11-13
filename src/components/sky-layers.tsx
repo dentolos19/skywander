@@ -8,7 +8,8 @@ import { ScrollArea } from "#/components/ui/scroll-area";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
 
-const rowClass = "flex cursor-pointer items-center justify-between gap-3 rounded-md px-2 py-2 hover:bg-muted";
+const rowClass =
+  "flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-muted";
 const checkboxClass =
   "size-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -40,7 +41,7 @@ export function SkyLayers({
         </Button>
       </PopoverTrigger>
       <SkyPanel
-        className="h-[min(34rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+        className="h-[min(38rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
         title="Layers"
         closeLabel="Close Layers"
         description={
@@ -50,9 +51,12 @@ export function SkyLayers({
         }
       >
         <ScrollArea className="min-h-0 flex-1" type="always">
-          <div className="flex flex-col gap-5 pt-4 pr-3">
+          <div className="flex flex-col gap-5 pt-4 pr-3 pb-2">
             <fieldset className="min-w-0">
-              <legend className="mb-2 text-sm font-semibold">Map Labels</legend>
+              <legend className="mb-1 text-sm font-semibold">Map Labels</legend>
+              <p className="mb-3 text-xs leading-5 text-muted-foreground">
+                Colors match the labels on the sky. {labels.length} of {LABEL_KINDS.length} categories enabled.
+              </p>
               <div className="rounded-lg border border-border p-1">
                 <label className={rowClass}>
                   <span className="font-medium">Show All Labels</span>
@@ -70,12 +74,13 @@ export function SkyLayers({
                 <div className="mt-1 border-t border-border pt-1">
                   {LABEL_LAYERS.map(({ id, name, color }) => (
                     <label key={id} className={rowClass}>
-                      <span className="flex min-w-0 items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-3">
                         <span
                           aria-hidden="true"
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: color }}
-                        />
+                          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted"
+                        >
+                          <span className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+                        </span>
                         {name}
                       </span>
                       <input
@@ -100,7 +105,15 @@ export function SkyLayers({
                 <h3 className="text-sm font-semibold">SPHEREx</h3>
                 <div className="mt-2 rounded-lg border border-border p-1">
                   <label className={rowClass}>
-                    <span>Cached Regions</span>
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted"
+                      >
+                        <span className="size-3 rounded-[2px] border-2 border-[#6ee7b7]" />
+                      </span>
+                      Cached Regions
+                    </span>
                     <input
                       className={checkboxClass}
                       type="checkbox"
@@ -109,7 +122,7 @@ export function SkyLayers({
                       onChange={(event) => setShowCached(event.currentTarget.checked)}
                     />
                   </label>
-                  <p id={descriptionId} className="px-2 pb-2 text-xs leading-5 text-muted-foreground">
+                  <p id={descriptionId} className="px-2.5 pb-2 text-xs leading-5 text-muted-foreground">
                     Outlines show requested footprints. Actual valid-pixel coverage may be smaller.
                   </p>
                 </div>

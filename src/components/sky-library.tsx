@@ -1,10 +1,11 @@
-import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon } from "lucide-react";
-import { useState } from "react";
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
+import { useRef, useState } from "react";
 
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
+import { Skeleton } from "#/components/ui/skeleton";
 import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
 import type { SkyObject } from "#/lib/sky/objects";
 import { skySuggestions } from "#/lib/sky/suggestions";
@@ -13,13 +14,14 @@ const PAGE_SIZE = 12;
 
 function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (object: SkyObject) => void }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [name, identifier] = object.name.split(" · ");
 
   return (
     <button
       type="button"
       aria-label={`View ${object.name} in Sky Viewer`}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-left outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       onClick={() => onSelect(object)}
     >
       <div className="relative flex aspect-[3/2] w-full items-center justify-center overflow-hidden bg-black">
@@ -29,23 +31,27 @@ function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (objec
             Preview Unavailable
           </span>
         ) : (
-          <img
-            src={objectPreview(object)}
-            alt={`DSS color sky preview centered on ${object.name}`}
-            className="size-full object-cover"
-            decoding="async"
-            loading="lazy"
-            width={320}
-            height={320}
-            onError={() => setFailed(true)}
-          />
+          <>
+            {!loaded && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
+            <img
+              src={objectPreview(object)}
+              alt={`DSS color sky preview centered on ${object.name}`}
+              className={`size-full object-cover transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
+              decoding="async"
+              loading="lazy"
+              width={320}
+              height={320}
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(true)}
+            />
+          </>
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className="text-sm leading-5 font-medium break-words">{name}</span>
         <span className="text-xs text-muted-foreground">{identifier ?? object.type}</span>
-        <span className="mt-auto pt-2 text-xs text-muted-foreground group-hover:text-foreground">
-          View in Sky Viewer
+        <span className="mt-auto flex items-center gap-1 pt-2 text-xs text-muted-foreground group-hover:text-foreground">
+          View in Sky Viewer <ArrowRightIcon aria-hidden="true" className="size-3" />
         </span>
       </div>
     </button>
@@ -57,6 +63,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
   const [categoryId, setCategoryId] = useState("galaxies");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
   const category = SKY_LIBRARY.find(({ id }) => id === categoryId)!;
   const matches = query.trim() ? skySuggestions(query, Infinity) : category.objects;
   const objects = query.trim()
@@ -99,18 +106,25 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
           <label className="sr-only" htmlFor="library-search">
             Search Library
           </label>
-          <input
-            id="library-search"
-            type="search"
-            placeholder={`Search ${category.name}…`}
-            autoComplete="off"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.currentTarget.value);
-              setPage(0);
-            }}
-            className="h-9 w-full rounded-lg border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
-          />
+          <div className="relative">
+            <SearchIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <input
+              id="library-search"
+              ref={search}
+              type="search"
+              placeholder={`Search ${category.name}…`}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                setPage(0);
+              }}
+              className="h-9 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+            />
+          </div>
           <p role="status" className="text-xs text-muted-foreground">
             {objects.length} {objects.length === 1 ? "object" : "objects"} in {category.name}.
           </p>
@@ -129,7 +143,27 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             ))}
           </div>
           {!objects.length && (
-            <p className="pb-4 text-sm text-muted-foreground">No objects match. Try another name or category.</p>
+            <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
+              <SearchIcon aria-hidden="true" className="size-5 text-muted-foreground" />
+              <p className="text-sm font-medium">No matching objects in {category.name}.</p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Try another name or choose a different category.
+              </p>
+              {query && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setQuery("");
+                    setPage(0);
+                    search.current?.focus();
+                  }}
+                >
+                  Clear Search
+                </Button>
+              )}
+            </div>
           )}
         </ScrollArea>
         <footer className="flex shrink-0 flex-col gap-3 border-t pt-3">

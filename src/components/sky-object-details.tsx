@@ -1,8 +1,9 @@
 import { Effect } from "effect";
-import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, XIcon } from "lucide-react";
+import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, ImageOffIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
+import { Skeleton } from "#/components/ui/skeleton";
 import { LABEL_TYPES } from "#/lib/sky/labels";
 import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
 import type { SkyObject } from "#/lib/sky/objects";
@@ -11,6 +12,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
   const [info, setInfo] = useState<ObjectInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [imageIndex, setImageIndex] = useState(0);
+  const [loadedImage, setLoadedImage] = useState("");
   const [failedImages, setFailedImages] = useState<string[]>([]);
   useEffect(
     () =>
@@ -48,16 +50,24 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
           <XIcon />
         </Button>
       </div>
+      {loading && (
+        <div className="px-4 pt-4" role="status">
+          <span className="sr-only">Loading object description and photos…</span>
+          <Skeleton aria-hidden="true" className="h-48 max-h-[35svh] w-full rounded-lg sm:h-52" />
+        </div>
+      )}
       {image && (
-        <section aria-label="Object Image Gallery" className="px-4 pt-4">
+        <section aria-label="Object Image Gallery" aria-busy={loadedImage !== image.url} className="px-4 pt-4">
           <div className="relative overflow-hidden rounded-lg bg-black">
+            {loadedImage !== image.url && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
             <img
               key={image.url}
               src={image.url}
               alt={image.caption}
               decoding="async"
+              onLoad={() => setLoadedImage(image.url)}
               onError={() => setFailedImages((current) => [...current, image.url])}
-              className="h-48 max-h-[35svh] w-full object-contain sm:h-52"
+              className={`h-48 max-h-[35svh] w-full object-contain transition-opacity motion-reduce:transition-none sm:h-52 ${loadedImage === image.url ? "opacity-100" : "opacity-0"}`}
             />
             {images.length > 1 && (
               <div className="absolute inset-x-2 top-1/2 flex -translate-y-1/2 justify-between">
@@ -123,6 +133,11 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
           </div>
         </section>
       )}
+      {!loading && info && !image && (
+        <p className="flex items-center gap-2 px-4 pt-4 text-xs text-muted-foreground">
+          <ImageOffIcon aria-hidden="true" className="size-4 shrink-0" /> No image is available for this object.
+        </p>
+      )}
       <section className="border-t px-4 py-4" aria-label="Object Facts">
         <h3 className="mb-3 text-sm font-semibold">Facts</h3>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
@@ -140,9 +155,12 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
       </section>
       <section className="border-t px-4 py-4" aria-label="Object Description">
         {loading ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading description and photos…
-          </p>
+          <div aria-hidden="true" className="space-y-2">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-3/4" />
+          </div>
         ) : info ? (
           <>
             {info.description && <h3 className="text-sm leading-snug font-semibold">{info.description}</h3>}

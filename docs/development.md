@@ -1,5 +1,15 @@
 # Local Development
 
+## Viewer Interface
+
+The toolbar places the hamburger menu directly beside the **Explore / SPHEREx** mode switch. The app title remains available to assistive technology; there is no visible toolbar title or logo. Search occupies a separate row on phones. The dismissible Getting Started guide explains the active mode and hides while a toolbar panel is open. Active identification and grid controls use the same cyan accent as the selected mode.
+
+Library thumbnails, object lookups, descriptions and photos, map/snapshot loading, and the initial Regions directory use skeleton placeholders. Missing previews retain the object action, and an empty library search offers **Clear Search**. Normal map loading does not show **Try Again**; errors still offer recovery. Loading motion stops when reduced motion is preferred.
+
+Analysis includes a visual region → dates → images guide, visible request limits, and a persistent **Load Region** footer. Regions shows visual cached entries and distinguishes loading, empty results, and failed retrieval. Layers acts as a color key, and About uses a wider, shorter dialog with a fixed header and a two-column desktop body grouping the usage guide, scientific context, and credits; phones use one scrolling column. On phones, zoom controls sit above the bottom toolbar so the actions fit without overlap.
+
+These UI refinements are local changes as of November 13, 2026; they do not establish a production rollout. Processing, storage, public APIs, and scientific image semantics are unchanged.
+
 ## On-Demand Region Controls
 
 Opening a region focuses its view at twice its requested width (at least 0.1°) and permits zooming out to three times its width, leaving extra surrounding space. For example, a 0.3° region opens at 0.6° and can zoom out to 0.9°. Zooming in remains available. The floating **Viewing SPHEREx Region** label shows its coordinates and width; select **Escape**, or press Escape with the map focused, to return to the full sky and clear the selected imagery and timeline. This leaves shared processing and cached data intact. Reset recenters the focused region instead of leaving it, and projection changes preserve the zoom cap. Shared request links acquire the same cap when their metadata loads. Escape first dismisses map selection or object details when those are active.
