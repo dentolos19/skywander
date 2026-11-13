@@ -1,6 +1,8 @@
 # 0026: Use the Cloudflare CLI for Worker configuration
 
 Status: Accepted. Implemented locally; production deployment is unverified. Deployment migration ordering is superseded by [ADR 0027](0027-migrate-before-deployment.md).
+Branch amendment: [ADR 0059](0059-isolated-branch-deployments.md) replaces the fixed Worker identity for preview mode; production identity and the app-only secrets contract remain.
+Secrets amendment: [ADR 0060](0060-allowlist-deployment-secrets.md) replaces full-file upload with an allowlisted temporary file, so local provisioning credentials can remain in `.env` without becoming Worker bindings.
 Date: 2026-11-01
 Supersedes: None
 

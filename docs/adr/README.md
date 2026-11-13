@@ -78,3 +78,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0049](0049-active-worker-supervision.md) | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff. |
 | [0050](0050-pre-submit-photo-count-and-time-range.md) | Proxied IRSA photo count and a measured time range before a region is loaded. |
 | [0051](0051-browser-comparison-and-display-tools.md) | Browser-side date comparison and display adjustments using Aladin layer features. |
+| [0059](0059-isolated-branch-deployments.md) | Neon database/storage branch isolation; separate Cloudflare Workers superseded by 0061. |
+| [0060](0060-allowlist-deployment-secrets.md) | Upload only the five application settings while retaining provisioning credentials in local `.env`. |
+| [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only `dennise.dev` routing. |

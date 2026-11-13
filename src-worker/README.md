@@ -44,6 +44,10 @@ On November 9, 2026, a fresh local container received the configured development
 
 Python and TypeScript share the scientific identity version in `src-worker/processing-version.json`. Increment its `version` when calibration, quality, reprojection, or snapshot algorithms change so new requests cannot silently reuse incompatible products.
 
+## Branch Deployments
+
+Native Worker Previews run under the parent `tekong` Worker. Cloudflare provisions an isolated Container application and Durable Object namespace for each Preview, while Neon supplies a separate queue and private `main` bucket endpoint. The Preview binding names local class `Worker` without a production `script_name`. The five-slot pool, production quotas, and scientific budgets apply independently to each Preview. A new Neon branch inherits the parent's rows and objects, including queued work that may become eligible; later writes remain isolated. Git branch deletion does not remove hosted resources, and deleting a Cloudflare Preview does not delete its Neon branch. See [Preview Setup And Cleanup](../docs/development.md#branch-previews) and [ADR 0061](../docs/adr/0061-native-worker-previews.md). No hosted Preview rollout is recorded.
+
 ## Source Cache
 
 Completed source cutouts and SHA-256 hashes may be reused from `.tmp/atlas-cache/` in the processing environment. Cache identity includes upstream revision/ETag, field geometry, wavelength-independent inputs, and processing version. Validate size and digest on hits; corrupt and incomplete entries are replaced. A filesystem lock protects access and least-recently-used eviction, with a 2 GiB cap. Container-local storage is disposable; durable source and processed assets live in the private `atlas` bucket.

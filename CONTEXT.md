@@ -29,6 +29,8 @@ The GitHub Actions image-generation workflow is removed locally; its hosted work
 
 ## Implementation Names and History
 
+Branch deployment support is implemented locally as of November 13, 2026, with hosted rollout pending. `main` retains Production; other repository branches use native Worker Previews under `tekong`, with automatically isolated Container apps and local DO namespaces plus reusable Neon database/storage branches. See [ADR 0061](docs/adr/0061-native-worker-previews.md) and [setup](docs/development.md#branch-previews). The GitHub Preview credentials and Neon variables are configured. Preview-only parent domain `dennise.dev` supplies `tekong-preview-<id>.dennise.dev` after its one-time trigger configuration is applied. Provisioning settings in local `.env` remain excluded from app deployment under [ADR 0060](docs/adr/0060-allowlist-deployment-secrets.md). Neon branches require manual cleanup even after deleting a Cloudflare Preview.
+
 The feature is Atlas Viewer. Components and modules use Atlas terminology; frontend modules live in `src/lib/atlas/`. Python worker and container code live in `src-worker/`; each pool slot uses a Worker Durable Object. Current APIs retain `/api/sky/` paths and standard HiPS names. Downloads and temporary artifacts belong under `.tmp/`.
 
 On-demand state uses `atlas_regions`, `atlas_region_requests`, and `atlas_region_generations`; imagery uses `atlas_sources` and `atlas_snapshots`. Legacy table declarations and migrations are preserved so schema generation cannot propose accidental destructive drops. The historical `main` bucket and its products are no longer active app paths.
