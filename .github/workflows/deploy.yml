@@ -1,9 +1,7 @@
 name: Cloudflare Deployment
-run-name: Cloudflare Deployment
+run-name: Cloudflare Deployment · ${{ github.ref_name }}
 on:
   push:
-    branches:
-      - main
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,15 +13,12 @@ env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 jobs:
   deploy:
+    if: github.ref_type == 'branch'
     name: Deploy Worker
-    environment: Production
+    environment:
+      name: ${{ github.ref_name == 'main' && 'Production' || 'Preview' }}
+      url: ${{ github.ref_name == 'main' && 'https://tekong.dennise.me' || steps.preview.outputs.url }}
     runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
-      AWS_REGION: ${{ secrets.AWS_REGION }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
@@ -43,6 +38,7 @@ jobs:
         uses: extractions/setup-just@v4
 
       - name: Download Secrets
+        if: github.ref_name == 'main'
         uses: SpicyPizza/create-envfile@v2.0
         with:
           envkey_AWS_ACCESS_KEY_ID: ${{ toJSON(secrets.AWS_ACCESS_KEY_ID) }}
@@ -51,5 +47,88 @@ jobs:
           envkey_AWS_SECRET_ACCESS_KEY: ${{ toJSON(secrets.AWS_SECRET_ACCESS_KEY) }}
           envkey_DATABASE_URL: ${{ toJSON(secrets.DATABASE_URL) }}
 
+      - name: Configure Preview
+        if: github.ref_name != 'main'
+        id: preview
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
+          NEON_PARENT_BRANCH_ID: ${{ vars.NEON_PARENT_BRANCH_ID }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_ROLE_NAME: ${{ vars.NEON_ROLE_NAME }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
+          for (const key of ['NEON_DATABASE_NAME', 'NEON_PARENT_BRANCH_ID', 'NEON_PROJECT_ID', 'NEON_ROLE_NAME']) {
+            assert.ok(process.env[key], `Set the ${key} Actions variable for Preview.`);
+          }
+          const branch = process.env.BRANCH_NAME;
+          const slug = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24).replace(/^-+|-+$/g, '') || 'branch';
+          const hash = createHash('sha256').update(branch).digest('hex').slice(0, 10);
+          const id = `${slug}-${hash}`;
+          const url = `https://tekong-preview-${id}.dennise.dev`;
+          appendFileSync(process.env.GITHUB_ENV, `CF_PREVIEW_ID=${id}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Preview URL: ${url}\n\nWorker: \`tekong\`. Preview: \`tekong-preview-${id}\`.\n\nNeon Branch: \`preview/${id}\`.\n`);
+          JS
+
+      - name: Create Neon Preview Branch
+        if: github.ref_name != 'main'
+        id: neon
+        uses: neondatabase/create-branch-action@v6
+        with:
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch_name: preview/${{ env.CF_PREVIEW_ID }}
+          database: ${{ vars.NEON_DATABASE_NAME }}
+          parent_branch: ${{ vars.NEON_PARENT_BRANCH_ID }}
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          role: ${{ vars.NEON_ROLE_NAME }}
+
+      - name: Download Preview Secrets
+        if: github.ref_name != 'main'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.branch_id }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          PREVIEW_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+        run: |
+          umask 077
+          mkdir -p .tmp
+          npx --yes neonctl@9.4.0 env pull --project-id "$NEON_PROJECT_ID" --branch "$NEON_BRANCH_ID" --service object-storage --file .tmp/neon.env
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { parseEnv } from 'node:util';
+          const storage = parseEnv(readFileSync('.tmp/neon.env', 'utf8'));
+          assert.ok(process.env.NEON_BRANCH_ID?.startsWith('br-'), 'Missing Neon preview branch ID.');
+          const endpoint = new URL(storage.AWS_ENDPOINT_URL_S3);
+          assert.equal(endpoint.protocol, 'https:');
+          assert.ok(endpoint.hostname.startsWith(`${process.env.NEON_BRANCH_ID}.storage.`), 'Storage must belong to the preview branch.');
+          const values = {
+            AWS_ACCESS_KEY_ID: storage.AWS_ACCESS_KEY_ID,
+            AWS_ENDPOINT_URL_S3: storage.AWS_ENDPOINT_URL_S3,
+            AWS_REGION: storage.AWS_REGION,
+            AWS_SECRET_ACCESS_KEY: storage.AWS_SECRET_ACCESS_KEY,
+            DATABASE_URL: process.env.PREVIEW_DATABASE_URL,
+          };
+          const lines = Object.entries(values).map(([key, value]) => {
+            assert.ok(value && !/[\r\n]/.test(value), `Missing or invalid preview secret: ${key}`);
+            console.log(`::add-mask::${value.replaceAll('%', '%25')}`);
+            return `${key}=${JSON.stringify(value)}`;
+          });
+          writeFileSync('.env.preview', `${lines.join('\n')}\n`, { mode: 0o600 });
+          JS
+
       - name: Deploy Worker
+        if: github.ref_name == 'main'
         run: just deploy
+
+      - name: Deploy Preview Worker
+        if: github.ref_name != 'main'
+        run: just environment=preview deploy
+
+      - name: Remove Preview Secrets
+        if: always() && github.ref_name != 'main'
+        run: rm -f .env.preview .tmp/neon.env

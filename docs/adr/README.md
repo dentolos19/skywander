@@ -80,3 +80,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0051](0051-generation-scoped-timelines.md) | Complete single-generation timelines for current and historical shared snapshots. |
 | [0052](0052-private-main-bucket.md) | One private `main` bucket for on-demand products and a coordinated `atlas` retirement. |
 | [0053](0053-retire-legacy-catalog.md) | Retired seven preprocessing-only tables while retaining on-demand source and snapshot tables. |
+| [0059](0059-isolated-branch-deployments.md) | Neon database/storage branch isolation; separate Cloudflare Workers superseded by 0061. |
+| [0060](0060-allowlist-deployment-secrets.md) | Upload only the five application settings while retaining provisioning credentials in local `.env`. |
+| [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only `dennise.dev` routing. |
