@@ -52,6 +52,7 @@ jobs:
         id: preview
         env:
           BRANCH_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
           NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
           NEON_PARENT_BRANCH_ID: ${{ vars.NEON_PARENT_BRANCH_ID }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
@@ -59,19 +60,29 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
           import { createHash } from 'node:crypto';
           import { appendFileSync } from 'node:fs';
           for (const key of ['NEON_DATABASE_NAME', 'NEON_PARENT_BRANCH_ID', 'NEON_PROJECT_ID', 'NEON_ROLE_NAME']) {
             assert.ok(process.env[key], `Set the ${key} Actions variable for Preview.`);
           }
           const branch = process.env.BRANCH_NAME;
+          const repository = process.env.GITHUB_REPOSITORY;
+          assert.ok(branch && repository && process.env.GITHUB_SHA, 'Missing repository, branch, or commit.');
+          const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+          const repo = normalize(repository.split('/').at(-1));
+          const name = normalize(branch);
+          assert.ok([repo, name].every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)), 'Repository and branch must each form a DNS label of at most 63 characters.');
+          const branches = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repository}/branches?per_page=100`], { encoding: 'utf8' })).flat();
+          assert.equal(branches.find(other => other.name === branch)?.commit.sha, process.env.GITHUB_SHA, 'This run is stale. Deploy the latest branch commit instead.');
+          assert.ok(!branches.some(({ name: other }) => other !== branch && other !== 'main' && normalize(other) === name), 'Another branch maps to this preview hostname. Rename the branch to avoid sharing a preview.');
           const slug = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24).replace(/^-+|-+$/g, '') || 'branch';
           const hash = createHash('sha256').update(branch).digest('hex').slice(0, 10);
           const id = `${slug}-${hash}`;
-          const url = `https://tekong-preview-${id}.dennise.dev`;
-          appendFileSync(process.env.GITHUB_ENV, `CF_PREVIEW_ID=${id}\n`);
+          const url = `https://${name}.${repo}.dennise.dev`;
+          appendFileSync(process.env.GITHUB_ENV, `CF_PREVIEW_ID=${id}\nCF_PREVIEW_NAME=${name}\n`);
           appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`);
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Preview URL: ${url}\n\nWorker: \`tekong\`. Preview: \`tekong-preview-${id}\`.\n\nNeon Branch: \`preview/${id}\`.\n`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Preview URL: ${url}\n\nWorker: \`tekong\`. Preview: \`${name}\`.\n\nNeon Branch: \`preview/${id}\`.\n`);
           JS
 
       - name: Create Neon Preview Branch
