@@ -1,6 +1,6 @@
 # 0062: Use Stable Branch Subdomains For Previews
 
-Status: Accepted. Implemented locally on November 13, 2026; hosted rollout is pending.
+Status: Accepted. The nested parent domain and native `zuhair` Preview deployed successfully on November 13, 2026. See the [rollout record](../deployment.md#nested-preview-rollout-november-13-2026).
 Date: 2026-11-13
 Supersedes: The Preview names and parent-domain layout in [0061](0061-native-worker-previews.md). Native Worker Previews, isolation, and Neon branch reuse remain accepted.
 
