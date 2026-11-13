@@ -84,6 +84,8 @@ On October 15, 2026, local headless Chromium checks at 1280×800 and 390×844 ve
 
 ## Latest Valid Atlas Snapshots
 
+The visible SPHEREx snapshot has thin light-blue borders following its published valid-pixel coverage contours, including disconnected patches and holes. Borders update with the timeline date, clear while imagery is loading, and appear only in SPHEREx Analysis. They do not intercept map interactions and remain independent of the requested-region and Cached Regions outlines. These simplified contours describe the composite coverage, not individual exposure boundaries.
+
 Implement region-scoped cumulative snapshots from [ADR 0035](adr/0035-on-demand-spherex-regions.md). For a selected request, default to its newest published snapshot. A discrete Slider selects observation days; pointer dragging previews and commits on release. Keyboard and touch use the same control. Submit another region request to choose a different wavelength. Without selected published imagery, show the reference sky without an empty timeline.
 
 For each assessed day, apply accepted source fragments in exact observation-time order, replacing a pixel only with a newer valid source. Preserve earlier valid pixels in later holes and retain per-pixel UTC observation time in `aligned.fits`. Missing pixels remain transparent, and no cutoff includes a future source. Snapshot-specific residual registration and motion detection are not claimed.

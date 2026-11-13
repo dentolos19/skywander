@@ -34,6 +34,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const layerNames = useRef<string[]>([]);
   const constellationLines = useRef<Overlay | null>(null);
   const regionOutline = useRef<Overlay | null>(null);
+  const imageOutline = useRef<Overlay | null>(null);
   const cachedOutlines = useRef<Overlay | null>(null);
   const cachedMarkers = useRef<Catalog | null>(null);
   const camera = useRef<Camera>(initial);
@@ -258,6 +259,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         cachedOutlines.current = api.graphicOverlay({ name: "Cached Regions", color: "#6ee7b7", lineWidth: 3 });
         view.addOverlay(regionOutline.current);
         view.addOverlay(cachedOutlines.current);
+        imageOutline.current = api.graphicOverlay({ name: "SPHEREx Image Borders", color: "#7dd3fc", lineWidth: 1 });
+        view.addOverlay(imageOutline.current);
         cachedMarkers.current = api.catalog({
           name: "Cached Region Centers",
           color: "#6ee7b7",
@@ -423,6 +426,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       map.current = null;
       constellationLines.current = null;
       regionOutline.current = null;
+      imageOutline.current = null;
       cachedOutlines.current = null;
       cachedMarkers.current = null;
       labelCatalogs.current = [];
@@ -434,7 +438,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     const api = library.current;
-    if (!api || !regionOutline.current || !cachedOutlines.current) return;
+    if (!api || !regionOutline.current || !cachedOutlines.current || !imageOutline.current) return;
     const line = (points: [number, number][]) => {
       const shape = api.polyline([...points, points[0]], { opacity: 0.9 });
       // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
@@ -444,8 +448,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     };
     regionOutline.current.removeAll();
     cachedOutlines.current.removeAll();
+    imageOutline.current.removeAll();
     cachedMarkers.current?.removeAll();
     if (mode !== "spherex") return;
+    if (ready && snapshot && snapshot.id === snapshotId && requestId === catalogRequest) {
+      imageOutline.current.addFootprints(snapshot.coverage.polygons.filter((points) => points.length >= 3).map(line));
+    }
     if (regionCenter) regionOutline.current.addFootprints([line(regionFootprint(...regionCenter, regionSize))]);
     if (showCached) {
       cachedOutlines.current.addFootprints(
@@ -457,7 +465,19 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         cachedRegions.map((region) => api.source(region.geometry.ra, region.geometry.dec)),
       );
     }
-  }, [initialized, regionCenter, regionSize, cachedRegions, showCached, mode]);
+  }, [
+    initialized,
+    regionCenter,
+    regionSize,
+    cachedRegions,
+    showCached,
+    mode,
+    ready,
+    snapshot,
+    snapshotId,
+    requestId,
+    catalogRequest,
+  ]);
 
   useEffect(() => {
     if (mode === "explore" || !requestId) return;

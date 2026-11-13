@@ -2,6 +2,8 @@
 
 ## On-Demand Region Controls
 
+Visible SPHEREx imagery has thin light-blue coverage borders that follow the selected timeline snapshot, including separate patches and gaps. These borders appear automatically in SPHEREx Analysis and are independent of Layers → Cached Regions, which highlights requested region footprints. They outline the composite coverage rather than each original exposure.
+
 On November 10, 2026, a read-only inventory of Neon production branch `br-dawn-smoke-azdsk9ux` found no on-demand region tables, 9,237 legacy source rows, 266 legacy snapshot rows, and seven preprocessing-only tables. The `atlas` bucket contained 20,070 objects totaling 170,217,658,592 bytes; `main` contained 153 objects totaling 636,978,219 bytes. The inventory reflects that moment, not a post-cleanup state. [Production deployment run 42626788488](https://github.com/dentolos19/tekong/actions/runs/42626788488) used the older `a3a9455` release, which depends on the legacy schema and `atlas`.
 
 The coordinated cutover applied migrations before uploading the new Worker, then removed inventoried obsolete source/snapshot rows and bucket objects. The deployment succeeded at 15:59:04 UTC on November 10, and cleanup completed after midnight Singapore time on November 11. Preserve any committed on-demand assets at identical keys in `main` before removing a former bucket. A failed upload after a destructive migration can leave an older release without tables it needs. See the [deployment record](deployment.md).
