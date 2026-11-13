@@ -1,6 +1,6 @@
 # 0060: Allowlist Deployment Secrets
 
-Status: Accepted. Implemented locally; hosted rollout is pending.
+Status: Accepted. The allowlisted deployment recipe ran in the November 13, 2026 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Preview amendment: [0061](0061-native-worker-previews.md) uses native encrypted upload bindings for Preview deployments. Production keeps the private temporary secrets file, and both paths retain the five-setting allowlist.
 Date: 2026-11-13
 Supersedes: Uploading the complete selected environment file and rejecting Cloudflare credentials in that file in [0026](0026-cloudflare-cli.md).
@@ -20,7 +20,7 @@ Retain `.env` as the local configuration source, but generate a private temporar
 
 ## Consequences
 
-The five app settings retain their existing names and Container forwarding. Additional `.env` entries are excluded from deployment by default. New application bindings must be deliberately added to the allowlist and its checks. Local `.env` is ignored by Git and stored with owner-only permissions. This change does not deploy an application or alter production data.
+The five app settings retain their existing names and Container forwarding. Additional `.env` entries are excluded from deployment by default. New application bindings must be deliberately added to the allowlist and its checks. Local `.env` is ignored by Git and stored with owner-only permissions. Filtering deployment secrets does not itself alter production data.
 
 ## References
 

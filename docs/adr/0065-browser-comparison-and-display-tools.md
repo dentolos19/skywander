@@ -1,6 +1,6 @@
 # 0065: Compare Dates and Adjust the Display in the Browser with Aladin Layers
 
-Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
+Status: Accepted. Verified locally on November 10, 2026 and included in the November 13 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-10
 Supersedes: None. Extends the request-scoped timeline in [ADR 0039](0039-on-demand-only-viewer.md).
 

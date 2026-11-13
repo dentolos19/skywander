@@ -68,13 +68,13 @@ On-demand requests use `atlas_regions`, `atlas_region_requests`, `atlas_region_g
 
 The TypeScript application uses Effect 4. API routes run catalog and storage Effects through `atlasRuntime`; React hooks cancel their Effects on cleanup. Browser requests use Effect HttpClient, and request parameters, database rows, and JSON responses use Effect Schema. Python processing remains in the existing scientific stack. Read `node_modules/effect/AGENTS.md` before changing Effect code.
 
-The November 13, 2026 naming update calls the general map **Sky Viewer** and reserves **Atlas** for SPHEREx imagery within it. This terminology change is implemented locally and has not been deployed.
+The November 13, 2026 naming update calls the general map **Sky Viewer** and reserves **Atlas** for SPHEREx imagery within it. This terminology is included in the [production deployment](deployment.md#integrated-exploration-rollout--november-13-2026).
 
 Sky Viewer uses Aladin Lite 3.8.2 and a static DSS2 Color reference background for its default map. It remains navigable with an empty catalog. Apply migrations before requesting SPHEREx data; the worker processes and caches each selected field on demand. The preprocessed observation-pair viewer and its fixed-group controls have been removed; see [ADR 0041](adr/0041-retire-preprocessed-viewer.md).
 
 The Sky Viewer uses `SkyViewer`, `SkyMenu`, `SkyLayers`, `SkyLibrary`, `SkyObjectDetails`, and `SkyPanel` components. General camera, label, search, and object modules live in `src/lib/sky/`; styles and DOM IDs use `sky-`. SPHEREx Atlas imagery, snapshots, requests, processing, and storage retain their Atlas names under `src/lib/atlas/`. The region controls and `AtlasTimeline` describe that imagery rather than the general viewer. Current on-demand routes retain the `/api/sky/` prefix; retired observation and comparison URLs no longer serve images. See [naming rules and exceptions](standards.md#sky-viewer-and-atlas-naming).
 
-October 17 local terminology validation passed 75 viewer tests, 46 Python tests with `ATLAS_INTEGRATION=1`, lint/type checks, and the production build. Headless Chromium verified the renamed map container, grid control, search suggestions, and styled About dialog without JavaScript errors. External survey tile readiness was not asserted. Drizzle reported no schema changes. This rename has not been deployed.
+October 17 local terminology validation passed 75 viewer tests, 46 Python tests with `ATLAS_INTEGRATION=1`, lint/type checks, and the production build. Headless Chromium verified the renamed map container, grid control, search suggestions, and styled About dialog without JavaScript errors. External survey tile readiness was not asserted. Drizzle reported no schema changes. That local validation did not deploy a rename.
 
 Discovery uses IRSA SIA, and FITS pixels come from anonymous public S3 reads. On-demand requests use the worker described in the [pipeline guide](../src-worker/README.md#on-demand-worker). Downloads and temporary artifacts belong under `.tmp/`.
 
@@ -339,7 +339,7 @@ The built-in browser displayed the published imagery and generation-scoped candi
 
 Focused local regressions also covered the 9.08σ slow mover, bounded seed allocation and empty clustering, total JPL retry/blocked-read timeouts, a hard-killed detector with publication time remaining, shared input/lease accounting, and candidate storage failure recovery. Both the candidate and existing worker integration checks passed against local Postgres. These synthetic and integration cases complement the real request; they do not establish scientific completeness.
 
-This run confirms ingestion, generation publication, live JPL responses, and the candidate investigation flow in the local Linux container. It does not confirm that any candidate is a real moving object, recover a cataloged asteroid, measure a real-frame injection completeness curve, or establish sensitivity in other regions. Thresholds remain preliminary. Production rollout, physical-device behavior, and native Windows process-tree cleanup after a parent crash remain unverified.
+This run confirms ingestion, generation publication, live JPL responses, and the candidate investigation flow in the local Linux container. It does not confirm that any candidate is a real moving object, recover a cataloged asteroid, measure a real-frame injection completeness curve, or establish sensitivity in other regions. Thresholds remain preliminary. This local run did not verify production rollout, physical-device behavior, or native Windows process-tree cleanup after a parent crash. Later production status is recorded separately in [deployment.md](deployment.md#integrated-exploration-rollout--november-13-2026).
 
 ### Integrated Feature UI
 

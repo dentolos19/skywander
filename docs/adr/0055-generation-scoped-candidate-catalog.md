@@ -1,8 +1,8 @@
 # 0055: Generation-scoped candidate catalog and API
 
-Status: Accepted. Migrated and tested locally; not deployed.
+Status: Accepted. The candidate migrations and application deployed to production on November 13, 2026; see the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-12
-Supersedes: [0036 (run-scoped candidate catalog)](0067-run-scoped-candidate-catalog.md). Stored scores, evidence JSON, and stable candidate keys remain.
+Supersedes: [0067 (run-scoped candidate catalog)](0067-run-scoped-candidate-catalog.md). Stored scores, evidence JSON, and stable candidate keys remain.
 
 ## Context
 
@@ -31,7 +31,7 @@ Candidates therefore appear and disappear with the imagery they were derived fro
 
 - The global `/api/sky/candidates` routes are removed. Rows from the fixed-region pipeline are not migrated.
 - Runs accumulate with generations; pruning is not implemented.
-- Applying the migration to production is a separate, later step. It must run before a version-6 worker publishes.
+- The production migration ran before version-7 worker admission on November 13, 2026. Older-version workers must still be drained before admitting a new scientific version.
 
 ## References
 

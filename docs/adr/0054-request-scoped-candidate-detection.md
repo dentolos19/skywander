@@ -1,6 +1,6 @@
 # 0054: Candidate detection for on-demand region requests
 
-Status: Accepted. The inline execution and stored detection-frame design are superseded by [0057](0057-isolated-candidate-work.md); full-band analysis and the request scope remain. Not deployed.
+Status: Accepted. The inline execution and stored detection-frame design are superseded by [0057](0057-isolated-candidate-work.md); full-band analysis and the request scope remain. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-12
 Supersedes: The moving-object-region scope and entry point of [0035 (candidate detection)](0066-automated-candidate-detection.md). Its four stages, statuses, and "never a discovery" policy remain.
 

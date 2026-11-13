@@ -1,6 +1,6 @@
 # 0058: Generation-Owned Candidate Exposure Cutouts
 
-Status: Accepted. Implemented locally; not deployed.
+Status: Accepted. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-12
 Supersedes: The exclusion of optional private image uploads in [0057](0057-isolated-candidate-work.md). Its isolation, deadlines, budgets, and publication fencing remain.
 

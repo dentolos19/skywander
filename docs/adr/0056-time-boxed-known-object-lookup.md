@@ -1,6 +1,6 @@
 # 0056: Time-boxed known-object lookup for candidates
 
-Status: Accepted. Implemented locally; not deployed. [0057](0057-isolated-candidate-work.md) supersedes the stored-assessment header source and adds enforcement of the wall-clock boundary across retries and blocked reads.
+Status: Accepted. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026). [0057](0057-isolated-candidate-work.md) supersedes the stored-assessment header source and adds enforcement of the wall-clock boundary across retries and blocked reads.
 Date: 2026-11-12
 Supersedes: None. Restores the JPL lookup of [0022](0022-moving-object-regions.md) for a new purpose.
 

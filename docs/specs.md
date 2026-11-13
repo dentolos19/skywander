@@ -2,7 +2,7 @@
 
 ## On-Demand SPHEREx Regions
 
-**Status**: Deployed on November 10, 2026 at 15:59:04 UTC. The first production request reached Ready on November 11 at 00:06:48 Singapore time with 16 processed observations and one published snapshot; browser display and five-worker concurrency remain unverified. See the [deployment record](deployment.md), [research and implementation plan](on-demand-spherex-plan.md), [ADR 0035](adr/0035-on-demand-spherex-regions.md), workflow-removal decision in [ADR 0037](adr/0037-remove-actions-image-pipeline.md), and worker runtime in [ADR 0038](adr/0038-cloudflare-region-worker.md).
+**Status**: Deployed on November 10, 2026 at 15:59:04 UTC. The first production request reached Ready on November 11 at 00:06:48 Singapore time with 16 processed observations and one published snapshot. Its cached snapshot and one-date timeline rendered in the production browser on November 13; five-worker concurrency remains unverified. See the [deployment record](deployment.md), [research and implementation plan](on-demand-spherex-plan.md), [ADR 0035](adr/0035-on-demand-spherex-regions.md), workflow-removal decision in [ADR 0037](adr/0037-remove-actions-image-pipeline.md), and worker runtime in [ADR 0038](adr/0038-cloudflare-region-worker.md).
 
 - The Analysis panel selects a square TAN region by sky click/tap or Enter at map center, with editable coordinates, angular width, dates, and wavelength. Escape cancels selection. Default width is 0.3° and the initial date range is July 23, 2026, inclusive in UTC.
 - Discover matching observations from the fixed union of `spherex_qr3` and `spherex_qr3_deep` using IRSA SIA2, read anonymous FITS sections from NASA S3, and reuse Python calibration, quality masks, reprojection, and HiPS publication. Deduplicate the same FITS object and processing revision across collections. The request's `collection` field denotes the QR3 release family; its identity includes both queried collections. Cached products use the private Neon S3-compatible `main` bucket; uncached work can take minutes. See [ADR 0052](adr/0052-private-main-bucket.md).
@@ -17,7 +17,7 @@ Acceptance requires a real request and cache hit, two same-day regions without c
 
 ### Region Request Guidance
 
-**Status**: Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026 (Windows 11, local Postgres and S3Mock, live IRSA); not deployed. Decisions: [ADR 0064](adr/0064-pre-submit-photo-count-and-time-range.md) (photo count and time range) and [ADR 0065](adr/0065-browser-comparison-and-display-tools.md) (comparison and display tools).
+**Status**: Verified locally on November 10, 2026 (Windows 11, local Postgres and S3Mock, live IRSA) and included in the November 13 production deployment. The first version-7 production request failed during discovery; its cause was not established. See the [rollout record](deployment.md#integrated-exploration-rollout--november-13-2026). Decisions: [ADR 0064](adr/0064-pre-submit-photo-count-and-time-range.md) (photo count and time range) and [ADR 0065](adr/0065-browser-comparison-and-display-tools.md) (comparison and display tools).
 
 - **Use the current view:** Analysis offers "Use Current View" beside "Pick On Map". It copies the map center and sets the width to the current field of view, clamped to 0.05°–1°. When the view is wider than 1°, the control says "Zoom in to load SPHEREx (max 1°)" and leaves the form unchanged.
 - **Coordinates:** a "Coordinates or Name" field accepts decimal degrees, sexagesimal text with RA in hours (for example `08h55m10.831s -07d14m42.53s`, `08:55:10.8 -07:14:42.5`, or `17 57 48.5 +04 41 36`), or an object name resolved through the existing CDS Sesame lookup (`resolveObject`). The result fills the decimal RA and Dec inputs, which remain editable, and previews the outline. Invalid ranges or minutes/seconds of 60 or more are treated as names; a failed lookup leaves the form unchanged. Parsing lives in `src/lib/atlas/region-guide.ts`.
@@ -83,7 +83,7 @@ Known celestial-object labels and lookups are reference information. The current
 
 ### Candidate detection
 
-**Status**: Implemented and tested locally on November 12, 2026; not deployed. Decisions: [ADR 0054](adr/0054-request-scoped-candidate-detection.md) (detection), [ADR 0055](adr/0055-generation-scoped-candidate-catalog.md) (storage and API), [ADR 0056](adr/0056-time-boxed-known-object-lookup.md) (known objects). The stages and statuses come from [ADR 0066](adr/0066-automated-candidate-detection.md). Dated results are in the [development notes](development.md#candidate-detection-on-real-regions-november-12-2026).
+**Status**: Tested locally on November 12, 2026. The application, candidate schema, and new worker image deployed on November 13. The first version-7 production request failed during discovery, so fresh production candidate processing remains unverified; see the [rollout record](deployment.md#integrated-exploration-rollout--november-13-2026). Decisions: [ADR 0054](adr/0054-request-scoped-candidate-detection.md) (detection), [ADR 0055](adr/0055-generation-scoped-candidate-catalog.md) (storage and API), [ADR 0056](adr/0056-time-boxed-known-object-lookup.md) (known objects). The stages and statuses come from [ADR 0066](adr/0066-automated-candidate-detection.md). Dated results are in the [development notes](development.md#candidate-detection-on-real-regions-november-12-2026).
 
 A candidate is a possible moving source that needs investigation. Every label, panel, pop-up, and API response says so; nothing is called a discovery.
 
@@ -114,7 +114,7 @@ Verify detection, run outcomes, lookup states, and detection frames in [test_can
 
 ### Candidate Exposure Investigation
 
-**Status**: Implemented locally; not deployed. Decision: [ADR 0058](adr/0058-candidate-exposure-cutouts.md).
+**Status**: Included in the November 13 production deployment. The first version-7 request failed during discovery, so fresh production candidate cutouts remain unverified; see the [rollout record](deployment.md#integrated-exploration-rollout--november-13-2026). Decision: [ADR 0058](adr/0058-candidate-exposure-cutouts.md).
 
 - From a candidate's details, Inspect Exposure Cutouts opens a separate investigation panel. It shows individual exposures, their exact UTC dates, measured or fitted candidate positions, exposure central-wavelength ranges, and usable/missing pixel percentages. The original candidate remains selected when the investigation closes.
 - All cutouts use one fixed sky grid at the request's pixel scale, north up and east left, with the detector's measured registration correction applied to the imagery. One brightness stretch is computed across the sequence; frames are not normalized independently. A solid circle marks a measured detection and a dashed circle marks a fitted position where no source was detected. An uncovered candidate position is stated explicitly.
@@ -286,18 +286,18 @@ The original fixed-pair prototype, retained observation catalog, weekly comparis
 
 ## Region Exposure Playback
 
-Implemented locally on November 13, 2026; not deployed by this integration task. [ADR 0068](adr/0068-region-exposure-playback.md) defines generation-owned exposure sprites independent of candidate detection.
+Included in the November 13, 2026 production deployment. The first version-7 request failed during discovery, so fresh production exposure playback remains unverified; see the [rollout record](deployment.md#integrated-exploration-rollout--november-13-2026). [ADR 0068](adr/0068-region-exposure-playback.md) defines generation-owned exposure sprites independent of candidate detection.
 
 - A loaded region exposes an Exposures control even when no candidates were detected. Metadata selects the current generation or the generation containing the selected snapshot. Historical browsing never silently switches to refreshed evidence.
 - After required snapshot assets exist, the optional bounded subprocess prepares up to 12 individual full-band exposures on one WCS sky grid, with a shared brightness stretch and transparent invalid pixels, up to 640 pixels per frame. Metadata states exact UTC times, wavelength ranges, usable fractions, and sampling. These images support visual investigation, not calibrated photometry.
 - Playback begins paused, supports manual stepping and selection, pauses in hidden tabs, respects reduced-motion preferences, and has image/metadata retry and unavailable states. No candidate is required, and two usable frames suffice. Candidate investigation remains a separate view with its own measured/fitted markers and registration corrections.
 - `GET /api/sky/region-requests/<request-id>/exposures` accepts optional `snapshot` or `generation` scope and returns sanitized metadata including the selected generation. `GET /api/sky/region-requests/<request-id>/exposures/image?generation=<uuid>` streams only that committed generation's private sprite. Neither route processes FITS or exposes storage keys.
 - Exposure generation stays within the attempt's existing deadline, source/input/output budgets and lease fencing. A missing sprite or failed optional detector cannot invalidate the last good imagery. The discovery inventory is still the request's narrow-band QR3/QR3-deep inventory, and empty imagery generations do not acquire unrelated data for playback.
-- New requests use processing version 7. Historical version-5/6 generations remain readable; new evidence requires a new compatible Load Region request. Before rollout apply both imported candidate migrations and drain older workers.
+- New requests use processing version 7. Historical version-5/6 generations remain readable; new evidence requires a new compatible Load Region request. Both imported candidate migrations were applied, older jobs drained, and version-7 admission resumed after the worker image cutover.
 
 ## Hackathon Completion Status
 
-The integrated local implementation provides coordinate input, on-demand SPHEREx imagery, cumulative timeline playback/comparison, optional candidates, and candidate-independent exposure playback. A complete real-data demonstration of Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis remains necessary. Suitable dates, common coverage, and wavelength sensitivity must be established for each target; the two-band and 31-day request limits may need further work based on those results. Spectra, Gaia/WISE overlays, and full 102-band browsing remain optional. Submission materials and existing-project eligibility are external competition work.
+The integrated implementation provides coordinate input, on-demand SPHEREx imagery, cumulative timeline playback/comparison, optional candidates, and candidate-independent exposure playback. The first version-7 production request failed during discovery, leaving fresh exposure playback and candidate processing unverified in production; see the [rollout record](deployment.md#integrated-exploration-rollout--november-13-2026). A complete real-data demonstration of Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis remains necessary. Suitable dates, common coverage, and wavelength sensitivity must be established for each target; the two-band and 31-day request limits may need further work based on those results. Spectra, Gaia/WISE overlays, and full 102-band browsing remain optional. Submission materials and existing-project eligibility are external competition work.
 
 ## Integrated Feature Presentation
 

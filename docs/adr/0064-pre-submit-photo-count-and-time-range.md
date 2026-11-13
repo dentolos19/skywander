@@ -1,6 +1,6 @@
 # 0064: Show a Photo Count and Measured Time Range Before Loading a Region
 
-Status: Accepted. Implemented on branch `feature/region-explorer` and verified locally on November 10, 2026; not deployed.
+Status: Accepted. Verified locally on November 10, 2026 and included in the November 13 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 
 November 10, 2026 correction: the IRSA call is bounded to 30 seconds, not 15, because measured count queries took 4–24 seconds.
 Date: 2026-11-10

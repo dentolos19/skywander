@@ -1,6 +1,6 @@
 # 0068: Publish Generation-Owned Region Exposure Playback
 
-Status: Accepted. Implemented locally; production rollout remains separate.
+Status: Accepted. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-13
 Supersedes: The candidate-only access limitation of [0058](0058-candidate-exposure-cutouts.md). Candidate investigation and its registration corrections remain separate.
 
@@ -25,7 +25,7 @@ Advance new processing identities to version 7; historical version-5/6 generatio
 
 ## Consequences
 
-Sprites are limited to 12 exposures and 640 pixels per frame. The existing narrow-band discovery inventory and nonempty imagery gate remain, so this is not a promise of data for every target or all 102 bands. WCS alignment and full-band imagery support visual investigation, not calibrated photometry. Optional failure leaves imagery usable and explicitly marks playback unavailable. Sampling and scientific differences must remain visible to users. No production deployment is implied by local integration.
+Sprites are limited to 12 exposures and 640 pixels per frame. The existing narrow-band discovery inventory and nonempty imagery gate remain, so this is not a promise of data for every target or all 102 bands. WCS alignment and full-band imagery support visual investigation, not calibrated photometry. Optional failure leaves imagery usable and explicitly marks playback unavailable. Sampling and scientific differences must remain visible to users. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026) for observed production status.
 
 ## References
 

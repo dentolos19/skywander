@@ -41,7 +41,7 @@ This beats the alternatives because the motion decision stays explainable and te
 - Sensitivity is limited by SNR ≥ 5 per-frame detections and three or more exposures. The injection completeness curve states the real limit; nothing here supports a claim about undiscovered planets.
 - `OVERFLOW`/`OUTLIER` overlap raises a warning rather than rejecting, so a bright real mover can rank Medium instead of High.
 - Detector axis alignment (rows/columns) cannot be tested on the sky-aligned grid, so that artifact check is not implemented.
-- Thresholds are starting values tuned on synthetic scenes. Real-frame tuning, a second region and production rollout remain open.
+- Thresholds are starting values tuned on synthetic scenes. Real-frame tuning and assessment in a second region remain open. The integrated worker reached production on November 13, 2026; see the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 
 ## References
 
