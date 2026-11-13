@@ -4,13 +4,15 @@ Status: Accepted. Production and the native `feature/region-explorer` Preview de
 Date: 2026-11-13
 Supersedes: Separate Cloudflare Workers and per-branch domain attachment in [0059](0059-isolated-branch-deployments.md). Neon branching and data isolation remain accepted. Preview secret-file transport in [0060](0060-allowlist-deployment-secrets.md) is replaced by encrypted Preview upload bindings; its five-setting allowlist remains.
 
+URL naming and the preview-only parent hostname are superseded by [0062](0062-stable-branch-preview-hostnames.md). Native Preview isolation and secret handling remain accepted.
+
 ## Context
 
 The user requested native Worker Previews under the existing Worker instead of separately named Workers. Cloudflare automatically isolates standard Container applications and local Durable Object namespaces for each Preview. Tekong uses standard Containers, not the unsupported Durable Object-managed scheduling variant. The installed `cf` supports native Preview builds but does not expose `--secrets-file` for Preview deployment.
 
 ## Decision
 
-Keep one Worker identity, `tekong`, and use `cf previews deploy` for branch deployments. Keep the existing deterministic branch ID, Neon child branch, database role, and branch-scoped private bucket settings. The same preview name preserves the chosen `tekong-preview-<id>.dennise.dev` URLs. Configure `dennise.dev` as a preview-only parent domain and retain `tekong.dennise.me` for production.
+Keep one Worker identity, `tekong`, and use `cf previews deploy` for branch deployments. Keep the existing deterministic branch ID, Neon child branch, database role, and branch-scoped private bucket settings. The initial rollout used `tekong-preview-<id>.dennise.dev` URLs and `dennise.dev` as a preview-only parent domain; current naming follows [0062](0062-stable-branch-preview-hostnames.md). Configure the accepted preview-only parent domain and retain `tekong.dennise.me` for production.
 
 Use native Preview build intent to select the five encrypted secret upload bindings and a local Durable Object class binding without `script_name`. This prevents the Preview from calling production's Container namespace. Keep production's normal secret declarations and private temporary secrets file. The existing CLI requires a configuration escape hatch for these Preview upload bindings; keep that workaround confined to deployment configuration.
 

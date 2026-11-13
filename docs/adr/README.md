@@ -88,4 +88,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0057](0057-isolated-candidate-work.md) | Optional candidate preparation and search isolated after imagery, with enforced wall-clock bounds and no detection uploads. |
 | [0059](0059-isolated-branch-deployments.md) | Neon database/storage branch isolation; separate Cloudflare Workers superseded by 0061. |
 | [0060](0060-allowlist-deployment-secrets.md) | Upload only the five application settings while retaining provisioning credentials in local `.env`. |
-| [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only `dennise.dev` routing. |
+| [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only routing; hostname naming now follows 0062. |
+| [0062](0062-stable-branch-preview-hostnames.md) | Stable branch-named Previews under `tekong.dennise.dev`, updating one environment per branch while preserving Neon data. |

@@ -44,7 +44,7 @@ export default defineConfig(({ mode, isPreview }) => {
         ? []
         : [
             { hostname: "tekong.dennise.me", production: true, previews: false },
-            { hostname: "dennise.dev", production: false, previews: true },
+            { hostname: `${workerName}.dennise.dev`, production: false, previews: true },
           ],
       workersDev: true,
       previewUrls: true,
