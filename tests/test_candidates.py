@@ -142,6 +142,31 @@ class DetectionTests(unittest.TestCase):
 
 
 class LinkingTests(unittest.TestCase):
+    def test_final_refinement_rejects_too_few_remaining_detections(self):
+        from track_association import _refine
+
+        index = {
+            frame: (
+                np.array([frame, frame + 3, frame + 6]),
+                np.array([[0.0, 0.0], [10.0, 0.0], [20.0, 0.0]]),
+                np.ones(3),
+            )
+            for frame in range(3)
+        }
+        for final in (
+            [(100.0, 0.0, 0.0)] * 3,
+            [(20.0, 0.0, 0.0)] * 2 + [(100.0, 0.0, 0.0)],
+        ):
+            with (
+                self.subTest(final=final),
+                patch("track_association._group_fit", return_value={}),
+                patch(
+                    "track_association.predict",
+                    side_effect=[(10.0, 0.0, 0.0)] * 3 + [(20.0, 0.0, 0.0)] * 3 + final,
+                ),
+            ):
+                self.assertIsNone(_refine([], index, np.arange(3.0), (0, 1, 2)))
+
     def test_accumulated_slow_mover_survives_registration_and_linking(self):
         result = detect(
             scene(hours=tuple(range(10)), mover=((20.0, 100.0), (0.26, 0.0))),

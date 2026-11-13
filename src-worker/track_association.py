@@ -458,7 +458,7 @@ def _refine(
         if updated == sorted(chosen):
             break
         chosen = updated
-    return chosen
+    return chosen if len(chosen) >= LINK_MIN_DETECTIONS else None
 
 
 def _resolve_conflicts(
