@@ -47,3 +47,15 @@ The native Preview is served at [https://tekong-preview-feature-region-explorer-
 The preceding `zuhair` run failed during Configure Preview because the GitHub CLI rejects combining `--slurp` with `--jq`. Branch discovery now uses `gh api --paginate --slurp` and flattens its page arrays in JavaScript. Branch-head and normalized-name collision checks still run before Neon provisioning. The branch retains its existing Neon database and private bucket identity. Subsequent commits update the same named Preview; Cloudflare can retain deployment history internally. Former hashed-name Previews require separate retirement.
 
 The rollout published the deployment correction from `main` into remote `zuhair`; it did not publish the other task's unpushed candidate-investigation commits. Successful deployment does not establish those local candidate changes or a scientific processing assessment.
+
+
+## Legacy Preview Cleanup November 13, 2026
+
+At the user's request, removed these two hashed-name Cloudflare Previews from parent Worker `tekong` on November 13, 2026:
+
+- `tekong-preview-zuhair-cde2197f07` (`295b56802219410ba32080e10456fa2f`).
+- `tekong-preview-feature-region-explorer-5fc31f9dfc` (`c0a05d0cb1fd4d229965bc1ef05c5263`).
+
+The native Preview `zuhair` (`a7e047d7de9645c19f2eab22d32a6627`) remains at [zuhair.tekong.dennise.dev](https://zuhair.tekong.dennise.dev), and the production Worker remains intact. No Neon branches or bucket contents were deleted. The retained Neon branches are `preview/zuhair-cde2197f07` (`br-silent-fire-az896ywq`), `preview/feature-region-explorer-5fc31f9dfc` (`br-wispy-heart-az5ejegy`), and `production` (`br-dawn-smoke-azdsk9ux`). Cloudflare returned success for both deletions; the subsequent inventory contained only the native `zuhair` Preview, and Neon's branch IDs were unchanged.
+
+`feature/region-explorer` had no new-name replacement at cleanup time. Its former Preview is retired, while its Neon data remains available. Before redeploying it, incorporate the current deployment workflow and naming configuration from `main`; the branch's older workflow would otherwise recreate a hashed-name Preview. This cleanup did not change that branch or deploy its replacement.
