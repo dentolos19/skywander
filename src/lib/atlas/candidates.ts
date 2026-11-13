@@ -70,7 +70,31 @@ const ValidationRule = Schema.Struct({
   detail: Schema.String,
   hard: Schema.Boolean,
 });
+const ReadyCutouts = Schema.Struct({
+  available: Schema.Literal(true),
+  size: Schema.Int.check(Schema.isBetween({ minimum: 32, maximum: 640 })),
+  scale_arcsec: Schema.Finite.check(Schema.isGreaterThan(0)),
+  frames_total: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 150 })),
+  frames: Schema.mutable(
+    Schema.Array(
+      Schema.Struct({
+        observation_id: Schema.String,
+        t: Timestamp,
+        coverage: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+        target_covered: Schema.Boolean,
+        detected: Schema.Boolean,
+        marker_x: Schema.Finite,
+        marker_y: Schema.Finite,
+        wavelength_min_um: Schema.NullOr(Schema.Finite),
+        wavelength_max_um: Schema.NullOr(Schema.Finite),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(12)),
+  ),
+});
+export const CandidateCutouts = Schema.Union([Schema.Struct({ available: Schema.Literal(false) }), ReadyCutouts]);
+export type CandidateCutouts = typeof CandidateCutouts.Type;
 export const CandidateEvidence = Schema.Struct({
+  cutouts: Schema.optionalKey(CandidateCutouts),
   detections: Schema.mutable(Schema.Array(Detection)),
   fit: Schema.Struct({
     vx_arcsec_hr: Schema.Finite,

@@ -734,6 +734,37 @@ class RegionDetectionTests(unittest.TestCase):
         self.assertIsNotNone(children[0].poll())
         self.assertGreater(quota.deadline - time.monotonic(), 120)
 
+    def test_optional_upload_timeout_preserves_completed_checkpoint(self):
+        import json
+        import subprocess
+
+        import worker
+
+        quota = MagicMock(
+            request_id="request",
+            token="token",
+            deadline=time.monotonic() + 200,
+            check=lambda: None,
+        )
+        outcome = {
+            "run": {"status": "complete"},
+            "candidates": [{"evidence": {"cutouts": {"available": False}}}],
+        }
+        real_popen = subprocess.Popen
+
+        def launch(command):
+            Path(command[-2]).write_text(json.dumps(outcome))
+            return real_popen([sys.executable, "-c", "import time; time.sleep(20)"])
+
+        with (
+            tempfile.TemporaryDirectory(dir=Path.cwd() / ".tmp") as directory,
+            patch.object(worker, "DETECTION_TIME_LIMIT", 0.05),
+            patch.object(worker.subprocess, "Popen", side_effect=launch),
+        ):
+            result = worker.run_detection(quota, Path(directory), 12)
+            self.assertFalse((Path(directory) / "candidate-run.json").exists())
+        self.assertEqual(result, outcome)
+
     def test_assessment_does_not_prepare_or_upload_optional_detection(self):
         import atlas_run
 

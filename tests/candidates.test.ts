@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 
 import { candidateLabel, knownLabel } from "../src/lib/atlas/candidates";
 import { end, execute, run } from "./database";
-const { getRegionCandidates } = await import("../src/lib/atlas/candidates.server");
+const { getRegionCandidates, getCandidateCutouts } = await import("../src/lib/atlas/candidates.server");
 
 const request = "00000000-0000-4000-8000-000000000001";
 const generation = "00000000-0000-4000-8000-000000000002";
@@ -82,6 +82,42 @@ const runRow = {
 afterEach(() => {
   execute.mockReset();
   end.mockClear();
+});
+
+test("cutout images require the exact request, committed generation and candidate with a run-owned key", async () => {
+  const key = `${"0".repeat(24)}/candidates/${runId}/${row.id}.png`;
+  execute.mockResolvedValueOnce([{ run: runId, key }]);
+  expect(await run(getCandidateCutouts(request, generation, row.id))).toBe(key);
+  await expect(run(getCandidateCutouts("../other", generation, row.id))).rejects.toThrow(
+    "Invalid candidate investigation address",
+  );
+  await expect(run(getCandidateCutouts(request, generation, "../../secret"))).rejects.toThrow(
+    "Invalid candidate investigation address",
+  );
+  execute.mockResolvedValueOnce([]);
+  await expect(run(getCandidateCutouts(request, generation, row.id))).rejects.toThrow("unavailable");
+  execute.mockResolvedValueOnce([{ run: runId, key: `${"0".repeat(24)}/sources/private.fits` }]);
+  await expect(run(getCandidateCutouts(request, generation, row.id))).rejects.toThrow("evidence address is invalid");
+});
+
+test("cutout metadata is public but private storage keys never leave the candidate API", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([runRow]);
+  execute.mockResolvedValueOnce([
+    { ...row, evidence: { ...evidence, cutouts: { available: false, key: "private/object.png" } } },
+  ]);
+  const result = await run(getRegionCandidates(request));
+  expect(result.candidates[0].evidence.cutouts).toEqual({ available: false });
+  expect(JSON.stringify(result)).not.toContain("private/object.png");
+});
+
+test("malformed optional cutouts preserve the candidate and its evidence", async () => {
+  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([runRow]);
+  execute.mockResolvedValueOnce([{ ...row, evidence: { ...evidence, cutouts: { available: true, frames: [] } } }]);
+  const [candidate] = (await run(getRegionCandidates(request))).candidates;
+  expect(candidate.evidence.cutouts).toEqual({ available: false });
+  expect(candidate.evidence.detections).toHaveLength(1);
 });
 
 test("candidates come from the selected region's generation with scores, evidence and a notice", async () => {

@@ -30,7 +30,31 @@ Selecting a candidate flies to its sky position and opens details with scores, f
 
 Escape dismisses details from the map, the details, or the Candidates trigger after keyboard selection. The close control stays visible while the details scroll, and details remain anchored when the viewport changes size. The `candidate` URL parameter restores selection with the request and snapshot.
 
-Candidate migrations must be applied locally before processing version-6 requests. `worker.run_detection` uses a disposable subprocess after imagery assets are ready, with at most 600 seconds including startup and a 120-second publication reserve. It derives full-band frames from the verified local source cache and does not upload detection products. A cache miss can add input reads within the shared budget. See [ADR 0057](adr/0057-isolated-candidate-work.md) and the [worker guide](../src-worker/README.md#candidate-detection).
+Candidate migrations must be applied locally before processing version-6 requests. `worker.run_detection` uses a disposable subprocess after imagery assets are ready, with at most 600 seconds including startup and a 120-second publication reserve. It derives full-band frames from the verified local source cache and uploads only bounded candidate cutout PNGs after required imagery assets. A cache miss can add input reads within the shared budget. See [ADR 0057](adr/0057-isolated-candidate-work.md) and the [worker guide](../src-worker/README.md#candidate-detection).
+
+### Inspecting and Blinking Exposures
+
+Select a candidate, then choose Inspect Exposure Cutouts. The investigation keeps the title and close control visible and provides a UTC exposure selector, Previous/Next, and Start/Pause Blink. Blink is paused initially; manual selection stops it. The whole image sequence loads before blinking, so changing frames does not trigger a network request. On short screens, controls and imagery share the scrollable body while the close control stays visible.
+
+A solid circle marks a measured detection; a dashed circle marks the fitted position for an exposure without a detection. Checkerboard pixels are missing or quality-masked, and the panel states whether the candidate position is covered. Exposure central-wavelength ranges refer to the usable requested-region overlap and vary across pixels. Every image uses the same orientation, registration, pixel scale, and brightness stretch; changes in brightness alone do not establish motion.
+
+Sequences show at most 12 exposures, with explicit sampling counts. Historical generations without cutouts show an unavailable explanation; open Analysis and Refresh to generate new evidence. Failed image reads offer Retry Images. These are optional private evidence products from detector 2.2.0, and no schema migration or production rollout has occurred. See [ADR 0058](adr/0058-candidate-exposure-cutouts.md).
+
+### Exposure Investigation Local Record November 13, 2026
+
+The November 12, 23:56:53 Singapore local refresh of request `900b3d45-97e4-48c0-ad3e-e9d65beb234f` committed generation `f83755dc-59fa-46eb-8b89-a2b708b28404` with detector 2.2.0, 16 exposures, and three candidate strips totaling 14,016 uploaded bytes. Required imagery was reused. The sequences contained eight, five, and nine exposures, including partial coverage and nondetections. The generation-owned PNG API served all three strips and rejected an unrelated generation. This run preceded the final checkpoint, duplicate-key, and sampling guards; focused local regressions cover those guards.
+
+The built-in browser displayed the actual strips, changing UTC dates, central wavelengths, and coverage labels; Start/Pause Blink advanced and stopped the sequence, and manual selection paused playback. The controls remained accessible at 568×320 and 390×844. Synthetic image cases covered fixed-star alignment, moving markers, transparent holes, shared brightness scaling, and preserving nondetections in longer sampled sequences. These results establish local display behavior, not physical-device behavior or scientific completeness. No production deployment occurred.
+
+### Multi-Region Local Walkthrough November 13, 2026
+
+The restored `zuhair` working tree ran on the local Cloudflare development runtime with Compose Postgres and S3Mock. The existing core field at RA 266.755815°, Dec 65.519527°, width 0.05°, July 20–21, 2026, 0.910 µm retained two imagery dates and three candidates. The built-in browser exercised all three categories, cutout dates, blink advancement and pause, manual selection, and uncovered-position labels.
+
+A new eastern request `7857c224-7fb7-4038-8cc3-fa5fb5797b73` at RA 267.854438°, Dec 65.57842°, width 0.15°, July 20–21, 2026, 0.931 µm published two imagery dates and nine candidates from 16 exposures under generation `2803c1d9-f37b-49bf-add2-dca8099e4d30`. Four candidates were eligible for review, three artifact suspects, and two insufficient evidence. All nine PNG strips loaded with dimensions matching their public metadata; a cross-request asset read returned 404. Five of seven planned JPL lookups answered, and the browser preserved unverified labels for unfinished checks. A sampled sequence displayed 12 of 16 exposures explicitly.
+
+A new northern request `9f3cf5b4-1191-4cc6-b39e-1b84bbce029b` at RA 262.182166°, Dec 68.990856°, width 0.15°, July 20–23, 2026, 0.910 µm published two imagery dates after processing 39 exposures under generation `79a5dec5-5b71-428a-b620-654f4fc16b02`. Its candidate run failed with `ZeroDivisionError: Weights sum to zero, can't be normalized` in `fit_track`, called by `link_tracks` after refinement. A focused local reproducer demonstrated that `_refine` can return an empty member list after its final iteration, which causes the same error in the fitter. This failure remains unresolved; an empty candidate list must not be interpreted as a successful search with no movers. The browser showed Search Failed while imagery remained usable.
+
+Screenshots, request/candidate JSON, the focused reproducer, and an HTML gallery are in `.tmp/region-walkthrough/`. Aladin logged an external telemetry fetch error while images and controls remained usable. These local results do not establish scientific completeness, and no production deployment occurred.
 
 ### Candidate Detection on Real Regions November 12, 2026
 

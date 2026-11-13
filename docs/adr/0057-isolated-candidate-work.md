@@ -1,6 +1,6 @@
 # 0057: Isolate Optional Candidate Work From Imagery
 
-Status: Accepted. Implemented locally; not deployed.
+Status: Accepted. Implemented locally; not deployed. The exclusion of all optional image uploads is extended by [0058](0058-candidate-exposure-cutouts.md) for bounded investigation cutouts after required imagery assets.
 Date: 2026-11-12
 Supersedes: The inline execution and private detection-frame storage portions of [0054](0054-request-scoped-candidate-detection.md), and the stored-assessment header source in [0056](0056-time-boxed-known-object-lookup.md).
 

@@ -85,7 +85,8 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0054](0054-request-scoped-candidate-detection.md) | Candidate detection inside the on-demand worker on full-band frames, with reported run outcomes; processing version 6. |
 | [0055](0055-generation-scoped-candidate-catalog.md) | Candidate runs and candidates stored with a committed generation; request-scoped read API. |
 | [0056](0056-time-boxed-known-object-lookup.md) | Time-boxed JPL known-object lookup with matched, no-match and not-completed outcomes. |
-| [0057](0057-isolated-candidate-work.md) | Optional candidate preparation and search isolated after imagery, with enforced wall-clock bounds and no detection uploads. |
+| [0057](0057-isolated-candidate-work.md) | Optional candidate preparation and search isolated after imagery, with enforced wall-clock bounds; bounded cutout uploads added by 0058. |
+| [0058](0058-candidate-exposure-cutouts.md) | Generation-owned aligned exposure cutouts, shared display scaling, and manual blink investigation. |
 | [0059](0059-isolated-branch-deployments.md) | Neon database/storage branch isolation; separate Cloudflare Workers superseded by 0061. |
 | [0060](0060-allowlist-deployment-secrets.md) | Upload only the five application settings while retaining provisioning credentials in local `.env`. |
 | [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only routing; hostname naming now follows 0062. |

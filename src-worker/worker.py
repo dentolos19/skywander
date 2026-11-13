@@ -512,6 +512,7 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
         quota.token,
         str(quota.deadline),
         str(output.resolve()),
+        str(deadline),
     ]
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -524,14 +525,20 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
                 while True:
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
-                        return result
+                        child.kill()
+                        child.wait()
+                        return (
+                            json.loads(output.read_text())
+                            if output.is_file()
+                            else result
+                        )
                     try:
                         child.wait(timeout=min(1, remaining))
                         break
                     except subprocess.TimeoutExpired:
                         quota.check()
                 quota.check()
-                if child.returncode:
+                if child.returncode and not output.is_file():
                     raise RuntimeError(f"Detector exited with code {child.returncode}")
                 return json.loads(output.read_text())
             finally:
@@ -555,11 +562,14 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
             logger.warning("Could not remove the temporary candidate result")
 
 
-def search_request(request_id: str, token: str, deadline: str, output: str) -> int:
+def search_request(
+    request_id: str, token: str, deadline: str, output: str, detection_deadline: str
+) -> int:
     from database import finite_json, keep_alive
     from detect_candidates import detect_region
     from discover import json_value
     from inspect_fits import shared_reads
+    from publish import storage_client
 
     with connect(os.environ["DATABASE_URL"]) as ledger, keep_alive(ledger):
         quota = Budget(ledger, request_id, token)
@@ -576,10 +586,25 @@ def search_request(request_id: str, token: str, deadline: str, output: str) -> i
             products, _, version = prepare_inventory(ledger, job, atlas, quota)
             destination = Path(output)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            result = detect_region(atlas, version, products, destination.parent, quota)
-            destination.write_text(
-                json.dumps(json_value(finite_json(result)), allow_nan=False)
+
+            def save_result(value: dict[str, Any]) -> None:
+                temporary = destination.with_suffix(".json.part")
+                temporary.write_text(
+                    json.dumps(json_value(finite_json(value)), allow_nan=False)
+                )
+                temporary.replace(destination)
+
+            result = detect_region(
+                atlas,
+                version,
+                products,
+                destination.parent,
+                quota,
+                storage=storage_client(),
+                checkpoint=save_result,
+                stop_at=float(detection_deadline),
             )
+            save_result(result)
     return 0
 
 
@@ -794,7 +819,7 @@ def main():
     )
     parser.add_argument(
         "--detect",
-        nargs=4,
+        nargs=5,
         help=argparse.SUPPRESS,
     )
     parser.add_argument(

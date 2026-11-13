@@ -32,12 +32,16 @@ def prepare_frame(
     if source["observed_at"].date() != product["observed_at"].date():
         raise Rejected("SIA and FITS observation days disagree")
     arrays = detection_arrays(source)
+    waves = arrays["wavelength"][np.isfinite(arrays["wavelength"])]
     return FrameData(
         id=revision_id(version, product["source_id"], product["processing_version"]),
         observed_at=source["observed_at"],
         image=arrays["image"],
         wcs=source["target"],
         wavelength=arrays["wavelength"],
+        wavelength_range_um=(float(waves.min()), float(waves.max()))
+        if waves.size
+        else None,
         bandwidth=arrays["bandwidth"],
         retained_flags=arrays["flagged"].astype(bool),
         header_cards=source["headers"]["IMAGE"],

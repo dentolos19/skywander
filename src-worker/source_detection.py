@@ -41,6 +41,7 @@ class FrameData:
         0.0,
     )  # (dy, dx), as stored in registration_shift_pixels
     wavelength: np.ndarray | None = None
+    wavelength_range_um: tuple[float, float] | None = None
     bandwidth: np.ndarray | None = None
     retained_flags: np.ndarray | None = None  # True where OVERFLOW or OUTLIER was set
     known_objects: list[dict[str, Any]] = field(default_factory=list)

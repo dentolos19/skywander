@@ -76,7 +76,7 @@ A successful solution should:
 
 ## Automated Candidates and Sensitivity
 
-Each requested region is searched for automated candidates (see [ADR 0054](adr/0054-request-scoped-candidate-detection.md)). They are possible moving sources for investigation, never discoveries. The detector needs three or more exposures at SNR 5 or more within one request of at most 31 days, so it can only find objects bright enough and moving enough to be seen that way; a distant, slow planet is outside that reach. No injection completeness curve has been measured on real frames, and neither the synthetic tests nor the [real-region runs](development.md#candidate-detection-on-real-regions-november-12-2026) support a claim about undiscovered planets.
+Each requested region is searched for automated candidates (see [ADR 0054](adr/0054-request-scoped-candidate-detection.md)). They are possible moving sources for investigation, never discoveries. Inspect Exposure Cutouts connects candidates to dated, sky-aligned observations with manual blink playback, wavelength labels, and transparent missing pixels ([ADR 0058](adr/0058-candidate-exposure-cutouts.md)). The detector needs three or more exposures at SNR 5 or more within one request of at most 31 days, so it can only find objects bright enough and moving enough to be seen that way; a distant, slow planet is outside that reach. No injection completeness curve has been measured on real frames, and neither the synthetic tests nor the [real-region runs](development.md#candidate-detection-on-real-regions-november-12-2026) support a claim about undiscovered planets.
 
 ## Open Questions
 

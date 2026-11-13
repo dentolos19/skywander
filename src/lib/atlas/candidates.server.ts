@@ -1,12 +1,14 @@
 import { sql } from "drizzle-orm";
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import { type Database, query } from "#/lib/database/database.server";
 import { Timestamp } from "#/lib/manifest";
 
 import {
   CANDIDATE_NOTICE,
+  CandidateCutouts,
   CandidateEvidence,
+  CandidateKey,
   CandidatePriority,
   CandidateRunStatus,
   CandidateStatus,
@@ -41,6 +43,37 @@ const RunRow = Schema.Struct({
   }),
 });
 
+export const getCandidateCutouts = Effect.fn("getCandidateCutouts")(function* (
+  requestId: string,
+  generation: string,
+  candidateId: string,
+): Effect.fn.Return<string, AtlasDataError, Database> {
+  yield* Schema.decodeUnknownEffect(Schema.Struct({ requestId: Uuid, generation: Uuid, candidateId: CandidateKey }))({
+    requestId,
+    generation,
+    candidateId,
+  }).pipe(
+    Effect.mapError(() => new AtlasDataError({ message: "Invalid candidate investigation address.", status: 400 })),
+  );
+  const [row] = yield* query(
+    sql`SELECT r.id AS run, c.evidence->'cutouts'->>'key' AS key
+      FROM atlas_region_generations g
+      JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=g.request_id
+      JOIN atlas_candidates c ON c.run_id=r.id
+      WHERE g.id=${generation}::uuid AND g.request_id=${requestId}::uuid AND jsonb_array_length(g.snapshot_ids)>0
+        AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->>'available'='true'`,
+    Schema.Struct({ run: Uuid, key: Schema.NullOr(Schema.String) }),
+  );
+  if (!row?.key)
+    return yield* new AtlasDataError({ message: "Exposure cutouts are unavailable for this candidate.", status: 404 });
+  const key = yield* Schema.decodeUnknownEffect(
+    Schema.String.check(Schema.isPattern(new RegExp(`^[a-f0-9]{24}/candidates/${row.run}/${candidateId}[.]png$`))),
+  )(row.key).pipe(
+    Effect.mapError(() => new AtlasDataError({ message: "The candidate evidence address is invalid.", status: 502 })),
+  );
+  return key;
+});
+
 const CandidateRow = Schema.Struct({
   id: Schema.String,
   status: CandidateStatus,
@@ -58,7 +91,7 @@ const CandidateRow = Schema.Struct({
   dec: Schema.Finite,
   referenceEpoch: Timestamp,
   speedArcsecHr: Schema.Finite,
-  evidence: CandidateEvidence,
+  evidence: Schema.Struct({ ...CandidateEvidence.fields, cutouts: Schema.optionalKey(Schema.Unknown) }),
 });
 
 // Candidates belong to one committed generation, chosen by the same rule as the map catalog (ADR 0051).
@@ -118,6 +151,12 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
     notice: CANDIDATE_NOTICE,
     candidates: rows.map(({ scoreIforest, scoreLof, scoreRobust, ...row }) => ({
       ...row,
+      evidence: {
+        ...row.evidence,
+        cutouts: Option.getOrElse(Schema.decodeUnknownOption(CandidateCutouts)(row.evidence.cutouts), () => ({
+          available: false as const,
+        })),
+      },
       scores: { iforest: scoreIforest, lof: scoreLof, robust: scoreRobust },
     })),
   };

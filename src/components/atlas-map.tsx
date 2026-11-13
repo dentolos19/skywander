@@ -4,6 +4,7 @@ import { Cause, Effect, Exit } from "effect";
 import { CrosshairIcon, Grid2X2Icon, InfoIcon, MinusIcon, PlusIcon, RotateCcwIcon } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
+import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-investigation";
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasLayers } from "#/components/atlas-layers";
@@ -98,6 +99,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
   const [candidateError, setCandidateError] = useState("");
   const [candidateId, setCandidateId] = useState(initial.candidate);
+  const [investigating, setInvestigating] = useState(false);
   const [candidatePoint, setCandidatePoint] = useState<{ x: number; y: number } | null>(null);
   const regionGeneration = useRef<{ request?: string; generation?: string | null }>({ request: initial.request });
   const [snapshotId, setSnapshotId] = useState(initial.snapshot);
@@ -137,6 +139,7 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
   }, []);
 
   const selectCandidate = useCallback((id?: string) => {
+    setInvestigating(false);
     choices.current.candidate = id;
     setCandidateId(id);
   }, []);
@@ -1193,9 +1196,10 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           />
         )}
       </ButtonGroup>
-      {mode === "spherex" && showCandidates && selectedCandidate && candidatePoint && (
+      {mode === "spherex" && showCandidates && selectedCandidate && candidatePoint && !investigating && (
         <AtlasCandidatePopup
           candidate={selectedCandidate}
+          onInvestigate={() => setInvestigating(true)}
           run={candidateData?.run ?? null}
           notice={candidateData?.notice ?? CANDIDATE_NOTICE}
           position={candidatePoint}
@@ -1206,6 +1210,23 @@ export function AtlasMap({ initial }: { initial: MapSearch }) {
           }}
         />
       )}
+      {mode === "spherex" &&
+        showCandidates &&
+        investigating &&
+        selectedCandidate &&
+        requestId &&
+        candidateData?.run && (
+          <AtlasCandidateInvestigation
+            key={`${candidateData.run.generation}/${selectedCandidate.id}`}
+            candidate={selectedCandidate}
+            requestId={requestId}
+            generation={candidateData.run.generation}
+            onClose={() => {
+              setInvestigating(false);
+              container.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
       <p role="status" className="sr-only">
         {selectedCandidate ? "Candidate details opened. This is a potential candidate, not a confirmed discovery." : ""}
       </p>

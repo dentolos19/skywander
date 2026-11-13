@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -204,6 +205,9 @@ def detect_region(
     directory: Path,
     quota: Any = None,
     predict=predict_known_objects,
+    storage: Any = None,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
+    stop_at: float | None = None,
 ) -> dict[str, Any]:
     """Detection for one request inventory; only a lost lease is raised.
 
@@ -250,7 +254,9 @@ def detect_region(
             )
         used = rows[:DETECTION_MAX_FRAMES]
         run["frame_hash"] = frame_hash([str(row["id"]) for row in used], RANKER_DEFAULT)
-        deadline = time.monotonic() + DETECTION_TIME_LIMIT
+        deadline = (
+            stop_at if stop_at is not None else time.monotonic() + DETECTION_TIME_LIMIT
+        )
         if quota is not None:
             deadline = min(deadline, quota.deadline - DETECTION_TIME_RESERVE)
         frames: list[FrameData] = []
@@ -286,6 +292,13 @@ def detect_region(
                 "too_few_frames",
                 f"Only {len(frames)} of {available} inventoried exposures had usable detection pixels; at least {LINK_MIN_DETECTIONS} are needed.",
             )
+        ordered = sorted(
+            zip(frames, per_frame, fwhm, strict=True),
+            key=lambda row: (row[0].observed_at, row[0].id),
+        )
+        frames = [row[0] for row in ordered]
+        per_frame = [row[1] for row in ordered]
+        fwhm = [row[2] for row in ordered]
         result = detect(
             frames, atlas, version, RANKER_DEFAULT, run["id"], detections=per_frame
         )
@@ -301,7 +314,7 @@ def detect_region(
                 result["context"],
             )
         limited = available > len(used) or result["linked"].used_fallback
-        return finish(
+        outcome = finish(
             "incomplete" if limited else "complete",
             "frame_limit"
             if available > len(used)
@@ -328,6 +341,22 @@ def detect_region(
                 "known_lookup": known,
             },
         )
+        if checkpoint:
+            checkpoint(outcome)
+        if storage is not None:
+            from candidate_cutouts import write_cutouts
+
+            write_cutouts(
+                candidates,
+                result["linked"],
+                result["context"],
+                storage,
+                version,
+                directory,
+                deadline,
+                (lambda: checkpoint(outcome)) if checkpoint else None,
+            )
+        return outcome
     except LeaseLost:
         raise
     except WorkLimit as error:
