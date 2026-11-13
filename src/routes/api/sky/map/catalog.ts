@@ -7,14 +7,16 @@ import { runResponse } from "#/lib/atlas/runtime.server";
 export const Route = createFileRoute("/api/sky/map/catalog")({
   server: {
     handlers: {
-      GET: ({ request }) =>
-        runResponse(
+      GET: ({ request }) => {
+        const url = new URL(request.url);
+        return runResponse(
           getMapCatalog(
-            new URL(request.url).searchParams.get("request") ?? undefined,
-            new URL(request.url).searchParams.get("snapshot") ?? undefined,
+            url.searchParams.get("request") ?? undefined,
+            url.searchParams.get("snapshot") ?? undefined,
           ).pipe(Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "no-cache" } }))),
           request.signal,
-        ),
+        );
+      },
     },
   },
 });
