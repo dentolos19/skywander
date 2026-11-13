@@ -92,7 +92,7 @@ The main menu switches between Free Exploration, the default, and SPHEREx Analys
 
 Search sits beside the menu. Layers sits at the bottom-left and opens upward; in SPHEREx Analysis its Cached Regions checkbox highlights published footprints. Analysis and Regions appear beside Layers only in SPHEREx Analysis. Analysis opens the region request form; Regions opens the shared processing, failed/canceled, and cache directory. Layers, Library, Analysis, and Regions share the toolbar’s left edge rather than each button’s position, with a maximum panel width of 384px, a header and close button, and scrolling constrained to the viewport. Analysis groups region geometry, UTC observation dates, and wavelength, with a readable request-status summary. Regions shows Processing first and Cached imagery next, including each region’s date count; expand the initially collapsed Failed / Canceled section for its history and recovery actions. Identify Object shares the display controls with grid. Reset and zoom sit at the bottom-right.
 
-Use **Analysis** → **Select Center On Map** and click or tap the sky, or focus the map and press Enter. Escape cancels selection. Enter coordinates directly if preferred, then set a width from 0.05° to 1°, an inclusive UTC date range of at most 31 days, and one wavelength. The defaults are 0.3°, July 23, 2026, and 0.910 µm. Select **Load Region** to reuse an exact cached request or start background processing. The status displays progress or an empty, failure, or limit state, identifying which work limit was reached. Retry eligible failed, canceled, or limited requests, or Refresh when fresh discovery and a reset allowance are needed.
+Use **Analysis** → **Pick On Map** and click or tap the sky, or focus the map and press Enter. Escape cancels selection. **Use Current View** copies the map center and field of view (up to 1°). The **Coordinates or Name** field accepts decimal or sexagesimal coordinates or an object name. Enter RA and Dec directly if preferred, then set a width from 0.05° to 1°, an inclusive UTC date range of at most 31 days, and one wavelength. The defaults are 0.3°, July 23, 2026, and 0.910 µm. Once the inputs are valid, the form shows the number of matching public photos and a usual time range, or says the region is already loaded. Select **Load Region** to reuse an exact cached request or start background processing. The status displays progress or an empty, failure, or limit state, identifying which work limit was reached. Retry eligible failed, canceled, or limited requests, or Refresh when fresh discovery and a reset allowance are needed.
 
 **Regions** shows active background requests under Processing, published on-demand requests under Cached, and recent failed/limited/canceled work under the expandable Failed / Canceled section. The shared list refreshes in analysis mode without requiring an account. Select a processing or failed/canceled entry to frame it and follow its status, or select a cached entry to load its imagery and timeline. Opening a request from the form or this list centers the camera on its coordinates and sets the field of view to twice its width, at least 0.1°. Passive status updates do not move the camera. Cancel an active job from its Processing entry or the selected Analysis panel; cancellation stops this shared work for everyone but retains any previous published imagery. Retry eligible failed, canceled, or limited work, or Refresh when a fresh inventory and allowance are needed. A refreshing request can appear in both Processing and Cached because its last good imagery remains available. **Layers** → **Cached Regions** toggles published requested-footprint highlights independently of the directory panel. Actual valid-pixel coverage may be smaller. Legacy products are not automatically added to this list. Source-observation evidence and snapshot metadata remain available through the [scoped APIs](specs.md#shared-urls-and-interfaces); there is no separate viewer details drawer or viewport-coverage estimator.
 
@@ -115,6 +115,53 @@ The custom Layers menu toggles Stars, Galaxies, Nebulae, Star Clusters, Supernov
 ## Checks and deployment
 
 Run `just test` for the TypeScript suites. Run `uv run python -m unittest discover -s tests -v` for Python and synthetic FITS tests. For local S3Mock/Postgres failure and publication checks, run `just migrate`, then `just compose`, then `ATLAS_INTEGRATION=1 uv run --env-file .env python -m unittest discover -s tests -v`. `bun test tests/*.test.ts` runs the TypeScript suites directly using a shared test Database layer, including resource cleanup, cancellation, HTTP response validation, and error handling. Complete `just check` and `just build` before rollout. `just check` can rewrite files. See [the pipeline documentation](../src-worker/README.md) for products, source caching, interfaces, and rollout.
+
+### Region Request Guidance, November 10, 2026
+
+Validated on local Windows 11 with `bun run dev`, local Postgres from the timing runs, and live IRSA. `cf dev` refuses containers on Windows, so the container export was removed from `cloudflare.config.ts` in the working tree only (never committed); region processing was not exercised.
+
+- The app's IRSA count matched the worker's discovered count in all seven timing runs (20, 20, 23, 69, 19, 78, 20).
+- `/api/sky/region-estimate` returned `cached: true` for regions already processed locally, 0 photos for WISE 0855 (0.3°, August 1–7), and 400 for a 2° width. A direct count for R Draconis (0.5°, August 21–27) returned 82 photos, shown as "9–18 minutes".
+- Use Current View at 360° showed "Zoom in to load SPHEREx (max 1°)"; at 0.8° it filled RA 237.58, Dec −27.57, width 0.8 and showed "19 photos match. This usually takes 2–5 minutes."
+- Sexagesimal input `16h32m40.2s +66d45m18s` filled RA 248.1675, Dec 66.755.
+- IRSA count queries took 4–24 seconds, which is why the bound is 30 seconds.
+- Name lookup could not be checked: CDS redirected Sesame to a mirror that returned an error, so the existing search bar failed the same way.
+
+### On-Demand Region Timing, November 10, 2026
+
+Seven requests ran one at a time on local Windows 11 against real IRSA discovery and NASA S3 data, with local Postgres and S3Mock and a cold source cache. `cf dev` does not run containers on Windows, so the production worker image built from `src-worker/Dockerfile` ran `worker.py --once` against request rows inserted the way `createRegion` inserts them. The Durable Object wake and the five-slot pool were not exercised. All seven requests became ready on their first attempt.
+
+| Field, width, UTC dates, 0.910 µm | Photos (TAP = worker) | Total seconds | Input MB |
+| --- | --- | --- | --- |
+| R Dra (248.167, +66.755), 0.1°, Aug 21 | 20 | 114 | 132 |
+| R Dra, 0.3°, Aug 21 | 20 | 170 | 159 |
+| R Dra, 1.0°, Aug 21 | 23 | 210 | 343 |
+| R Dra, 0.3°, Aug 27 – Sep 2 | 69 | 574 | 598 |
+| Barnard's Star (269.452, +4.693), 0.3°, Aug 23–29 | 19 | 176 | 150 |
+| R Dra, 1.0°, Aug 27 – Sep 2 | 78 | 877 | 1,477 |
+| Amphitrite field (237.58, −27.57), 1.0°, Aug 5–11 | 20 | 162 | 284 |
+
+- An IRSA TAP count of detector-1 footprints intersecting the region's enclosing circle matched the worker's discovered count in every run.
+- Processing took 5.7–11.2 s per discovered photo in total. A rejected photo took about 3.7 s. An accepted photo took about 8 s at 0.1°, 13 s at 0.3°, and 16–17 s at 1.0°. Discovery added about 1.6 s per photo, and publishing was under 2% of the total. Every run fell inside the [ADR 0050](adr/0050-pre-submit-photo-count-and-time-range.md) range. The largest run used 1.48 GB of input, 0.36 GB of output, and 877 of 1,800 seconds.
+- The Amphitrite request (`21493e4d-ad85-4dd8-9231-17959629f02b`) published August 5 and August 7 snapshots with 5.0% and 13.8% coverage. The August 7 snapshot shows a 24.5 MJy/sr peak, against a median of 0.357, within 3 pixels of JPL's predicted position. Its `OBSERVED_AT` is the August 7 16:11:25 UTC exposure. The August 5 snapshot does not cover the predicted position.
+- These are home-network timings with one sample per configuration. They do not establish production timing.
+
+### Viewing Tools In The App, November 10, 2026
+
+Validated on local Windows 11 with `bun run dev` (containers disabled for the session, as above) on the locally processed Amphitrite request `21493e4d-ad85-4dd8-9231-17959629f02b`, which has August 5 (5% coverage) and August 7 (14%) snapshots.
+
+- The default 400% view showed the SPHEREx strips over the DSS2 reference sky. Returning to Off after every mode gave the original image (mean pixel difference 0.06).
+- A first version used the `grayscale` colour map and hid the reference sky across whole HEALPix tiles. Testing on the app's tiles showed that only `native` keeps transparency while still applying cuts, stretch, and invert.
+- Two-colour: the strip covered on both dates was white, and the strips only August 7 covered were red. The coverage warning appeared. The two dates do not both cover Amphitrite, so no red–cyan pair could be shown on this request.
+- Blink alternated between August 7 (three strips) and August 5 (one strip). An earlier version that laid B over A showed no change, because the August 7 snapshot already contains August 5's pixels.
+- Moving the timeline to August 5 while comparing switched date B to August 7.
+
+### Viewing Tool Prototypes, November 10, 2026
+
+Scratch prototypes (not in the repository) were reviewed by the team on real SPHEREx frames of the Amphitrite field.
+
+- **Browser prototype:** frames aligned on a 1° TAN grid with SPHEREx quality flags applied, retaining `OVERFLOW` and `OUTLIER` for the moving object, were combined in the browser. Two-colour (A red, B cyan), blink, and fade showed Amphitrite as an obvious red and cyan pair against white stars. Contrast was accepted only when it pivots on the sky level (output = 12 + (value − 12) × gain on 8-bit display values, 400% default). An implementation that brightened from zero washed the background into grain and was rejected. Linear, sqrt, asinh, and log stretches, a background-hiding control, and invert were added without changing the default rendering, checked with pixel hashes. Smoothing was dropped, and sharpening was kept only in the prototype.
+- **Aladin check:** the worker's `export_hips` turned two frames into PNG HiPS tiles, which Aladin Lite 3.8.2 loaded with custom `tk-red` and `tk-cyan` colour maps (`addColormap`) and additive blending. It reproduced the two-colour view. Cuts of 12–76 matched the 400% prototype contrast, and asinh, opacity fade, and single-layer reversed colour maps worked. Reversed colour maps saturate to white under additive blending, and Aladin has no sharpening.
 
 ### Local On-Demand Region, November 9, 2026
 
