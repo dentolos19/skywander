@@ -38,3 +38,12 @@ The [Production workflow](https://github.com/dentolos19/tekong/actions/runs/4335
 The previous `feature/region-explorer` run was rejected by Production's environment policy because that branch retained the old workflow. Deployment-only files and their documentation were synchronized to the feature branch, preserving its application code and keeping Production's branch restriction. Its new workflow selects Preview and creates a separate Neon database/storage branch through `neondatabase/create-branch-action@v6`.
 
 The native Preview is served at [https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev](https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev) under parent Worker `tekong`. Cloudflare reports a separate Preview Container application and Durable Object namespace, and the successful Production deployment applied the preview-only `dennise.dev` domain configuration. The Preview deploy log includes both that custom-domain URL and a `workers.dev` URL. These are deployment results, not an application-behavior or scientific-processing assessment. Neon branches still require separate cleanup after deleting a Cloudflare Preview.
+
+
+## Nested Preview Rollout November 13, 2026
+
+[Production run 43366908777](https://github.com/dentolos19/tekong/actions/runs/43366908777), at `95f4dfb`, and [Preview run 43366918021](https://github.com/dentolos19/tekong/actions/runs/43366918021), at `6810b10`, completed successfully on November 13, 2026. The parent Worker now configures `tekong.dennise.dev` for Preview traffic, with the native Preview `zuhair` served at [zuhair.tekong.dennise.dev](https://zuhair.tekong.dennise.dev). See [ADR 0062](adr/0062-stable-branch-preview-hostnames.md).
+
+The preceding `zuhair` run failed during Configure Preview because the GitHub CLI rejects combining `--slurp` with `--jq`. Branch discovery now uses `gh api --paginate --slurp` and flattens its page arrays in JavaScript. Branch-head and normalized-name collision checks still run before Neon provisioning. The branch retains its existing Neon database and private bucket identity. Subsequent commits update the same named Preview; Cloudflare can retain deployment history internally. Former hashed-name Previews require separate retirement.
+
+The rollout published the deployment correction from `main` into remote `zuhair`; it did not publish the other task's unpushed candidate-investigation commits. Successful deployment does not establish those local candidate changes or a scientific processing assessment.
