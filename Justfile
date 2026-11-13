@@ -26,7 +26,7 @@ decompose:
     if [ "${CI:-false}" != "true" ]; then docker compose down; fi
 
 build:
-    bun run build --mode {{ quote(mode) }}
+    bun run build
 
 check:
     bun lint --fix && bun fmt && bun check --no-script
@@ -56,7 +56,7 @@ deploy: install
     if [[ {{ quote(mode) }} == preview ]]; then
         if [[ ! "${CF_PREVIEW_ID:-}" =~ ^[a-z0-9][a-z0-9-]{0,34}$ ]]; then echo "Set a valid CF_PREVIEW_ID before deploying a preview" >&2; exit 1; fi
         CI=true just environment={{ quote(environment) }} migrate
-        bun x --no-install cf previews deploy "tekong-preview-$CF_PREVIEW_ID" --mode preview
+        bun x --no-install cf previews deploy "tekong-preview-$CF_PREVIEW_ID"
         exit
     fi
     just environment={{ quote(environment) }} build

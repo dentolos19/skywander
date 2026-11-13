@@ -309,7 +309,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                     )
                     if selected == "production":
                         self.assertEqual(
-                            commands.pop(0), "bun run build --mode production"
+                            commands.pop(0), "bun run build"
                         )
                     self.assertEqual(commands[0], "bun run db:migrate")
                     if migration_exit:
@@ -320,7 +320,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         if selected == "preview":
                             self.assertEqual(
                                 commands[1],
-                                "bun x --no-install cf previews deploy tekong-preview-feature-example-0123456789 --mode preview",
+                                "bun x --no-install cf previews deploy tekong-preview-feature-example-0123456789",
                             )
                             continue
                         self.assertTrue(

@@ -1,6 +1,6 @@
 # 0061: Use Native Worker Previews
 
-Status: Accepted. Implemented locally; hosted rollout is pending.
+Status: Accepted. Production and the native `feature/region-explorer` Preview deployed successfully on November 13, 2026. See the [rollout record](../deployment.md#native-preview-rollout-november-13-2026).
 Date: 2026-11-13
 Supersedes: Separate Cloudflare Workers and per-branch domain attachment in [0059](0059-isolated-branch-deployments.md). Neon branching and data isolation remain accepted. Preview secret-file transport in [0060](0060-allowlist-deployment-secrets.md) is replaced by encrypted Preview upload bindings; its five-setting allowlist remains.
 
@@ -21,6 +21,8 @@ Use native Preview build intent to select the five encrypted secret upload bindi
 - Sharing production secrets or the production Durable Object binding would violate the existing isolation requirement.
 
 ## Consequences
+
+The pinned `cf` TanStack Start adapter does not advertise explicit build-mode support. Build and native Preview commands must omit `--mode`; Vite defaults to production mode while Preview intent remains separate. Prebuilt production uploads still specify `--mode production`.
 
 Cloudflare owns each Preview's Container application and Durable Object namespace lifecycle. Neon remains external and still requires separate cleanup. Deleting a Preview does not delete its Neon branch. Cloudflare can also evict old Previews at provider limits.
 

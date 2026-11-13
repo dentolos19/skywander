@@ -1,5 +1,5 @@
 name: Cloudflare Deployment
-run-name: Cloudflare Deployment · ${{ github.ref_name }}
+run-name: Cloudflare Deployment (${{ github.ref_name }})
 on:
   push:
   workflow_dispatch:
