@@ -173,7 +173,11 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                 ),
             }
             gh = directory / "gh"
-            gh.write_text("#!/bin/sh\nprintf '%s\\n' \"$PREVIEW_TEST_BRANCHES\"\n")
+            gh.write_text(
+                '#!/bin/sh\ncase " $* " in *" --jq "*) '
+                'echo "--slurp cannot be combined with --jq" >&2; exit 1;; esac\n'
+                "printf '%s\\n' \"$PREVIEW_TEST_BRANCHES\"\n"
+            )
             gh.chmod(0o755)
             environment.update(
                 {
@@ -219,7 +223,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         **environment,
                         "BRANCH_NAME": branch,
                         "GITHUB_SHA": sha,
-                        "PREVIEW_TEST_BRANCHES": json.dumps(branches),
+                        "PREVIEW_TEST_BRANCHES": json.dumps([branches[:1], branches[1:]]),
                     },
                     capture_output=True,
                     text=True,
