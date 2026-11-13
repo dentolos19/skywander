@@ -54,9 +54,9 @@ deploy: install
     test -f {{ quote(dotenv_file) }}
     for secret in "${secrets[@]}"; do if [[ -z "${!secret:-}" ]] || ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${secret}[[:space:]]*=" {{ quote(dotenv_file) }}; then echo "Missing secret value: $secret" >&2; exit 1; fi; done
     if [[ {{ quote(mode) }} == preview ]]; then
-        if [[ ! "${CF_PREVIEW_ID:-}" =~ ^[a-z0-9][a-z0-9-]{0,34}$ ]]; then echo "Set a valid CF_PREVIEW_ID before deploying a preview" >&2; exit 1; fi
+        if [[ ! "${CF_PREVIEW_NAME:-}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then echo "Set a valid CF_PREVIEW_NAME before deploying a preview" >&2; exit 1; fi
         CI=true just environment={{ quote(environment) }} migrate
-        bun x --no-install cf previews deploy "tekong-preview-$CF_PREVIEW_ID"
+        bun x --no-install cf previews deploy "$CF_PREVIEW_NAME"
         exit
     fi
     just environment={{ quote(environment) }} build

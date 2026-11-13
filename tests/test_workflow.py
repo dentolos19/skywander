@@ -42,7 +42,7 @@ for (const [mode, isPreview] of [['development',false], ['production',false], ['
   assert.equal(result.data.containers[0].name, 'tekong-worker');
   assert.deepEqual(result.data.worker.domains, isPreview ? [] : [
     {hostname:'tekong.dennise.me',production:true,previews:false},
-    {hostname:'dennise.dev',production:false,previews:true},
+    {hostname:'tekong.dennise.dev',production:false,previews:true},
   ]);
   const converted = convertToWranglerConfig(result.data);
   if (isPreview) {
@@ -172,34 +172,79 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                     "fixture",
                 ),
             }
+            gh = directory / "gh"
+            gh.write_text("#!/bin/sh\nprintf '%s\\n' \"$PREVIEW_TEST_BRANCHES\"\n")
+            gh.chmod(0o755)
+            environment.update(
+                {
+                    "GITHUB_REPOSITORY": "dentolos19/tekong",
+                    "GITHUB_SHA": "latest-commit",
+                    "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                }
+            )
             identities = []
-            for branch in [
-                "feature/a-b",
-                "feature/a/b",
-                "FEATURE/a-b",
-                "x" * 300,
-                "星",
+            for branch, expected, others, sha in [
+                ("zuhair", "zuhair", [], "latest-commit"),
+                (
+                    "feature/region-explorer",
+                    "feature-region-explorer",
+                    [],
+                    "latest-commit",
+                ),
+                (
+                    "feature/region-explorer",
+                    "feature-region-explorer",
+                    [],
+                    "next-commit",
+                ),
+                ("FEATURE/a-b", "feature-a-b", [], "latest-commit"),
+                ("x" * 300, None, [], "latest-commit"),
+                ("星", None, [], "latest-commit"),
+                ("feature/a-b", None, ["feature/a/b"], "latest-commit"),
+                ("feature/a-b", None, ["FEATURE/a-b"], "latest-commit"),
+                ("zuhair", None, [], "stale-commit"),
             ]:
-                subprocess.run(
+                for name in ("github-env", "github-output", "summary"):
+                    (directory / name).unlink(missing_ok=True)
+                head = "latest-commit" if sha == "stale-commit" else sha
+                branches = [
+                    {"name": name, "commit": {"sha": head}}
+                    for name in [branch, *others]
+                ]
+                result = subprocess.run(
                     ["bash", "-eu", "-c", steps["Configure Preview"]["run"]],
                     cwd=directory,
-                    env={**environment, "BRANCH_NAME": branch},
-                    check=True,
+                    check=False,
+                    env={
+                        **environment,
+                        "BRANCH_NAME": branch,
+                        "GITHUB_SHA": sha,
+                        "PREVIEW_TEST_BRANCHES": json.dumps(branches),
+                    },
                     capture_output=True,
+                    text=True,
                 )
-                identity = (
-                    (directory / "github-env")
-                    .read_text()
-                    .splitlines()[-1]
-                    .split("=", 1)[1]
+                self.assertEqual(
+                    result.returncode == 0, expected is not None, result.stderr
                 )
-                self.assertRegex(identity, r"^[a-z0-9][a-z0-9-]{0,34}$")
+                if expected is None:
+                    self.assertFalse((directory / "github-env").exists())
+                    continue
+                values = dict(
+                    line.split("=", 1)
+                    for line in (directory / "github-env").read_text().splitlines()
+                )
+                self.assertEqual(values["CF_PREVIEW_NAME"], expected)
+                self.assertRegex(values["CF_PREVIEW_ID"], r"^[a-z0-9][a-z0-9-]{0,34}$")
                 self.assertIn(
-                    f"url=https://tekong-preview-{identity}.dennise.dev",
+                    f"url=https://{expected}.tekong.dennise.dev",
                     (directory / "github-output").read_text(),
                 )
-                identities.append(identity)
-            self.assertEqual(len(identities), len(set(identities)))
+                identities.append(values)
+            self.assertEqual(identities[1], identities[2])
+            self.assertEqual(
+                identities[1]["CF_PREVIEW_ID"], "feature-region-explorer-5fc31f9dfc"
+            )
 
             storage = {
                 "AWS_ACCESS_KEY_ID": "preview-key",
@@ -292,7 +337,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         env={
                             **os.environ,
                             "CI": "false",
-                            "CF_PREVIEW_ID": "feature-example-0123456789",
+                            "CF_PREVIEW_NAME": "feature-example",
                             "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
                             "WORKFLOW_TEST_LOG": str(log),
                             "WORKFLOW_TEST_SECRETS": str(
@@ -308,9 +353,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         any(line.startswith("docker ") for line in commands)
                     )
                     if selected == "production":
-                        self.assertEqual(
-                            commands.pop(0), "bun run build"
-                        )
+                        self.assertEqual(commands.pop(0), "bun run build")
                     self.assertEqual(commands[0], "bun run db:migrate")
                     if migration_exit:
                         self.assertNotEqual(result.returncode, 0)
@@ -320,7 +363,7 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         if selected == "preview":
                             self.assertEqual(
                                 commands[1],
-                                "bun x --no-install cf previews deploy tekong-preview-feature-example-0123456789",
+                                "bun x --no-install cf previews deploy feature-example",
                             )
                             continue
                         self.assertTrue(
@@ -334,14 +377,15 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                         self.assertEqual(
                             list((directory / ".tmp").glob("worker-secrets.*")), []
                         )
-            for invalid_id in ("", "../main", "x" * 36):
+            for invalid_name in ("", "../main", "x" * 64, "-main", "main-"):
                 log.write_text("")
                 result = subprocess.run(
                     ["just", "--no-deps", "environment=preview", "deploy"],
                     cwd=directory,
+                    check=False,
                     env={
                         **os.environ,
-                        "CF_PREVIEW_ID": invalid_id,
+                        "CF_PREVIEW_NAME": invalid_name,
                         "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
                         "WORKFLOW_TEST_LOG": str(log),
                     },
