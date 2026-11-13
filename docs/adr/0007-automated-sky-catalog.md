@@ -1,9 +1,11 @@
 # 0007: Automated QR3 datasets and a database catalog
 
 Status: Accepted for the retained observation catalog. [ADR 0008](0008-weekly-sky-map.md) supersedes the default product and rollout schedule.
+Retirement amendment: [0044](0044-retire-preprocessing-paths.md) retires fixed-field processing and observation APIs. This record preserves their historical scientific and publication rationale.
 Storage amendment: [ADR 0013](0013-dedicated-atlas-bucket.md) replaces the retained R2 provider and single-bucket placement with private Neon buckets.
 Naming amendment: [ADR 0014](0014-atlas-table-names.md) renames the retained `sky` table to `atlas_observations`.
 Workflow amendment: [ADR 0015](0015-combined-release-workflow.md) combines deployment and ingestion in one workflow with separate jobs.
+Execution amendment: [0037](0037-remove-actions-image-pipeline.md) removes GitHub Actions image processing. Scientific contracts below remain historical context for the retained processing code.
 Date: Documentation revised 2026-10-11; supersession of ADRs 0002–0006 was recorded on 2026-10-08.
 Supersedes: Ingestion, publication, spectral lookup, and alignment implementation details in [0002](0002-fits-fetched-on-demand-from-irsa.md), [0003](0003-python-pipeline-separate-from-web-app.md), [0004](0004-r2-for-pipeline-outputs.md), [0005](0005-wcs-wave-interpolation-for-wavelength.md), and [0006](0006-wcs-reprojection-for-alignment.md). Python/TypeScript separation, R2 storage, and WCS reprojection remain.
 

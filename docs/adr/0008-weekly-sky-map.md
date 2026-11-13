@@ -32,7 +32,7 @@ Weekly mosaics need more processing, evidence, storage, and rendering coordinati
 
 ## References
 
-- [Atlas viewer behavior](../specs.md#atlas-viewer) and [shared interfaces](../specs.md#shared-urls-and-interfaces).
+- [Sky Viewer behavior](../specs.md#sky-viewer) and [shared interfaces](../specs.md#shared-urls-and-interfaces).
 - [Weekly atlas and HiPS contracts](../specs.md#weekly-atlas-and-hips-contracts).
 - [System and operations](../specs.md#system-and-operations) and [validation](../specs.md#acceptance-and-remaining-validation).
 - [Celestial-object exploration](0009-custom-celestial-object-exploration.md) and [publication sessions](0010-session-bound-pipeline-publication.md).

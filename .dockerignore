@@ -1,0 +1,7 @@
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!src-worker/
+!src-worker/*.py
+!src-worker/processing-version.json

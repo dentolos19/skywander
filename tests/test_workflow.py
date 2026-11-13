@@ -1,4 +1,4 @@
-"""Catch-up decisions and CI publication safeguards."""
+"""Worker packaging and deployment safeguards."""
 
 import json
 import os
@@ -8,190 +8,397 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 import yaml
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-
-from run import report
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_catchup_requires_successful_progress(self):
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js")
+    def test_local_ca_binding_is_excluded_from_production(self):
         with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
             directory = Path(temp)
-            output = directory / "output"
-            summary = directory / "summary"
-            cases = (
-                ({"assessed": 38, "rejected": 62, "deferred": 1093, "failed": 0}, True),
-                ({"assessed": 0, "rejected": 100, "deferred": 1093, "failed": 0}, True),
-                ({"assessed": 100, "rejected": 0, "deferred": 0, "failed": 0}, False),
-                ({"assessed": 0, "rejected": 0, "deferred": 100, "failed": 0}, False),
-                ({"assessed": 99, "rejected": 0, "deferred": 100, "failed": 1}, False),
-                ({"assessed": 0, "rejected": 0, "deferred": 0, "failed": 0}, False),
+            (directory / ".tmp").mkdir()
+            (directory / ".tmp" / "gateway-local-ca.crt").write_text("local-ca")
+            shutil.copy(
+                ROOT / "cloudflare.config.ts", directory / "cloudflare.config.ts"
             )
-            for counts, expected in cases:
-                counts = {"published": 0, "comparisons_ready": 0, **counts}
-                with (
-                    self.subTest(counts=counts),
-                    patch.dict(
-                        os.environ,
-                        {
-                            "GITHUB_OUTPUT": str(output),
-                            "GITHUB_STEP_SUMMARY": str(summary),
-                        },
-                    ),
-                ):
-                    output.write_text("previous=value\n")
-                    summary.write_text("Previous summary.\n")
-                    report(counts, directory)
-                    self.assertEqual(
-                        output.read_text(),
-                        f"previous=value\ncatchup={str(expected).lower()}\n",
-                    )
-                    self.assertEqual(
-                        json.loads((directory / "atlas-summary.json").read_text()),
-                        counts,
-                    )
-                    self.assertIn("Previous summary.", summary.read_text())
-                    self.assertIn(
-                        f"| deferred | {counts['deferred']} |", summary.read_text()
-                    )
-                    if counts["failed"]:
-                        self.assertIn("Catch-up stopped", summary.read_text())
-                    elif not counts["deferred"]:
-                        self.assertIn(
-                            "no suitable weekly comparison", summary.read_text()
-                        )
+            script = """
+import assert from 'node:assert/strict';
+import {loadAndParseConfig, registerConfigHooks, convertToWranglerConfig} from '@cloudflare/config';
+registerConfigHooks();
+const secrets = ['AWS_ACCESS_KEY_ID','AWS_ENDPOINT_URL_S3','AWS_REGION','AWS_SECRET_ACCESS_KEY','DATABASE_URL'];
+for (const key of secrets) process.env[key] = 'preview-fixture';
+process.env.NEON_API_KEY = 'must-not-be-uploaded';
+for (const [mode, isPreview] of [['development',false], ['production',false], ['preview',true], ['development',true]]) {
+  const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview});
+  if (!result.success) throw result.error;
+  assert.equal(result.data.containers[0].maxInstances, 5);
+  assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development' && !isPreview);
+  assert.equal(result.data.worker.name, 'tekong');
+  assert.equal(result.data.containers[0].name, 'tekong-worker');
+  assert.deepEqual(result.data.worker.domains, isPreview ? [] : [
+    {hostname:'tekong.dennise.me',production:true,previews:false},
+    {hostname:'tekong.dennise.dev',production:false,previews:true},
+  ]);
+  const converted = convertToWranglerConfig(result.data);
+  if (isPreview) {
+    const bindings = converted.unsafe.bindings;
+    assert.deepEqual(bindings.filter(binding => binding.type === 'secret_text').map(binding => binding.name).sort(), secrets.toSorted());
+    for (const binding of bindings.filter(binding => binding.type === 'secret_text')) assert.equal(binding.text, 'preview-fixture');
+    assert.deepEqual(bindings.find(binding => binding.name === 'WORKER'), {name:'WORKER',type:'durable_object_namespace',class_name:'Worker'});
+    assert.ok(!JSON.stringify(converted).includes('must-not-be-uploaded'));
+  }
+}
+await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPreview:false}), /Use cf previews deploy/);
+delete process.env.DATABASE_URL;
+await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPreview:true}), /Missing preview secret: DATABASE_URL/);
+"""
+            subprocess.run(
+                [
+                    "node",
+                    "--input-type=module",
+                    "-e",
+                    script,
+                    str(directory / "cloudflare.config.ts"),
+                ],
+                cwd=ROOT,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
-    def test_ready_catalog_rerun(self):
-        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
-            directory = Path(temp)
-            summary = directory / "summary"
-            with patch.dict(
-                os.environ, {"GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": ""}
-            ):
-                report(
-                    {
-                        "assessed": 0,
-                        "rejected": 0,
-                        "published": 0,
-                        "deferred": 0,
-                        "failed": 0,
-                        "comparisons_ready": 2,
-                    },
-                    directory,
-                )
-            self.assertIn("Processing complete", summary.read_text())
-            self.assertIn("| comparisons_ready | 2 |", summary.read_text())
-
-    def test_workflow_publication_guards(self):
-        workflow = yaml.load(
-            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+    def test_deployment_workflow_does_not_generate_images(self):
+        workflows = ROOT / ".github/workflows"
+        self.assertFalse((workflows / "generate.yml").exists())
+        self.assertFalse((workflows / "pipeline.yml").exists())
+        deployment = yaml.load(
+            (workflows / "deploy.yml").read_text(), Loader=yaml.BaseLoader
         )
-        self.assertFalse((ROOT / ".github/workflows/pipeline.yml").exists())
-        self.assertEqual(workflow["on"]["push"]["branches"], ["main"])
-        self.assertEqual(set(workflow["on"]), {"push", "workflow_dispatch"})
+        self.assertFalse(deployment["on"]["push"])
+        self.assertEqual(set(deployment["on"]), {"push", "workflow_dispatch"})
+        self.assertFalse(deployment["on"]["workflow_dispatch"])
+        self.assertEqual(deployment["concurrency"]["cancel-in-progress"], "true")
         self.assertEqual(
-            set(workflow["on"]["workflow_dispatch"]["inputs"]), {"generate"}
-        )
-        generate_input = workflow["on"]["workflow_dispatch"]["inputs"]["generate"]
-        self.assertEqual(generate_input["type"], "boolean")
-        self.assertEqual(generate_input["default"], "false")
-        self.assertEqual(
-            workflow["permissions"], {"actions": "write", "contents": "read"}
-        )
-        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "true")
-        self.assertEqual(
-            workflow["concurrency"]["group"],
+            deployment["concurrency"]["group"],
             "${{ github.workflow }}-${{ github.ref_name }}",
         )
-        deploy = workflow["jobs"]["deploy"]
-        self.assertEqual(deploy["if"], "${{ !inputs.generate }}")
-        self.assertEqual(deploy["environment"], "Production")
+        self.assertEqual(deployment["permissions"], {"contents": "read"})
+        self.assertEqual(set(deployment["jobs"]), {"deploy"})
+        deploy = deployment["jobs"]["deploy"]
+        self.assertEqual(deploy["if"], "github.ref_type == 'branch'")
+        self.assertEqual(
+            deploy["environment"]["name"],
+            "${{ github.ref_name == 'main' && 'Production' || 'Preview' }}",
+        )
         self.assertNotIn("timeout-minutes", deploy)
         self.assertIn("just deploy", [step.get("run") for step in deploy["steps"]])
-        job = workflow["jobs"]["generate"]
-        self.assertEqual(job["needs"], "deploy")
-        self.assertEqual(
-            job["if"],
-            "${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}",
+        self.assertNotIn("just migrate", [step.get("run") for step in deploy["steps"]])
+        secret_file = next(
+            step for step in deploy["steps"] if step["name"] == "Download Secrets"
         )
-        self.assertEqual(job["environment"], "Production")
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", job["env"])
-        self.assertNotIn("timeout-minutes", job)
-        for current in (deploy, job):
-            dependency_cache = next(
-                step
-                for step in current["steps"]
-                if step["name"] == "Cache Bun Dependencies"
+        self.assertEqual(
+            secret_file["with"],
+            {
+                f"envkey_{name}": f"${{{{ toJSON(secrets.{name}) }}}}"
+                for name in (
+                    "AWS_ACCESS_KEY_ID",
+                    "AWS_ENDPOINT_URL_S3",
+                    "AWS_REGION",
+                    "AWS_SECRET_ACCESS_KEY",
+                    "DATABASE_URL",
+                )
+            },
+        )
+        self.assertEqual(secret_file["if"], "github.ref_name == 'main'")
+        deploy_step = next(
+            step for step in deploy["steps"] if step.get("run") == "just deploy"
+        )
+        self.assertLess(
+            deploy["steps"].index(secret_file), deploy["steps"].index(deploy_step)
+        )
+        self.assertEqual(deploy_step["if"], "github.ref_name == 'main'")
+        preview = next(
+            step for step in deploy["steps"] if step["name"] == "Deploy Preview Worker"
+        )
+        self.assertEqual(preview["if"], "github.ref_name != 'main'")
+        self.assertEqual(preview["run"], "just environment=preview deploy")
+        neon = next(step for step in deploy["steps"] if step.get("id") == "neon")
+        self.assertEqual(neon["if"], "github.ref_name != 'main'")
+        self.assertEqual(
+            neon["with"]["branch_name"], "preview/${{ env.CF_PREVIEW_ID }}"
+        )
+        self.assertEqual(
+            neon["with"]["parent_branch"], "${{ vars.NEON_PARENT_BRANCH_ID }}"
+        )
+        self.assertFalse(
+            any("workflow run" in step.get("run", "") for step in deploy["steps"])
+        )
+        for path in workflows.glob("*.y*ml"):
+            workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
+            for job in workflow.get("jobs", {}).values():
+                for step in job.get("steps", []):
+                    command = step.get("run", "")
+                    self.assertNotIn("scripts/run.py", command, path.name)
+                    self.assertNotIn("src-worker/worker.py", command, path.name)
+                    self.assertNotIn("just worker", command, path.name)
+                    self.assertNotIn("just generate", command, path.name)
+                    self.assertNotIn("gh workflow run generate", command, path.name)
+
+    @unittest.skipUnless(shutil.which("node"), "Requires Node.js")
+    def test_preview_identity_and_secret_isolation(self):
+        deployment = yaml.load(
+            (ROOT / ".github/workflows/deploy.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        steps = {step["name"]: step for step in deployment["jobs"]["deploy"]["steps"]}
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
+            directory = Path(temp)
+            (directory / ".tmp").mkdir()
+            environment = {
+                **os.environ,
+                "GITHUB_ENV": str(directory / "github-env"),
+                "GITHUB_OUTPUT": str(directory / "github-output"),
+                "GITHUB_STEP_SUMMARY": str(directory / "summary"),
+                **dict.fromkeys(
+                    [
+                        "NEON_DATABASE_NAME",
+                        "NEON_PARENT_BRANCH_ID",
+                        "NEON_PROJECT_ID",
+                        "NEON_ROLE_NAME",
+                    ],
+                    "fixture",
+                ),
+            }
+            gh = directory / "gh"
+            gh.write_text(
+                '#!/bin/sh\ncase " $* " in *" --jq "*) '
+                'echo "--slurp cannot be combined with --jq" >&2; exit 1;; esac\n'
+                "printf '%s\\n' \"$PREVIEW_TEST_BRANCHES\"\n"
             )
-            self.assertEqual(dependency_cache["uses"], "actions/cache@v4")
-            self.assertEqual(dependency_cache["with"]["path"], "~/.bun/install/cache")
+            gh.chmod(0o755)
+            environment.update(
+                {
+                    "GITHUB_REPOSITORY": "dentolos19/tekong",
+                    "GITHUB_SHA": "latest-commit",
+                    "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                }
+            )
+            identities = []
+            for branch, expected, others, sha in [
+                ("zuhair", "zuhair", [], "latest-commit"),
+                (
+                    "feature/region-explorer",
+                    "feature-region-explorer",
+                    [],
+                    "latest-commit",
+                ),
+                (
+                    "feature/region-explorer",
+                    "feature-region-explorer",
+                    [],
+                    "next-commit",
+                ),
+                ("FEATURE/a-b", "feature-a-b", [], "latest-commit"),
+                ("x" * 300, None, [], "latest-commit"),
+                ("星", None, [], "latest-commit"),
+                ("feature/a-b", None, ["feature/a/b"], "latest-commit"),
+                ("feature/a-b", None, ["FEATURE/a-b"], "latest-commit"),
+                ("zuhair", None, [], "stale-commit"),
+            ]:
+                for name in ("github-env", "github-output", "summary"):
+                    (directory / name).unlink(missing_ok=True)
+                head = "latest-commit" if sha == "stale-commit" else sha
+                branches = [
+                    {"name": name, "commit": {"sha": head}}
+                    for name in [branch, *others]
+                ]
+                result = subprocess.run(
+                    ["bash", "-eu", "-c", steps["Configure Preview"]["run"]],
+                    cwd=directory,
+                    check=False,
+                    env={
+                        **environment,
+                        "BRANCH_NAME": branch,
+                        "GITHUB_SHA": sha,
+                        "PREVIEW_TEST_BRANCHES": json.dumps(
+                            [branches[:1], branches[1:]]
+                        ),
+                    },
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    result.returncode == 0, expected is not None, result.stderr
+                )
+                if expected is None:
+                    self.assertFalse((directory / "github-env").exists())
+                    continue
+                values = dict(
+                    line.split("=", 1)
+                    for line in (directory / "github-env").read_text().splitlines()
+                )
+                self.assertEqual(values["CF_PREVIEW_NAME"], expected)
+                self.assertRegex(values["CF_PREVIEW_ID"], r"^[a-z0-9][a-z0-9-]{0,34}$")
+                self.assertIn(
+                    f"url=https://{expected}.tekong.dennise.dev",
+                    (directory / "github-output").read_text(),
+                )
+                identities.append(values)
+            self.assertEqual(identities[1], identities[2])
             self.assertEqual(
-                dependency_cache["with"]["key"],
-                "bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}",
+                identities[1]["CF_PREVIEW_ID"], "feature-region-explorer-5fc31f9dfc"
             )
-            self.assertEqual(
-                dependency_cache["with"]["restore-keys"],
-                "bun-${{ runner.os }}-${{ runner.arch }}-",
+
+            storage = {
+                "AWS_ACCESS_KEY_ID": "preview-key",
+                "AWS_ENDPOINT_URL_S3": "https://br-preview.storage.c-1.us-east-2.aws.neon.tech",
+                "AWS_REGION": "us-east-2",
+                "AWS_SECRET_ACCESS_KEY": "preview-secret",
+                "NEON_API_KEY": "must-not-be-uploaded",
+                "DATABASE_URL": "must-not-use-cli-default-database",
+            }
+            script = (
+                steps["Download Preview Secrets"]["run"]
+                .split("<<'JS'\n", 1)[1]
+                .rsplit("\nJS", 1)[0]
             )
-            setup_uv = next(
-                step for step in current["steps"] if step["name"] == "Setup uv"
+            for endpoint, succeeds in [
+                (storage["AWS_ENDPOINT_URL_S3"], True),
+                ("https://br-production.storage.c-1.us-east-2.aws.neon.tech", False),
+            ]:
+                storage["AWS_ENDPOINT_URL_S3"] = endpoint
+                (directory / ".tmp/neon.env").write_text(
+                    "\n".join(
+                        f"{key}={json.dumps(value)}" for key, value in storage.items()
+                    )
+                )
+                result = subprocess.run(
+                    ["node", "--input-type=module", "-e", script],
+                    cwd=directory,
+                    env={
+                        **environment,
+                        "NEON_BRANCH_ID": "br-preview",
+                        "PREVIEW_DATABASE_URL": "postgresql://preview:secret@ep-preview.neon.tech/main",
+                    },
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, succeeds, result.stderr)
+                if succeeds:
+                    contents = (directory / ".env.preview").read_text()
+                    self.assertNotIn("must-not", contents)
+                    self.assertEqual(len(contents.splitlines()), 5)
+                    self.assertIn(
+                        'DATABASE_URL="postgresql://preview:secret@ep-preview.neon.tech/main"',
+                        contents,
+                    )
+
+    @unittest.skipUnless(shutil.which("just"), "Requires Just")
+    def test_deploy_migrates_before_upload(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
+            directory = Path(temp)
+            (directory / "Justfile").write_text((ROOT / "Justfile").read_text())
+            secrets = (
+                "\n".join(
+                    f"{name}=fixture"
+                    for name in (
+                        "AWS_ACCESS_KEY_ID",
+                        "AWS_ENDPOINT_URL_S3",
+                        "AWS_REGION",
+                        "AWS_SECRET_ACCESS_KEY",
+                        "DATABASE_URL",
+                    )
+                )
+                + "\n"
+                + "NEON_API_KEY=must-not-be-uploaded\n"
+                + "NEON_PROJECT_ID=must-not-be-uploaded\n"
             )
-            self.assertEqual(setup_uv["with"]["enable-cache"], "true")
-            install = next(
-                step
-                for step in current["steps"]
-                if step.get("run") in ("just install", "just deploy")
-            )
-            self.assertLess(
-                current["steps"].index(dependency_cache),
-                current["steps"].index(install),
-            )
-        steps = job["steps"]
-        migrate = next(step for step in steps if step["name"] == "Migrate Database")
-        pipeline = next(step for step in steps if step.get("id") == "pipeline")
-        self.assertNotIn("just deploy", [step.get("run") for step in steps])
-        self.assertLess(steps.index(migrate), steps.index(pipeline))
-        self.assertEqual(pipeline["run"], "uv run --locked python scripts/run.py")
-        cache = next(step for step in steps if step.get("id") == "source-cache")
-        self.assertEqual(
-            cache["with"]["path"].splitlines(),
-            [".tmp/atlas-cache/*.fits", ".tmp/atlas-cache/*.sha256"],
-        )
-        self.assertEqual(
-            cache["with"]["key"],
-            "atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}",
-        )
-        self.assertEqual(
-            cache["with"]["restore-keys"], "atlas-cutouts-v1-${{ runner.os }}-"
-        )
-        self.assertLess(steps.index(cache), steps.index(pipeline))
-        save = next(step for step in steps if step["name"] == "Save Cutouts")
-        self.assertEqual(save["uses"], "actions/cache/save@v4")
-        self.assertEqual(save["with"]["path"], cache["with"]["path"])
-        self.assertEqual(
-            save["with"]["key"], "${{ steps.source-cache.outputs.cache-primary-key }}"
-        )
-        self.assertLess(steps.index(pipeline), steps.index(save))
-        continuation = steps[-1]
-        self.assertEqual(
-            continuation["if"], "success() && steps.pipeline.outputs.catchup == 'true'"
-        )
-        self.assertEqual(
-            continuation["run"],
-            'gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true',
-        )
-        self.assertEqual(continuation["env"]["GH_TOKEN"], "${{ github.token }}")
-        self.assertEqual(steps[-2]["name"], "Save Cutouts")
-        self.assertEqual(
-            steps[-2]["if"],
-            "always() && !cancelled() && steps.source-cache.outcome == 'success'",
-        )
+            for selected in ("production", "preview"):
+                (directory / f".env.{selected}").write_text(secrets)
+            log = directory / "commands"
+            for command in ("docker", "bun", "uv"):
+                path = directory / command
+                path.write_text(
+                    '#!/bin/sh\nprintf "%s %s\\n" "${0##*/}" "$*" >> "$WORKFLOW_TEST_LOG"\n'
+                    'if [ "${0##*/}:$1:$2" = "bun:run:db:migrate" ]; then exit "${MIGRATION_EXIT:-0}"; fi\n'
+                    'if [ "${0##*/}:$1:$2" = "bun:run:deploy" ]; then for arg; do :; done; cp "$arg" "$WORKFLOW_TEST_SECRETS"; fi\n'
+                )
+                path.chmod(0o755)
+            for selected, migration_exit in (
+                ("production", 0),
+                ("production", 17),
+                ("preview", 0),
+                ("preview", 17),
+            ):
+                with self.subTest(environment=selected, migration_exit=migration_exit):
+                    log.write_text("")
+                    result = subprocess.run(
+                        ["just", "--no-deps", f"environment={selected}", "deploy"],
+                        cwd=directory,
+                        check=False,
+                        env={
+                            **os.environ,
+                            "CI": "false",
+                            "CF_PREVIEW_NAME": "feature-example",
+                            "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                            "WORKFLOW_TEST_LOG": str(log),
+                            "WORKFLOW_TEST_SECRETS": str(
+                                directory / "uploaded-secrets"
+                            ),
+                            "MIGRATION_EXIT": str(migration_exit),
+                        },
+                        capture_output=True,
+                        text=True,
+                    )
+                    commands = log.read_text().splitlines()
+                    self.assertFalse(
+                        any(line.startswith("docker ") for line in commands)
+                    )
+                    if selected == "production":
+                        self.assertEqual(commands.pop(0), "bun run build")
+                    self.assertEqual(commands[0], "bun run db:migrate")
+                    if migration_exit:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(commands, ["bun run db:migrate"])
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        if selected == "preview":
+                            self.assertEqual(
+                                commands[1],
+                                "bun x --no-install cf previews deploy feature-example",
+                            )
+                            continue
+                        self.assertTrue(
+                            commands[1].startswith(
+                                f"bun run deploy --prebuilt --mode {selected} --secrets-file .tmp/worker-secrets."
+                            )
+                        )
+                        uploaded = (directory / "uploaded-secrets").read_text()
+                        self.assertNotIn("must-not-be-uploaded", uploaded)
+                        self.assertEqual(len(uploaded.splitlines()), 5)
+                        self.assertEqual(
+                            list((directory / ".tmp").glob("worker-secrets.*")), []
+                        )
+            for invalid_name in ("", "../main", "x" * 64, "-main", "main-"):
+                log.write_text("")
+                result = subprocess.run(
+                    ["just", "--no-deps", "environment=preview", "deploy"],
+                    cwd=directory,
+                    check=False,
+                    env={
+                        **os.environ,
+                        "CF_PREVIEW_NAME": invalid_name,
+                        "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}",
+                        "WORKFLOW_TEST_LOG": str(log),
+                    },
+                    capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(log.read_text(), "")
 
     @unittest.skipUnless(shutil.which("just"), "Requires Just")
     def test_local_services_skip_ci(self):
@@ -219,7 +426,7 @@ class WorkflowTests(unittest.TestCase):
                     "migrate",
                     "test",
                     "start",
-                    "generate",
+                    "worker-once",
                 ):
                     with self.subTest(ci=ci, recipe=recipe):
                         log.write_text("")
@@ -248,7 +455,6 @@ class WorkflowTests(unittest.TestCase):
                             if recipe in (
                                 "decompose",
                                 "start",
-                                "generate",
                                 "migrate",
                                 "test",
                             ):

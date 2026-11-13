@@ -1,6 +1,8 @@
 # 0020: Latest Valid Atlas Snapshots With a Date Slider
 
 Status: Accepted. Local implementation; production rollout is not yet verified.
+Amendment: [0035](0035-on-demand-spherex-regions.md) scopes new snapshots to requested regions and adds optional cached-region outlines. Latest-valid scientific composition and immutable legacy URLs remain.
+Amendment: Relevant generation defaults are superseded by [the November 3 decision](0034-bounded-atlas-cells.md); original rationale remains below.
 Date: 2026-10-15
 Integration: Renumbered from the feature branch’s ADR 0012 on 2026-10-17 to preserve main’s existing decision numbers.
 Supersedes: Default weekly comparison display and shared-only coverage in [0008](0008-weekly-sky-map.md). Its spherical camera, bookmarks, reference background, and retained comparison products remain.
@@ -26,5 +28,5 @@ Coverage grows as valid observations accumulate, but unobserved or rejected pixe
 ## References
 
 - [Snapshot specification](../specs.md#latest-valid-atlas-snapshots).
-- [Pipeline operations](../../scripts/README.md#latest-valid-snapshots).
+- [Pipeline operations](../../src-worker/README.md#latest-valid-snapshots).
 - [Viewer usage](../development.md#viewer-controls).

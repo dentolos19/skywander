@@ -6,25 +6,27 @@ from pathlib import Path
 import numpy as np
 from align import make_output_wcs
 from astropy.io import fits
-from config import fingerprint, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def configuration():
-    config = load_config(
-        ROOT / "scripts/config.toml", now=datetime(2026, 10, 8, tzinfo=UTC)
-    )
-    config.pop("atlas", None)
-    region = config["regions"][0]
-    config["regions"] = [region]
-    region.update(
-        id="synthetic-qa", name="Synthetic QA Field", size_deg=0.1, pixel_scale_arcsec=6
-    )
-    wavelength = region["wavelengths"][0]
-    wavelength.pop("grid_id")
-    wavelength["grid_id"] = fingerprint(region, wavelength)
-    return config
+    return {
+        "regions": [
+            {
+                "id": "synthetic-qa",
+                "name": "Synthetic QA Field",
+                "ra": 270.0,
+                "dec": 66.5607,
+                "size_deg": 0.1,
+                "pixel_scale_arcsec": 6,
+                "collection": "spherex_qr3",
+                "start": datetime(2025, 8, 1, tzinfo=UTC),
+                "end": datetime(2026, 10, 8, tzinfo=UTC),
+                "wavelengths": [{"id": "0.910um", "min_um": 0.9075, "max_um": 0.9125}],
+            }
+        ],
+    }
 
 
 def observation(index=0, detector="SPHEREx-D1", version=27):

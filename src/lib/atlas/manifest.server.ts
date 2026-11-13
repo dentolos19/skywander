@@ -2,9 +2,7 @@ import { AwsClient } from "aws4fetch";
 import { env } from "cloudflare:workers";
 import { Context, Effect, Layer, Schema } from "effect";
 
-import { Manifest } from "#/lib/manifest";
-
-import { AtlasDataError } from "./errors";
+import { DataError } from "../errors";
 
 const StorageConfig = Schema.Struct({
   AWS_ENDPOINT_URL_S3: Schema.NonEmptyString,
@@ -16,7 +14,7 @@ const StorageConfig = Schema.Struct({
 export class AtlasStorage extends Context.Service<
   AtlasStorage,
   {
-    read(key: string): Effect.Effect<Response, AtlasDataError>;
+    read(key: string): Effect.Effect<Response, DataError>;
   }
 >()("tekong/atlas/AtlasStorage") {
   static readonly layer = Layer.succeed(
@@ -24,7 +22,7 @@ export class AtlasStorage extends Context.Service<
     AtlasStorage.of({
       read: Effect.fn("AtlasStorage.read")(function* (key: string) {
         const config = yield* Schema.decodeUnknownEffect(StorageConfig)(env).pipe(
-          Effect.mapError(() => new AtlasDataError({ message: "Observation storage is not configured.", status: 503 })),
+          Effect.mapError(() => new DataError({ message: "Observation storage is not configured.", status: 503 })),
         );
         const client = new AwsClient({
           accessKeyId: config.AWS_ACCESS_KEY_ID,
@@ -33,23 +31,22 @@ export class AtlasStorage extends Context.Service<
           service: "s3",
           retries: 0,
         });
-        const bucket = key.startsWith("sky/") ? "main" : "atlas";
-        const path = [bucket, ...key.split("/")].map(encodeURIComponent).join("/");
+        const path = ["main", ...key.split("/")].map(encodeURIComponent).join("/");
         const response = yield* Effect.tryPromise({
           try: (signal) =>
             client.fetch(`${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`, {
               signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
               redirect: "manual",
             }),
-          catch: () => new AtlasDataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+          catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
         });
         if (response.status === 404)
-          return yield* new AtlasDataError({
+          return yield* new DataError({
             message: "The observation data has not been published yet.",
             status: 404,
           });
         if (!response.ok)
-          return yield* new AtlasDataError({ message: "Observation storage could not be read.", status: 503 });
+          return yield* new DataError({ message: "Observation storage could not be read.", status: 503 });
         return response;
       }),
     }),
@@ -60,8 +57,3 @@ export const readAtlasObject = Effect.fn("readAtlasObject")(function* (key: stri
   const storage = yield* AtlasStorage;
   return yield* storage.read(key);
 });
-
-export const parseAtlasManifest = (value: unknown) =>
-  Schema.decodeUnknownEffect(Manifest)(value).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "The observation catalog is invalid.", status: 502 })),
-  );

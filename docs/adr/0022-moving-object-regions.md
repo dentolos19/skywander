@@ -3,6 +3,9 @@
 Status: Accepted. Implemented and validated locally against real SPHEREx and JPL data; database/storage publication and production rollout are unverified.
 Date: 2026-10-20
 Supersedes: None. Extends the retained observation catalog in [0007](0007-automated-sky-catalog.md) and keeps the detection policy in [0001](0001-no-automated-detection-for-october.md).
+Registration amendment: [0024](0024-anchor-relative-registration.md) supersedes the evolving registration reference with anchor-relative coverage.
+Retry amendment: [0025](0025-moving-frame-retries.md) supersedes unrecorded cross-run deferral with coverage-dependent retry records.
+Viewer amendment: [0041](0041-retire-preprocessed-viewer.md) retires the individual-frame frontend. Scientific processing and observation APIs remain available.
 
 ## Context
 
@@ -45,7 +48,7 @@ This reuses a catalog that already preserves per-exposure source files, aligned 
 
 ## References
 
-- [Moving-object region specification](../specs.md#moving-object-regions) and [pipeline guide](../../scripts/README.md#moving-object-regions).
-- [Implementation](../../scripts/moving_objects.py), [predictions](../../scripts/known_objects.py), and [tests](../../tests/test_known_objects.py).
+- [Moving-object region specification](../specs.md#moving-object-regions) and [pipeline guide](../../src-worker/README.md#moving-object-regions).
+- Historical implementation: `scripts/moving_objects.py`, `scripts/known_objects.py`, and `tests/test_known_objects.py`, retired by [0044](0044-retire-preprocessing-paths.md).
 - [JPL Small-Body Identification API](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html) and [SkyBoT cone search](https://ssp.imcce.fr/webservices/skybot/api/conesearch/).
 - [The SPHEREx Satellite Mission](https://arxiv.org/abs/2511.02985) for survey pointing and deep-field cadence.

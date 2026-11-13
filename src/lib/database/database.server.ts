@@ -4,17 +4,22 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { Context, Effect, Layer, Schema } from "effect";
 import postgres from "postgres";
 
-import { AtlasDataError } from "#/lib/atlas/errors";
+import { DataError } from "#/lib/errors";
 
 export function getDatabase() {
   const databaseUrl = Schema.decodeUnknownSync(Schema.NonEmptyString)(env.DATABASE_URL);
   return drizzle({ client: postgres(databaseUrl, { prepare: false, max: 1 }) });
 }
 
+type QueryConnection = {
+  execute: (statement: SQL) => PromiseLike<Iterable<unknown>>;
+  $client: { end: (options: { timeout: number }) => PromiseLike<void> };
+};
+
 export class Database extends Context.Service<
   Database,
   {
-    connect: Effect.Effect<ReturnType<typeof getDatabase>, AtlasDataError>;
+    connect: Effect.Effect<QueryConnection, DataError>;
   }
 >()("tekong/database/Database") {
   static readonly layer = Layer.succeed(
@@ -22,7 +27,7 @@ export class Database extends Context.Service<
     Database.of({
       connect: Effect.try({
         try: getDatabase,
-        catch: () => new AtlasDataError({ message: "Observation database is not configured.", status: 503 }),
+        catch: () => new DataError({ message: "Observation database is not configured.", status: 503 }),
       }),
     }),
   );
@@ -39,15 +44,15 @@ export const query = Effect.fn("query")(function* <S extends Schema.ConstraintDe
     (connection) =>
       Effect.tryPromise({
         try: () => connection.execute(statement),
-        catch: () => new AtlasDataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+        catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
       }).pipe(Effect.map((rows) => Array.from(rows))),
     (connection) =>
       Effect.tryPromise({
         try: () => connection.$client.end({ timeout: 5 }),
-        catch: () => new AtlasDataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+        catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
       }),
   );
   return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(
-    Effect.mapError(() => new AtlasDataError({ message: "The observation catalog is invalid.", status: 502 })),
+    Effect.mapError(() => new DataError({ message: "The observation catalog is invalid.", status: 502 })),
   );
 });

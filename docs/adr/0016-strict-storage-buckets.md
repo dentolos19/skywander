@@ -1,6 +1,6 @@
 # 0016: Use one storage bucket per product type
 
-Status: Accepted
+Status: Bucket routing is superseded by [ADR 0052](0052-private-main-bucket.md); the no-fallback policy remains.
 The key prefix is superseded by [ADR 0017](0017-root-atlas-keys.md).
 Date: 2026-10-17
 Supersedes: The legacy atlas read fallback in [0013](0013-dedicated-atlas-bucket.md). Dedicated bucket routing remains.
@@ -26,4 +26,4 @@ Previously published asset links become unavailable after the reset. The map's r
 ## References
 
 - [Storage contract](../specs.md#atlas-storage-buckets).
-- [Python storage](../../scripts/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.js).
+- [Python storage](../../src-worker/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.ts).

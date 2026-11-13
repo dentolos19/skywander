@@ -1,6 +1,6 @@
 # 0017: Store atlas versions at the bucket root
 
-Status: Accepted
+Status: Superseded by [0063](0063-region-storage-prefixes.md) for current on-demand asset placement. Original decision and rationale follow.
 Date: 2026-10-17
 Supersedes: The `atlas/` object-key prefix in [0013](0013-dedicated-atlas-bucket.md) and [0016](0016-strict-storage-buckets.md). Dedicated buckets and strict reads remain.
 
@@ -25,5 +25,5 @@ The bucket has one directory per atlas version without a redundant wrapper. Exis
 ## References
 
 - [Storage specification](../specs.md#atlas-storage-buckets).
-- [Pipeline operations](../../scripts/README.md#atlas-products).
-- [Storage reader tests](../../tests/storage.test.js) and [atlas integration tests](../../tests/test_atlas.py).
+- [Pipeline operations](../../src-worker/README.md#atlas-products).
+- [Storage reader tests](../../tests/storage.test.ts) and [atlas integration tests](../../tests/test_atlas.py).

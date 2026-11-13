@@ -7,6 +7,7 @@ import unittest
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 import numpy as np
 import test_atlas
@@ -16,7 +17,7 @@ from atlas_run import assess
 from database import connect
 from fixtures import ROOT, observation
 from psycopg.errors import RaiseException
-from publish import download_reference, storage_client
+from publish import asset_prefix, download_reference, storage_client
 from snapshots import build_snapshots, update_latest
 
 atlas_config = test_atlas.atlas_config
@@ -71,7 +72,7 @@ class SnapshotIntegration(unittest.TestCase):
         ):
             directory = Path(temp)
             atlas = atlas_config()["atlas"]
-            version = "f" * 24
+            version = uuid4().hex[:24]
             for table in ("atlas_sources", "atlas_snapshots"):
                 connection.execute(
                     f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"
@@ -159,11 +160,15 @@ class SnapshotIntegration(unittest.TestCase):
                 )
                 for row in rows:
                     self.assertEqual(
-                        row["object_prefix"], f"{version}/snapshots/{row['id']}"
+                        row["object_prefix"],
+                        f"{asset_prefix(atlas, version)}/snapshots/{row['id']}",
                     )
                     for asset in row["metadata"]["assets"]:
                         storage.head_object(
-                            Bucket="atlas", Key=f"{row['object_prefix']}/{asset}"
+                            Bucket="main",
+                            Key=row["metadata"]
+                            .get("asset_keys", {})
+                            .get(asset, f"{row['object_prefix']}/{asset}"),
                         )
                 late = observation(0, version=28)
                 assess(
@@ -247,9 +252,9 @@ class SnapshotIntegration(unittest.TestCase):
                     ),
                     2,
                 )
-            prefix = f"{version}/"
+            prefix = f"{asset_prefix(atlas, version)}/"
             for page in storage.get_paginator("list_objects_v2").paginate(
-                Bucket="atlas", Prefix=prefix
+                Bucket="main", Prefix=prefix
             ):
                 for item in page.get("Contents", []):
-                    storage.delete_object(Bucket="atlas", Key=item["Key"])
+                    storage.delete_object(Bucket="main", Key=item["Key"])

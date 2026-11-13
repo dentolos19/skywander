@@ -22,6 +22,6 @@ The job can run beyond its former custom limit, consuming more runner time. Plat
 
 ## References
 
-- [Combined release workflow](../../.github/workflows/deploy.yml).
+- [Deployment](../../.github/workflows/deploy.yml). The generation workflow was removed by [0037](0037-remove-actions-image-pipeline.md).
 - [Catch-up specification](../specs.md#automatic-ingestion-catch-up).
 - [Workflow tests](../../tests/test_workflow.py).

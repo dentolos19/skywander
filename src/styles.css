@@ -84,24 +84,25 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  color-scheme: dark;
+  --background: oklch(0.16 0.009 260);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.205 0.012 260);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.205 0.012 260);
   --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
+  --primary: oklch(0.83 0.09 220);
   --primary-foreground: oklch(0.205 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted-foreground: oklch(0.75 0.012 260);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: oklch(0.77 0.09 220);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -129,338 +130,20 @@
   }
 }
 
-.atlas-stage {
-  position: absolute;
-  inset: 0;
-  touch-action: none;
-  cursor: grab;
-  outline-offset: -4px;
-}
-.atlas-stage:active {
-  cursor: grabbing;
-}
-.atlas-stage:focus-visible {
-  outline: 2px solid var(--ring);
-}
-.atlas-field {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: max(100vw, 100svh);
-  aspect-ratio: 1;
-}
-.atlas-image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  pointer-events: none;
-  user-select: none;
-  image-rendering: pixelated;
-}
-.atlas-image-grid {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(to right, #a9c3ff1c 1px, transparent 1px),
-    linear-gradient(to bottom, #a9c3ff1c 1px, transparent 1px);
-  background-position: center;
-  background-size: 80px 80px;
-}
-/* Track frames fit the viewport so an object's whole path across the region stays visible. */
-.atlas-track .atlas-field {
-  width: min(100vw, 100svh);
-}
-.atlas-track-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.atlas-track-path {
-  fill: none;
-  stroke: #7dd3fc40;
-  stroke-width: 1px;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-[data-focused] > .atlas-track-path {
-  stroke: #7dd3fcb3;
-}
-.atlas-track-step {
-  fill: #7dd3fc59;
-}
-.atlas-track-ring {
-  fill: none;
-  stroke: #fbbf24;
-  stroke-width: 1.5px;
-  stroke-dasharray: 3 3;
-  vector-effect: non-scaling-stroke;
-}
-.atlas-track-ring[data-covered] {
-  stroke-dasharray: none;
-}
-.atlas-track-label {
-  fill: #fde68a;
-  stroke: #030816;
-  paint-order: stroke;
-  dominant-baseline: middle;
-}
-g:not([data-focused]) > .atlas-track-ring,
-g:not([data-focused]) > .atlas-track-label {
-  opacity: 0.6;
-}
-.atlas-track-timeline {
-  position: absolute;
-  z-index: 10;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(440px, calc(100% - 32px));
-}
-.atlas-details .atlas-track-objects {
-  padding-left: 0;
-  list-style: none;
-  color: inherit;
-}
-.atlas-track-objects li {
-  padding: 10px;
-  border: 1px solid #263650;
-  border-radius: 10px;
-}
-.atlas-track-objects li[data-focused] {
-  border-color: #fbbf24;
-}
-.atlas-track-objects li > button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: 100%;
-  text-align: left;
-}
-.atlas-track-objects li > button span,
-.atlas-track-objects p {
-  color: #a7b6cb;
-}
-.atlas-track-objects p {
-  margin: 6px 0;
-}
-.atlas-stage[data-identifying] {
-  cursor: crosshair;
-}
-/* Identification sits above the timeline below the header; it closes with Escape or its button. */
-.map-objects.atlas-track-identify {
-  z-index: 15;
-  top: 84px;
-  max-height: calc(100svh - 100px);
-}
-.atlas-cutout {
-  display: block;
-  width: 64px;
-  height: 64px;
-  border-radius: 6px;
-  background: #030816;
-  image-rendering: pixelated;
-}
-.atlas-track-filmstrip ol {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-  overflow-x: auto;
-  overscroll-behavior: contain;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: #263650 transparent;
-}
-.atlas-track-filmstrip button {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 3px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  font-size: 10px;
-  color: #a7b6cb;
-  white-space: nowrap;
-}
-.atlas-track-filmstrip button[aria-current="true"] {
-  border-color: #fbbf24;
-  color: #fde68a;
-}
-.atlas-track-filmstrip .atlas-cutout,
-.atlas-track-compare .atlas-cutout {
-  /* A ring at the tile center marks the predicted position without covering it. */
-  outline: 1px solid #263650;
-}
-.atlas-cutout-note {
-  position: absolute;
-  top: 26px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0 4px;
-  border-radius: 4px;
-  background: #030816cc;
-  color: #fbbf24;
-}
-.atlas-track-compare {
-  margin: 8px 0;
-}
-.atlas-track-compare > div {
-  display: flex;
-  gap: 8px;
-}
-.atlas-track-compare > div > * {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  color: #a7b6cb;
-}
-.atlas-track-compare figcaption {
-  margin-top: 6px;
-  color: #a7b6cb;
-}
-.atlas-details h4 {
-  margin-top: 10px;
-  font-weight: 500;
-}
-@media (max-width: 640px) {
-  .map-objects.atlas-track-identify {
-    top: 140px;
-    bottom: auto;
-    max-height: calc(100svh - 420px);
-  }
-}
-@media (min-width: 641px) {
-  .atlas-track-timeline[data-details] {
-    left: calc(50% - 163px);
-  }
-}
-.atlas-image-status {
-  position: absolute;
-  z-index: 5;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  min-width: 240px;
-  padding: 24px;
-  text-align: center;
-  background: #0b1424;
-  border: 1px solid #263650;
-  border-radius: 12px;
-}
-.atlas-image-status button {
-  margin-top: 16px;
-}
-.atlas-details {
-  position: absolute;
-  z-index: 20;
-  top: 64px;
-  right: 16px;
-  width: 310px;
-  height: calc(100svh - 80px);
-  overflow: hidden;
-  border: 1px solid #263650;
-  border-radius: 12px;
-  background: #0b1424;
-  font-size: 12px;
-  box-shadow: 0 12px 40px #0006;
-}
-.atlas-details-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.atlas-details h2 {
-  font-size: 15px;
-  font-weight: 500;
-}
-.atlas-details dl {
-  margin: 16px 0;
-}
-.atlas-details dl div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 0;
-}
-.atlas-details dt {
-  color: #8396b3;
-}
-.atlas-details dd {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.atlas-details a {
-  color: #9ecbff;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.atlas-details h3 {
-  margin-top: 22px;
-  font-weight: 500;
-}
-.atlas-details ul {
-  margin: 10px 0 16px;
-  padding-left: 16px;
-  list-style: disc;
-  color: #a7b6cb;
-}
-.atlas-details li {
-  margin-top: 8px;
-  overflow-wrap: anywhere;
-}
-.atlas-details-content > p {
-  color: #8396b3;
-  line-height: 1.6;
-}
-.atlas-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  min-height: 100svh;
-  padding: 24px;
-  background: #030816;
-  color: #e6edf7;
-  text-align: center;
-}
-.atlas-empty h1 {
-  font-size: 24px;
-}
-.atlas-empty > p:not(.atlas-brand) {
-  max-width: 440px;
-  color: #a7b6cb;
-}
-@media (max-width: 640px) {
-  .atlas-details {
-    width: calc(100% - 32px);
-  }
-}
-
-.atlas-map .aladin-container {
+.sky-viewer .aladin-container {
   width: 100%;
   height: 100%;
 }
-.atlas-map a:has(> .aladin-logo) {
+.sky-viewer a:has(> .aladin-logo) {
   display: none;
 }
 .map-objects {
   position: absolute;
   z-index: 10;
-  top: 64px;
-  left: 16px;
+  top: 80px;
+  right: 16px;
   width: min(390px, calc(100% - 32px));
-  max-height: calc(100svh - 128px);
+  max-height: calc(100svh - 192px);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -472,36 +155,30 @@ g:not([data-focused]) > .atlas-track-label {
   max-height: inherit;
   overscroll-behavior: contain;
 }
-.atlas-map [data-label-hover] .aladin-catalogCanvas {
+.sky-viewer [data-label-hover] .aladin-catalogCanvas {
   cursor: pointer !important;
 }
-.atlas-map [data-identifying] .aladin-catalogCanvas {
+.sky-viewer [data-identifying] .aladin-catalogCanvas {
   cursor: crosshair !important;
-}
-@media (min-width: 641px) {
-  .map-objects[data-details] {
-    width: min(390px, calc(100% - 358px));
-  }
 }
 .map-status {
   position: absolute;
   z-index: 5;
-  top: 64px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   width: min(420px, calc(100% - 32px));
-  padding: 16px;
+  padding: 24px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 16px;
   background: var(--popover);
   color: var(--popover-foreground);
   font-size: 14px;
   line-height: 1.5;
-  box-shadow: 0 8px 32px #0004;
 }
 .map-status > svg {
   margin-top: 2px;
@@ -519,55 +196,274 @@ g:not([data-focused]) > .atlas-track-label {
   transform: translateX(-50%);
   white-space: nowrap;
 }
-.atlas-about-overlay {
+.sky-about-overlay {
   position: fixed;
   z-index: 50;
   inset: 0;
   background: #0009;
 }
-.atlas-about-dialog {
+.sky-about-dialog {
   position: fixed;
   z-index: 50;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(480px, calc(100% - 32px));
-  max-height: calc(100svh - 32px);
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(800px, calc(100% - 32px));
+  max-height: min(80svh, 760px);
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 24px;
   box-shadow: 0 12px 40px #0006;
 }
+.sky-about-dialog > :first-child {
+  flex-shrink: 0;
+}
+.sky-about-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  scrollbar-color: var(--muted-foreground) transparent;
+  scrollbar-width: thin;
+}
+.sky-about-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+}
 @media (max-width: 640px) {
+  .sky-about-dialog {
+    max-height: calc(100svh - 32px);
+    padding: 20px;
+  }
+  .sky-about-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+@media (max-width: 1152px) {
   .map-timeline {
     bottom: 64px;
     left: 16px;
     transform: none;
   }
-  .map-timeline button {
-    font-size: 10px;
-    padding-inline: 8px;
+  .map-objects[data-timeline] {
+    max-height: calc(100svh - 240px);
   }
-  .atlas-toolbar {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .atlas-actions {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: end;
-  }
-  .map-status {
-    top: 104px;
-  }
-  .atlas-map .atlas-details {
-    top: 104px;
-    height: calc(100svh - 168px);
-  }
+}
+@media (max-width: 640px) {
   .map-objects,
   .map-objects[data-analysis] {
     top: auto;
     bottom: 64px;
     max-height: min(62svh, calc(100svh - 168px));
+  }
+  .map-objects[data-timeline] {
+    bottom: 112px;
+    max-height: min(62svh, calc(100svh - 216px));
+  }
+}
+
+.sky-toolbar {
+  position: absolute;
+  inset: 16px 16px auto;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: auto minmax(160px, 400px) auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 20px;
+}
+.sky-navigation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.sky-toolbar button,
+.sky-tools button,
+.sky-zoom button {
+  min-height: 40px;
+}
+.sky-toolbar [data-size="icon"],
+.sky-zoom [data-size="icon"] {
+  min-width: 40px;
+}
+.sky-mode {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+.sky-mode button {
+  min-height: 34px;
+  padding-inline: 14px;
+  color: var(--muted-foreground);
+}
+.sky-mode button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.sky-guide {
+  position: absolute;
+  top: 84px;
+  left: 16px;
+  z-index: 5;
+  width: 308px;
+  max-width: calc(100% - 32px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--background);
+}
+.sky-viewer:has(.sky-tools button[aria-expanded="true"]) .sky-guide,
+.sky-viewer:has(.sky-navigation button[aria-expanded="true"]) .sky-guide {
+  visibility: hidden;
+}
+.sky-survey-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.sky-survey-key > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+.sky-region-focus,
+.sky-selection {
+  position: absolute;
+  z-index: 20;
+  top: 84px;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  align-items: center;
+  gap: 16px;
+  transform: translateX(-50%);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+.sky-viewer ::selection,
+.sky-about-dialog ::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.dark input {
+  caret-color: var(--primary);
+}
+.skeleton {
+  background: var(--muted);
+  animation: skeleton-pulse 1.8s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (max-width: 640px) {
+  .sky-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .sky-search {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .sky-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .sky-mode button {
+    min-height: 32px;
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .sky-guide {
+    top: 132px;
+    padding: 16px;
+  }
+  .sky-guide h2 {
+    font-size: 16px;
+  }
+  .sky-guide p {
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  .sky-survey-key {
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+  .sky-region-focus,
+  .sky-selection {
+    top: 132px;
+  }
+  .sky-tools {
+    right: 16px;
+    width: auto;
+  }
+  .sky-tools > button {
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    height: auto;
+    padding: 7px 3px;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .sky-tools > button > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .sky-zoom {
+    bottom: 84px;
+  }
+  .map-objects,
+  .map-objects[data-analysis] {
+    bottom: 74px;
+  }
+  .map-objects[data-timeline] {
+    bottom: 130px;
+  }
+  .map-timeline {
+    bottom: 74px;
+    max-width: calc(100vw - 160px);
+  }
+}
+@media (max-height: 640px) {
+  .sky-guide {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+  .dark [data-slot="popover-content"],
+  .dark[data-slot="popover-content"],
+  .dark [data-slot="dropdown-menu-content"],
+  .dark[data-slot="dropdown-menu-content"] {
+    animation: none;
+  }
+  .sky-viewer *,
+  .sky-about-dialog * {
+    transition-duration: 0s !important;
   }
 }

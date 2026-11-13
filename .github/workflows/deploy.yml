@@ -1,35 +1,24 @@
 name: Cloudflare Deployment
+run-name: Cloudflare Deployment (${{ github.ref_name }})
 on:
   push:
-    branches:
-      - main
   workflow_dispatch:
-    inputs:
-      generate:
-        description: Generate Only
-        default: false
-        required: false
-        type: boolean
 permissions:
-  actions: write
   contents: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref_name }}
   cancel-in-progress: true
+env:
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 jobs:
   deploy:
+    if: github.ref_type == 'branch'
     name: Deploy Worker
-    if: ${{ !inputs.generate }}
-    environment: Production
+    environment:
+      name: ${{ github.ref_name == 'main' && 'Production' || 'Preview' }}
+      url: ${{ github.ref_name == 'main' && 'https://tekong.dennise.me' || steps.preview.outputs.url }}
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
-      AWS_REGION: ${{ secrets.AWS_REGION }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
@@ -42,93 +31,115 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Cache Bun Dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-
       - name: Setup uv
         uses: astral-sh/setup-uv@v10.0.1
-        with:
-          enable-cache: true
 
       - name: Setup Just
         uses: extractions/setup-just@v4
+
+      - name: Download Secrets
+        if: github.ref_name == 'main'
+        uses: SpicyPizza/create-envfile@v2.0
+        with:
+          envkey_AWS_ACCESS_KEY_ID: ${{ toJSON(secrets.AWS_ACCESS_KEY_ID) }}
+          envkey_AWS_ENDPOINT_URL_S3: ${{ toJSON(secrets.AWS_ENDPOINT_URL_S3) }}
+          envkey_AWS_REGION: ${{ toJSON(secrets.AWS_REGION) }}
+          envkey_AWS_SECRET_ACCESS_KEY: ${{ toJSON(secrets.AWS_SECRET_ACCESS_KEY) }}
+          envkey_DATABASE_URL: ${{ toJSON(secrets.DATABASE_URL) }}
+
+      - name: Configure Preview
+        if: github.ref_name != 'main'
+        id: preview
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME }}
+          NEON_PARENT_BRANCH_ID: ${{ vars.NEON_PARENT_BRANCH_ID }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_ROLE_NAME: ${{ vars.NEON_ROLE_NAME }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { createHash } from 'node:crypto';
+          import { appendFileSync } from 'node:fs';
+          for (const key of ['NEON_DATABASE_NAME', 'NEON_PARENT_BRANCH_ID', 'NEON_PROJECT_ID', 'NEON_ROLE_NAME']) {
+            assert.ok(process.env[key], `Set the ${key} Actions variable for Preview.`);
+          }
+          const branch = process.env.BRANCH_NAME;
+          const repository = process.env.GITHUB_REPOSITORY;
+          assert.ok(branch && repository && process.env.GITHUB_SHA, 'Missing repository, branch, or commit.');
+          const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+          const repo = normalize(repository.split('/').at(-1));
+          const name = normalize(branch);
+          assert.ok([repo, name].every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)), 'Repository and branch must each form a DNS label of at most 63 characters.');
+          const branches = JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/${repository}/branches?per_page=100`], { encoding: 'utf8' })).flat();
+          assert.equal(branches.find(other => other.name === branch)?.commit.sha, process.env.GITHUB_SHA, 'This run is stale. Deploy the latest branch commit instead.');
+          assert.ok(!branches.some(({ name: other }) => other !== branch && other !== 'main' && normalize(other) === name), 'Another branch maps to this preview hostname. Rename the branch to avoid sharing a preview.');
+          const slug = branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24).replace(/^-+|-+$/g, '') || 'branch';
+          const hash = createHash('sha256').update(branch).digest('hex').slice(0, 10);
+          const id = `${slug}-${hash}`;
+          const url = `https://${name}.${repo}.dennise.dev`;
+          appendFileSync(process.env.GITHUB_ENV, `CF_PREVIEW_ID=${id}\nCF_PREVIEW_NAME=${name}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `url=${url}\n`);
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Preview URL: ${url}\n\nWorker: \`tekong\`. Preview: \`${name}\`.\n\nNeon Branch: \`preview/${id}\`.\n`);
+          JS
+
+      - name: Create Neon Preview Branch
+        if: github.ref_name != 'main'
+        id: neon
+        uses: neondatabase/create-branch-action@v6
+        with:
+          api_key: ${{ secrets.NEON_API_KEY }}
+          branch_name: preview/${{ env.CF_PREVIEW_ID }}
+          database: ${{ vars.NEON_DATABASE_NAME }}
+          parent_branch: ${{ vars.NEON_PARENT_BRANCH_ID }}
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          role: ${{ vars.NEON_ROLE_NAME }}
+
+      - name: Download Preview Secrets
+        if: github.ref_name != 'main'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_BRANCH_ID: ${{ steps.neon.outputs.branch_id }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          PREVIEW_DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+        run: |
+          umask 077
+          mkdir -p .tmp
+          npx --yes neonctl@9.4.0 env pull --project-id "$NEON_PROJECT_ID" --branch "$NEON_BRANCH_ID" --service object-storage --file .tmp/neon.env
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { parseEnv } from 'node:util';
+          const storage = parseEnv(readFileSync('.tmp/neon.env', 'utf8'));
+          assert.ok(process.env.NEON_BRANCH_ID?.startsWith('br-'), 'Missing Neon preview branch ID.');
+          const endpoint = new URL(storage.AWS_ENDPOINT_URL_S3);
+          assert.equal(endpoint.protocol, 'https:');
+          assert.ok(endpoint.hostname.startsWith(`${process.env.NEON_BRANCH_ID}.storage.`), 'Storage must belong to the preview branch.');
+          const values = {
+            AWS_ACCESS_KEY_ID: storage.AWS_ACCESS_KEY_ID,
+            AWS_ENDPOINT_URL_S3: storage.AWS_ENDPOINT_URL_S3,
+            AWS_REGION: storage.AWS_REGION,
+            AWS_SECRET_ACCESS_KEY: storage.AWS_SECRET_ACCESS_KEY,
+            DATABASE_URL: process.env.PREVIEW_DATABASE_URL,
+          };
+          const lines = Object.entries(values).map(([key, value]) => {
+            assert.ok(value && !/[\r\n]/.test(value), `Missing or invalid preview secret: ${key}`);
+            console.log(`::add-mask::${value.replaceAll('%', '%25')}`);
+            return `${key}=${JSON.stringify(value)}`;
+          });
+          writeFileSync('.env.preview', `${lines.join('\n')}\n`, { mode: 0o600 });
+          JS
 
       - name: Deploy Worker
+        if: github.ref_name == 'main'
         run: just deploy
 
-      - name: Migrate Database
-        run: just migrate
+      - name: Deploy Preview Worker
+        if: github.ref_name != 'main'
+        run: just environment=preview deploy
 
-  generate:
-    name: Generate Atlas
-    needs: deploy
-    if: ${{ !cancelled() && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
-    environment: Production
-    runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
-      AWS_REGION: ${{ secrets.AWS_REGION }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Cache Bun Dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          enable-cache: true
-
-      - name: Setup Just
-        uses: extractions/setup-just@v4
-
-      - name: Install Dependencies
-        run: just install
-
-      - name: Migrate Database
-        run: just migrate
-
-      - name: Restore Cutouts
-        id: source-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            .tmp/atlas-cache/*.fits
-            .tmp/atlas-cache/*.sha256
-          key: atlas-cutouts-v1-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: atlas-cutouts-v1-${{ runner.os }}-
-
-      - name: Run Pipeline
-        id: pipeline
-        run: uv run --locked python scripts/run.py
-
-      - name: Save Cutouts
-        if: always() && !cancelled() && steps.source-cache.outcome == 'success'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            .tmp/atlas-cache/*.fits
-            .tmp/atlas-cache/*.sha256
-          key: ${{ steps.source-cache.outputs.cache-primary-key }}
-
-      - name: Continue Catch-Up
-        if: success() && steps.pipeline.outputs.catchup == 'true'
-        env:
-          GH_REPO: ${{ github.repository }}
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --ref "$GITHUB_REF_NAME" -f generate=true
+      - name: Remove Preview Secrets
+        if: always() && github.ref_name != 'main'
+        run: rm -f .env.preview .tmp/neon.env

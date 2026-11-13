@@ -1,0 +1,278 @@
+import { ChevronRightIcon, Clock3Icon, MapPinnedIcon, ScanIcon } from "lucide-react";
+import { useState } from "react";
+
+import { stages, type useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { SkyPanel } from "#/components/sky-panel";
+import { Button } from "#/components/ui/button";
+import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { ScrollArea } from "#/components/ui/scroll-area";
+import { Skeleton } from "#/components/ui/skeleton";
+import type { CachedRegion, RegionRequest } from "#/lib/atlas/regions";
+
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function regionDates(parameters: RegionRequest["parameters"]) {
+  const start = dateFormat.format(new Date(`${parameters.start_date}T00:00:00Z`));
+  const end = dateFormat.format(new Date(`${parameters.end_date}T00:00:00Z`));
+  return start === end ? `${start} UTC` : `${start} – ${end} UTC`;
+}
+
+function RegionIdentity({ parameters }: { parameters: RegionRequest["parameters"] }) {
+  return (
+    <>
+      <span className="block font-medium tabular-nums">
+        RA {parameters.ra.toFixed(3)}°, Dec {parameters.dec.toFixed(3)}°
+      </span>
+      <span className="mt-0.5 block text-xs text-muted-foreground">
+        {parameters.size_deg}° · {parameters.freq.replace("um", " µm")}
+      </span>
+      <span className="mt-0.5 block text-xs text-muted-foreground">{regionDates(parameters)}</span>
+    </>
+  );
+}
+
+export function AtlasRegionDirectory({
+  initialized,
+  directory,
+  onOpen,
+}: {
+  initialized: boolean;
+  directory: ReturnType<typeof useAtlasRegionDirectory>;
+  onOpen: (value: RegionRequest | CachedRegion) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [visible, setVisible] = useState(10);
+  const { regions, processing, failed, busy, message } = directory;
+  const openRegion = (value: RegionRequest | CachedRegion) => {
+    setOpen(false);
+    onOpen(value);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" disabled={!initialized}>
+          <MapPinnedIcon /> Regions
+        </Button>
+      </PopoverTrigger>
+      <SkyPanel
+        className="h-[min(36rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+        title="Regions"
+        description="Requests are shared. Canceling stops processing for everyone."
+      >
+        <ScrollArea className="min-h-0 flex-1" type="always">
+          <div className="flex flex-col gap-5 pt-4 pr-3 pb-1">
+            {busy && (
+              <p className="text-xs text-muted-foreground" role="status">
+                Loading regions…
+              </p>
+            )}
+            {message && (
+              <p
+                className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs leading-5"
+                role="alert"
+              >
+                {message}
+              </p>
+            )}
+            <section aria-label="Processing regions">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Processing</h3>
+                {busy && !processing.length ? (
+                  <Skeleton className="h-3 w-5" aria-hidden="true" />
+                ) : processing.length > 0 || !message ? (
+                  <span className="text-xs text-muted-foreground">
+                    {processing.length === 100 ? "100 shown" : processing.length}
+                  </span>
+                ) : null}
+              </div>
+              {processing.length > 0 ? (
+                <div className="mt-2 flex flex-col gap-2">
+                  {processing.map((job) => {
+                    const processed = job.counts.processed;
+                    const total = job.counts.discovered;
+                    const showProgress =
+                      typeof processed === "number" &&
+                      typeof total === "number" &&
+                      processed >= 0 &&
+                      total > 0 &&
+                      processed <= total;
+                    return (
+                      <div key={job.id} className="rounded-lg border border-border">
+                        <div className="flex items-start gap-1">
+                          <button
+                            type="button"
+                            className="min-w-0 flex-1 rounded-lg p-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                            onClick={() => openRegion(job)}
+                          >
+                            <RegionIdentity parameters={job.parameters} />
+                            <span className="mt-2 flex items-center gap-1.5 text-xs">
+                              <Clock3Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                              {stages[job.state]}
+                            </span>
+                          </button>
+                          <Button
+                            className="mt-2 mr-2"
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={Boolean(directory.canceling)}
+                            aria-label={`Cancel processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
+                            onClick={() => void directory.cancel(job.id)}
+                          >
+                            {directory.canceling === job.id ? "Canceling…" : "Cancel"}
+                          </Button>
+                        </div>
+                        {showProgress && (
+                          <div className="px-3 pb-3">
+                            <div className="mb-1 text-xs text-muted-foreground tabular-nums">
+                              {processed} of {total} observations
+                            </div>
+                            <div
+                              className="h-1 overflow-hidden rounded-full bg-muted"
+                              role="progressbar"
+                              aria-label="Processed observations"
+                              aria-valuemin={0}
+                              aria-valuemax={total}
+                              aria-valuenow={processed}
+                            >
+                              <div
+                                className="h-full rounded-full bg-foreground/70"
+                                style={{ width: `${(processed / total) * 100}%` }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                        {directory.cancelError?.id === job.id && (
+                          <p className="px-3 pb-3 text-xs" role="alert">
+                            {directory.cancelError.message}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : busy ? (
+                <div className="mt-3 space-y-2" aria-hidden="true">
+                  <Skeleton className="h-3 w-3/4" />
+                  <Skeleton className="h-3 w-1/2" />
+                </div>
+              ) : (
+                !message && <p className="mt-2 text-xs text-muted-foreground">No regions are processing.</p>
+              )}
+            </section>
+
+            <section aria-label="Cached regions">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold">Cached</h3>
+                {busy && !regions.length ? (
+                  <Skeleton className="h-3 w-5" aria-hidden="true" />
+                ) : regions.length > 0 || !message ? (
+                  <span className="text-xs text-muted-foreground">{regions.length}</span>
+                ) : null}
+              </div>
+              {regions.length > 0 ? (
+                <div className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+                  {regions.slice(0, visible).map((region) => {
+                    const dates = new Set(region.snapshots.map((snapshot) => snapshot.cutoff_at.slice(0, 10))).size;
+                    return (
+                      <button
+                        key={region.request_id}
+                        type="button"
+                        className="flex w-full items-center gap-2 p-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                        onClick={() => openRegion(region)}
+                      >
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                          <ScanIcon className="size-4" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <RegionIdentity parameters={region.parameters} />
+                        </span>
+                        <span className="shrink-0 self-start rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                          {dates} {dates === 1 ? "date" : "dates"}
+                        </span>
+                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : busy ? (
+                <div className="mt-3 space-y-2" aria-hidden="true">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : (
+                !message && (
+                  <div className="mt-3 flex items-start gap-3 rounded-lg bg-muted/40 p-3">
+                    <MapPinnedIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <div>
+                      <p className="text-sm font-medium">No cached regions yet.</p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        Load a region in Analysis to see its imagery here.
+                      </p>
+                    </div>
+                  </div>
+                )
+              )}
+              {visible < regions.length && (
+                <Button
+                  className="mt-2"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setVisible((count) => count + 10)}
+                >
+                  Load More
+                </Button>
+              )}
+            </section>
+
+            <section aria-label="Failed or canceled regions">
+              <details className="group border-t border-border pt-3">
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon className="size-4 text-muted-foreground group-open:rotate-90" aria-hidden="true" />
+                  Failed / Canceled
+                  {(!busy || failed.length > 0) && (failed.length > 0 || !message) && (
+                    <span className="ml-auto text-xs font-normal text-muted-foreground">
+                      {failed.length === 100 ? "100 shown" : failed.length}
+                    </span>
+                  )}
+                </summary>
+                {failed.length > 0 ? (
+                  <div className="mt-2 divide-y divide-border overflow-hidden rounded-lg border border-border">
+                    {failed.map((job) => (
+                      <button
+                        key={job.id}
+                        type="button"
+                        className="block w-full p-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                        onClick={() => openRegion(job)}
+                      >
+                        <RegionIdentity parameters={job.parameters} />
+                        <span className="mt-2 block text-xs">{stages[job.state]}</span>
+                        {job.error && <span className="mt-1 block text-xs text-muted-foreground">{job.error}</span>}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  !busy &&
+                  !message && <p className="mt-2 text-xs text-muted-foreground">No failed or canceled regions.</p>
+                )}
+              </details>
+            </section>
+
+            {directory.cancelError && !processing.some((job) => job.id === directory.cancelError?.id) && (
+              <p className="text-xs" role="alert">
+                {directory.cancelError.message}
+              </p>
+            )}
+          </div>
+        </ScrollArea>
+      </SkyPanel>
+    </Popover>
+  );
+}

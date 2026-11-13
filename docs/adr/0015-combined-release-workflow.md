@@ -1,6 +1,6 @@
 # 0015: Combine deployment and atlas ingestion in one workflow
 
-Status: Accepted. Active-run preservation, concurrency settings, and the `pipeline_only` input are superseded by [ADR 0019](0019-replace-active-workflows.md). The scheduled trigger is superseded by [ADR 0018](0018-event-driven-ingestion.md).
+Status: Accepted for CI-safe local services. Combined workflow orchestration is superseded by [ADR 0023](0023-separate-generation-workflow.md). Active-run preservation, concurrency settings, and the `pipeline_only` input are superseded by [ADR 0019](0019-replace-active-workflows.md). The scheduled trigger is superseded by [ADR 0018](0018-event-driven-ingestion.md). Deployment migration ordering is superseded by [ADR 0027](0027-migrate-before-deployment.md).
 Date: 2026-10-17
 Supersedes: Separate workflow orchestration in [0007](0007-automated-sky-catalog.md), [0008](0008-weekly-sky-map.md), and the continuation target in [0011](0011-automatic-pipeline-catch-up.md).
 
@@ -29,5 +29,5 @@ Pushes now start ingestion after deployment and migration. Deployments can wait 
 ## References
 
 - [Workflow](../../.github/workflows/deploy.yml), [Justfile](../../Justfile), and [checks](../../tests/test_workflow.py).
-- [Release workflow specification](../specs.md#combined-release-workflow).
+- [Release workflow specification](../specs.md#deployment-and-generation-workflows).
 - [GitHub workflow inputs and concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).

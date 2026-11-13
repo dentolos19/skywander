@@ -1,0 +1,620 @@
+import { Effect, Option, Schema } from "effect";
+import { SlidersHorizontalIcon } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+
+import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
+import { SkyPanel } from "#/components/sky-panel";
+import { Button } from "#/components/ui/button";
+import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { estimateText, parseCoordinates, regionFromView } from "#/lib/atlas/region-guide";
+import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
+import { getJson } from "#/lib/client";
+import { DataError } from "#/lib/errors";
+import type { SkyObject } from "#/lib/sky/objects";
+
+const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
+export const stages: Record<RegionRequest["state"], string> = {
+  queued: "Waiting For Processor To Start",
+  discovering: "Finding Observations",
+  reading: "Reading Source Data",
+  processing: "Processing Images",
+  publishing: "Publishing Images",
+  ready: "Ready",
+  empty: "No Usable Imagery",
+  failed: "Could Not Load Region",
+  limited: "Work Limit Reached",
+  canceled: "Canceled",
+};
+const statusMessage = "Region information is temporarily unavailable. Please try again.";
+const RegionEstimate = Schema.Struct({
+  cached: Schema.Boolean,
+  photos: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
+const estimateUnavailable = "Observation estimate unavailable. You can still load this region.";
+
+export function regionRequestError(data: unknown) {
+  const error = Schema.decodeUnknownOption(
+    Schema.Struct({ error: Schema.String, retry_at: Schema.optionalKey(Schema.Unknown) }),
+  )(data);
+  if (error._tag === "None") return statusMessage;
+  const retryAt = typeof error.value.retry_at === "string" ? new Date(error.value.retry_at) : null;
+  if (retryAt && Number.isFinite(retryAt.getTime())) {
+    const time = new Intl.DateTimeFormat(undefined, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+      timeZoneName: "short",
+    }).format(retryAt);
+    const punctuation = /[.!?]$/.test(error.value.error) ? "" : ".";
+    return `${error.value.error}${punctuation} Try again ${time}.`;
+  }
+  return error.value.error;
+}
+
+async function submitRequest(url: string, body?: unknown) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body ?? {}),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data: unknown = await response.json();
+  if (!response.ok) throw new Error(regionRequestError(data));
+  return Schema.decodeUnknownSync(RegionRequest)(data);
+}
+
+export function AtlasRegions({
+  initialized,
+  requestId,
+  center,
+  size,
+  selecting,
+  selectionVersion,
+  watchVersion,
+  directory,
+  onPreview,
+  getView,
+  resolveName,
+  onSelectMap,
+  onCancelSelect,
+  onOpen,
+  onDetached,
+  onUpdate,
+}: {
+  initialized: boolean;
+  requestId?: string;
+  center: [number, number] | null;
+  size: number;
+  selecting: boolean;
+  selectionVersion: number;
+  watchVersion: number;
+  directory: ReturnType<typeof useAtlasRegionDirectory>;
+  onPreview: (center: [number, number], size: number) => void;
+  getView: () => { center: [number, number]; fov: number } | null;
+  resolveName: (name: string) => Effect.Effect<SkyObject, DataError>;
+  onSelectMap: () => void;
+  onCancelSelect: () => void;
+  onOpen: (value: RegionRequest | CachedRegion) => void;
+  onDetached: (value: RegionRequest, previousRequest?: string) => void;
+  onUpdate: (value: RegionRequest) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [ra, setRa] = useState("");
+  const [dec, setDec] = useState("");
+  const [width, setWidth] = useState(String(size));
+  const [start, setStart] = useState("2026-07-23");
+  const [end, setEnd] = useState("2026-07-23");
+  const [freq, setFreq] = useState<RegionInput["freq"]>("0.910um");
+  const [job, setJob] = useState<RegionRequest | null>(null);
+  const [message, setMessage] = useState("");
+  const [statusError, setStatusError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [viewMessage, setViewMessage] = useState("");
+  const [findMessage, setFindMessage] = useState("");
+  const [finding, setFinding] = useState(false);
+  const [estimate, setEstimate] = useState("");
+  const [refreshIndex, setRefreshIndex] = useState(0);
+  const callback = useRef(onUpdate);
+  callback.current = onUpdate;
+  const seen = useRef("");
+  const populatedJob = useRef("");
+  const mounted = useRef(false);
+  const lookup = useRef<AbortController | null>(null);
+
+  const cancelFind = useCallback(() => {
+    lookup.current?.abort();
+    lookup.current = null;
+    setFinding(false);
+    setFindMessage("");
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      lookup.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!center) return;
+    cancelFind();
+    setRa(String(Number(center[0].toFixed(6))));
+    setDec(String(Number(center[1].toFixed(6))));
+  }, [center, cancelFind]);
+
+  useEffect(() => {
+    if (selectionVersion) setOpen(true);
+  }, [selectionVersion]);
+
+  useEffect(() => {
+    if (watchVersion) setOpen(true);
+  }, [watchVersion]);
+
+  useEffect(() => {
+    const value = directory.lastChange;
+    if (!value || value.id !== requestId) return;
+    setJob(value);
+    setStatusError("");
+    setRefreshIndex((current) => current + 1);
+  }, [directory.lastChange, requestId]);
+
+  useEffect(() => {
+    if (!job || populatedJob.current === job.id) return;
+    cancelFind();
+    populatedJob.current = job.id;
+    const parameters = job.parameters;
+    setRa(String(parameters.ra));
+    setDec(String(parameters.dec));
+    setWidth(String(parameters.size_deg));
+    setStart(parameters.start_date);
+    setEnd(parameters.end_date);
+    setFreq(parameters.freq);
+  }, [job, cancelFind]);
+
+  useEffect(() => {
+    if (!requestId) {
+      setJob(null);
+      setStatusError("");
+      return;
+    }
+    setJob((current) => (current?.id === requestId ? current : null));
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const controller = new AbortController();
+    seen.current = "";
+    const poll = async () => {
+      const revision = directory.changeVersion.current;
+      try {
+        const value = await Effect.runPromise(
+          getJson(RegionRequest, `/api/sky/region-requests/${requestId}`, statusMessage),
+          { signal: controller.signal },
+        );
+        if (cancelled) return;
+        if (revision !== directory.changeVersion.current) {
+          timer = setTimeout(poll, 0);
+          return;
+        }
+        setJob(value);
+        setStatusError("");
+        const identity = `${value.id}/${value.state}/${value.published_generation_id ?? ""}`;
+        if (seen.current !== identity) {
+          seen.current = identity;
+          callback.current(value);
+        }
+        if (!terminal.has(value.state)) timer = setTimeout(poll, 3000);
+      } catch {
+        if (!cancelled) {
+          setStatusError(statusMessage);
+          timer = setTimeout(poll, 10_000);
+        }
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [requestId, refreshIndex, directory.changeVersion]);
+
+  useEffect(() => {
+    if (!open || selecting) {
+      setEstimate("");
+      return;
+    }
+    const input = Schema.decodeUnknownOption(RegionInput)({
+      ra: ra === "" ? Number.NaN : Number(ra),
+      dec: dec === "" ? Number.NaN : Number(dec),
+      size_deg: width === "" ? Number.NaN : Number(width),
+      start_date: start,
+      end_date: end,
+      freq,
+    });
+    if (Option.isNone(input)) {
+      setEstimate("");
+      return;
+    }
+    const controller = new AbortController();
+    const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
+    const timer = setTimeout(() => {
+      setEstimate("Estimating matching QR3 detector 1 observations…");
+      fetch(`/api/sky/region-estimate?${params}`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(estimateUnavailable);
+          return Schema.decodeUnknownSync(RegionEstimate)(await response.json());
+        })
+        .then((value) => {
+          if (!controller.signal.aborted)
+            setEstimate(
+              value.cached
+                ? "This region is already loaded."
+                : value.photos === null
+                  ? estimateUnavailable
+                  : estimateText(value.photos),
+            );
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setEstimate(estimateUnavailable);
+        });
+    }, 750);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, selecting, ra, dec, width, start, end, freq]);
+
+  const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
+    setViewMessage("");
+    setRa(String(Number(nextRa.toFixed(6))));
+    setDec(String(Number(nextDec.toFixed(6))));
+    if (Number.isFinite(nextWidth) && nextWidth >= 0.05 && nextWidth <= 1) onPreview([nextRa, nextDec], nextWidth);
+  };
+  const fillFromView = () => {
+    cancelFind();
+    const view = getView();
+    if (!view) return;
+    const region = regionFromView(view.center, view.fov);
+    if (!region.ok) {
+      setViewMessage(region.message);
+      return;
+    }
+    setWidth(String(region.width));
+    place(region.ra, region.dec, region.width);
+  };
+  const find = (text: string) => {
+    cancelFind();
+    const coordinates = parseCoordinates(text);
+    if (Option.isSome(coordinates)) {
+      place(coordinates.value.ra, coordinates.value.dec);
+      return;
+    }
+    const controller = new AbortController();
+    lookup.current = controller;
+    setFinding(true);
+    setFindMessage("Looking up name…");
+    void Effect.runPromise(resolveName(text), { signal: controller.signal })
+      .then((found) => {
+        if (!mounted.current || controller.signal.aborted) return;
+        place(found.ra, found.dec);
+        setFindMessage(`Centered on ${found.name}.`);
+      })
+      .catch((error: unknown) => {
+        if (mounted.current && !controller.signal.aborted)
+          setFindMessage(error instanceof DataError ? error.message : "That name could not be found.");
+      })
+      .finally(() => {
+        if (mounted.current && !controller.signal.aborted) {
+          lookup.current = null;
+          setFinding(false);
+        }
+      });
+  };
+
+  const preview = () => {
+    const nextRa = Number(ra),
+      nextDec = Number(dec),
+      nextWidth = Number(width);
+    if (
+      ra !== "" &&
+      dec !== "" &&
+      width !== "" &&
+      Number.isFinite(nextRa) &&
+      nextRa >= 0 &&
+      nextRa <= 360 &&
+      Number.isFinite(nextDec) &&
+      nextDec >= -90 &&
+      nextDec <= 90 &&
+      Number.isFinite(nextWidth) &&
+      nextWidth >= 0.05 &&
+      nextWidth <= 1
+    )
+      onPreview([nextRa % 360, nextDec], nextWidth);
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setMessage("");
+    let input: RegionInput;
+    try {
+      input = Schema.decodeUnknownSync(RegionInput)({
+        ra: Number(ra),
+        dec: Number(dec),
+        size_deg: Number(width),
+        start_date: start,
+        end_date: end,
+        freq,
+      });
+    } catch {
+      setMessage("Enter valid coordinates, a width from 0.05° to 1°, and a date range of at most 31 days.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await submitRequest("/api/sky/regions", input);
+      if (!mounted.current) {
+        onDetached(result, requestId);
+        return;
+      }
+      setJob(result);
+      directory.note(result);
+      onPreview([result.parameters.ra, result.parameters.dec], result.parameters.size_deg);
+      onOpen(result);
+      setRefreshIndex((value) => value + 1);
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error ? error.message : statusMessage);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+  const restart = async (action: "retry" | "refresh") => {
+    if (!job) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await submitRequest(`/api/sky/region-requests/${job.id}/${action}`);
+      if (!mounted.current) return;
+      setJob(result);
+      directory.note(result);
+      setRefreshIndex((value) => value + 1);
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error ? error.message : statusMessage);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Popover
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value);
+          if (!value) cancelFind();
+          if (value) {
+            setMessage("");
+            if (selecting) onCancelSelect();
+          }
+        }}
+      >
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            disabled={!initialized}
+            aria-label={job ? `Analysis: ${stages[job.state]}` : "Analysis"}
+          >
+            <SlidersHorizontalIcon /> Analysis
+          </Button>
+        </PopoverTrigger>
+        <SkyPanel
+          className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+          title="Load SPHEREx"
+          closeLabel="Close Analysis"
+          description="Choose a center, width, dates, and wavelength. Uncached regions may take several minutes."
+          onCloseAutoFocus={(event) => {
+            if (selecting) event.preventDefault();
+          }}
+        >
+          <AtlasAnalysisPanel
+            active={Boolean(job && !terminal.has(job.state))}
+            busy={busy}
+            cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
+            canceling={directory.canceling}
+            estimate={estimate}
+            finding={finding}
+            findMessage={findMessage}
+            fields={{
+              ra,
+              dec,
+              width,
+              start,
+              end,
+              freq,
+              setRa: (value) => {
+                cancelFind();
+                setRa(value);
+              },
+              setDec: (value) => {
+                cancelFind();
+                setDec(value);
+              },
+              setWidth: (value) => {
+                cancelFind();
+                setWidth(value);
+              },
+              setStart,
+              setEnd,
+              setFreq,
+              preview,
+            }}
+            job={job}
+            message={message}
+            onCancel={() => {
+              if (job) void directory.cancel(job.id);
+            }}
+            onRefresh={() => void restart("refresh")}
+            onRetry={() => void restart("retry")}
+            onFind={find}
+            onFindChange={cancelFind}
+            onUseView={fillFromView}
+            onSelectMap={() => {
+              cancelFind();
+              setOpen(false);
+              onSelectMap();
+            }}
+            onSubmit={(event) => void submit(event)}
+            stage={job ? stages[job.state] : ""}
+            statusError={statusError}
+            viewMessage={viewMessage}
+          />
+        </SkyPanel>
+      </Popover>
+      {selecting && (
+        <Button variant="outline" aria-label="Cancel region selection" onClick={onCancelSelect}>
+          Cancel
+        </Button>
+      )}
+      <p className="sr-only" aria-live="polite">
+        {selecting
+          ? "Select a region center on the map, or press Enter for the center. Escape cancels."
+          : job
+            ? stages[job.state]
+            : ""}
+      </p>
+    </>
+  );
+}
+
+function mergeRegions(...lists: CachedRegion[][]) {
+  const merged = new Map<string, CachedRegion>();
+  for (const list of lists)
+    for (const region of list) if (!merged.has(region.request_id)) merged.set(region.request_id, region);
+  return [...merged.values()];
+}
+
+export function useAtlasRegionDirectory(active: boolean) {
+  const [regions, setRegions] = useState<CachedRegion[]>([]);
+  const [processing, setProcessing] = useState<RegionRequest[]>([]);
+  const [failed, setFailed] = useState<RegionRequest[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [message, setMessage] = useState("");
+  const [canceling, setCanceling] = useState<string>();
+  const [cancelError, setCancelError] = useState<{ id: string; message: string }>();
+  const [lastChange, setLastChange] = useState<RegionRequest>();
+  const [refreshIndex, setRefreshIndex] = useState(0);
+  const request = useRef<AbortController | null>(null);
+  const changeVersion = useRef(0);
+  const mounted = useRef(false);
+  const lastFullRefresh = useRef(0);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const note = (value: RegionRequest) => {
+    if (!mounted.current) return;
+    changeVersion.current += 1;
+    setLastChange(value);
+    setProcessing((current) => [
+      ...(!terminal.has(value.state) ? [value] : []),
+      ...current.filter((item) => item.id !== value.id),
+    ]);
+    setFailed((current) => [
+      ...(["failed", "limited", "canceled"].includes(value.state) ? [value] : []),
+      ...current.filter((item) => item.id !== value.id),
+    ]);
+    request.current?.abort();
+    setRefreshIndex((current) => current + 1);
+  };
+
+  const cancel = async (id: string) => {
+    setCanceling(id);
+    setCancelError(undefined);
+    try {
+      const value = await submitRequest(`/api/sky/region-requests/${id}/cancel`);
+      note(value);
+    } catch (error) {
+      if (mounted.current) setCancelError({ id, message: error instanceof Error ? error.message : statusMessage });
+    } finally {
+      if (mounted.current) setCanceling(undefined);
+    }
+  };
+
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const controller = new AbortController();
+    request.current = controller;
+    const fetchPage = (cursor?: string) => {
+      const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+      return Effect.runPromise(getJson(CachedRegions, `/api/sky/regions${query}`, statusMessage), {
+        signal: controller.signal,
+      });
+    };
+    const poll = async () => {
+      try {
+        const first = await fetchPage();
+        if (cancelled || controller.signal.aborted) return;
+        setProcessing(first.processing);
+        setFailed(first.failed);
+        setRegions((current) => mergeRegions(first.regions, current));
+        setMessage("");
+        if (!first.next_cursor) {
+          setRegions(first.regions);
+          lastFullRefresh.current = Date.now();
+        } else if (Date.now() - lastFullRefresh.current >= 120_000) {
+          lastFullRefresh.current = Date.now();
+          let all = first.regions;
+          let cursor: string | null = first.next_cursor;
+          const visited = new Set<string>();
+          while (cursor) {
+            if (visited.has(cursor)) throw new Error(statusMessage);
+            visited.add(cursor);
+            const page = await fetchPage(cursor);
+            if (cancelled || controller.signal.aborted) return;
+            all = mergeRegions(all, page.regions);
+            setRegions((current) => mergeRegions(all, current));
+            cursor = page.next_cursor;
+          }
+          setRegions(all);
+        }
+      } catch {
+        if (!cancelled && !controller.signal.aborted) setMessage(statusMessage);
+      } finally {
+        if (!cancelled && !controller.signal.aborted) {
+          setBusy(false);
+          timer = setTimeout(poll, 15_000);
+        }
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (request.current === controller) request.current = null;
+      clearTimeout(timer);
+    };
+  }, [active, refreshIndex]);
+
+  return {
+    regions,
+    processing,
+    failed,
+    busy,
+    message,
+    canceling,
+    cancelError,
+    lastChange,
+    changeVersion,
+    cancel,
+    note,
+  };
+}

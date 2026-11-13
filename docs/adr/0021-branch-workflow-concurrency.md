@@ -1,6 +1,8 @@
 # 0021: Group workflow runs by branch
 
 Status: Accepted. Hosted behavior is unverified.
+Isolation amendment: [0059](0059-isolated-branch-deployments.md) replaces shared Production targeting for non-main manual deployments with isolated branch resources; the concurrency rule remains.
+Workflow amendment: [0023](0023-separate-generation-workflow.md) applies the same grouping to independent deployment and generation workflows, replacing the generation-only input contract.
 Date: 2026-10-17
 Supersedes: The workflow-only group scope in [0019](0019-replace-active-workflows.md).
 
@@ -23,5 +25,5 @@ Branches can run concurrently while targeting the same Production resources. A c
 ## References
 
 - [Release specification](../specs.md#automatic-ingestion-catch-up).
-- [Workflow](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py).
+- [Deployment](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py). The generation workflow was removed by [0037](0037-remove-actions-image-pipeline.md).
 - [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

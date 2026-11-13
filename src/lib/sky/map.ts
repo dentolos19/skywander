@@ -1,0 +1,79 @@
+import type { Aladin } from "aladin-lite";
+import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
+
+import { Uuid } from "../atlas/selection";
+
+export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
+export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
+export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: number) {
+  return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
+}
+const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
+export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
+export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
+export type Camera = typeof Camera.Type;
+export type MapSearch = ReturnType<typeof parseMapSearch>;
+const cameraNumber = (lower: number, upper: number, fallback: number) =>
+  Schema.Unknown.pipe(
+    Schema.decodeTo(Schema.Finite.check(Schema.isBetween({ minimum: lower, maximum: upper })), {
+      decode: SchemaGetter.transform(Number),
+      encode: SchemaGetter.passthrough(),
+    }),
+    Schema.withDecodingDefault(Effect.succeed(fallback)),
+  );
+const labelKinds = Schema.mutable(Schema.Array(Schema.Literals(LABEL_KINDS)));
+const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LABEL_KINDS, "objects", "other"]))]).pipe(
+  Schema.decodeTo(labelKinds, {
+    decode: SchemaGetter.transformEffect((value, options) =>
+      SchemaParser.decodeUnknownEffect(labelKinds)(
+        (Predicate.isString(value) ? (value === "" ? [] : value.split(",")) : value).flatMap((kind) =>
+          kind === "objects" ? ["galaxies", ...OTHER_LABEL_KINDS] : kind === "other" ? [...OTHER_LABEL_KINDS] : [kind],
+        ),
+        options,
+      ).pipe(Effect.map((selected) => LABEL_KINDS.filter((kind) => selected.includes(kind)))),
+    ),
+    encode: SchemaGetter.transform((value) => value.join(",")),
+  }),
+  Schema.withDecodingDefault(Effect.succeed(LABEL_KINDS.join(","))),
+);
+const MapSearchInput = Schema.Struct({
+  projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
+  region: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
+  freq: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
+  request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
+  labels,
+  mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
+    Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
+      decode: SchemaGetter.transform((mode) => mode ?? "explore"),
+      encode: SchemaGetter.passthrough(),
+    }),
+    Schema.withDecodingDefault(Effect.succeed("explore" as const)),
+  ),
+  ra: cameraNumber(-36000, 36000, INITIAL_CAMERA.ra),
+  dec: cameraNumber(-90, 90, INITIAL_CAMERA.dec),
+  fov: cameraNumber(0.01, 360, INITIAL_CAMERA.fov),
+});
+export function parseMapSearch(input: Record<string, unknown>) {
+  const search = Schema.decodeUnknownSync(MapSearchInput)({
+    ...input,
+    region: input.region === "" ? undefined : input.region,
+    freq: input.freq === "" ? undefined : input.freq,
+    candidate: input.candidate === "" ? undefined : input.candidate,
+  });
+  return {
+    ...search,
+    ra: ((search.ra % 360) + 360) % 360,
+    fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
+  };
+}
+
+export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
+  try {
+    return view.pix2world(x, y);
+  } catch (error) {
+    // shortcut: Aladin 3.8.2 throws off-projection; remove when upstream handles missing coordinates.
+    if (!(error instanceof TypeError)) throw error;
+  }
+}
