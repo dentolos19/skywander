@@ -31,6 +31,7 @@ def atlas_config():
     region["start"] = datetime(2026, 7, 20, tzinfo=UTC)
     region["end"] = datetime(2026, 8, 17, tzinfo=UTC)
     region["id"] = "synthetic-atlas"
+    region["region_id"] = "00000000-0000-5000-8000-000000000001"
     config["atlas"] = region
     return config
 

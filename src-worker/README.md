@@ -60,15 +60,17 @@ Explicit refresh performs new SIA discovery; retries reuse the request's frozen 
 
 ## Atlas Products
 
-Current on-demand products are stored under a request/inventory-derived 24-character version:
+Current on-demand products are grouped by the request’s region UUID, then its unchanged request/inventory-derived 24-character version ([ADR 0063](../docs/adr/0063-region-storage-prefixes.md)):
 
 ```text
-<version>/sources/<assessment-id>/source.fits
-<version>/sources/<assessment-id>/<wavelength>/fragment.fits
-<version>/snapshots/<snapshot-id>/aligned.fits
-<version>/snapshots/<snapshot-id>/a/...
-<version>/tiles/<sha256>.png
+regions/<region-id>/<version>/sources/<assessment-id>/source.fits
+regions/<region-id>/<version>/sources/<assessment-id>/<wavelength>/fragment.fits
+regions/<region-id>/<version>/snapshots/<snapshot-id>/aligned.fits
+regions/<region-id>/<version>/snapshots/<snapshot-id>/a/...
+regions/<region-id>/<version>/tiles/<sha256>.png
 ```
+
+Deploy compatible readers and writers and drain queued/active work before migrating an existing environment. With its database and S3 settings loaded, run `uv run python src-worker/migrate_storage.py` for an inventory, then add `--apply` to copy and compare SHA-256 contents and atomically update catalog paths. Catalog mutations are blocked during copying; public reads remain available. Confirm existing snapshot metadata, HiPS properties, and PNG URLs still load, then rerun with `--apply --delete-old` to remove original keys. Reruns preserve IDs, hashes, inventories, source evidence, and public URLs. Writers require a valid region UUID and never fall back to root-level uploads. The script rejects active jobs, unowned legacy namespaces, conflicting ownership, unequal existing copies, cross-region/version references, and snapshot prefixes that do not match their IDs. Each Neon branch must be migrated separately.
 
 Assets are private. Published snapshot and tile routes validate UUIDs, object paths, asset membership, and committed-generation membership before reading storage. Shared PNG mappings remain limited to their version.
 

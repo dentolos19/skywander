@@ -2,9 +2,11 @@
 
 import hashlib
 import os
+import re
 import time
 from contextlib import closing
 from urllib.parse import urlparse
+from uuid import UUID
 
 import boto3
 from botocore.config import Config
@@ -92,10 +94,17 @@ def upload_file(client, path, key):
     retry_storage(upload)
 
 
-def upload_tile(client, path, version):
+def asset_prefix(atlas, version):
+    if not re.fullmatch(r"[a-f0-9]{24}", version):
+        raise ValueError("Invalid storage version")
+    region = UUID(str(atlas.get("region_id")))
+    return f"regions/{region}/{version}"
+
+
+def upload_tile(client, path, prefix):
     """Immutable shared tiles can be reused across daily snapshot manifests."""
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    key = f"{version}/tiles/{digest}.png"
+    key = f"{prefix}/tiles/{digest}.png"
     try:
         response = retry_storage(lambda: client.head_object(Bucket="main", Key=key))
         if response["ContentLength"] != path.stat().st_size:

@@ -85,17 +85,21 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
     Effect.mapError(() => new AtlasDataError({ message: "Invalid snapshot ID.", status: 400 })),
   );
   const [row] = yield* query(
-    sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}'::jsonb) AS asset_keys FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
+    sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}'::jsonb) AS asset_keys,
+      (SELECT r.region_id FROM atlas_region_requests r WHERE r.id::text=s.metadata->>'region_request_id') AS region_id
+      FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
     Schema.Struct({
       id: Uuid,
       object_prefix: Schema.String,
+      region_id: Uuid,
       assets: Schema.Array(Schema.String),
       asset_keys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
     }),
   );
   if (!row) return yield* new AtlasDataError({ message: "This atlas snapshot is not available.", status: 404 });
   if (
-    !/^[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
+    !/^(?:regions\/[a-f0-9-]{36}\/)?[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
+    (row.object_prefix.startsWith("regions/") && !row.object_prefix.startsWith(`regions/${row.region_id}/`)) ||
     !row.object_prefix.endsWith(`/snapshots/${row.id}`)
   )
     return yield* new AtlasDataError({ message: "Invalid map assets.", status: 503 });
@@ -105,8 +109,8 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
   }
   const shared = row.asset_keys?.[`a/${path}`];
   if (shared) {
-    const version = row.object_prefix.split("/")[0];
-    if (!new RegExp(`^${version}/tiles/[a-f0-9]{64}\\.png$`).test(shared))
+    const prefix = row.object_prefix.slice(0, -`/snapshots/${row.id}`.length);
+    if (!new RegExp(`^${prefix}/tiles/[a-f0-9]{64}\\.png$`).test(shared))
       return yield* new AtlasDataError({ message: "Invalid shared tile.", status: 503 });
     return shared;
   }

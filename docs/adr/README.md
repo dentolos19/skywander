@@ -84,3 +84,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0060](0060-allowlist-deployment-secrets.md) | Upload only the five application settings while retaining provisioning credentials in local `.env`. |
 | [0061](0061-native-worker-previews.md) | Native Worker Previews under `tekong`, isolated Containers/DO namespaces, and preview-only routing; hostname naming now follows 0062. |
 | [0062](0062-stable-branch-preview-hostnames.md) | Stable branch-named Previews under `tekong.dennise.dev`, updating one environment per branch while preserving Neon data. |
+| [0063](0063-region-storage-prefixes.md) | Region-scoped private assets with unchanged scientific identities and verified object migration. |

@@ -17,7 +17,7 @@ from atlas_run import assess
 from database import connect
 from fixtures import ROOT, observation
 from psycopg.errors import RaiseException
-from publish import download_reference, storage_client
+from publish import asset_prefix, download_reference, storage_client
 from snapshots import build_snapshots, update_latest
 
 atlas_config = test_atlas.atlas_config
@@ -160,7 +160,8 @@ class SnapshotIntegration(unittest.TestCase):
                 )
                 for row in rows:
                     self.assertEqual(
-                        row["object_prefix"], f"{version}/snapshots/{row['id']}"
+                        row["object_prefix"],
+                        f"{asset_prefix(atlas, version)}/snapshots/{row['id']}",
                     )
                     for asset in row["metadata"]["assets"]:
                         storage.head_object(
@@ -251,7 +252,7 @@ class SnapshotIntegration(unittest.TestCase):
                     ),
                     2,
                 )
-            prefix = f"{version}/"
+            prefix = f"{asset_prefix(atlas, version)}/"
             for page in storage.get_paginator("list_objects_v2").paginate(
                 Bucket="main", Prefix=prefix
             ):

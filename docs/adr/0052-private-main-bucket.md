@@ -2,6 +2,7 @@
 
 Status: Accepted. Production cutover completed across November 10–11, 2026 in Asia/Singapore; see the [cutover record](../deployment.md).
 Date: 2026-11-10
+Region key placement is superseded by [0063](0063-region-storage-prefixes.md); the private `main` bucket and no-fallback decision remain.
 Supersedes: Dedicated `atlas` bucket placement in [0013](0013-dedicated-atlas-bucket.md), product-type bucket routing in [0016](0016-strict-storage-buckets.md), and the bucket choice in [0035](0035-on-demand-spherex-regions.md). Root-level keys from [0017](0017-root-atlas-keys.md), private access, and the no-fallback policy remain.
 
 ## Context

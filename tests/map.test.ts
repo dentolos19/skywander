@@ -8,6 +8,7 @@ const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "ast
 const id = "00000000-0000-5000-8000-000000000001";
 const snapshot = {
   id,
+  region_id: id,
   freq: "0.910um",
   object_prefix: `${"a".repeat(24)}/snapshots/${id}`,
   assets: ["a/properties"],
@@ -196,6 +197,17 @@ test("snapshot assets require publication and never expose storage keys", async 
   const tileKey = `${"a".repeat(24)}/tiles/${"b".repeat(64)}.png`;
   execute.mockResolvedValueOnce([{ ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
   expect(await run(getSnapshotResource(id, png))).toBe(tileKey);
+  const regionRoot = `regions/${id}/${"a".repeat(24)}`;
+  const migrated = { ...snapshot, object_prefix: `${regionRoot}/snapshots/${id}` };
+  execute.mockResolvedValueOnce([migrated]);
+  expect(await run(getSnapshotResource(id, "properties"))).toBe(`${migrated.object_prefix}/a/properties`);
+  const regionTile = `${regionRoot}/tiles/${"b".repeat(64)}.png`;
+  execute.mockResolvedValueOnce([{ ...migrated, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: regionTile } }]);
+  expect(await run(getSnapshotResource(id, png))).toBe(regionTile);
+  execute.mockResolvedValueOnce([{ ...migrated, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
+  await expect(run(getSnapshotResource(id, png))).rejects.toThrow("Invalid shared tile");
+  execute.mockResolvedValueOnce([{ ...migrated, region_id: id.replace(/1$/, "2") }]);
+  await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");
   execute.mockResolvedValueOnce([
     { ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: `other/${tileKey}` } },
   ]);

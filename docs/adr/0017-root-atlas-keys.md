@@ -1,6 +1,6 @@
 # 0017: Store atlas versions at the bucket root
 
-Status: Accepted
+Status: Superseded by [0063](0063-region-storage-prefixes.md) for current on-demand asset placement. Original decision and rationale follow.
 Date: 2026-10-17
 Supersedes: The `atlas/` object-key prefix in [0013](0013-dedicated-atlas-bucket.md) and [0016](0016-strict-storage-buckets.md). Dedicated buckets and strict reads remain.
 

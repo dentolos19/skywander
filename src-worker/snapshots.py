@@ -12,7 +12,7 @@ from atlas import ARRAYS, brightness_scale, read_arrays, revision_id, write_arra
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from publish import download_reference, upload_file, upload_tile
+from publish import asset_prefix, download_reference, upload_file, upload_tile
 
 SNAPSHOT_VERSION = 1
 logger = logging.getLogger("run")
@@ -202,12 +202,13 @@ def publish_snapshot(
     write_arrays(aligned, arrays, wcs)
     paths, tiles = export_hips(arrays["image"], None, mask, wcs, scale, root, identity)
     files = [aligned, *paths["a"]]
-    prefix = f"{version}/snapshots/{identity}"
+    storage_root = asset_prefix(atlas, version)
+    prefix = f"{storage_root}/snapshots/{identity}"
     asset_keys = {}
     for path in files:
         relative = path.relative_to(root).as_posix()
         if path.suffix == ".png":
-            asset_keys[relative] = upload_tile(storage, path, version)
+            asset_keys[relative] = upload_tile(storage, path, storage_root)
         else:
             upload_file(storage, path, f"{prefix}/{relative}")
     metadata = {

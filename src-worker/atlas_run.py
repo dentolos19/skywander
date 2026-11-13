@@ -9,7 +9,7 @@ from cache import fetch_cached_fits
 from discover import json_value
 from inspect_fits import fetch_fits
 from psycopg.types.json import Jsonb
-from publish import upload_file
+from publish import asset_prefix, upload_file
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,7 @@ def assess(
     progress=None,
 ):
     identity = revision_id(version, product["source_id"], product["processing_version"])
+    prefix = asset_prefix(atlas, version)
     path = directory / "source.fits"
     groups = {}
     try:
@@ -44,7 +45,7 @@ def assess(
                 arrays = fragment(source, wave)
                 fragment_path = directory / "fragment.fits"
                 write_arrays(fragment_path, arrays, source["target"])
-                key = f"{version}/sources/{identity}/{wave['id']}/fragment.fits"
+                key = f"{prefix}/sources/{identity}/{wave['id']}/fragment.fits"
                 upload_file(storage, fragment_path, key)
                 groups[wave["id"]] = {
                     "status": "accepted",
@@ -62,7 +63,7 @@ def assess(
             "fits_headers": json_value(source["headers"]),
         }
         if any(group["status"] == "accepted" for group in groups.values()):
-            key = f"{version}/sources/{identity}/source.fits"
+            key = f"{prefix}/sources/{identity}/source.fits"
             upload_file(storage, path, key)
             metadata["source_key"] = key
     except Rejected as error:

@@ -46,7 +46,7 @@ The October 17 local setup fix changed both Compose guards to `CI != true`. The 
 
 Copy `.env.template` to `.env` for local connection settings. Development `.env` uses Postgres at `127.0.0.1:5433` and the local S3 API at `http://127.0.0.1:9090`; S3Mock requires path-style requests. The separate `.env.production` selects the Neon environment. Confirm the chosen environment before migrations or worker processing because both write to the configured services.
 
-On-demand reads and writes use the private `main` bucket, with version-rooted keys and no fallback. Local S3Mock initializes `main`. If a persistent local S3Mock volume contains committed on-demand data in the former `atlas` bucket, copy and verify its referenced keys into `main` before using the new reader; changing the Compose default does not remove existing volumes. Inventoried obsolete production preprocessing objects were removed during cutover. See [the storage contract](specs.md#atlas-storage-buckets).
+On-demand reads and writes use the private `main` bucket, under `regions/<region-id>/<version>/` with no bucket fallback. Historical version-rooted keys remain readable during migration; see [ADR 0063](adr/0063-region-storage-prefixes.md). Local S3Mock initializes `main`. If a persistent local S3Mock volume contains committed on-demand data in the former `atlas` bucket, copy and verify its referenced keys into `main` before using the new reader; changing the Compose default does not remove existing volumes. Inventoried obsolete production preprocessing objects were removed during cutover. See [the storage contract](specs.md#atlas-storage-buckets).
 
 Define tables in `src/lib/database/schema.ts`, then run `bun run db:generate` to write SQL migrations to `migrations/`. Run `just migrate` to apply them to the local database. `Database` in `src/lib/database/database.server.ts` provides the Drizzle connection through an Effect service. `query(statement, schema)` closes each connection on success, failure, or interruption and validates returned rows with Effect Schema.
 
@@ -198,3 +198,11 @@ Moving-object regions ([ADR 0022](adr/0022-moving-object-regions.md)) were valid
 ### Moving-Object Review Fix Validation October 24, 2026
 
 Local macOS validation applied the additive retry migration to Compose Postgres and passed all 71 Python tests with `ATLAS_INTEGRATION=1` against Postgres/S3Mock, 79 viewer tests, Ruff lint/format, ty, TypeScript checks, and the production build. Regression checks cover accumulated drift through a bridge and reconstructed published references, capped one-source batches reaching a later bridge, coverage-dependent retry SQL, and comparison rejection of historical ambiguous shifts. The build retains a CSS sourcemap warning. Live IRSA/JPL reprocessing, Windows, browser interaction, production migration, and production publication were not exercised for these corrections.
+
+## Region Storage Migration — November 13, 2026
+
+New requests write to private `main/regions/<region-id>/<version>/`. The region UUID comes from `atlas_region_requests.region_id`; request/inventory hashes and snapshot IDs remain unchanged. Compatible readers accept historical version-rooted catalogs and enforce region ownership for the new paths. The [worker guide](../src-worker/README.md#atlas-products) gives the migration commands and drain requirement.
+
+Production was deployed and its 17 objects migrated on November 13, 2026 in Asia/Singapore, preserving the existing request, generation, source assessments, snapshot, and public asset URLs. Old copies were removed after the new paths served the imagery. Preview and local data were left unchanged. See the [production migration record](deployment.md#production-region-storage-migration--november-13-2026).
+
+The November 13 local review tightened missing-region handling and migration ownership checks. Focused reader tests, migration copy/ownership regressions, and snapshot integration against the already-running local Postgres/S3Mock passed. The integration used temporary tables and removed its random-version objects. No production data migration or deployment was repeated during review.

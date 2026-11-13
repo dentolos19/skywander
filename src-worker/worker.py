@@ -319,6 +319,7 @@ def execute(request_id, token):
             if not job:
                 raise LeaseLost("Request lease expired")
             atlas = region_config(job["parameters"], request_id)
+            atlas["region_id"] = str(job["region_id"])
             with limit_work(quota), keep_alive(connection):
                 products, fingerprint, version = prepare_inventory(
                     connection, job, atlas, quota
