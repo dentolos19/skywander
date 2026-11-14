@@ -36,6 +36,45 @@ MIN_PIXELS = 60  # of 441: fewer usable pixels cannot constrain the fit
 # near R Draconis, detectors 1 and 4, July-October 2026) was 8.5 to 10.8% of flux, far above the
 # fit's formal error, so it is added in quadrature as a systematic floor.
 SYSTEMATIC = 0.09
+# FLAGS planes that describe contamination of a pixel by something other than the source itself.
+CONTAMINATION = (
+    "GHOST",
+    "GHOST_FPA",
+    "GHOST_EXT",
+    "STREAK",
+    "BLOOM",
+    "SNOWBALL",
+    "HALO",
+    "CROSSTALK",
+    "PERSIST",
+    "OUTLIER",
+)
+
+
+def flag_masks(header):
+    """Plane name -> bit mask from the FLAGS extension header (MSKNnnnn / MSKMnnnn cards)."""
+    masks = {}
+    for key, value in header.items():
+        if key.startswith("MSKN") and isinstance(value, str):
+            mask = header.get("MSKM" + key[4:])
+            if isinstance(mask, int):
+                masks[value.strip()] = mask
+    return masks
+
+
+def contamination(flags, masks):
+    """Contamination flag names set within the fitted window, and within the 3 x 3 pixels at the source."""
+    core = flags[HALF - 1 : HALF + 2, HALF - 1 : HALF + 2]
+    near, at_source = [], []
+    for name in CONTAMINATION:
+        mask = masks.get(name)
+        if mask is None:
+            continue
+        if ((flags & mask) != 0).any():
+            near.append(name)
+        if ((core & mask) != 0).any():
+            at_source.append(name)
+    return near, at_source
 
 
 def pixel_model(psf, offset):
@@ -101,6 +140,7 @@ def read_point(filesystem, row, ra, dec):
         image = np.asarray(hdul["IMAGE"].section[window], dtype=float)
         variance = np.asarray(hdul["VARIANCE"].section[window], dtype=float)
         flags = np.asarray(hdul["FLAGS"].section[window]).astype(np.int64)
+        masks = flag_masks(hdul["FLAGS"].header)
         epsf = hdul["EPSF"].data
         # The PSF varies across the detector: use the bin whose centre is nearest the source.
         distance = (epsf["XCENTER"] - x) ** 2 + (epsf["YCENTER"] - y) ** 2
@@ -111,6 +151,7 @@ def read_point(filesystem, row, ra, dec):
     if fit is None:
         return None
     amplitude, error, chi2, pixels = fit
+    near, at_source = contamination(flags, masks)
     to_jy = omega * 1e6  # MJy/sr per pixel -> Jy
     flux = amplitude * to_jy
     # The fit's chi-square says how far the PSF model misses; scale the formal error by it.
@@ -123,6 +164,8 @@ def read_point(filesystem, row, ra, dec):
         "snr": flux / statistical if statistical > 0 else 0.0,
         "chi2": chi2,
         "pixels": pixels,
+        "flags_near": near,
+        "flags_at_source": at_source,
         "detector": row["energy_bandpassname"],
         "observed_at": row["observed_at"],
     }

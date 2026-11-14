@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { Effect, Exit } from "effect";
 
-import { mJy, plotPoints, type SpectrumPoint } from "../src/lib/atlas/spectrum";
+import { contaminationSummary, describeFlags, mJy, plotPoints, type SpectrumPoint } from "../src/lib/atlas/spectrum";
 import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
 
 const point = (wavelength_um: number, flux_jy: number, error_jy: number): SpectrumPoint => ({
@@ -13,6 +13,8 @@ const point = (wavelength_um: number, flux_jy: number, error_jy: number): Spectr
   snr: flux_jy / error_jy,
   chi2: 1,
   pixels: 441,
+  flags_near: [],
+  flags_at_source: [],
   detector: "SPHEREx-D1",
   observed_at: "2026-07-10T00:00:00+00:00",
 });
@@ -74,5 +76,19 @@ describe("spectrum plot", () => {
 
   test("handles no points", () => {
     expect(plotPoints([], 320, 160).marks).toEqual([]);
+  });
+});
+
+describe("contamination flags", () => {
+  test("summarises exposures flagged at the source", () => {
+    const flagged = { ...point(1, 0.2, 0.02), flags_at_source: ["BLOOM"], flags_near: ["BLOOM", "HALO"] };
+    const summary = contaminationSummary([flagged, point(2, 0.2, 0.02), { ...flagged, flags_at_source: ["HALO"] }]);
+    expect(summary).toEqual({ flagged: 2, total: 3, names: ["BLOOM", "HALO"] });
+    expect(contaminationSummary([point(1, 0.2, 0.02)]).flagged).toBe(0);
+  });
+
+  test("explains known flags and passes unknown ones through", () => {
+    expect(describeFlags(["BLOOM"])[0]).toContain("saturated");
+    expect(describeFlags(["NEWFLAG"])).toEqual(["NEWFLAG: NEWFLAG"]);
   });
 });

@@ -9,6 +9,8 @@ export const SpectrumPoint = Schema.Struct({
   snr: Schema.Finite,
   chi2: Schema.Finite,
   pixels: Schema.Int,
+  flags_near: Schema.Array(Schema.String),
+  flags_at_source: Schema.Array(Schema.String),
   detector: Schema.String,
   observed_at: Schema.String,
 });
@@ -35,6 +37,30 @@ export const DETECTOR_COLOURS: Record<string, string> = {
   "SPHEREx-D5": "#fb923c",
   "SPHEREx-D6": "#f87171",
 };
+
+/** Plain-language meaning of the SPHEREx FLAGS planes that signal contamination (names from the exposure headers). */
+export const FLAG_MEANINGS: Record<string, string> = {
+  BLOOM: "bright-source bleed (the detector is saturated nearby)",
+  HALO: "transient halo around a bright source",
+  GHOST: "ghost image of a bright source in this exposure",
+  GHOST_FPA: "ghost from a bright source on another detector",
+  GHOST_EXT: "ghost from a bright source outside the field",
+  STREAK: "streak crossing the pixel",
+  SNOWBALL: "snowball artifact",
+  CROSSTALK: "electronic crosstalk",
+  PERSIST: "persistent charge from an earlier bright source",
+  OUTLIER: "pixel flagged as an outlier",
+};
+
+/** Names and meanings of contamination flags, for tooltips and summaries. */
+export const describeFlags = (flags: readonly string[]) => flags.map((flag) => `${flag}: ${FLAG_MEANINGS[flag] ?? flag}`);
+
+/** Summarises how many exposures carry contamination flags at the source and which ones. */
+export function contaminationSummary(points: readonly SpectrumPoint[]) {
+  const flagged = points.filter((p) => p.flags_at_source.length > 0);
+  const names = [...new Set(flagged.flatMap((p) => p.flags_at_source))].sort();
+  return { flagged: flagged.length, total: points.length, names };
+}
 
 /** Flux in millijansky, the unit the chart uses. */
 export const mJy = (jy: number) => jy * 1000;

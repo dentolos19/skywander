@@ -4,7 +4,15 @@ import { useId, useRef, useState } from "react";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import { DETECTOR_COLOURS, mJy, plotPoints, SpectrumResult } from "#/lib/atlas/spectrum";
+import {
+  contaminationSummary,
+  DETECTOR_COLOURS,
+  FLAG_MEANINGS,
+  describeFlags,
+  mJy,
+  plotPoints,
+  SpectrumResult,
+} from "#/lib/atlas/spectrum";
 import { Schema } from "effect";
 
 const W = 320;
@@ -107,11 +115,23 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                       return (
                         <g key={`${mark.point.observed_at}-${mark.point.wavelength_um}`}>
                           <line x1={mark.cx} x2={mark.cx} y1={mark.top} y2={mark.bottom} stroke={colour} opacity="0.55" />
-                          <circle cx={mark.cx} cy={mark.cy} r="3" fill={colour} />
+                          {mark.point.flags_at_source.length > 0 ? (
+                            <circle cx={mark.cx} cy={mark.cy} r="3.5" fill="none" stroke={colour} strokeWidth="1.5" />
+                          ) : (
+                            <circle cx={mark.cx} cy={mark.cy} r="3" fill={colour} />
+                          )}
                           <title>
                             {mark.point.wavelength_um.toFixed(3)} µm · {mark.point.detector} ·{" "}
                             {mark.point.observed_at.slice(0, 10)} · {mJy(mark.point.flux_jy).toFixed(1)} ±{" "}
                             {mJy(mark.point.error_jy).toFixed(1)} mJy · signal-to-noise {mark.point.snr.toFixed(0)}
+                            {mark.point.flags_at_source.length > 0
+                              ? `
+Flags at the source: ${describeFlags(mark.point.flags_at_source).join("; ")}`
+                              : ""}
+                            {mark.point.flags_near.length > 0
+                              ? `
+Flags nearby: ${mark.point.flags_near.join(", ")}`
+                              : ""}
                           </title>
                         </g>
                       );
@@ -136,6 +156,7 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                   </p>
                 </>
               )}
+              <Contamination points={plotted.result.points} />
               <p className="text-xs leading-5 text-muted-foreground">
                 Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
                 from {dates[0] ?? start} to {dates.at(-1) ?? end}, so a variable source mixes dates. Error bars include
@@ -147,5 +168,18 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
         </div>
       </SkyPanel>
     </Popover>
+  );
+}
+
+function Contamination({ points }: { points: SpectrumResult["points"] }) {
+  const { flagged, total, names } = contaminationSummary(points);
+  if (total === 0) return null;
+  return flagged === 0 ? (
+    <p className="text-xs text-muted-foreground">No contamination flags at the source in any of these exposures.</p>
+  ) : (
+    <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 p-2 text-xs leading-5">
+      <strong>{flagged} of {total} exposures</strong> carry contamination flags at the source (hollow dots):{" "}
+      {names.map((name) => `${name} (${FLAG_MEANINGS[name] ?? name})`).join("; ")}. Treat those fluxes with caution.
+    </p>
   );
 }

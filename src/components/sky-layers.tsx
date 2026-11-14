@@ -5,8 +5,10 @@ import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
+import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
+import { OVERLAY_CATALOGS, OVERLAYS, type OverlayCatalog } from "#/lib/sky/overlays";
 
 const rowClass =
   "flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-muted";
@@ -17,7 +19,10 @@ export function SkyLayers({
   initialized,
   labels,
   mode,
+  overlays,
+  overlayStatus,
   setLabels,
+  setOverlays,
   setShowCached,
   setShowCandidates,
   showCached,
@@ -26,7 +31,10 @@ export function SkyLayers({
   initialized: boolean;
   labels: MapSearch["labels"];
   mode: MapSearch["mode"];
+  overlays: Record<OverlayCatalog, boolean>;
+  overlayStatus: Record<OverlayCatalog, OverlayStatus>;
   setLabels: Dispatch<SetStateAction<MapSearch["labels"]>>;
+  setOverlays: Dispatch<SetStateAction<Record<OverlayCatalog, boolean>>>;
   setShowCached: Dispatch<SetStateAction<boolean>>;
   setShowCandidates: Dispatch<SetStateAction<boolean>>;
   showCached: boolean;
@@ -105,6 +113,51 @@ export function SkyLayers({
               </div>
             </fieldset>
 
+            <section aria-label="Catalog overlays">
+              <h3 className="text-sm font-semibold">Other Telescopes</h3>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Real catalog sources around the view. Red crosses mark sources with quality or contamination flags; open a marker
+                to read them.
+              </p>
+              <div className="mt-2 rounded-lg border border-border p-1">
+                {OVERLAY_CATALOGS.map((id) => (
+                  <div key={id}>
+                    <label className={rowClass}>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted"
+                        >
+                          <span
+                            className={OVERLAYS[id].shape === "circle" ? "size-2.5 rounded-full" : "size-2.5 rounded-[2px]"}
+                            style={{ backgroundColor: OVERLAYS[id].color }}
+                          />
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span>{OVERLAYS[id].name}</span>
+                          <span className="text-xs font-normal text-muted-foreground">{OVERLAYS[id].source}</span>
+                        </span>
+                      </span>
+                      <input
+                        className={checkboxClass}
+                        type="checkbox"
+                        checked={overlays[id]}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setOverlays((current) => ({ ...current, [id]: checked }));
+                        }}
+                      />
+                    </label>
+                    {overlays[id] && (
+                      <p role="status" className="px-2.5 pb-2 text-xs leading-5 text-muted-foreground">
+                        {overlayMessage(overlayStatus[id])}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+
             {mode === "spherex" && (
               <section aria-label="SPHEREx layers">
                 <h3 className="text-sm font-semibold">SPHEREx</h3>
@@ -152,4 +205,21 @@ export function SkyLayers({
       </SkyPanel>
     </Popover>
   );
+}
+
+function overlayMessage(status: OverlayStatus) {
+  switch (status.state) {
+    case "loading":
+      return "Loading sources…";
+    case "zoom":
+      return "Zoom in to about 1° or less to load sources.";
+    case "error":
+      return status.message;
+    case "ok":
+      return status.shown === 0
+        ? "No sources in this view."
+        : `${status.shown} sources shown${status.flagged ? `, ${status.flagged} flagged` : ""}${status.truncated ? ". More exist; zoom in to see them." : "."}`;
+    default:
+      return "";
+  }
 }

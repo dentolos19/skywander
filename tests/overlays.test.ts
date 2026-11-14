@@ -1,0 +1,126 @@
+import { describe, expect, test } from "bun:test";
+
+import { Effect, Exit } from "effect";
+
+import {
+  describeWiseContamination,
+  gaiaDetails,
+  gaiaQuery,
+  MAX_OVERLAY_RADIUS_DEG,
+  overlayRadius,
+  wiseCone,
+  wiseDetails,
+  wiseMagnitudeLimit,
+} from "../src/lib/sky/overlays";
+import { normalizeOverlayQuery, parseCsv, parseIpacTable, toGaia, toWise } from "../src/lib/sky/overlays.server";
+
+describe("overlay catalogue rows", () => {
+  test("parses TAP csv into rows and keeps empty cells empty", () => {
+    const rows = parseCsv("source_id,ra,dec,phot_g_mean_mag,parallax\n1,10.5,-2,12.1,\n2,11,-3,13,0.5\n");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({ source_id: "1", ra: "10.5", dec: "-2", phot_g_mean_mag: "12.1", parallax: "" });
+  });
+
+  test("builds a Gaia source with missing values as null", () => {
+    const [row] = parseCsv(
+      "source_id,ra,dec,phot_g_mean_mag,parallax,pmra,pmdec,ruwe,duplicated_source\n99,10.5,-2,12.1,,,,1.9,true",
+    );
+    expect(toGaia(row!)).toEqual({
+      id: "99",
+      ra: 10.5,
+      dec: -2,
+      g: 12.1,
+      parallax_mas: null,
+      pmra_mas_yr: null,
+      pmdec_mas_yr: null,
+      ruwe: 1.9,
+      duplicated: true,
+    });
+  });
+
+  test("builds a WISE source with contamination flags", () => {
+    const [row] = parseCsv(
+      "designation,ra,dec,w1mpro,w2mpro,w3mpro,w4mpro,ext_flg,cc_flags,nb\nJ1632+6645,248.1,66.7,5.79,5.791,,5.74,0,hhh0,1",
+    );
+    const source = toWise(row!);
+    expect(source).toMatchObject({ id: "J1632+6645", w1: 5.79, w3: null, contamination: "hhh0", blend: 1 });
+  });
+});
+
+describe("IPAC table", () => {
+  test("reads rows below the four header lines and ignores comment lines", () => {
+    const table = [
+      "\\ comment line",
+      "\\RowsRetrieved = 2",
+      "|designation|ra|dec|w1mpro|cc_flags|",
+      "|char|double|double|double|char|",
+      "|   |deg|deg|mag| |",
+      "|null|null|null|null|null|",
+      " J1632+6645 248.1 66.7 5.790 hhh0 ",
+      " J1633+6646 248.2 66.8 null 0000 ",
+    ].join("\n");
+    const rows = parseIpacTable(table);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual({ designation: "J1632+6645", ra: "248.1", dec: "66.7", w1mpro: "5.790", cc_flags: "hhh0" });
+    expect(toWise({ ...rows[1]!, w2mpro: "null" }).w1).toBeNull();
+    expect(parseIpacTable("not a table")).toEqual([]);
+  });
+});
+
+describe("overlay contamination", () => {
+  test("explains AllWISE cc_flags per band, upper case as probably spurious", () => {
+    expect(describeWiseContamination("hh00")).toEqual(["W1: possible halo", "W2: possible halo"]);
+    expect(describeWiseContamination("0D0o")).toEqual(["W2: probably spurious (diffraction spike)", "W4: possible optical ghost"]);
+    expect(describeWiseContamination("0000")).toEqual([]);
+  });
+
+  test("lists Gaia and WISE concerns before the measurements", () => {
+    const gaia = gaiaDetails({ id: "1", ra: 1, dec: 1, g: 10, parallax_mas: 1, pmra_mas_yr: 2, pmdec_mas_yr: 3, ruwe: 2.2, duplicated: true });
+    expect(gaia.flags).toEqual(["poor astrometric fit (RUWE 2.2)", "duplicated source"]);
+    expect(gaia.rows[2]).toEqual(["Proper motion RA, Dec (mas/yr)", "2.0, 3.0"]);
+    const wise = wiseDetails({ id: "J1", ra: 1, dec: 1, w1: 8, w2: null, w3: null, w4: null, extended: 1, contamination: "H000", blend: 2 });
+    expect(wise.flags).toEqual(["W1: probably spurious (halo)", "extended: profile-fit χ² too high", "blended (2 components)"]);
+    expect(wise.rows[1]).toEqual(["W2 4.6 µm", "–"]);
+  });
+});
+
+describe("overlay queries", () => {
+  test("queries Gaia brightest first, with the cone and a source cap", () => {
+    expect(gaiaQuery(248.1675, 66.755, 0.2)).toContain("CIRCLE('ICRS',248.1675,66.755,0.2)");
+    expect(gaiaQuery(1, 2, 0.1)).toContain("ORDER BY phot_g_mean_mag");
+    expect(gaiaQuery(1, 2, 0.1)).toContain("TOP 601");
+  });
+
+  test("builds the AllWISE cone with a magnitude limit that tightens for wide views", () => {
+    expect(wiseCone(248.168, 66.755, 0.225)).toMatchObject({
+      catalog: "allwise_p3as_psd",
+      objstr: "248.168 66.755",
+      radius: "810",
+      constraints: "w1mpro < 15",
+    });
+    expect(wiseMagnitudeLimit(0.4)).toBe(13.5);
+    expect(wiseMagnitudeLimit(0.75)).toBe(12);
+  });
+
+  test("covers a view and never exceeds the server limit", () => {
+    expect(overlayRadius(0.4)).toBeCloseTo(0.3);
+    expect(overlayRadius(100)).toBe(MAX_OVERLAY_RADIUS_DEG);
+    expect(overlayRadius(0.0001)).toBe(0.005);
+  });
+
+  test("validates and rounds the request", () => {
+    const query = Effect.runSync(
+      normalizeOverlayQuery({ catalog: "wise", ra: "248.16750012", dec: "66.755049", radius: "0.2004" }),
+    );
+    expect(query).toEqual({ catalog: "wise", ra: 248.168, dec: 66.755, radius: 0.2 });
+    for (const bad of [
+      { catalog: "foo", ra: "1", dec: "1", radius: "0.1" },
+      { catalog: "gaia", ra: "400", dec: "1", radius: "0.1" },
+      { catalog: "gaia", ra: "1", dec: "1", radius: "5" },
+      { catalog: "gaia", ra: "1", dec: "1", radius: "0" },
+      { catalog: "gaia" },
+    ] as Record<string, string>[]) {
+      expect(Exit.isFailure(Effect.runSyncExit(normalizeOverlayQuery(bad)))).toBe(true);
+    }
+  });
+});

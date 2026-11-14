@@ -27,6 +27,7 @@ import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyLayers } from "#/components/sky-layers";
+import { useSkyOverlays } from "#/components/use-sky-overlays";
 import { SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
@@ -120,6 +121,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
   const [showCandidates, setShowCandidates] = useState(Boolean(initial.candidate));
+  const [overlays, setOverlays] = useState({ gaia: false, wise: false });
   const [showInsufficient, setShowInsufficient] = useState(false);
   const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
   const [candidateError, setCandidateError] = useState("");
@@ -134,6 +136,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
+  const overlayStatus = useSkyOverlays({ enabled: overlays, initialized, library, view: map });
   const [message, setMessage] = useState("Loading Sky Viewer…");
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
@@ -1442,7 +1445,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           initialized={initialized}
           labels={labels}
           mode={mode}
+          overlays={overlays}
+          overlayStatus={overlayStatus}
           setLabels={setLabels}
+          setOverlays={setOverlays}
           setShowCached={setShowCached}
           setShowCandidates={setShowCandidates}
           showCached={showCached}

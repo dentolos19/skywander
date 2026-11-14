@@ -14,7 +14,9 @@ from spectrum import (
     OVERSAMPLE,
     PSF_CENTRE,
     PSF_SIZE,
+    contamination,
     fit_point_source,
+    flag_masks,
     pixel_model,
 )
 
@@ -75,6 +77,26 @@ class PhotometryTest(unittest.TestCase):
         image[0, :] = np.nan
         _, _, _, pixels = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
         self.assertEqual(pixels, SIZE * SIZE - SIZE)
+
+
+class ContaminationTest(unittest.TestCase):
+    MASKS = {"GHOST": 1 << 22, "HALO": 1 << 28, "SOURCE": 1 << 21, "HOT": 1 << 10}
+
+    def test_reads_plane_names_and_masks_from_the_header(self):
+        header = {"MSKN0022": "GHOST   ", "MSKM0022": 4194304, "MSKN0021": "SOURCE", "MSKM0021": 2097152, "BITPIX": 32}
+        self.assertEqual(flag_masks(header), {"GHOST": 4194304, "SOURCE": 2097152})
+
+    def test_separates_window_flags_from_flags_at_the_source(self):
+        flags = np.zeros((SIZE, SIZE), dtype=np.int64)
+        flags[0, 0] = self.MASKS["HALO"]  # far corner of the window
+        flags[HALF, HALF] |= self.MASKS["GHOST"]  # on the source
+        near, at_source = contamination(flags, self.MASKS)
+        self.assertEqual(sorted(near), ["GHOST", "HALO"])
+        self.assertEqual(at_source, ["GHOST"])
+
+    def test_ignores_non_contamination_planes(self):
+        flags = np.full((SIZE, SIZE), self.MASKS["SOURCE"] | self.MASKS["HOT"], dtype=np.int64)
+        self.assertEqual(contamination(flags, self.MASKS), ([], []))
 
 
 if __name__ == "__main__":
