@@ -1,6 +1,6 @@
 # 0074: Read On-Demand Spectra Through the Container Web Server
 
-Status: Proposed. Implemented on the `feature/spectrum` branch and tested locally and against the built container image; not yet verified on a Preview or production deployment.
+Status: Proposed. Implemented on the `feature/spectrum` branch and tested locally, against the built container image, and on the `feature/spectrum` Preview on November 14, 2026; not yet in production.
 Date: 2026-11-14
 Supersedes: None
 
