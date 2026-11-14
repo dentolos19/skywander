@@ -17,6 +17,7 @@ export type SpectrumPoint = typeof SpectrumPoint.Type;
 export const SpectrumResult = Schema.Struct({
   covering: Schema.Int,
   points: Schema.Array(SpectrumPoint),
+  masked: Schema.optional(Schema.Int),
   failed: Schema.optional(Schema.Int),
   first_error: Schema.optional(Schema.NullOr(Schema.String)),
 });

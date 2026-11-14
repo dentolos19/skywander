@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 from spectrum import (
     BAD_BITS,
     HALF,
+    MIN_COVERAGE,
     MIN_PIXELS,
     OVERSAMPLE,
     PSF_CENTRE,
@@ -44,7 +45,7 @@ class PhotometryTest(unittest.TestCase):
 
     def test_recovers_flux_background_and_offset_source(self):
         image, variance, flags = scene(500.0, 20.0, (0.3, -0.4), 0.5, seed=1)
-        amplitude, error, chi2, pixels = fit_point_source(
+        amplitude, error, chi2, pixels, _ = fit_point_source(
             image, variance, flags, gaussian_psf(), (0.3, -0.4)
         )
         self.assertLess(abs(amplitude - 500.0), 4 * error)
@@ -56,7 +57,7 @@ class PhotometryTest(unittest.TestCase):
         image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=2)
         image[HALF + 1, HALF] = 1e6
         flags[HALF + 1, HALF] = 1024  # HOT
-        amplitude, error, _, pixels = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        amplitude, error, _, pixels, _ = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
         self.assertLess(abs(amplitude - 500.0), 4 * error)
         self.assertEqual(pixels, SIZE * SIZE - 1)
 
@@ -70,10 +71,19 @@ class PhotometryTest(unittest.TestCase):
         self.assertLess(SIZE * SIZE - (SIZE - 2) * SIZE, MIN_PIXELS)
         self.assertIsNone(fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0)))
 
+    def test_reports_how_much_of_the_source_light_is_on_usable_pixels(self):
+        image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=5)
+        clean = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        self.assertGreater(clean[4], 0.99)
+        # A saturated star: the pixels at its core are masked, so most of its light has no data.
+        flags[HALF - 2 : HALF + 3, HALF - 2 : HALF + 3] = 1 << 15
+        masked = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        self.assertLess(masked[4], MIN_COVERAGE)
+
     def test_missing_pixels_are_skipped(self):
         image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=4)
         image[0, :] = np.nan
-        _, _, _, pixels = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        _, _, _, pixels, _ = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
         self.assertEqual(pixels, SIZE * SIZE - SIZE)
 
 

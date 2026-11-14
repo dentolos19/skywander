@@ -34,10 +34,15 @@ BAD_BITS = sum(
     for bit in (0, 1, 2, 6, 7, 9, 10, 11, 14, 15, 17, 19, 20, 22, 23, 24, 25, 26, 27, 28)
 )
 MIN_PIXELS = 60  # of 441: fewer usable pixels cannot constrain the fit
-# Exposure-to-exposure scatter about a smooth curve for two steady stars (WISE W1 7.2 and 9.0 mag
-# near R Draconis, detectors 1 and 4, July-October 2026) was 8.5 to 10.8% of flux, far above the
-# fit's formal error, so it is added in quadrature as a systematic floor.
-SYSTEMATIC = 0.09
+# Measured on five steady stars (WISE W1 9.0 to 10.1 mag near R Draconis, July to October 2026), using
+# exposures where at least MIN_COVERAGE of the star's light lands on usable pixels: scatter about a smooth
+# curve was 2.1 to 2.4% (detector 4) and 3.9 to 4.9% (detector 1), and flux at 3.37 um was 2 to 9% below
+# WISE W1 (median 3%). A 5% systematic term in quadrature covers both.
+SYSTEMATIC = 0.05
+# Share of the source's light that must fall on usable pixels. Below it the core is saturated or masked and
+# the fit extrapolates; on R Draconis (saturated) the share was 0 and fitted fluxes reached 1e19 mJy.
+MIN_COVERAGE = 0.7
+MASKED = "masked"
 
 
 def pixel_model(psf, offset):
@@ -82,7 +87,9 @@ def fit_point_source(image, variance, flags, psf, offset):
     residual = (y - design @ np.array([amplitude, background])) * np.sqrt(w)
     dof = int(good.sum()) - 2
     chi2 = float((residual**2).sum() / dof) if dof > 0 else float("nan")
-    return float(amplitude), float(np.sqrt(covariance[0, 0])), chi2, int(good.sum())
+    # Share of the source's light that lands on usable pixels: low when the core is saturated or masked.
+    coverage = float((model * good).sum() / model.sum()) if model.sum() > 0 else 0.0
+    return float(amplitude), float(np.sqrt(covariance[0, 0])), chi2, int(good.sum()), coverage
 
 
 def read_point(filesystem, row, ra, dec):
@@ -111,8 +118,10 @@ def read_point(filesystem, row, ra, dec):
         wavelength, bandwidth = wavelength_at_position(hdul, ra, dec)
     fit = fit_point_source(image, variance, flags, psf, (x - xi, y - yi))
     if fit is None:
-        return None
-    amplitude, error, chi2, pixels = fit
+        return MASKED
+    amplitude, error, chi2, pixels, coverage = fit
+    if coverage < MIN_COVERAGE:
+        return MASKED
     to_jy = omega * 1e6  # MJy/sr per pixel -> Jy
     flux = amplitude * to_jy
     # The fit's chi-square says how far the PSF model misses; scale the formal error by it.
@@ -125,6 +134,7 @@ def read_point(filesystem, row, ra, dec):
         "snr": flux / statistical if statistical > 0 else 0.0,
         "chi2": chi2,
         "pixels": pixels,
+        "psf_coverage": coverage,
         "detector": row["energy_bandpassname"],
         "observed_at": row["observed_at"],
     }
@@ -185,11 +195,13 @@ def spectrum(ra, dec, start, end, workers=6):
             return None
 
     with ThreadPoolExecutor(workers) as pool:
-        points = [p for p in pool.map(one, rows) if p]
+        measured = [p for p in pool.map(one, rows) if p]
+    points = [p for p in measured if p != MASKED]
     points.sort(key=lambda p: p["wavelength_um"])
     return {
         "covering": len(rows),
         "points": points,
+        "masked": len(measured) - len(points),
         "failed": len(errors),
         "first_error": errors[0] if errors else None,
     }
