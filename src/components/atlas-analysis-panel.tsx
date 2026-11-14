@@ -301,6 +301,10 @@ export function AtlasAnalysisPanel({
                 {viewMessage ||
                   "Use the current view up to 1° wide, or select a center on the sky. Escape cancels map selection."}
               </p>
+              <p id="analysis-radec-help" className="text-xs leading-5 text-muted-foreground">
+                RA and Dec are the sky's longitude and latitude, in degrees. Type them, or use Pick On Map to select a
+                center on the sky.
+              </p>
               <FieldGroup className="grid grid-cols-2 gap-3">
                 <Field className="min-w-0 gap-1.5">
                   <FieldLabel htmlFor="analysis-ra" className="text-xs">
@@ -314,6 +318,7 @@ export function AtlasAnalysisPanel({
                     max="360"
                     step="any"
                     value={fields.ra}
+                    aria-describedby="analysis-radec-help"
                     onChange={(event) => fields.setRa(event.target.value)}
                     onBlur={fields.preview}
                     required
@@ -331,6 +336,7 @@ export function AtlasAnalysisPanel({
                     max="90"
                     step="any"
                     value={fields.dec}
+                    aria-describedby="analysis-radec-help"
                     onChange={(event) => fields.setDec(event.target.value)}
                     onBlur={fields.preview}
                     required
@@ -349,14 +355,15 @@ export function AtlasAnalysisPanel({
                   max="1"
                   step="0.01"
                   value={fields.width}
+                  aria-describedby="analysis-width-help"
                   onChange={(event) => fields.setWidth(event.target.value)}
                   onBlur={fields.preview}
                   required
                 />
               </Field>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Choose a width from 0.05° to 1°. The outline shows the requested field; valid-pixel coverage may be
-                smaller.
+              <p id="analysis-width-help" className="text-xs leading-5 text-muted-foreground">
+                Choose a width from 0.05° to 1°; 1° is about two full Moons across. The outline shows the requested
+                field; valid-pixel coverage may be smaller.
               </p>
             </FieldSet>
 
@@ -393,7 +400,10 @@ export function AtlasAnalysisPanel({
                   />
                 </Field>
               </FieldGroup>
-              <p className="text-xs leading-5 text-muted-foreground">Choose up to 31 days, inclusive.</p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Choose up to 31 days, inclusive. Public SPHEREx data used here spans about May 14 to October 5, 2026,
+                and each patch of sky is seen only on some of those days.
+              </p>
             </FieldSet>
 
             <Field className="min-w-0 gap-1.5">
@@ -402,6 +412,7 @@ export function AtlasAnalysisPanel({
               </FieldLabel>
               <select
                 id="analysis-wavelength"
+                aria-describedby="analysis-wavelength-help"
                 className={fieldClass}
                 value={fields.freq}
                 onChange={(event) => fields.setFreq(event.target.value as RegionInput["freq"])}
@@ -409,13 +420,25 @@ export function AtlasAnalysisPanel({
                 <option value="0.910um">0.910 µm</option>
                 <option value="0.931um">0.931 µm</option>
               </select>
+              <p id="analysis-wavelength-help" className="text-xs leading-5 text-muted-foreground">
+                SPHEREx sees infrared light, and the colour each pixel records depends on where it falls on the
+                detector. Pick one colour so every date is compared like for like. Both options are near-infrared, just
+                past the red light our eyes can see.
+              </p>
             </Field>
           </FieldGroup>
+          <p className="text-xs leading-5 text-muted-foreground">
+            Load Region asks the shared processor to download and prepare these observations. An uncached region
+            usually takes several minutes (see the estimate below); you can keep exploring while it runs.
+          </p>
         </div>
       </ScrollArea>
       <div className="shrink-0 space-y-2 border-t pt-3">
         {message && (!job || action === "form") && (
-          <p role="alert" className="max-h-20 overflow-y-auto text-xs leading-5 break-words">
+          <p
+            role="alert"
+            className="max-h-24 overflow-y-auto rounded-md border border-destructive/50 bg-destructive/10 p-2 text-xs leading-5 break-words"
+          >
             {message}
           </p>
         )}

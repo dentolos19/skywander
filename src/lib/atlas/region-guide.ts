@@ -5,6 +5,34 @@ import type { RegionInput } from "./regions";
 export const MIN_REGION_DEG = 0.05;
 export const MAX_REGION_DEG = 1;
 
+/** Names the first field a visitor needs to fix before a region can load, or returns null when all are usable. */
+export function regionInputProblem(fields: { ra: string; dec: string; width: string; start: string; end: string }) {
+  const number = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
+  const ra = number(fields.ra);
+  const dec = number(fields.dec);
+  const width = number(fields.width);
+  if (!Number.isFinite(ra) || ra < 0 || ra > 360) return "RA must be a number from 0 to 360 degrees.";
+  if (!Number.isFinite(dec) || dec < -90 || dec > 90) return "Dec must be a number from −90 to 90 degrees.";
+  if (!Number.isFinite(width) || width < MIN_REGION_DEG || width > MAX_REGION_DEG)
+    return `Region width must be from ${MIN_REGION_DEG}° to ${MAX_REGION_DEG}°.`;
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(fields.start) || !day.test(fields.end)) return "Choose both a start date and an end date.";
+  const days = (Date.parse(fields.end) - Date.parse(fields.start)) / 86_400_000;
+  if (!Number.isFinite(days)) return "Choose both a start date and an end date.";
+  if (days < 0) return "The end date must be on or after the start date.";
+  if (days > 30) return `The dates span ${days + 1} days; choose at most 31.`;
+  return null;
+}
+
+/** Plain-language message when sending a region request fails before the server answers. */
+export function regionSendError(error: unknown) {
+  if (error instanceof DOMException && error.name === "TimeoutError")
+    return "The site took too long to accept the request. Nothing is wrong with your choices; please try again.";
+  if (error instanceof TypeError)
+    return "The site could not be reached. Check your connection and try again.";
+  return undefined;
+}
+
 /** Local timing estimate: low = N x 6 s, high = N x 12 s + 60 s, in whole minutes. */
 export function estimateMinutes(photos: number) {
   return { low: Math.max(1, Math.ceil((photos * 6) / 60)), high: Math.ceil((photos * 12 + 60) / 60) };

@@ -6,7 +6,7 @@ import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import { estimateText, parseCoordinates, regionFromView } from "#/lib/atlas/region-guide";
+import { estimateText, parseCoordinates, regionFromView, regionInputProblem, regionSendError } from "#/lib/atlas/region-guide";
 import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 import { getJson } from "#/lib/client";
 import { DataError } from "#/lib/errors";
@@ -350,7 +350,9 @@ export function AtlasRegions({
         freq,
       });
     } catch {
-      setMessage("Enter valid coordinates, a width from 0.05° to 1°, and a date range of at most 31 days.");
+      setMessage(
+        `${regionInputProblem({ ra, dec, width, start, end }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
+      );
       return;
     }
     setBusy(true);
@@ -366,7 +368,7 @@ export function AtlasRegions({
       onOpen(result);
       setRefreshIndex((value) => value + 1);
     } catch (error) {
-      if (mounted.current) setMessage(error instanceof Error ? error.message : statusMessage);
+      if (mounted.current) setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -382,7 +384,7 @@ export function AtlasRegions({
       directory.note(result);
       setRefreshIndex((value) => value + 1);
     } catch (error) {
-      if (mounted.current) setMessage(error instanceof Error ? error.message : statusMessage);
+      if (mounted.current) setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
     } finally {
       if (mounted.current) setBusy(false);
     }
