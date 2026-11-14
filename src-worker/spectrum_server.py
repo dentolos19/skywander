@@ -1,6 +1,7 @@
 """Local-only HTTP wrapper around spectrum.handle for browser testing without containers.
 
-Run: uv run python src-worker/spectrum_server.py   (listens on 127.0.0.1:8765)
+Run: uv run python src-worker/spectrum_server.py [port]   (listens on 127.0.0.1:8765 by default;
+with another port, start the app with VITE_SPECTRUM_PORT set to it)
 GET /spectrum?ra=248.1675&dec=66.755&start=2026-07-01&end=2026-11-01
 The deployed site runs the same handler inside the Cloudflare Container (worker.py /spectrum).
 """
@@ -32,4 +33,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

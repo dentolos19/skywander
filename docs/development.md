@@ -379,4 +379,4 @@ A final source review identified that legacy candidate cutout references also ne
 
 ## Spectrum panel (feature/spectrum)
 
-With a region loaded, **Spectrum** plots the map-centre position. On Windows `cf dev` cannot run containers, so start `python src-worker/spectrum_server.py` (port 8765) before `bun run dev`, and dev mode uses it instead of the container. Run `python -m unittest tests.test_spectrum` and `bun test tests/spectrum.test.ts`. See [the specification](specs.md#on-demand-spectrum).
+With a region loaded, **Spectrum** plots the map-centre position. On Windows `cf dev` cannot run containers, so start `python src-worker/spectrum_server.py` (port 8765) before `bun run dev`, and dev mode uses it instead of the container. If 8765 is taken, pass another port (`python src-worker/spectrum_server.py 8766`) and start the app with `VITE_SPECTRUM_PORT=8766`. Run `python -m unittest tests.test_spectrum` and `bun test tests/spectrum.test.ts`. See [the specification](specs.md#on-demand-spectrum).

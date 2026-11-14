@@ -7,7 +7,10 @@ import { spectrumWorker } from "#/lib/atlas/worker";
 import { DataError } from "#/lib/errors";
 
 // Vite dev mode can run without containers (Windows): talk to src-worker/spectrum_server.py instead.
-const LOCAL_URL = import.meta.env.DEV ? "http://127.0.0.1:8765/spectrum" : undefined;
+// VITE_SPECTRUM_PORT picks another port when 8765 is taken (for example by a second checkout).
+const LOCAL_URL = import.meta.env.DEV
+  ? `http://127.0.0.1:${Number(import.meta.env.VITE_SPECTRUM_PORT) || 8765}/spectrum`
+  : undefined;
 
 // Bump when the spectrum measurement or reply shape changes so stale cached answers are not reused.
 const CACHE_VERSION = "v5";
