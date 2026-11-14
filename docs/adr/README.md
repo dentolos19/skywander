@@ -74,7 +74,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0045](0045-development-container-ca.md)              | Optional development-only container CA at startup, with production trust unchanged.                                                                                                  |
 | [0046](0046-bounded-worker-pool.md)                   | Bounded five-slot Container pool for concurrent region requests.                                                                                                                     |
 | [0047](0047-region-work-budgets.md)                   | Larger bounded region workloads and explicit recovery of limited requests.                                                                                                           |
-| [0048](0048-library-sky-previews.md)                  | Categorized Free Exploration Library with bounded STScI DSS sky previews.                                                                                                            |
+| [0048](0048-library-sky-previews.md)                  | Categorized Free Exploration Library; preview service and card loading superseded by 0070.                                                                                                            |
 | [0049](0049-active-worker-supervision.md)             | Continued supervision of healthy queued work without a fixed queue-lifetime cutoff.                                                                                                  |
 | [0050](0050-versioned-region-jobs.md)                 | Explicit scientific versions on durable jobs and inventories, with incompatible work rejected.                                                                                       |
 | [0051](0051-generation-scoped-timelines.md)           | Complete single-generation timelines for current and historical shared snapshots.                                                                                                    |
@@ -96,3 +96,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0067](0067-run-scoped-candidate-catalog.md)          | Run-scoped candidate tables and read API, superseded by 0055. Renumbered from the feature branch during integration.                                                                 |
 | [0068](0068-region-exposure-playback.md)              | Bounded generation-owned exposure playback independent of candidate detection.                                                                                                       |
 | [0069](0069-retire-remaining-preprocessing-adapters.md) | Removed inactive aggregate snapshot routing, second-image export, and unused preprocessing helpers while preserving required historical-data readers. |
+| [0070](0070-library-preview-mosaics.md) | NASA SkyView DSS2 red-band previews with wider framing and incremental Library scrolling. |
+| [0071](0071-library-thumbnail-cache.md) | Versioned Library thumbnail URLs backed by browser and Cloudflare edge caches. |
+| [0072](0072-shared-image-cache.md) | One `images` cache for reference imagery, object photos, Library previews, and published SPHEREx images. |
+| [0073](0073-custom-domains-only.md) | Custom domains only; disabled workers.dev and version preview URLs. |

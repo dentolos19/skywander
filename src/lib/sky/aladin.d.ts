@@ -14,6 +14,7 @@ declare module "aladin-lite" {
   };
   export type Overlay = { addFootprints(shapes: unknown[]): void; removeAll(): void; show(): void; hide(): void };
   export type Aladin = {
+    contextMenu: { _show(): void };
     getRaDec(): [number, number];
     getFov(): [number, number];
     getSize(): [number, number];

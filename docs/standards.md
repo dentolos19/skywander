@@ -42,7 +42,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 - `bun check --no-script` must pass before merge.
 - All manifest field names use snake_case to match Python output exactly.
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
-- Library preview URLs use only bundled celestial coordinates and bounded dimensions on the fixed HTTPS STScI DSS JPG host. Load images lazily on paginated cards, attribute DSS/STScI, and retain navigation with an unavailable-image fallback. Previews are reference sky fields, not SPHEREx products. See [ADR 0048](adr/0048-library-sky-previews.md).
+- Library cards use versioned same-origin thumbnail URLs, with canonical IDs allowlisted from the bundled catalog. Only the server constructs the fixed NASA SkyView query. Use the shared `images` Cloudflare Cache API cache and 30-day immutable browser caching; never cache errors, HTML, differently sized JPEG placeholders, or bodies over 1 MiB. Preserve the 480×320 DSS2 red-band image without cropping. Rendering changes require a new URL version while retaining the `images` namespace. Append cards in batches as the Library scrolls and load images lazily; retain attribution and selection when previews fail. Previews are reference fields, not SPHEREx products. See [ADR 0071](adr/0071-library-thumbnail-cache.md).
 
 ## Sky Viewer and Atlas Naming
 
@@ -91,3 +91,7 @@ Update docs and specs with behavior, contract, configuration, and workflow chang
 - Compare and candidate controls live in the current Sky Viewer; retain Sky names for general controls and Atlas names for SPHEREx processing. Shared links must preserve exact generation membership and never mix a refreshed snapshot with historical evidence.
 - Candidate/exposure private keys are validated against the owning committed generation and region/version namespace. Never return storage keys in public metadata. Optional sprites consume the existing bounded worker allowance and never run during public GETs.
 - Imported branch ADRs were renumbered 0064–0067 to preserve existing decision identities; general exposure playback is 0068. Preserve historical rationale and record new rollout separately.
+
+- Generated and live-loaded application images must reuse `cachedImage` in the `images` namespace after source/access validation. Cache only HTTP 200 public image responses; never bypass generation/publication checks or cache scientific metadata, errors, or private responses. External sources are restricted to the fixed MAST reference prefix and existing HTTPS Wikimedia image hosts, without redirects. Sandbox proxied SVGs with restrictive CSP and nosniff. Keep freshness appropriate to each resource: one day for live photos/reference tiles, 30 days for versioned Library previews, and one year for immutable published products. See [ADR 0072](adr/0072-shared-image-cache.md).
+
+- Tekong is served only through its configured production and native Preview custom domains. Keep `workersDev` and `previewUrls` false; do not rely on workers.dev URLs for fallback or smoke checks. See [ADR 0073](adr/0073-custom-domains-only.md).

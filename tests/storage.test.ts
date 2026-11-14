@@ -49,6 +49,37 @@ test("observation assets only read from main", async () => {
   expect(fetch.mock.calls[0][0]).toBe("https://storage.example/main/sky/date/preview.png");
 });
 
+test("published storage images use images without exposing a signed storage URL", async () => {
+  const originalCaches = globalThis.caches;
+  let saved: Response | undefined;
+  const namespaces: string[] = [];
+  Object.assign(globalThis, {
+    caches: {
+      open: async (name: string) => {
+        namespaces.push(name);
+        return {
+          match: async () => saved?.clone(),
+          put: async (_key: Request, response: Response) => {
+            saved = response.clone();
+          },
+        };
+      },
+    },
+  });
+  try {
+    fetch.mockResolvedValueOnce(new Response("pixels", { headers: { "Content-Type": "image/png" } }));
+    const first = await read("version/exposures/sprite.png");
+    expect(first.headers.get("X-Image-Cache")).toBe("MISS");
+    const second = await read("version/exposures/sprite.png");
+    expect(second.headers.get("X-Image-Cache")).toBe("HIT");
+    expect(await second.text()).toBe("pixels");
+    expect(namespaces).toEqual(["images", "images"]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    Object.assign(globalThis, { caches: originalCaches });
+  }
+});
+
 test("authorization, service and network failures never fall back", async () => {
   for (const status of [403, 503]) {
     fetch.mockReset().mockResolvedValueOnce(new Response(null, { status }));

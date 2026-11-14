@@ -1,0 +1,74 @@
+import { afterAll, afterEach, expect, mock, test } from "bun:test";
+
+import { Effect } from "effect";
+
+import { imageUrl } from "../src/lib/images";
+import { cachedImage, getObjectImage, getReferenceImage } from "../src/lib/images.server";
+import { mockFetch } from "./http";
+
+const originalFetch = globalThis.fetch;
+const originalCaches = globalThis.caches;
+const stored = new Map<string, Response>();
+const put = mock(async (request: Request, response: Response) => stored.set(request.url, response.clone()));
+const open = mock(async (_name: string) => ({
+  match: async (request: Request) => stored.get(request.url)?.clone(),
+  put,
+}));
+const fetch = mockFetch(
+  async (_request: Parameters<typeof globalThis.fetch>[0]) =>
+    new Response("photo", { headers: { "Content-Type": "image/png" } }),
+);
+Object.assign(globalThis, { fetch, caches: { open } });
+afterEach(() => {
+  stored.clear();
+  fetch.mockClear();
+  put.mockClear();
+  open.mockClear();
+});
+afterAll(() => Object.assign(globalThis, { fetch: originalFetch, caches: originalCaches }));
+
+test("live object photos and reference tiles share the images cache", async () => {
+  const photo = new Request(
+    new URL(imageUrl("https://upload.wikimedia.org/wikipedia/commons/example.png"), "https://tekong.example"),
+  );
+  const reference = new Request("https://tekong.example/api/sky/reference/Norder0/Dir0/Npix0.jpg");
+  for (const load of [() => getObjectImage(photo), () => getReferenceImage(reference, "Norder0/Dir0/Npix0.jpg")]) {
+    const first = await Effect.runPromise(load());
+    expect(first.headers.get("X-Image-Cache")).toBe("MISS");
+    const second = await Effect.runPromise(load());
+    expect(second.headers.get("X-Image-Cache")).toBe("HIT");
+    expect(await second.text()).toBe("photo");
+  }
+  expect(open.mock.calls.every(([name]) => name === "images")).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+test("remote image addresses cannot target arbitrary hosts or escape the survey path", async () => {
+  for (const source of [
+    "https://private.example/a.png",
+    "http://upload.wikimedia.org/wikipedia/a.png",
+    "https://upload.wikimedia.org.evil.example/wikipedia/a.png",
+    "https://upload.wikimedia.org/wikipedia/../outside.png",
+  ]) {
+    const error = await Effect.runPromise(
+      getObjectImage(new Request(new URL(imageUrl(source), "https://tekong.example"))),
+    ).catch((e) => e);
+    expect(error.status).toBe(400);
+  }
+  const error = await Effect.runPromise(
+    getReferenceImage(new Request("https://tekong.example"), "../private.png"),
+  ).catch((e) => e);
+  expect(error.status).toBe(404);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("metadata, failed responses and private images do not enter the images cache", async () => {
+  for (const response of [
+    new Response("metadata"),
+    new Response("error", { status: 500 }),
+    new Response("private", { headers: { "Content-Type": "image/png", "Cache-Control": "private" } }),
+  ]) {
+    await Effect.runPromise(cachedImage(new Request("https://tekong.example/asset"), Effect.succeed(response)));
+  }
+  expect(put).not.toHaveBeenCalled();
+});

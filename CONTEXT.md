@@ -16,6 +16,8 @@ The GitHub Actions image-generation workflow was disabled on November 9, 2026 an
 
 New jobs and inventories persist scientific processing version 7. Recovery rejects older or untagged work; Load Region creates a compatible request while historical cached generations remain readable. Historical snapshot links use their own generation's timeline, and stalled active jobs expose a guarded Retry after two minutes without updates. See [ADR 0050](docs/adr/0050-versioned-region-jobs.md) and [ADR 0051](docs/adr/0051-generation-scoped-timelines.md).
 
+Shared image caching is implemented locally as of November 14, 2026, without a verified production rollout. The `images` Cloudflare namespace covers Library previews, object photos, reference-sky tiles, and validated published SPHEREx images, alongside browser caching. It does not replace durable scientific storage or resource/generation validation. See [ADR 0072](docs/adr/0072-shared-image-cache.md).
+
 ## Language
 
 - **Sky Viewer**: The general celestial map, reference imagery, camera, search, labels, and known-object exploration.
@@ -46,3 +48,5 @@ Past resets and storage moves are historical rollout records, not proof of curre
 ## Integrated Exploration — November 13, 2026
 
 The integrated application brings region-explorer coordinate/display helpers and zuhair's generation-scoped candidates into the renamed Sky Viewer. Candidate-independent full-band exposure sprites add manual and automatic playback for loaded regions without requiring a detection. Cumulative timelines remain a distinct product. New sprites and candidate cutouts use region-scoped storage and processing version 7; optional work cannot fail required imagery. The application and candidate migrations deployed on November 13, 2026, and the worker image transition completed before version-7 admission resumed. The first version-7 production request failed during discovery; the cause was not established. Fresh production exposure playback and candidate processing remain unverified. See the [rollout record](docs/deployment.md#integrated-exploration-rollout--november-13-2026). The five named challenge targets and submission materials remain separate completion work. See [the integration specification](docs/specs.md#region-exposure-playback) and [ADR 0068](docs/adr/0068-region-exposure-playback.md).
+
+On November 14, 2026, live Worker `tekong` workers.dev and version-preview routing were disabled through its subdomain settings without uploading application code. Custom production and branch domains remain the chosen entry points. Matching repository flags are local changes. See [ADR 0073](docs/adr/0073-custom-domains-only.md) and the [routing record](docs/deployment.md#custom-domain-only-routing--november-14-2026).
