@@ -4,7 +4,14 @@ import { useId, useRef, useState } from "react";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import { DETECTOR_COLOURS, mJy, plotPoints, SpectrumResult } from "#/lib/atlas/spectrum";
+import {
+  DETECTOR_COLOURS,
+  mJy,
+  plotPoints,
+  spectrumCounts,
+  spectrumEmptyMessage,
+  SpectrumResult,
+} from "#/lib/atlas/spectrum";
 import { Schema } from "effect";
 
 const W = 320;
@@ -92,17 +99,10 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
           {plotted && shape && (
             <section aria-label="Spectrum chart" className="flex flex-col gap-2">
               <p className="text-xs text-muted-foreground">
-                RA {plotted.ra.toFixed(4)}°, Dec {plotted.dec.toFixed(4)}° · {plotted.result.points.length} usable of{" "}
-                {plotted.result.covering} exposures
+                RA {plotted.ra.toFixed(4)}°, Dec {plotted.dec.toFixed(4)}° · {spectrumCounts(plotted.result)}
               </p>
               {plotted.result.points.length === 0 ? (
-                <p className="text-sm">
-                  {(plotted.result.masked ?? 0) > 0
-                    ? `${plotted.result.masked} exposures cover this position, but the source's light falls on saturated or masked pixels in all of them, so no brightness could be measured. Very bright stars saturate the detector.`
-                    : plotted.result.covering > 0 && (plotted.result.failed ?? 0) > 0
-                      ? `${plotted.result.covering} exposures cover this position, but none could be read right now${plotted.result.first_error ? ` (${plotted.result.first_error})` : ""}. Try again shortly.`
-                      : "No usable readings at this position for these dates. Try a wider date range."}
-                </p>
+                <p className="text-sm">{spectrumEmptyMessage(plotted.result)}</p>
               ) : (
                 <>
                   <svg viewBox={`-6 -6 ${W + 12} ${H + 30}`} role="img" aria-label="Brightness against wavelength" className="w-full">
