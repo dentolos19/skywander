@@ -16,6 +16,7 @@ import { Schema } from "effect";
 
 const W = 320;
 const H = 160;
+const AXIS = 52; // room left of the plot for the brightness labels
 const fieldClass =
   "h-9 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 type Plotted = { ra: number; dec: number; result: SpectrumResult };
@@ -105,7 +106,12 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                 <p className="text-sm">{spectrumEmptyMessage(plotted.result)}</p>
               ) : (
                 <>
-                  <svg viewBox={`-6 -6 ${W + 12} ${H + 30}`} role="img" aria-label="Brightness against wavelength" className="w-full">
+                  <svg
+                    viewBox={`${-AXIS} -6 ${AXIS + W + 12} ${H + 30}`}
+                    role="img"
+                    aria-label="Brightness against wavelength"
+                    className="w-full"
+                  >
                     <line x1="0" y1={H} x2={W} y2={H} stroke="currentColor" opacity="0.4" />
                     <line x1="0" y1="0" x2="0" y2={H} stroke="currentColor" opacity="0.4" />
                     {shape.marks.map((mark) => {
@@ -128,8 +134,12 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                     <text x={W} y={H + 14} fontSize="10" textAnchor="end" fill="currentColor" opacity="0.7">
                       {shape.x[1].toFixed(2)} µm
                     </text>
-                    <text x="4" y="10" fontSize="10" fill="currentColor" opacity="0.7">
+                    {/* Brightness labels sit left of the axis so they never cover points. */}
+                    <text x="-6" y="4" fontSize="10" textAnchor="end" dominantBaseline="middle" fill="currentColor" opacity="0.7">
                       {shape.y[1].toFixed(0)} mJy
+                    </text>
+                    <text x="-6" y={H} fontSize="10" textAnchor="end" dominantBaseline="middle" fill="currentColor" opacity="0.7">
+                      {shape.y[0].toFixed(0)}
                     </text>
                   </svg>
                   <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
