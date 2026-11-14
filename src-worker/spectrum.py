@@ -48,7 +48,7 @@ SYSTEMATIC = 0.05
 MIN_COVERAGE = 0.7
 MASKED = "masked"
 # Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
-ENGINE = 3
+ENGINE = 4
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
