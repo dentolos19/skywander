@@ -135,7 +135,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
         </section>
       )}
       {!loading && info && !image && (
-        <p className="flex items-center gap-2 px-4 pt-4 text-xs text-muted-foreground">
+        <p className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
           <ImageOffIcon aria-hidden="true" className="size-4 shrink-0" /> No image is available for this object.
         </p>
       )}

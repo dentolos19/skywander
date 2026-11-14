@@ -99,3 +99,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0070](0070-library-preview-mosaics.md) | NASA SkyView DSS2 red-band previews with wider framing and incremental Library scrolling. |
 | [0071](0071-library-thumbnail-cache.md) | Versioned Library thumbnail URLs backed by browser and Cloudflare edge caches. |
 | [0072](0072-shared-image-cache.md) | One `images` cache for reference imagery, object photos, Library previews, and published SPHEREx images. |
+| [0073](0073-custom-domains-only.md) | Custom domains only; disabled workers.dev and version preview URLs. |
