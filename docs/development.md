@@ -454,3 +454,7 @@ The run also exposed a stale candidate-search progress flag surviving retries or
 The built-in browser at 1280×720 displayed each real field and its two-date timeline. Home/End selected the exact earlier/later snapshot IDs for all five requests; Play Dates advanced and Pause Dates stopped each sequence. All five final views showed Ready, their latest UTC date, and no captured warning/error console entries. Screenshots and receipts are in `.tmp/five-targets/ui/` and `.tmp/five-targets/browser-results.json`; the five result tabs were retained.
 
 After the queue drained, only the local Cloudflare/Vite server was restarted. It rebuilt worker image `cloudflare-dev/worker:79c7f7c6`; the image's `worker.py` hash matched the checkout. Compose Postgres and S3Mock kept the same running containers. Reloading Epsilon's published request after restart preserved its imagery and working timeline without submitting new work. No production deployment, physical-device check, cost measurement, or complete object-detection demonstration occurred.
+
+## Spectrum Panel
+
+With a region loaded, **Spectrum** measures the current map-center position using QR3 exposures independently of the DR1/QR3 imagery request. Run `bun run dev` to use the local Cloudflare Container. On systems without local Containers, start `uv run --locked python src-worker/spectrum_server.py 8765`, then explicitly opt in with `VITE_SPECTRUM_PORT=8765 bun run dev` (choose another matching port if needed). The fallback is development-only. See [the specification](specs.md#on-demand-spectrum).

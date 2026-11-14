@@ -7,6 +7,12 @@ const MAX_DAYS = 125;
 const DAY = 86_400_000;
 const ErrorBody = Schema.Struct({ error: Schema.String });
 
+/** An optional local Python server is available only in development. */
+export function localSpectrumUrl(development: boolean, port: string | undefined) {
+  if (!development || !port || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) return undefined;
+  return `http://127.0.0.1:${Number(port)}/spectrum`;
+}
+
 /** Cache key and container query: positions are rounded to 0.36 arcsec so near-identical clicks share a result. */
 export const normalizeSpectrumQuery = (params: Record<string, string>) =>
   Schema.decodeUnknownEffect(SpectrumQuery)(params).pipe(

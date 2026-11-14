@@ -13,6 +13,7 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from itertools import pairwise
 
 import numpy as np
 from astropy.io import fits
@@ -35,7 +36,28 @@ ARCSEC2_PER_SR = (180 * 3600 / np.pi) ** 2
 # l2b-v27) does not define. The 5% systematic below was measured with this exact set.
 BAD_BITS = sum(
     1 << bit
-    for bit in (0, 1, 2, 6, 7, 9, 10, 11, 14, 15, 17, 19, 20, 22, 23, 24, 25, 26, 27, 28)
+    for bit in (
+        0,
+        1,
+        2,
+        6,
+        7,
+        9,
+        10,
+        11,
+        14,
+        15,
+        17,
+        19,
+        20,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+    )
 )
 MIN_PIXELS = 60  # of 441: fewer usable pixels cannot constrain the fit
 # Measured on five steady stars (WISE W1 9.0 to 10.1 mag near R Draconis, July to October 2026), using
@@ -51,7 +73,7 @@ MASKED = "masked"  # the source's light is mostly on saturated or masked pixels,
 EDGE = "edge"  # the position is off the detector or within HALF pixels of its edge, so no full window exists
 FAILED = "failed"  # the exposure could not be read
 # Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
-ENGINE = 5
+ENGINE = 6
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
@@ -101,7 +123,10 @@ def pixel_model(psf, offset):
     lo = centre - PSF_CENTRE
     padded[lo : lo + PSF_SIZE, lo : lo + PSF_SIZE] = psf
     moved = subpixel_shift(
-        padded, (offset[1] * OVERSAMPLE, offset[0] * OVERSAMPLE), order=3, mode="constant"
+        padded,
+        (offset[1] * OVERSAMPLE, offset[0] * OVERSAMPLE),
+        order=3,
+        mode="constant",
     )
     return moved.reshape(size, OVERSAMPLE, size, OVERSAMPLE).sum(axis=(1, 3))
 
@@ -137,7 +162,13 @@ def fit_point_source(image, variance, flags, psf, offset):
     chi2 = float((residual**2).sum() / dof) if dof > 0 else float("nan")
     # Share of the source's light that lands on usable pixels: low when the core is saturated or masked.
     coverage = float((model * good).sum() / model.sum()) if model.sum() > 0 else 0.0
-    return float(amplitude), float(np.sqrt(covariance[0, 0])), chi2, int(good.sum()), coverage
+    return (
+        float(amplitude),
+        float(np.sqrt(covariance[0, 0])),
+        chi2,
+        int(good.sum()),
+        coverage,
+    )
 
 
 def read_point(filesystem, row, ra, dec):
@@ -149,9 +180,10 @@ def read_point(filesystem, row, ra, dec):
     ):
         header = hdul["IMAGE"].header
         x, y = (float(v) for v in WCS(header, naxis=2).all_world2pix(ra, dec, 0))
-        xi, yi = int(round(x)), int(round(y))
+        xi, yi = round(x), round(y)
         if not (
-            HALF <= xi < header["NAXIS1"] - HALF and HALF <= yi < header["NAXIS2"] - HALF
+            HALF <= xi < header["NAXIS1"] - HALF
+            and HALF <= yi < header["NAXIS2"] - HALF
         ):
             return EDGE
         window = (slice(yi - HALF, yi + HALF + 1), slice(xi - HALF, xi + HALF + 1))
@@ -162,8 +194,12 @@ def read_point(filesystem, row, ra, dec):
         epsf = hdul["EPSF"].data
         # The PSF varies across the detector: use the bin whose centre is nearest the source.
         distance = (epsf["XCENTER"] - x) ** 2 + (epsf["YCENTER"] - y) ** 2
-        psf = np.asarray(epsf["EPSF"][int(np.argmin(distance))], dtype=float).reshape(33, 33)
-        omega = float(header["OMEGA_MEDIAN"]) / ARCSEC2_PER_SR  # pixel solid angle, header gives arcsec^2
+        psf = np.asarray(epsf["EPSF"][int(np.argmin(distance))], dtype=float).reshape(
+            33, 33
+        )
+        omega = (
+            float(header["OMEGA_MEDIAN"]) / ARCSEC2_PER_SR
+        )  # pixel solid angle, header gives arcsec^2
         wavelength, bandwidth = wavelength_at_position(hdul, ra, dec)
     fit = fit_point_source(image, variance, flags, psf, (x - xi, y - yi))
     if fit is None:
@@ -192,19 +228,23 @@ def read_point(filesystem, row, ra, dec):
     }
 
 
+class SpectrumLimitError(ValueError):
+    """The selected interval contains too many exposures for one spectrum."""
+
+
 def spectrum(ra, dec, start, end, workers=6):
     """Measurements sorted by wavelength for QR3 exposures covering (ra, dec) between the dates."""
     import s3fs
     from astropy.time import Time
 
-    region = dict(
-        ra=ra,
-        dec=dec,
-        size_deg=0.01,
-        pixel_scale_arcsec=6.2,
-        collection="spherex_qr3",
-        _request_limit=5000,
-    )
+    region = {
+        "ra": ra,
+        "dec": dec,
+        "size_deg": 0.01,
+        "pixel_scale_arcsec": 6.2,
+        "collection": "spherex_qr3",
+        "_request_limit": 5000,
+    }
     rows = []
     edges = [start]
     while edges[-1] < end:
@@ -217,13 +257,19 @@ def spectrum(ra, dec, start, end, workers=6):
                 ),
             )
         )
-    for a, b in zip(edges, edges[1:]):
+    for a, b in pairwise(edges):
         for row in query_window(region, {"min_um": MIN_UM, "max_um": MAX_UM}, a, b):
-            row["observed_at"] = (
-                Time(float(row["t_min"]), format="mjd").to_datetime(timezone=UTC).isoformat()
+            observed_at = Time(float(row["t_min"]), format="mjd").to_datetime(
+                timezone=UTC
             )
+            if not a <= observed_at < b:
+                continue
+            row["observed_at"] = observed_at.isoformat()
             rows.append(row)
-    rows = rows[:MAX_EXPOSURES]
+            if len(rows) > MAX_EXPOSURES:
+                raise SpectrumLimitError(
+                    f"More than {MAX_EXPOSURES} exposures match. Choose a shorter date range."
+                )
     # The container's environment holds the private bucket's endpoint (AWS_ENDPOINT_URL_S3), so name
     # NASA's public AWS endpoint explicitly, as region processing does.
     client_kwargs = {"region_name": "us-east-1"}
@@ -233,7 +279,11 @@ def spectrum(ra, dec, start, end, workers=6):
         anon=True,
         endpoint_url="https://s3.us-east-1.amazonaws.com",
         client_kwargs=client_kwargs,
-        config_kwargs={"connect_timeout": 15, "read_timeout": 120, "retries": {"total_max_attempts": 1}},
+        config_kwargs={
+            "connect_timeout": 15,
+            "read_timeout": 120,
+            "retries": {"total_max_attempts": 1},
+        },
     )
 
     errors = []
@@ -242,18 +292,26 @@ def spectrum(ra, dec, start, end, workers=6):
         try:
             return read_point(filesystem, row, ra, dec)
         except (OSError, ValueError, KeyError) as error:
-            logging.getLogger(__name__).warning("Spectrum read failed for %s: %r", row.get("obs_id"), error)
+            logging.getLogger(__name__).warning(
+                "Spectrum read failed for %s: %r", row.get("obs_id"), error
+            )
             errors.append(f"{type(error).__name__}: {error}"[:160])
             return FAILED
 
     with ThreadPoolExecutor(workers) as pool:
         outcomes = list(pool.map(one, rows))
-    return {"engine": ENGINE, **tally(outcomes), "first_error": errors[0] if errors else None}
+    return {
+        "engine": ENGINE,
+        **tally(outcomes),
+        "first_error": errors[0] if errors else None,
+    }
 
 
 def tally(outcomes):
     """Counts per outcome; covering always equals points + masked + edge + failed."""
-    points = sorted((o for o in outcomes if isinstance(o, dict)), key=lambda p: p["wavelength_um"])
+    points = sorted(
+        (o for o in outcomes if isinstance(o, dict)), key=lambda p: p["wavelength_um"]
+    )
     return {
         "covering": len(outcomes),
         "points": points,
@@ -283,10 +341,16 @@ def handle(query):
         return 429, {"error": "Spectra are busy right now. Try again in a minute."}
     try:
         return 200, spectrum(ra, dec, start, end)
-    except Exception as error:  # surfaced to the panel as a plain message
+    except SpectrumLimitError as error:
+        return 400, {"error": str(error)}
+    except Exception as error:  # noqa: BLE001 - contain archive and measurement failures at the HTTP boundary
         root = error
-        while root.__cause__ or root.__context__:
-            root = root.__cause__ or root.__context__
-        return 502, {"error": f"Could not read SPHEREx exposures ({type(root).__name__}: {root})"[:240]}
+        while (cause := root.__cause__ or root.__context__) is not None:
+            root = cause
+        return 502, {
+            "error": f"Could not read SPHEREx exposures ({type(root).__name__}: {root})"[
+                :240
+            ]
+        }
     finally:
         SLOTS.release()

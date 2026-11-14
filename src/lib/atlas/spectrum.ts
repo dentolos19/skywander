@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { RegionInput } from "./regions";
+
 /** One exposure's reading at the chosen position. Exposures differ in date, so a spectrum mixes epochs. */
 export const SpectrumPoint = Schema.Struct({
   wavelength_um: Schema.Finite,
@@ -17,7 +19,7 @@ export const SpectrumPoint = Schema.Struct({
 export type SpectrumPoint = typeof SpectrumPoint.Type;
 
 /** The measurement version the site accepts; keep equal to ENGINE in src-worker/spectrum.py. */
-export const SPECTRUM_ENGINE = 5;
+export const SPECTRUM_ENGINE = 6;
 
 export const SpectrumResult = Schema.Struct({
   engine: Schema.optional(Schema.Int),
@@ -30,11 +32,13 @@ export const SpectrumResult = Schema.Struct({
 });
 export type SpectrumResult = typeof SpectrumResult.Type;
 
+const SpectrumDay = RegionInput.fields.start_date.check(Schema.makeFilter((date) => date >= "0001-01-01"));
+
 export const SpectrumQuery = Schema.Struct({
   ra: Schema.FiniteFromString.check(Schema.isBetween({ minimum: 0, maximum: 360 })),
   dec: Schema.FiniteFromString.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
-  start: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
-  end: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+  start: SpectrumDay,
+  end: SpectrumDay,
 });
 
 export const DETECTOR_COLOURS: Record<string, string> = {
@@ -61,7 +65,8 @@ export const FLAG_MEANINGS: Record<string, string> = {
 };
 
 /** Names and meanings of contamination flags, for tooltips and summaries. */
-export const describeFlags = (flags: readonly string[]) => flags.map((flag) => `${flag}: ${FLAG_MEANINGS[flag] ?? flag}`);
+export const describeFlags = (flags: readonly string[]) =>
+  flags.map((flag) => `${flag}: ${FLAG_MEANINGS[flag] ?? flag}`);
 
 /** Summarises how many exposures carry contamination flags at the source and which ones. */
 export function contaminationSummary(points: readonly SpectrumPoint[]) {
@@ -83,8 +88,8 @@ export function spectrumCounts(result: SpectrumResult): string {
   ].join("");
 }
 
-/** A reply is a result worth caching unless unreadable exposures left it with no point. */
-export const isCacheableSpectrum = (result: SpectrumResult) => result.points.length > 0 || (result.failed ?? 0) === 0;
+/** Retry incomplete reads instead of caching them. */
+export const isCacheableSpectrum = (result: SpectrumResult) => (result.failed ?? 0) === 0;
 
 /** The message shown when no exposure gave a usable reading. */
 export function spectrumEmptyMessage(result: SpectrumResult): string {
@@ -101,22 +106,26 @@ export function spectrumEmptyMessage(result: SpectrumResult): string {
     const rest = also.length ? ` (${also.join("; ")})` : "";
     return `${covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}${rest}, so no brightness could be measured. Very bright stars saturate the detector; try a fainter star nearby.`;
   }
-  if (covering > 0 && failed > 0)
-    return `${covering} exposures cover this position, but none could be read from NASA's archive right now${result.first_error ? ` (${result.first_error})` : ""}. This is not caused by your choice. Try again in a minute.`;
+  if (covering > 0 && failed > 0) {
+    const unreadable =
+      edge > 0
+        ? `${failed} could not be read and ${edge} ${edge === 1 ? "is" : "are"} at the detector edge`
+        : "none could be read from NASA's archive right now";
+    return `${covering} exposures cover this position, but ${unreadable}${result.first_error ? ` (${result.first_error})` : ""}. This is not caused by your choice. Try again in a minute.`;
+  }
   if (covering > 0 && edge > 0)
     return `${covering} exposures were found here, but the position lies at the edge of the detector in all of them, so no brightness could be measured. Try a wider date range or a slightly different spot.`;
   return `No exposures cover this position for these dates. ${QR3_SPAN} Try a wider date range.`;
 }
 
 /** Span of the public QR3 collections, from an IRSA query of min(t_min) and max(t_max) on November 14, 2026. */
-export const QR3_SPAN = "Public SPHEREx data used here spans about May 14 to October 5, 2026.";
+export const QR3_SPAN = "The public QR3 data used for spectra spans about May 14 to October 5, 2026.";
 
 /** Plain-language error for a failed spectrum request: what happened, whose fault, and what to do next. */
 export function spectrumErrorMessage(status: number | "timeout" | "network", detail?: string): string {
   if (status === "timeout")
     return "The spectrum took too long to answer (over five minutes). This is not caused by your choice. Try again, or choose a shorter date range.";
-  if (status === "network")
-    return "The site could not be reached. Check your connection and press Plot again.";
+  if (status === "network") return "The site could not be reached. Check your connection and press Plot again.";
   if (status === 400)
     return `${detail ?? "The position or dates are not valid."} Change the dates or move the map, then press Plot again.`;
   if (status === 429)

@@ -1651,6 +1651,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         )}
         {mode === "spherex" && requestId && ready && (
           <AtlasSpectrum
+            key={`${requestId}/${viewingRegion?.start_date ?? ""}/${viewingRegion?.end_date ?? ""}`}
+            initialDates={viewingRegion ? { start: viewingRegion.start_date, end: viewingRegion.end_date } : undefined}
             getView={() => {
               const view = map.current;
               return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;

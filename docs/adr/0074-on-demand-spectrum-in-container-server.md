@@ -1,6 +1,6 @@
 # 0074: Read On-Demand Spectra Through the Container Web Server
 
-Status: Proposed. Implemented on the `feature/spectrum` branch and tested locally, against the built container image, and on the `feature/spectrum` Preview on November 14, 2026; not yet in production.
+Status: Accepted for the local app during the authorized branch integration on November 14, 2026. Historical feature-branch checks are recorded in the specification; the integrated app is not deployed to production.
 Date: 2026-11-14
 Supersedes: None
 
@@ -12,7 +12,7 @@ Measured evidence (November 14, 2026, R Draconis field, QR3 exposures from July 
 
 ## Decision and Rationale
 
-Add a synchronous `GET /spectrum` to the worker container's existing web server (`worker.py`, which already answers `/health` and `/wake`) and call it from a Worker route through the container's Durable Object. Results are cached at the edge by rounded position and date range. Spectra use their own Durable Object instance (`atlas-spectrum`), separate from the region slots. The container reports a measurement `engine` version in every reply and the Worker refuses and does not cache replies from any other version, because Preview showed a running container can keep serving an older image after a new one is deployed. The container cap of five still applies, so a spectrum can be refused while five region workers are running. A container serves at most two spectra at once and answers 429 when busy, and the request span is limited to 125 days.
+Add a synchronous `GET /spectrum` to the worker container's existing web server (`worker.py`, which already answers `/health` and `/wake`) and call it from a Worker route through the container's Durable Object. Results are cached at the edge by rounded position and date range. Spectra use their own Durable Object instance (`atlas-spectrum`), separate from the region slots. The container reports a measurement `engine` version in every reply and the Worker refuses and does not cache replies from any other version, because Preview showed a running container can keep serving an older image after a new one is deployed. The container cap of five still applies, so a spectrum can be refused while five region workers are running. A container serves at most two spectra at once and answers 429 when busy, and the request span is limited to 125 days. Reject inventories exceeding 120 exposures rather than silently clipping their counts. Development uses this same route unless an explicit local spectrum-server port opts into the standalone fallback.
 
 This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sections, PSF tables), the same discovery code and the same network egress as region processing, with no new queue, table or storage. Nothing is written to Postgres or the bucket. The measurement is PSF-fitting photometry with variance weighting and quality-flag masking, and error bars that include a 5% allowance measured on five steady stars; exposures whose source pixels are saturated or masked are left out; see the [specification](../specs.md#on-demand-spectrum).
 

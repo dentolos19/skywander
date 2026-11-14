@@ -14,7 +14,7 @@ import {
   spectrumErrorMessage,
   type SpectrumPoint,
 } from "../src/lib/atlas/spectrum";
-import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
+import { localSpectrumUrl, normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
 
 const point = (wavelength_um: number, flux_jy: number, error_jy: number): SpectrumPoint => ({
   wavelength_um,
@@ -36,6 +36,15 @@ const failure = <A, E>(effect: Effect.Effect<A, E>) => {
 };
 
 describe("spectrum query", () => {
+  test("the optional Python server is used only when a valid development port is configured", () => {
+    expect(localSpectrumUrl(true, undefined)).toBeUndefined();
+    expect(localSpectrumUrl(true, "8765")).toBe("http://127.0.0.1:8765/spectrum");
+    expect(localSpectrumUrl(false, "8765")).toBeUndefined();
+    for (const port of ["0", "65536", "8765/example", "not-a-port"]) {
+      expect(localSpectrumUrl(true, port)).toBeUndefined();
+    }
+  });
+
   test("rounds the position so near-identical clicks share one cached result", () => {
     const query = Effect.runSync(
       normalizeSpectrumQuery({ ra: "248.16750012", dec: "66.755049", start: "2026-07-01", end: "2026-08-01" }),
@@ -48,11 +57,17 @@ describe("spectrum query", () => {
       { ra: "400", dec: "0", start: "2026-07-01", end: "2026-08-01" },
       { ra: "10", dec: "95", start: "2026-07-01", end: "2026-08-01" },
       { ra: "10", dec: "0", start: "July 1", end: "2026-08-01" },
+      { ra: "10", dec: "0", start: "2026-02-30", end: "2026-03-03" },
+      { ra: "10", dec: "0", start: "0000-01-01", end: "0000-01-02" },
+      { ra: "10", dec: "0", start: "2026-02-01", end: "2026-02-30" },
       { ra: "10", dec: "0", start: "2026-08-01", end: "2026-07-01" },
       { ra: "10", dec: "0", start: "2026-01-01", end: "2026-12-01" },
       { ra: "10" },
     ];
     for (const params of bad) expect(failure(normalizeSpectrumQuery(params))).toBeDefined();
+    expect(
+      Effect.runSync(normalizeSpectrumQuery({ ra: "10", dec: "0", start: "2024-02-29", end: "2024-03-01" })),
+    ).toContain("start=2024-02-29&end=2024-03-01");
   });
 });
 
@@ -103,9 +118,12 @@ describe("spectrum panel text", () => {
     expect(spectrumEmptyMessage({ covering: 3, points: [], failed: 3, first_error: "OSError: x" })).toContain(
       "none could be read from NASA's archive right now (OSError: x). This is not caused by your choice.",
     );
+    expect(spectrumEmptyMessage({ covering: 3, points: [], edge: 2, failed: 1 })).toContain(
+      "1 could not be read and 2 are at the detector edge",
+    );
     expect(spectrumEmptyMessage({ covering: 2, points: [], edge: 2 })).toContain("edge of the detector in all of them");
     expect(spectrumEmptyMessage({ covering: 0, points: [] })).toBe(
-      "No exposures cover this position for these dates. Public SPHEREx data used here spans about May 14 to October 5, 2026. Try a wider date range.",
+      "No exposures cover this position for these dates. The public QR3 data used for spectra spans about May 14 to October 5, 2026. Try a wider date range.",
     );
   });
 
@@ -122,11 +140,11 @@ describe("spectrum panel text", () => {
     expect(spectrumErrorMessage("network")).toContain("Check your connection");
   });
 
-  test("only answers that unreadable exposures left empty are not cached", () => {
+  test("spectra with unreadable exposures are not cached", () => {
     expect(isCacheableSpectrum(draconis)).toBe(true);
     expect(isCacheableSpectrum({ covering: 0, points: [] })).toBe(true);
     expect(isCacheableSpectrum({ covering: 3, points: [], masked: 1, failed: 2 })).toBe(false);
-    expect(isCacheableSpectrum({ covering: 3, points: [point(1, 0.2, 0.02)], failed: 2 })).toBe(true);
+    expect(isCacheableSpectrum({ covering: 3, points: [point(1, 0.2, 0.02)], failed: 2 })).toBe(false);
   });
 });
 
