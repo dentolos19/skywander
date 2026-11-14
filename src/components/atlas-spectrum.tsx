@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { ScrollArea } from "#/components/ui/scroll-area";
 import {
   contaminationSummary,
   DETECTOR_COLOURS,
@@ -77,10 +78,13 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
         </Button>
       </PopoverTrigger>
       <SkyPanel
+        className="max-h-[min(44rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
         title="Spectrum"
         description="Brightness (flux density) of the source at the map centre, colour by colour."
       >
-        <div className="flex flex-col gap-4 pt-4">
+        {/* Scroll inside the panel so the title and close button stay on screen on short phones. */}
+        <ScrollArea className="min-h-0 shrink" type="always">
+          <div className="flex flex-col gap-4 pt-4 pr-3 pb-1">
           <div className="grid grid-cols-2 gap-2">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground" htmlFor={`${ids}-start`}>
               From
@@ -168,18 +172,17 @@ Flags nearby: ${mark.point.flags_near.join(", ")}`
                 </>
               )}
               <Contamination points={plotted.result.points} />
-              <p className="text-xs leading-5 text-muted-foreground">
-                Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
-                from {dates[0] ?? start} to {dates.at(-1) ?? end}, so a variable source mixes dates.
-                {(plotted.result.masked ?? 0) > 0 && plotted.result.points.length > 0
-                  ? ` ${plotted.result.masked} more exposures were left out because the source sits on saturated or masked pixels.`
-                  : ""}{" "}
-                Error bars include a 5% allowance measured on five steady stars. Checked against WISE W1 at 3.4 µm on
-                those stars: 2–9% low (median 3%).
-              </p>
+              {plotted.result.points.length > 0 && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
+                  from {dates[0]} to {dates.at(-1)}, so a variable source mixes dates. Error bars include a 5% allowance
+                  measured on five steady stars. Checked against WISE W1 at 3.4 µm on those stars: 2–9% low (median 3%).
+                </p>
+              )}
             </section>
           )}
-        </div>
+          </div>
+        </ScrollArea>
       </SkyPanel>
     </Popover>
   );
