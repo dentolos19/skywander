@@ -319,7 +319,7 @@ Proposed in [ADR 0074](adr/0074-on-demand-spectrum-in-container-server.md). Impl
 
 ## Catalog Overlays and Contamination Flags
 
-Proposed in [ADR 0075](adr/0075-catalog-overlay-proxy.md). Implemented on `feature/overlays-metadata` (stacked on `feature/spectrum`); verified locally on November 14, 2026, not on a Preview or production deployment.
+Proposed in [ADR 0075](adr/0075-catalog-overlay-proxy.md). Implemented on `feature/overlays-metadata` (stacked on `feature/spectrum`); verified locally on November 14, 2026. On the `feature/overlays-metadata` Preview (commit c2b0c5e, spectrum engine 5) the same day, Gaia and WISE loaded near R Draconis (600 and 294 sources, 86 and 112 flagged), marker popups opened, zoom buttons and URL-follows-pan worked, and the spectrum panel and chart worked at 1280 and 390 px wide. Not yet in production.
 
 - Layers > Other Telescopes toggles **Gaia stars** (Gaia DR3 via ESA's TAP service) and **WISE sources** (AllWISE via IRSA Gator cone search). Neither service allows direct browser requests, so `GET /api/sky/overlay?catalog=gaia|wise&ra=&dec=&radius=` fetches server-side, validates input (radius 0.005 to 0.75 degrees), caches for a day and returns at most 600 brightest sources with a `truncated` flag. The JSON is catalogue metadata, so it uses its own `overlay.cache.invalid` key in the default edge cache and stays out of the shared `images` cache ([ADR 0072](adr/0072-shared-image-cache.md)). WISE uses a W1 magnitude limit of 15, 13.5 or 12 as the radius grows, because IRSA's general TAP service took 45 to 75 seconds on the same query while Gator took about 3.
 - The layer loads for views up to 1.5 degrees wide and refreshes 0.8 seconds after the view stops moving; wider views ask the user to zoom in.
