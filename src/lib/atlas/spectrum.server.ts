@@ -46,7 +46,10 @@ export const readSpectrumReply = Effect.fnUntraced(function* (reply: { status: n
   }
   const message = Schema.decodeUnknownOption(ErrorBody)(body);
   return yield* new DataError({
-    message: message._tag === "Some" ? message.value.error : "The spectrum could not be read right now.",
+    message:
+      message._tag === "Some"
+        ? message.value.error
+        : `The spectrum could not be read right now (service answered ${reply.status}${reply.body ? `: ${reply.body.replace(/\s+/g, " ").slice(0, 100)}` : ""}).`,
     status: reply.status === 429 ? 429 : reply.status >= 400 && reply.status < 500 ? 400 : 502,
   });
 });
