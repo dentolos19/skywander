@@ -104,7 +104,11 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                 {plotted.result.covering} exposures
               </p>
               {plotted.result.points.length === 0 ? (
-                <p className="text-sm">No usable readings at this position for these dates. Try a wider date range.</p>
+                <p className="text-sm">
+                  {plotted.result.covering > 0 && (plotted.result.failed ?? 0) > 0
+                    ? `${plotted.result.covering} exposures cover this position, but none could be read right now${plotted.result.first_error ? ` (${plotted.result.first_error})` : ""}. Try again shortly.`
+                    : "No usable readings at this position for these dates. Try a wider date range."}
+                </p>
               ) : (
                 <>
                   <svg viewBox={`-6 -6 ${W + 12} ${H + 30}`} role="img" aria-label="Brightness against wavelength" className="w-full">
