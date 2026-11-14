@@ -101,3 +101,4 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0072](0072-shared-image-cache.md) | One `images` cache for reference imagery, object photos, Library previews, and published SPHEREx images. |
 | [0073](0073-custom-domains-only.md) | Custom domains only; disabled workers.dev and version preview URLs. |
 | [0074](0074-on-demand-spectrum-in-container-server.md) | Proposed: on-demand position spectra from the container web server, with a separate `atlas-spectrum` instance, edge cache and engine version check. Renumbered from 0070 on the feature branch during integration. |
+| [0075](0075-catalog-overlay-proxy.md) | Proposed: Worker proxy for Gaia DR3 (ESA Gaia TAP) and AllWISE (IRSA Gator) overlays with contamination flags, a 600-source cap and a one-day edge cache. |
