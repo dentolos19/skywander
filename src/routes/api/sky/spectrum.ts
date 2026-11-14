@@ -21,7 +21,11 @@ const run = (query: string) =>
       }
       return await spectrumWorker().spectrum(query);
     },
-    catch: () => new DataError({ message: "The spectrum could not be read right now.", status: 502 }),
+    catch: (error) =>
+      new DataError({
+        message: `The spectrum could not be read right now (${String(error instanceof Error ? error.message : error).slice(0, 120)}).`,
+        status: 502,
+      }),
   });
 
 const spectrum = (request: Request) =>
