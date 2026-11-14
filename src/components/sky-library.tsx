@@ -1,5 +1,5 @@
-import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
@@ -10,7 +10,7 @@ import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
 import type { SkyObject } from "#/lib/sky/objects";
 import { skySuggestions } from "#/lib/sky/suggestions";
 
-const PAGE_SIZE = 12;
+const BATCH_SIZE = 12;
 
 function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (object: SkyObject) => void }) {
   const [failed, setFailed] = useState(false);
@@ -35,11 +35,11 @@ function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (objec
             {!loaded && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
             <img
               src={objectPreview(object)}
-              alt={`DSS color sky preview centered on ${object.name}`}
-              className={`size-full object-cover transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
+              alt={`DSS2 red-band sky preview centered on ${object.name}`}
+              className={`size-full object-contain transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
               decoding="async"
               loading="lazy"
-              width={320}
+              width={480}
               height={320}
               onLoad={() => setLoaded(true)}
               onError={() => setFailed(true)}
@@ -59,15 +59,29 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
   const [open, setOpen] = useState(false);
   const [categoryId, setCategoryId] = useState("all");
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(0);
+  const [count, setCount] = useState(BATCH_SIZE);
   const search = useRef<HTMLInputElement>(null);
   const category = SKY_LIBRARY.find(({ id }) => id === categoryId)!;
   const matches = query.trim() ? skySuggestions(query, Infinity) : category.objects;
   const objects = query.trim()
     ? category.objects.filter((object) => matches.some((match) => match.name === object.name))
     : category.objects;
-  const pages = Math.max(1, Math.ceil(objects.length / PAGE_SIZE));
-  const visible = objects.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const visible = objects.slice(0, count);
+
+  const loadMore = useCallback(
+    (target: HTMLButtonElement | null) => {
+      if (!target) return;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting) setCount((current) => Math.min(current + BATCH_SIZE, objects.length));
+        },
+        { root: target.closest('[data-slot="scroll-area-viewport"]'), rootMargin: "200px" },
+      );
+      observer.observe(target);
+      return () => observer.disconnect();
+    },
+    [objects.length],
+  );
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -90,7 +104,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
               value={categoryId}
               onChange={(event) => {
                 setCategoryId(event.currentTarget.value);
-                setPage(0);
+                setCount(BATCH_SIZE);
               }}
             >
               {SKY_LIBRARY.map(({ id, name, objects }) => (
@@ -117,7 +131,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
               value={query}
               onChange={(event) => {
                 setQuery(event.currentTarget.value);
-                setPage(0);
+                setCount(BATCH_SIZE);
               }}
               className="h-9 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             />
@@ -127,7 +141,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             {categoryId === "all" ? "across all categories" : `in ${category.name}`}.
           </p>
         </div>
-        <ScrollArea key={`${categoryId}-${page}-${query}`} className="min-h-0 flex-1" type="always">
+        <ScrollArea key={`${categoryId}-${query}`} className="min-h-0 flex-1" type="always">
           <div className="grid grid-cols-2 gap-3 py-4 pr-3">
             {visible.map((object) => (
               <LibraryCard
@@ -140,6 +154,19 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
               />
             ))}
           </div>
+          {visible.length < objects.length && (
+            <Button
+              ref={loadMore}
+              variant="ghost"
+              className="mb-4 w-full"
+              onClick={() => setCount((current) => Math.min(current + BATCH_SIZE, objects.length))}
+            >
+              Load More Objects
+            </Button>
+          )}
+          <span role="status" className="sr-only">
+            Showing {visible.length} of {objects.length} objects.
+          </span>
           {!objects.length && (
             <div className="flex flex-col items-center gap-2 px-3 py-6 text-center">
               <SearchIcon aria-hidden="true" className="size-5 text-muted-foreground" />
@@ -154,7 +181,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
                   variant="outline"
                   onClick={() => {
                     setQuery("");
-                    setPage(0);
+                    setCount(BATCH_SIZE);
                     search.current?.focus();
                   }}
                 >
@@ -164,31 +191,6 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             </div>
           )}
         </ScrollArea>
-        <footer className="flex shrink-0 flex-col gap-3 border-t pt-3">
-          <nav aria-label="Library Pages" className="flex items-center justify-between gap-2">
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Previous Library Page"
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
-            >
-              <ChevronLeftIcon />
-            </Button>
-            <span className="text-xs text-muted-foreground" aria-live="polite">
-              Page {page + 1} of {pages}
-            </span>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label="Next Library Page"
-              disabled={page + 1 >= pages}
-              onClick={() => setPage(page + 1)}
-            >
-              <ChevronRightIcon />
-            </Button>
-          </nav>
-        </footer>
       </SkyPanel>
     </Popover>
   );

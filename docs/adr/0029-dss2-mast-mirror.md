@@ -1,6 +1,7 @@
 # 0029: DSS2 Color Through The MAST Mirror
 
 Status: Accepted.
+Direct browser delivery is superseded by [ADR 0072](0072-shared-image-cache.md); the MAST mirror choice remains.
 Date: 2026-11-03.
 Supersedes: None.
 

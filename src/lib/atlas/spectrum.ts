@@ -69,6 +69,29 @@ export function contaminationSummary(points: readonly SpectrumPoint[]) {
   return { flagged: flagged.length, total: points.length, names };
 }
 
+/** Panel header counts, all against the exposures that cover the position. */
+export function spectrumCounts(result: SpectrumResult): string {
+  const masked = result.masked ?? 0;
+  const failed = result.failed ?? 0;
+  return [
+    `${result.points.length} usable of ${result.covering} exposures`,
+    masked > 0 ? ` (${masked} on saturated or masked pixels)` : "",
+    failed > 0 ? ` (${failed} could not be read)` : "",
+  ].join("");
+}
+
+/** The message shown when no exposure gave a usable reading. */
+export function spectrumEmptyMessage(result: SpectrumResult): string {
+  const masked = result.masked ?? 0;
+  if (masked > 0) {
+    const share = masked >= result.covering ? "all of them" : `${masked} of them`;
+    return `${result.covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}, so no brightness could be measured. Very bright stars saturate the detector.`;
+  }
+  if (result.covering > 0 && (result.failed ?? 0) > 0)
+    return `${result.covering} exposures cover this position, but none could be read right now${result.first_error ? ` (${result.first_error})` : ""}. Try again shortly.`;
+  return "No usable readings at this position for these dates. Try a wider date range.";
+}
+
 /** Flux in millijansky, the unit the chart uses. */
 export const mJy = (jy: number) => jy * 1000;
 

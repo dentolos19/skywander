@@ -29,6 +29,10 @@ OVERSAMPLE = 5  # the effective PSF is 33 x 33 samples, each 1/5 of a detector p
 PSF_SIZE, PSF_CENTRE = 33, 16
 ARCSEC2_PER_SR = (180 * 3600 / np.pi) ** 2
 # FLAGS bits that make a pixel unusable. SOURCE (2^21) only says a known source is there.
+# Deliberately differs from inspect_fits.QUALITY_BAD_MASK used for imagery: it adds GHOST_FPA (23, light from
+# a bright source on another detector), because ghost light adds directly to a measured flux, as GHOST (22) and
+# GHOST_EXT (24) do, which both masks drop. It leaves out 29, which the QR3 FLAGS header (MSKN/MSKM keywords,
+# l2b-v27) does not define. The 5% systematic below was measured with this exact set.
 BAD_BITS = sum(
     1 << bit
     for bit in (0, 1, 2, 6, 7, 9, 10, 11, 14, 15, 17, 19, 20, 22, 23, 24, 25, 26, 27, 28)

@@ -66,6 +66,11 @@ class PhotometryTest(unittest.TestCase):
     def test_source_flag_alone_is_not_a_reason_to_mask(self):
         self.assertEqual(BAD_BITS & (1 << 21), 0)
 
+    def test_mask_is_the_imagery_mask_plus_the_cross_detector_ghost(self):
+        from inspect_fits import QUALITY_BAD_MASK
+
+        self.assertEqual(BAD_BITS, (QUALITY_BAD_MASK | 1 << 23) & ~(1 << 29))
+
     def test_too_few_usable_pixels_gives_no_measurement(self):
         image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=3)
         flags[: SIZE - 2, :] = 64  # NONFUNC

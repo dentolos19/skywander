@@ -5,6 +5,7 @@ Date: 2026-11-13
 Supersedes: Separate Cloudflare Workers and per-branch domain attachment in [0059](0059-isolated-branch-deployments.md). Neon branching and data isolation remain accepted. Preview secret-file transport in [0060](0060-allowlist-deployment-secrets.md) is replaced by encrypted Preview upload bindings; its five-setting allowlist remains.
 
 URL naming and the preview-only parent hostname are superseded by [0062](0062-stable-branch-preview-hostnames.md). Native Preview isolation and secret handling remain accepted.
+workers.dev fallback availability is superseded by [0073](0073-custom-domains-only.md).
 
 ## Context
 

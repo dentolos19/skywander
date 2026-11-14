@@ -1,6 +1,6 @@
 # 0048: Library Sky Previews
 
-Status: Accepted, implemented locally; production rollout pending.
+Status: Superseded in preview service and card loading by [ADR 0070](0070-library-preview-mosaics.md); catalog and navigation decisions retained.
 Date: 2026-11-09.
 Supersedes: None.
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/skeleton";
+import { imageUrl } from "#/lib/images";
 import { LABEL_TYPES } from "#/lib/sky/labels";
 import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
 import type { SkyObject } from "#/lib/sky/objects";
@@ -62,7 +63,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
             {loadedImage !== image.url && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
             <img
               key={image.url}
-              src={image.url}
+              src={imageUrl(image.url)}
               alt={image.caption}
               decoding="async"
               onLoad={() => setLoadedImage(image.url)}
@@ -110,7 +111,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
                   className="h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 border-input outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"
                 >
                   <img
-                    src={item.url}
+                    src={imageUrl(item.url)}
                     alt=""
                     loading="lazy"
                     onError={() => setFailedImages((current) => [...current, item.url])}
@@ -134,7 +135,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
         </section>
       )}
       {!loading && info && !image && (
-        <p className="flex items-center gap-2 px-4 pt-4 text-xs text-muted-foreground">
+        <p className="flex items-center gap-2 p-4 text-xs text-muted-foreground">
           <ImageOffIcon aria-hidden="true" className="size-4 shrink-0" /> No image is available for this object.
         </p>
       )}

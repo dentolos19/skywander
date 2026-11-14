@@ -46,8 +46,8 @@ export default defineConfig(({ mode, isPreview }) => {
             { hostname: "tekong.dennise.me", production: true, previews: false },
             { hostname: `${workerName}.dennise.dev`, production: false, previews: true },
           ],
-      workersDev: true,
-      previewUrls: true,
+      workersDev: false,
+      previewUrls: false,
       exports: {
         Worker: exports.durableObject({ storage: "sqlite", container: worker }),
       },

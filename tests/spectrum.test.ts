@@ -8,6 +8,8 @@ import {
   mJy,
   plotPoints,
   SPECTRUM_ENGINE,
+  spectrumCounts,
+  spectrumEmptyMessage,
   type SpectrumPoint,
 } from "../src/lib/atlas/spectrum";
 import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
@@ -74,6 +76,29 @@ describe("spectrum reply", () => {
     expect(JSON.stringify(busy)).toContain("429");
     expect(JSON.stringify(failure(readSpectrumReply({ status: 200, body: "not json" })))).toContain("502");
     expect(JSON.stringify(failure(readSpectrumReply({ status: 500, body: "" })))).toContain("could not be read");
+  });
+});
+
+describe("spectrum panel text", () => {
+  // R Draconis, July 2026: 47 exposures cover the star, 46 put it on saturated pixels, 1 gave nothing else.
+  const draconis = { covering: 47, points: [], masked: 46, failed: 0 };
+
+  test("counts every reason against the covering exposures", () => {
+    expect(spectrumCounts(draconis)).toBe("0 usable of 47 exposures (46 on saturated or masked pixels)");
+    expect(spectrumCounts({ covering: 10, points: [point(1, 0.2, 0.02)], masked: 2, failed: 3 })).toBe(
+      "1 usable of 10 exposures (2 on saturated or masked pixels) (3 could not be read)",
+    );
+    expect(spectrumCounts({ covering: 4, points: [] })).toBe("0 usable of 4 exposures");
+  });
+
+  test("the empty message uses the same covering count as the header", () => {
+    expect(spectrumEmptyMessage(draconis)).toContain("47 exposures cover this position");
+    expect(spectrumEmptyMessage(draconis)).toContain("saturated or masked pixels in 46 of them");
+    expect(spectrumEmptyMessage({ covering: 5, points: [], masked: 5 })).toContain("in all of them");
+    expect(spectrumEmptyMessage({ covering: 3, points: [], failed: 3, first_error: "OSError: x" })).toContain(
+      "none could be read right now (OSError: x)",
+    );
+    expect(spectrumEmptyMessage({ covering: 0, points: [] })).toContain("Try a wider date range");
   });
 });
 

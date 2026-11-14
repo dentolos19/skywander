@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { Context, Effect, Layer, Schema } from "effect";
 
 import { DataError } from "../errors";
+import { cachedImage } from "../images.server";
 
 const StorageConfig = Schema.Struct({
   AWS_ENDPOINT_URL_S3: Schema.NonEmptyString,
@@ -32,22 +33,31 @@ export class AtlasStorage extends Context.Service<
           retries: 0,
         });
         const path = ["main", ...key.split("/")].map(encodeURIComponent).join("/");
-        const response = yield* Effect.tryPromise({
-          try: (signal) =>
-            client.fetch(`${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`, {
-              signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-              redirect: "manual",
-            }),
-          catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
-        });
-        if (response.status === 404)
-          return yield* new DataError({
-            message: "The observation data has not been published yet.",
-            status: 404,
+        const address = `${config.AWS_ENDPOINT_URL_S3.replace(/\/$/, "")}/${path}`;
+        const load = Effect.gen(function* () {
+          const response = yield* Effect.tryPromise({
+            try: (signal) =>
+              client.fetch(address, {
+                signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+                redirect: "manual",
+              }),
+            catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
           });
-        if (!response.ok)
-          return yield* new DataError({ message: "Observation storage could not be read.", status: 503 });
-        return response;
+          if (response.status === 404)
+            return yield* new DataError({
+              message: "The observation data has not been published yet.",
+              status: 404,
+            });
+          if (!response.ok)
+            return yield* new DataError({ message: "Observation storage could not be read.", status: 503 });
+          const headers = new Headers(response.headers);
+          if (headers.get("Content-Type")?.startsWith("image/")) {
+            headers.set("Cache-Control", "public, max-age=31536000, immutable");
+            headers.delete("Set-Cookie");
+          }
+          return new Response(response.body, { headers });
+        });
+        return yield* /\.(?:png|jpe?g|webp|gif|avif)$/i.test(key) ? cachedImage(new Request(address), load) : load;
       }),
     }),
   );

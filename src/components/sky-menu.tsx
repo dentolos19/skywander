@@ -198,7 +198,8 @@ export function SkyMenu({
                     </h3>
                     <p className="mt-2 text-muted-foreground">
                       Sky navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
-                      through DSS, STScI, and CDS.
+                      through DSS, STScI, and CDS. Library previews show monochrome DSS2 red-band images from NASA
+                      SkyView.
                     </p>
                     <p className="mt-4 text-muted-foreground">
                       <a

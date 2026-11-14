@@ -1,4 +1,4 @@
-# 0070: Read On-Demand Spectra Through the Container Web Server
+# 0074: Read On-Demand Spectra Through the Container Web Server
 
 Status: Proposed. Implemented on the `feature/spectrum` branch and tested locally and against the built container image; not yet verified on a Preview or production deployment.
 Date: 2026-11-14
@@ -26,9 +26,17 @@ This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sect
 
 Each uncached spectrum occupies a container for roughly a minute, which counts against the monthly cost cap that still needs separate verification. A cold container start adds time before the first answer, and the basic instance type may be slower than the laptop measurement, so Preview timing must be checked. The route is public and unauthenticated, bounded by the two-slot limit, the 125-day span, input validation and caching, not by per-visitor quotas. Spectra reflect public QR3 coverage, so a position seen by few detectors has gaps. On five steady stars brightness at 3.4 micrometres was 2 to 9% below WISE W1 (median 3%); other wavelengths were checked only for smoothness. Very bright stars such as R Draconis saturate the detector and return no measurement. Variable sources mix dates.
 
+The `atlas-spectrum` instance runs on the same container class as the region slots (`atlas-regions`, `atlas-regions-1` to `atlas-regions-4`) under `maxInstances: 5`, with `sleepAfter` of 2 minutes. A spectrum therefore holds one of the five instances for about a minute plus the idle period, during which region throughput can drop to four workers, and a spectrum can be refused while five region workers run.
+
+This is an explicit, bounded exception to the rule that no public GET downloads or processes raw FITS. [ADR 0068](0068-region-exposure-playback.md) rejected processing raw FITS on each public GET because it adds unbounded browsing work for imagery. A spectrum reads only small pixel sections and tables for one position from at most 120 exposures, returns one JSON answer, is capped at two per container and 125 days, and is cached at the edge for an hour. It has no per-visitor budget, which [the standards](../standards.md) record as a known gap. Its JSON uses its own cache key and stays out of the shared `images` cache of [ADR 0072](0072-shared-image-cache.md).
+
+The FLAGS mask differs from the imagery mask (`QUALITY_BAD_MASK` in `src-worker/inspect_fits.py`): it adds bit 23, which the QR3 FLAGS header names `GHOST_FPA` (light from a bright source on another detector), because ghost light adds directly to a measured flux and the other ghost bits 22 and 24 are already masked; and it omits bit 29, which that header does not define. The validation figures above were measured with this mask.
+
 ## References
 
 - [Specification: On-Demand Spectrum](../specs.md#on-demand-spectrum)
 - [Worker guide](../../src-worker/README.md#on-demand-spectrum)
 - [ADR 0046: bounded worker pool](0046-bounded-worker-pool.md)
+- [ADR 0068: region exposure playback](0068-region-exposure-playback.md)
+- [ADR 0072: shared image cache](0072-shared-image-cache.md)
 - Code: `src-worker/spectrum.py`, `src/routes/api/sky/spectrum.ts`, `src/components/atlas-spectrum.tsx`; tests `tests/test_spectrum.py`, `tests/spectrum.test.ts`
