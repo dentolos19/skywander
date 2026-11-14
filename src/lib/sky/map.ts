@@ -9,6 +9,27 @@ export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: nu
   return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
 }
 
+export function observeSkyZoom(
+  target: EventTarget,
+  view: Pick<Aladin, "getSize">,
+  onZoom: () => void,
+  onResize: () => void,
+  signal: AbortSignal,
+) {
+  let dimensions = view.getSize();
+  // shortcut: Aladin 3.8.2 emits this after its deferred WASM resize; use a public post-resize event when available.
+  target.addEventListener(
+    "AL:zoom.changed",
+    () => {
+      onZoom();
+      const size = view.getSize();
+      if (size[0] === dimensions[0] && size[1] === dimensions[1]) return;
+      dimensions = size;
+      onResize();
+    },
+    { signal },
+  );
+}
 const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
 export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
 export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });

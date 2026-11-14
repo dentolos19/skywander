@@ -8,7 +8,7 @@ import { ScrollArea } from "#/components/ui/scroll-area";
 import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
-import { OVERLAY_CATALOGS, OVERLAYS, type OverlayCatalog, overlayMessage } from "#/lib/sky/overlays";
+import { OVERLAY_CATALOGS, type OverlayCatalog, overlayMessage, OVERLAYS } from "#/lib/sky/overlays";
 
 const rowClass =
   "flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-muted";
@@ -116,8 +116,15 @@ export function SkyLayers({
             <section aria-label="Catalog overlays">
               <h3 className="text-sm font-semibold">Other Telescopes</h3>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Real catalog sources around the view. Red crosses mark sources with quality or contamination flags; open a marker
-                to read them.
+                Real catalog sources around the view. Red crosses mark sources with quality or contamination flags; open
+                a marker to read them.
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Catalog positions use their reference epochs and may differ from SPHEREx observations, especially for
+                fast-moving sources.
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                Catalog searches cover an area around the center; parts of wide or tall views may lie outside it.
               </p>
               <div className="mt-2 rounded-lg border border-border p-1">
                 {OVERLAY_CATALOGS.map((id) => (
@@ -129,7 +136,9 @@ export function SkyLayers({
                           className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted"
                         >
                           <span
-                            className={OVERLAYS[id].shape === "circle" ? "size-2.5 rounded-full" : "size-2.5 rounded-[2px]"}
+                            className={
+                              OVERLAYS[id].shape === "circle" ? "size-2.5 rounded-full" : "size-2.5 rounded-[2px]"
+                            }
                             style={{ backgroundColor: OVERLAYS[id].color }}
                           />
                         </span>
@@ -213,4 +222,3 @@ export function SkyLayers({
     </Popover>
   );
 }
-

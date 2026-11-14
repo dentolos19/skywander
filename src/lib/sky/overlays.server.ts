@@ -1,53 +1,78 @@
-import { Effect, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 import { DataError } from "../errors";
+import { imageBytes } from "../images.server";
 import {
-  type GaiaSource,
+  GAIA_COLUMNS,
   gaiaQuery,
+  type GaiaSource,
   MAX_OVERLAY_SOURCES,
   type OverlayCatalog,
-  type OverlayResult,
   OverlayQuery,
-  type WiseSource,
+  OverlayResult,
+  WISE_COLUMNS,
   wiseCone,
+  type WiseSource,
 } from "./overlays";
 
 const GAIA_TAP = "https://gea.esac.esa.int/tap-server/tap/sync";
 const WISE_GATOR = "https://irsa.ipac.caltech.edu/cgi-bin/Gator/nph-query";
+const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const invalidResponse = () =>
+  new DataError({ message: "The catalogue service did not answer. Try again shortly.", status: 502 });
+const Position = Schema.Struct({
+  id: Schema.String.check(Schema.isMinLength(1)),
+  ra: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 360 })),
+  dec: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
+});
 
 /** Parses comma-separated TAP output (no quoted commas occur in these columns) into header-keyed rows. */
-export function parseCsv(text: string) {
+export function parseCsv(text: string, required: readonly string[] = GAIA_COLUMNS) {
   const [header, ...lines] = text.trim().split(/\r?\n/);
-  const names = (header ?? "").split(",");
+  const names = (header ?? "").split(",").map((name) => name.trim());
+  if (!required.every((name) => names.includes(name))) throw new Error("Invalid catalogue header.");
   return lines
     .filter((line) => line.length > 0)
-    .map((line) => Object.fromEntries(line.split(",").map((cell, index) => [names[index] ?? "", cell])));
+    .map((line) => {
+      const cells = line.split(",");
+      if (cells.length !== names.length) throw new Error("Invalid catalogue row.");
+      return Object.fromEntries(cells.map((cell, index) => [names[index] ?? "", cell.trim()]));
+    });
 }
 
 /** Parses an IPAC ASCII table (comment lines, four header rows, then whitespace-separated rows). */
 export function parseIpacTable(text: string) {
-  const lines = text.split(/\r?\n/).filter((line) => line.length > 0 && !line.startsWith("\\"));
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("\\"));
   const header = lines[0];
-  if (!header?.startsWith("|")) return [];
-  const names = header.split("|").map((name) => name.trim()).filter((name) => name.length > 0);
-  return lines
-    .slice(4)
-    .map((line) => line.trim().split(/\s+/))
-    .filter((cells) => cells.length === names.length)
-    .map((cells) => Object.fromEntries(cells.map((cell, index) => [names[index] ?? "", cell])));
+  if (lines.length < 4 || !lines.slice(0, 4).every((line) => line.startsWith("|") && line.endsWith("|")))
+    throw new Error("Invalid catalogue header.");
+  const names = header
+    .split("|")
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+  if (!WISE_COLUMNS.every((name) => names.includes(name))) throw new Error("Invalid catalogue header.");
+  return lines.slice(4).map((line) => {
+    const cells = line.split(/\s+/);
+    if (cells.length !== names.length) throw new Error("Invalid catalogue row.");
+    return Object.fromEntries(cells.map((cell, index) => [names[index] ?? "", cell]));
+  });
 }
 
 const number = (value: string | undefined) => {
-  if (value === undefined || value === "" || value.toLowerCase() === "null") return null;
+  if (value === undefined || value.trim() === "" || value.toLowerCase() === "null") return null;
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
+  if (!Number.isFinite(parsed)) throw new Error("Invalid catalogue number.");
+  return parsed;
 };
 
 export const toGaia = (row: Record<string, string>): GaiaSource => ({
   id: row.source_id ?? "",
-  ra: Number(row.ra),
-  dec: Number(row.dec),
+  ra: number(row.ra) ?? Number.NaN,
+  dec: number(row.dec) ?? Number.NaN,
   g: number(row.phot_g_mean_mag),
   parallax_mas: number(row.parallax),
   pmra_mas_yr: number(row.pmra),
@@ -58,8 +83,8 @@ export const toGaia = (row: Record<string, string>): GaiaSource => ({
 
 export const toWise = (row: Record<string, string>): WiseSource => ({
   id: row.designation ?? "",
-  ra: Number(row.ra),
-  dec: Number(row.dec),
+  ra: number(row.ra) ?? Number.NaN,
+  dec: number(row.dec) ?? Number.NaN,
   w1: number(row.w1mpro),
   w2: number(row.w2mpro),
   w3: number(row.w3mpro),
@@ -76,7 +101,7 @@ export const normalizeOverlayQuery = (params: Record<string, string>) =>
     ),
     Effect.map((query) => ({
       catalog: query.catalog,
-      // 0.0001 degrees is 0.36 arcsec: near-identical views share one cached answer.
+      // 0.001 degrees is 3.6 arcsec: near-identical views share one cached answer.
       ra: Number(query.ra.toFixed(3)),
       dec: Number(query.dec.toFixed(3)),
       radius: Number(query.radius.toFixed(3)),
@@ -86,12 +111,21 @@ export const normalizeOverlayQuery = (params: Record<string, string>) =>
 const fetchText = (url: string) =>
   HttpClient.get(url).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap((response) => response.text),
+    Effect.flatMap((response) =>
+      Effect.tryPromise(async () => {
+        const body = Option.getOrThrow(HttpClientResponse.toWeb(response));
+        return new TextDecoder().decode(await imageBytes(body, MAX_RESPONSE_BYTES));
+      }),
+    ),
     Effect.timeout("25 seconds"),
     Effect.provide(FetchHttpClient.layer),
-    Effect.mapError(
-      () => new DataError({ message: "The catalogue service did not answer. Try again shortly.", status: 502 }),
-    ),
+    Effect.mapError(invalidResponse),
+  );
+
+const validateResult = (result: unknown) =>
+  Schema.decodeUnknownEffect(OverlayResult)(result).pipe(
+    Effect.tap((value) => Schema.decodeUnknownEffect(Schema.Array(Position))(value.sources)),
+    Effect.mapError(invalidResponse),
   );
 
 export const fetchOverlay = Effect.fn("fetchOverlay")(function* (query: {
@@ -107,21 +141,34 @@ export const fetchOverlay = Effect.fn("fetchOverlay")(function* (query: {
       FORMAT: "csv",
       QUERY: gaiaQuery(query.ra, query.dec, query.radius),
     });
-    const rows = parseCsv(yield* fetchText(`${GAIA_TAP}?${params}`));
-    return {
-      catalog: "gaia",
-      truncated: rows.length > MAX_OVERLAY_SOURCES,
-      sources: rows.slice(0, MAX_OVERLAY_SOURCES).map(toGaia),
-    } satisfies OverlayResult;
+    const text = yield* fetchText(`${GAIA_TAP}?${params}`);
+    const result = yield* Effect.try({
+      try: () => {
+        const rows = parseCsv(text);
+        return {
+          catalog: "gaia",
+          truncated: rows.length > MAX_OVERLAY_SOURCES,
+          sources: rows.slice(0, MAX_OVERLAY_SOURCES).map(toGaia),
+        };
+      },
+      catch: invalidResponse,
+    });
+    return yield* validateResult(result);
   }
-  const rows = parseIpacTable(yield* fetchText(`${WISE_GATOR}?${new URLSearchParams(wiseCone(query.ra, query.dec, query.radius))}`));
-  const sources = rows
-    .map(toWise)
-    .filter((source) => source.w1 !== null)
-    .sort((a, b) => (a.w1 ?? 99) - (b.w1 ?? 99));
-  return {
-    catalog: "wise",
-    truncated: sources.length > MAX_OVERLAY_SOURCES,
-    sources: sources.slice(0, MAX_OVERLAY_SOURCES),
-  } satisfies OverlayResult;
+  const text = yield* fetchText(`${WISE_GATOR}?${new URLSearchParams(wiseCone(query.ra, query.dec, query.radius))}`);
+  const result = yield* Effect.try({
+    try: () => {
+      const sources = parseIpacTable(text)
+        .map(toWise)
+        .filter((source) => source.w1 !== null)
+        .sort((a, b) => (a.w1 ?? 99) - (b.w1 ?? 99));
+      return {
+        catalog: "wise",
+        truncated: sources.length > MAX_OVERLAY_SOURCES,
+        sources: sources.slice(0, MAX_OVERLAY_SOURCES),
+      };
+    },
+    catch: invalidResponse,
+  });
+  return yield* validateResult(result);
 });

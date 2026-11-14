@@ -8,12 +8,12 @@ import {
   changedCatalogs,
   gaiaDetails,
   OVERLAY_CATALOGS,
-  OVERLAYS,
-  type OverlayCatalog,
   OVERLAY_MAX_FOV_DEG,
-  OverlayResult,
-  type OverlayStatus,
+  type OverlayCatalog,
   overlayRadius,
+  OverlayResult,
+  OVERLAYS,
+  type OverlayStatus,
   wiseDetails,
 } from "#/lib/sky/overlays";
 
@@ -25,6 +25,16 @@ const initial: Record<OverlayCatalog, OverlayStatus> = { gaia: { state: "off" },
 
 type Layers = Record<OverlayCatalog, { clean: Catalog; flagged: Catalog }>;
 type Details = ReturnType<typeof gaiaDetails>;
+
+const HTML_ENTITIES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+export const escapeCatalogText = (value: string) => value.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]!);
 
 /** Draws Gaia and WISE sources around the view; sources with contamination or quality flags are red crosses. */
 export function useSkyOverlays({
@@ -105,11 +115,14 @@ export function useSkyOverlays({
         pair.flagged.removeAll();
         let flagged = 0;
         const add = (position: { ra: number; dec: number }, details: Details) => {
-          const data: Record<string, string> = {
+          const values: Record<string, string> = {
             Source: details.title,
             ...Object.fromEntries(details.rows),
             ...(details.flags.length ? { "Flags / contamination": details.flags.join("; ") } : {}),
           };
+          const data = Object.fromEntries(
+            Object.entries(values).map(([key, value]) => [key, escapeCatalogText(value)]),
+          );
           (details.flags.length ? pair.flagged : pair.clean).addSources([api.source(position.ra, position.dec, data)]);
           if (details.flags.length) flagged += 1;
         };
@@ -120,7 +133,11 @@ export function useSkyOverlays({
         set(catalog, { state: "ok", shown: result.sources.length, flagged, truncated: result.truncated, fov });
       };
       cancels.current[catalog] = Effect.runCallback(
-        getJson(OverlayResult, `/api/sky/overlay?${params}`, `${OVERLAYS[catalog].source} is not answering right now.`).pipe(
+        getJson(
+          OverlayResult,
+          `/api/sky/overlay?${params}`,
+          `${OVERLAYS[catalog].source} is not answering right now.`,
+        ).pipe(
           Effect.tap((result) => Effect.sync(() => draw(result))),
           Effect.catch((error) => Effect.sync(() => set(catalog, { state: "error", message: error.message }))),
         ),
@@ -152,7 +169,7 @@ export function useSkyOverlays({
     const changed = changedCatalogs(previous.current, enabled);
     previous.current = { ...enabled };
     changed.forEach((id) => refresh.current(id));
-  }, [enabled.gaia, enabled.wise]);
+  }, [enabled]);
 
   return status;
 }

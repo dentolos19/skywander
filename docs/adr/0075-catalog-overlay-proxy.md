@@ -1,6 +1,6 @@
 # 0075: Proxy Gaia and AllWISE Catalog Overlays Through the Worker
 
-Status: Proposed. Implemented on the `feature/overlays-metadata` branch and tested locally; not yet verified on a Preview or production deployment.
+Status: Accepted for the local app during the authorized branch integration on November 14, 2026. Historical feature-branch checks are recorded in the specification; the integrated app is not deployed to production.
 Date: 2026-11-14
 Supersedes: None
 
@@ -12,7 +12,7 @@ Evidence, November 14, 2026, from a developer machine: requests to the Gaia TAP 
 
 ## Decision
 
-Add `GET /api/sky/overlay?catalog=gaia|wise&ra=&dec=&radius=` to the Worker. It validates the input, queries Gaia TAP (ADQL) or Gator (cone search) server-side from fixed URLs, and returns at most 600 of the brightest sources with a `truncated` flag. The radius must be 0.005 to 0.75 degrees; WISE uses a W1 magnitude limit of 15, 13.5 or 12 as the radius grows. Answers are cached for one day in the default edge cache under the route's own `overlay.cache.invalid` key, outside the shared `images` cache of [ADR 0072](0072-shared-image-cache.md). The browser draws the sources as Aladin catalog layers for views up to 1.5 degrees wide.
+Add `GET /api/sky/overlay?catalog=gaia|wise&ra=&dec=&radius=` to the Worker. It validates the input, queries Gaia TAP (ADQL) or Gator (cone search) server-side from fixed URLs, and returns at most 600 of the brightest sources with a `truncated` flag. Bound upstream bodies to 4 MiB and reject malformed or oversized responses and invalid source rows before caching; cache outages bypass cache storage instead of preventing a valid response. The radius must be 0.005 to 0.75 degrees; WISE uses a W1 magnitude limit of 15, 13.5 or 12 as the radius grows. Answers are cached for one day in the default edge cache under the route's own versioned `overlay.cache.invalid/v3/` key, outside the shared `images` cache of [ADR 0072](0072-shared-image-cache.md). The browser draws the sources as Aladin catalog layers for views up to 1.5 degrees wide.
 
 Markers show contamination flags: Gaia RUWE above 1.4 or a duplicated source, and AllWISE `cc_flags` per band, the extended-source flag and blends. Flagged sources are drawn as red crosses. A Worker proxy is the smallest change that gets past the missing CORS headers: it needs no container, queue or storage, and the edge cache absorbs repeat views of the same field.
 

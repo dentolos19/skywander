@@ -1,7 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 
 import { Effect, Exit } from "effect";
+import { FetchHttpClient } from "effect/http";
 
+import "./container";
+import "./database";
 import {
   changedCatalogs,
   describeWiseContamination,
@@ -16,11 +19,26 @@ import {
   wiseDetails,
   wiseMagnitudeLimit,
 } from "../src/lib/sky/overlays";
-import { normalizeOverlayQuery, parseCsv, parseIpacTable, toGaia, toWise } from "../src/lib/sky/overlays.server";
+import {
+  fetchOverlay,
+  normalizeOverlayQuery,
+  parseCsv,
+  parseIpacTable,
+  toGaia,
+  toWise,
+} from "../src/lib/sky/overlays.server";
+import { mockFetch } from "./http";
+
+const { overlay } = await import("../src/routes/api/sky/overlay");
 
 describe("overlay catalogue rows", () => {
   test("parses TAP csv into rows and keeps empty cells empty", () => {
-    const rows = parseCsv("source_id,ra,dec,phot_g_mean_mag,parallax\n1,10.5,-2,12.1,\n2,11,-3,13,0.5\n");
+    const rows = parseCsv("source_id,ra,dec,phot_g_mean_mag,parallax\n1,10.5,-2,12.1,\n2,11,-3,13,0.5\n", [
+      "source_id",
+      "ra",
+      "dec",
+      "phot_g_mean_mag",
+    ]);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual({ source_id: "1", ra: "10.5", dec: "-2", phot_g_mean_mag: "12.1", parallax: "" });
   });
@@ -45,6 +63,7 @@ describe("overlay catalogue rows", () => {
   test("builds a WISE source with contamination flags", () => {
     const [row] = parseCsv(
       "designation,ra,dec,w1mpro,w2mpro,w3mpro,w4mpro,ext_flg,cc_flags,nb\nJ1632+6645,248.1,66.7,5.79,5.791,,5.74,0,hhh0,1",
+      ["designation", "ra", "dec", "w1mpro"],
     );
     const source = toWise(row!);
     expect(source).toMatchObject({ id: "J1632+6645", w1: 5.79, w3: null, contamination: "hhh0", blend: 1 });
@@ -56,37 +75,157 @@ describe("IPAC table", () => {
     const table = [
       "\\ comment line",
       "\\RowsRetrieved = 2",
-      "|designation|ra|dec|w1mpro|cc_flags|",
-      "|char|double|double|double|char|",
-      "|   |deg|deg|mag| |",
-      "|null|null|null|null|null|",
-      " J1632+6645 248.1 66.7 5.790 hhh0 ",
-      " J1633+6646 248.2 66.8 null 0000 ",
+      "|designation|ra|dec|w1mpro|w2mpro|w3mpro|w4mpro|ext_flg|cc_flags|nb|",
+      "|char|double|double|double|double|double|double|int|char|int|",
+      "|   |deg|deg|mag|mag|mag|mag| | | |",
+      "|null|null|null|null|null|null|null|null|null|null|",
+      " J1632+6645 248.1 66.7 5.790 null null null 0 hhh0 1 ",
+      " J1633+6646 248.2 66.8 null null null null 0 0000 1 ",
     ].join("\n");
     const rows = parseIpacTable(table);
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toEqual({ designation: "J1632+6645", ra: "248.1", dec: "66.7", w1mpro: "5.790", cc_flags: "hhh0" });
+    expect(rows[0]).toMatchObject({
+      designation: "J1632+6645",
+      ra: "248.1",
+      dec: "66.7",
+      w1mpro: "5.790",
+      cc_flags: "hhh0",
+    });
     expect(toWise({ ...rows[1]!, w2mpro: "null" }).w1).toBeNull();
-    expect(parseIpacTable("not a table")).toEqual([]);
+    expect(() => parseIpacTable("not a table")).toThrow("Invalid catalogue header");
+  });
+});
+
+describe("overlay upstream responses", () => {
+  const gaiaHeader = "source_id,ra,dec,phot_g_mean_mag,parallax,pmra,pmdec,ruwe,duplicated_source";
+  const wiseHeader = [
+    "|designation|ra|dec|w1mpro|w2mpro|w3mpro|w4mpro|ext_flg|cc_flags|nb|",
+    "|char|double|double|double|double|double|double|int|char|int|",
+    "|   |deg|deg|mag|mag|mag|mag| | | |",
+    "|null|null|null|null|null|null|null|null|null|null|",
+  ].join("\n");
+  const run = (catalog: "gaia" | "wise", body: string) =>
+    Effect.runPromise(
+      fetchOverlay({ catalog, ra: 248, dec: 66, radius: 0.1 }).pipe(
+        Effect.provideService(
+          FetchHttpClient.Fetch,
+          mockFetch(async () => new Response(body)),
+        ),
+      ),
+    );
+
+  test("accepts genuine empty tables and rejects error pages and truncated rows", async () => {
+    expect(await run("gaia", gaiaHeader)).toEqual({ catalog: "gaia", truncated: false, sources: [] });
+    expect(await run("wise", wiseHeader)).toEqual({ catalog: "wise", truncated: false, sources: [] });
+    for (const [catalog, body] of [
+      ["gaia", "<html>Temporarily unavailable</html>"],
+      ["gaia", "source_id,ra,dec,phot_g_mean_mag\n1,248,66,12"],
+      ["gaia", `${gaiaHeader}\n1,248,66`],
+      ["wise", "<html>Temporarily unavailable</html>"],
+      [
+        "wise",
+        "|designation|ra|dec|w1mpro|\n|char|double|double|double|\n| |deg|deg|mag|\n|null|null|null|null|\nJ1 248 66 12",
+      ],
+      ["wise", `${wiseHeader}\nJ1632 248.1`],
+      ["gaia", `${gaiaHeader}\n1,361,66,12,,,,,false`],
+      ["gaia", `${gaiaHeader}\n1,not-a-number,66,12,,,,,false`],
+    ] as const) {
+      const error = await run(catalog, body).catch((failure) => failure);
+      expect(error.status).toBe(502);
+    }
+  });
+
+  test("cache failures do not block valid data, and malformed or oversized data is never cached", async () => {
+    const originalCaches = globalThis.caches;
+    const put = mock(async (_request: Request, _response: Response) => {
+      throw new Error("cache unavailable");
+    });
+    const cache = {
+      match: async () => {
+        throw new Error("cache unavailable");
+      },
+      put,
+    };
+    const request = new Request("https://tekong.example/api/sky/overlay?catalog=gaia&ra=248&dec=66&radius=0.1");
+    const fetch = mockFetch(async () => new Response(gaiaHeader));
+    const run = () => Effect.runPromise(overlay(request).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
+    try {
+      Object.assign(globalThis, { caches: { default: cache } });
+      const response = await run();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ catalog: "gaia", truncated: false, sources: [] });
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(put.mock.calls[0]?.[0].url).toContain("overlay.cache.invalid/v3/");
+      put.mockClear();
+      fetch.mockResolvedValueOnce(new Response("<html>error</html>"));
+      const malformed = await run();
+      expect(malformed.status).toBe(502);
+      expect(malformed.headers.get("Cache-Control")).toBe("no-store");
+      expect(put).not.toHaveBeenCalled();
+      fetch.mockResolvedValueOnce(new Response(new Uint8Array(4 * 1024 * 1024 + 1)));
+      const oversized = await run();
+      expect(oversized.status).toBe(502);
+      expect(put).not.toHaveBeenCalled();
+    } finally {
+      Object.assign(globalThis, { caches: originalCaches });
+    }
   });
 });
 
 describe("overlay contamination", () => {
   test("explains AllWISE cc_flags per band, upper case as probably spurious", () => {
     expect(describeWiseContamination("hh00")).toEqual(["W1: possible halo", "W2: possible halo"]);
-    expect(describeWiseContamination("0D0o")).toEqual(["W2: probably spurious (diffraction spike)", "W4: possible optical ghost"]);
+    expect(describeWiseContamination("0D0o")).toEqual([
+      "W2: probably spurious (diffraction spike)",
+      "W4: possible optical ghost",
+    ]);
     expect(describeWiseContamination("0000")).toEqual([]);
   });
 
   test("lists Gaia and WISE concerns before the measurements", () => {
-    const gaia = gaiaDetails({ id: "1", ra: 1, dec: 1, g: 10, parallax_mas: 1, pmra_mas_yr: 2, pmdec_mas_yr: 3, ruwe: 2.2, duplicated: true });
+    const gaia = gaiaDetails({
+      id: "1",
+      ra: 1,
+      dec: 1,
+      g: 10,
+      parallax_mas: 1,
+      pmra_mas_yr: 2,
+      pmdec_mas_yr: 3,
+      ruwe: 2.2,
+      duplicated: true,
+    });
     expect(gaia.flags).toEqual(["poor astrometric fit (RUWE 2.20)", "duplicated source"]);
     // Just above the 1.4 limit must not read as 1.4.
-    const edge = gaiaDetails({ id: "2", ra: 1, dec: 1, g: 10, parallax_mas: 1, pmra_mas_yr: 2, pmdec_mas_yr: 3, ruwe: 1.43, duplicated: false });
+    const edge = gaiaDetails({
+      id: "2",
+      ra: 1,
+      dec: 1,
+      g: 10,
+      parallax_mas: 1,
+      pmra_mas_yr: 2,
+      pmdec_mas_yr: 3,
+      ruwe: 1.43,
+      duplicated: false,
+    });
     expect(edge.flags).toEqual(["poor astrometric fit (RUWE 1.43)"]);
     expect(gaia.rows[2]).toEqual(["Proper motion RA, Dec (mas/yr)", "2.0, 3.0"]);
-    const wise = wiseDetails({ id: "J1", ra: 1, dec: 1, w1: 8, w2: null, w3: null, w4: null, extended: 1, contamination: "H000", blend: 2 });
-    expect(wise.flags).toEqual(["W1: probably spurious (halo)", "extended: profile-fit χ² too high", "blended (2 components)"]);
+    const wise = wiseDetails({
+      id: "J1",
+      ra: 1,
+      dec: 1,
+      w1: 8,
+      w2: null,
+      w3: null,
+      w4: null,
+      extended: 1,
+      contamination: "H000",
+      blend: 2,
+    });
+    expect(wise.flags).toEqual([
+      "W1: probably spurious (halo)",
+      "extended: profile-fit χ² too high",
+      "blended (2 components)",
+    ]);
     expect(wise.rows[1]).toEqual(["W2 4.6 µm", "–"]);
   });
 });
@@ -147,22 +286,25 @@ describe("overlay notices", () => {
     const notice = overlayNotice({ gaia: { state: "zoom", fov: 24.54 }, wise: { state: "zoom", fov: 24.54 } });
     expect(notice?.kind).toBe("zoom");
     expect(notice?.targetFov).toBe(OVERLAY_MAX_FOV_DEG);
-    expect(notice?.text).toBe(
-      "Zoom in until the map is about 1.5° wide to see Gaia stars and WISE sources (now 25°).",
-    );
+    expect(notice?.text).toBe("Zoom in until the map is about 1.5° wide to see Gaia stars and WISE sources (now 25°).");
     expect(overlayMessage({ state: "zoom", fov: 3.2 })).toBe(
       "Paused: the map is 3.2° wide. Zoom in to 1.5° or less to load sources.",
     );
   });
 
   test("a truncated layer suggests halving the view; nothing shows when all fits or layers are off", () => {
-    const truncated = overlayNotice({ gaia: { state: "ok", shown: 600, flagged: 86, truncated: true, fov: 1 }, wise: off });
+    const truncated = overlayNotice({
+      gaia: { state: "ok", shown: 600, flagged: 86, truncated: true, fov: 1 },
+      wise: off,
+    });
     expect(truncated).toEqual({
       kind: "truncated",
-      text: "Only the brightest 600 Gaia stars in view are shown. Zoom in to see fainter ones.",
+      text: "Only the brightest 600 Gaia stars in the searched area are shown. Zoom in to see fainter ones.",
       targetFov: 0.5,
     });
-    expect(overlayNotice({ gaia: { state: "ok", shown: 10, flagged: 0, truncated: false, fov: 1 }, wise: off })).toBeNull();
+    expect(
+      overlayNotice({ gaia: { state: "ok", shown: 10, flagged: 0, truncated: false, fov: 1 }, wise: off }),
+    ).toBeNull();
     expect(overlayNotice({ gaia: off, wise: { state: "loading" } })).toBeNull();
   });
 });

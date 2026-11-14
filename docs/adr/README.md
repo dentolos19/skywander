@@ -101,7 +101,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0072](0072-shared-image-cache.md) | One `images` cache for reference imagery, object photos, Library previews, and published SPHEREx images. |
 | [0073](0073-custom-domains-only.md) | Custom domains only; disabled workers.dev and version preview URLs. |
 | [0074](0074-on-demand-spectrum-in-container-server.md) | On-demand position spectra from the container web server, with a separate `atlas-spectrum` instance, edge cache and engine version check. Renumbered from 0070 on the feature branch during integration. |
-| [0075](0075-catalog-overlay-proxy.md) | Proposed: Worker proxy for Gaia DR3 (ESA Gaia TAP) and AllWISE (IRSA Gator) overlays with contamination flags, a 600-source cap and a one-day edge cache. |
+| [0075](0075-catalog-overlay-proxy.md) | Worker proxy for Gaia DR3 (ESA Gaia TAP) and AllWISE (IRSA Gator) overlays with contamination flags, a 600-source cap and a one-day edge cache. |
 | [0076](0076-dr1-and-qr3-image-discovery.md) | Version-8 union of compatible DR1 and QR3 spectral images with preserved historical reads. |
 | [0077](0077-coverage-aware-region-selection.md) | Bounded metadata availability for dates and supported wavelengths before submitting a region. |
 | [0078](0078-available-observation-dates.md) | Fixed available-date choices required for new browser analyses, with a unified request/detail workflow. |

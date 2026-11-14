@@ -4,7 +4,33 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SkyViewer } from "../src/components/sky-viewer";
-import { inView, maxFov, parseMapSearch } from "../src/lib/sky/map";
+import { inView, maxFov, observeSkyZoom, parseMapSearch } from "../src/lib/sky/map";
+
+test("zoom and resize events refresh overlays and release listeners", () => {
+  const target = new EventTarget();
+  const controller = new AbortController();
+  let size: [number, number] = [1280, 720];
+  let zooms = 0;
+  let resizes = 0;
+  observeSkyZoom(
+    target,
+    { getSize: () => size },
+    () => zooms++,
+    () => resizes++,
+    controller.signal,
+  );
+
+  target.dispatchEvent(new Event("AL:zoom.changed"));
+  expect([zooms, resizes]).toEqual([1, 0]);
+  size = [390, 844];
+  target.dispatchEvent(new Event("AL:zoom.changed"));
+  expect([zooms, resizes]).toEqual([2, 1]);
+  target.dispatchEvent(new Event("AL:zoom.changed"));
+  expect([zooms, resizes]).toEqual([3, 1]);
+  controller.abort();
+  target.dispatchEvent(new Event("AL:zoom.changed"));
+  expect([zooms, resizes]).toEqual([3, 1]);
+});
 
 test("candidate links restore only valid candidate identities", () => {
   expect(parseMapSearch({ candidate: "a123456789abcdef" }).candidate).toBe("a123456789abcdef");

@@ -3,6 +3,29 @@ import { Schema } from "effect";
 /** Largest overlay radius the server will query, in degrees. SPHEREx regions are at most 1 degree wide. */
 export const MAX_OVERLAY_RADIUS_DEG = 0.75;
 export const MAX_OVERLAY_SOURCES = 600;
+export const GAIA_COLUMNS = [
+  "source_id",
+  "ra",
+  "dec",
+  "phot_g_mean_mag",
+  "parallax",
+  "pmra",
+  "pmdec",
+  "ruwe",
+  "duplicated_source",
+];
+export const WISE_COLUMNS = [
+  "designation",
+  "ra",
+  "dec",
+  "w1mpro",
+  "w2mpro",
+  "w3mpro",
+  "w4mpro",
+  "ext_flg",
+  "cc_flags",
+  "nb",
+];
 
 export const OVERLAY_CATALOGS = ["gaia", "wise"] as const;
 export type OverlayCatalog = (typeof OVERLAY_CATALOGS)[number];
@@ -36,7 +59,7 @@ export function overlayMessage(status: OverlayStatus) {
     case "error":
       return status.message;
     case "ok":
-      if (status.shown === 0) return "No sources in this view.";
+      if (status.shown === 0) return "No sources in the searched area.";
       return `${status.shown} sources shown${status.flagged ? `, ${status.flagged} flagged` : ""}.${
         status.truncated ? ` Only the brightest ${MAX_OVERLAY_SOURCES} are shown; zoom in to see fainter ones.` : ""
       }`;
@@ -65,7 +88,7 @@ export function overlayNotice(status: Record<OverlayCatalog, OverlayStatus>) {
   if (full?.state === "ok") {
     return {
       kind: "truncated" as const,
-      text: `Only the brightest ${MAX_OVERLAY_SOURCES} ${names(truncated)} in view are shown. Zoom in to see fainter ones.`,
+      text: `Only the brightest ${MAX_OVERLAY_SOURCES} ${names(truncated)} in the searched area are shown. Zoom in to see fainter ones.`,
       targetFov: full.fov / 2,
     };
   }
@@ -141,7 +164,7 @@ export const OverlayQuery = Schema.Struct({
   radius: Schema.FiniteFromString.check(Schema.isBetween({ minimum: 0.005, maximum: MAX_OVERLAY_RADIUS_DEG })),
 });
 
-/** Radius of the circle that encloses a square view of the given width. */
+/** Search radius follows the view width, up to the server limit. */
 export const overlayRadius = (fovDeg: number) => Math.min(MAX_OVERLAY_RADIUS_DEG, Math.max(0.005, fovDeg * 0.75));
 
 /** Gaia RUWE above this means the single-star astrometric fit is poor (a Gaia team recommendation). */
@@ -162,7 +185,9 @@ export function describeWiseContamination(flags: string) {
   [...flags].slice(0, 4).forEach((letter, index) => {
     const meaning = WISE_CONTAMINANTS[letter.toLowerCase()];
     if (!meaning) return;
-    notes.push(`${bands[index]}: ${letter === letter.toUpperCase() ? `probably spurious (${meaning})` : `possible ${meaning}`}`);
+    notes.push(
+      `${bands[index]}: ${letter === letter.toUpperCase() ? `probably spurious (${meaning})` : `possible ${meaning}`}`,
+    );
   });
   return notes;
 }
@@ -183,7 +208,8 @@ const mag = (value: number | null, digits = 2) => (value === null ? "–" : valu
 /** Lines shown when a marker is opened; contamination is listed first so it is not missed. */
 export function gaiaDetails(source: GaiaSource) {
   const flags: string[] = [];
-  if (source.ruwe !== null && source.ruwe > RUWE_LIMIT) flags.push(`poor astrometric fit (RUWE ${source.ruwe.toFixed(2)})`);
+  if (source.ruwe !== null && source.ruwe > RUWE_LIMIT)
+    flags.push(`poor astrometric fit (RUWE ${source.ruwe.toFixed(2)})`);
   if (source.duplicated) flags.push("duplicated source");
   const proper =
     source.pmra_mas_yr === null || source.pmdec_mas_yr === null
@@ -219,7 +245,7 @@ export function wiseDetails(source: WiseSource) {
 /** Gaia ADQL for the brightest sources in a cone (ESA TAP). */
 export function gaiaQuery(ra: number, dec: number, radius: number) {
   return [
-    `SELECT TOP ${MAX_OVERLAY_SOURCES + 1} source_id, ra, dec, phot_g_mean_mag, parallax, pmra, pmdec, ruwe, duplicated_source`,
+    `SELECT TOP ${MAX_OVERLAY_SOURCES + 1} ${GAIA_COLUMNS.join(", ")}`,
     "FROM gaiadr3.gaia_source",
     `WHERE 1=CONTAINS(POINT('ICRS',ra,dec),CIRCLE('ICRS',${ra},${dec},${radius})) AND phot_g_mean_mag IS NOT NULL`,
     "ORDER BY phot_g_mean_mag",
@@ -238,7 +264,7 @@ export function wiseCone(ra: number, dec: number, radius: number) {
     radius: String(Math.round(radius * 3600)),
     radunits: "arcsec",
     outfmt: "1",
-    selcols: "designation,ra,dec,w1mpro,w2mpro,w3mpro,w4mpro,ext_flg,cc_flags,nb",
+    selcols: WISE_COLUMNS.join(","),
     constraints: `w1mpro < ${wiseMagnitudeLimit(radius)}`,
   };
 }

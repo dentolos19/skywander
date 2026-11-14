@@ -76,6 +76,7 @@ import {
   inView,
   type MapSearch,
   maxFov,
+  observeSkyZoom,
   parseMapSearch,
   PROJECTION_FOV,
   worldAt,
@@ -467,18 +468,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           // shortcut: Aladin 3.8.2 redraw needs a cache glyph at least 4px wide; remove after its canvas-marker fix.
           for (const layer of labelCatalogs.current) layer.catalog.updateShape({ sourceSize: 6 });
         };
-        let dimensions = view.getSize();
-        // shortcut: Aladin 3.8.2 emits this after its deferred WASM resize; use a public post-resize event when available.
-        element.addEventListener(
-          "AL:zoom.changed",
+        observeSkyZoom(
+          element,
+          view,
+          () => overlayViewChanged.current?.(),
           () => {
-            const size = view.getSize();
-            if (size[0] === dimensions[0] && size[1] === dimensions[1]) return;
-            dimensions = size;
             layoutLabels.current?.();
             placeCandidate.current?.();
           },
-          { signal: interactions.signal },
+          interactions.signal,
         );
         view.on("click", ({ ra, dec, isDragging }) => {
           if (selecting.current && !isDragging) {
