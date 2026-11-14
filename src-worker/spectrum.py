@@ -43,6 +43,8 @@ SYSTEMATIC = 0.05
 # the fit extrapolates; on R Draconis (saturated) the share was 0 and fitted fluxes reached 1e19 mJy.
 MIN_COVERAGE = 0.7
 MASKED = "masked"
+# Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
+ENGINE = 3
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
@@ -242,6 +244,7 @@ def spectrum(ra, dec, start, end, workers=6):
     points = [p for p in measured if p != MASKED]
     points.sort(key=lambda p: p["wavelength_um"])
     return {
+        "engine": ENGINE,
         "covering": len(rows),
         "points": points,
         "masked": len(measured) - len(points),

@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 
 import { Effect, Exit } from "effect";
 
-import { contaminationSummary, describeFlags, mJy, plotPoints, type SpectrumPoint } from "../src/lib/atlas/spectrum";
+import {
+  contaminationSummary,
+  describeFlags,
+  mJy,
+  plotPoints,
+  SPECTRUM_ENGINE,
+  type SpectrumPoint,
+} from "../src/lib/atlas/spectrum";
 import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
 
 const point = (wavelength_um: number, flux_jy: number, error_jy: number): SpectrumPoint => ({
@@ -47,8 +54,18 @@ describe("spectrum query", () => {
 
 describe("spectrum reply", () => {
   test("decodes a good reply", () => {
-    const body = JSON.stringify({ covering: 1, points: [point(1, 0.2, 0.02)] });
+    const body = JSON.stringify({ engine: SPECTRUM_ENGINE, covering: 1, points: [point(1, 0.2, 0.02)] });
     expect(Effect.runSync(readSpectrumReply({ status: 200, body })).points).toHaveLength(1);
+  });
+
+  test("refuses a reply from a container running another measurement version", () => {
+    const old = JSON.stringify({ covering: 1, points: [point(1, 0.2, 0.02)] });
+    const wrong = JSON.stringify({ engine: SPECTRUM_ENGINE - 1, covering: 1, points: [] });
+    for (const body of [old, wrong]) {
+      const cause = failure(readSpectrumReply({ status: 200, body }));
+      expect(JSON.stringify(cause)).toContain("updating");
+      expect(JSON.stringify(cause)).toContain("503");
+    }
   });
 
   test("turns container errors into plain messages and keeps busy as 429", () => {

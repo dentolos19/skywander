@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect";
 
 import { DataError } from "../errors";
-import { SpectrumQuery, SpectrumResult } from "./spectrum";
+import { SPECTRUM_ENGINE, SpectrumQuery, SpectrumResult } from "./spectrum";
 
 const MAX_DAYS = 125;
 const DAY = 86_400_000;
@@ -32,9 +32,17 @@ export const readSpectrumReply = Effect.fnUntraced(function* (reply: { status: n
     Effect.orElseSucceed(() => undefined),
   );
   if (reply.status === 200) {
-    return yield* Schema.decodeUnknownEffect(SpectrumResult)(body).pipe(
+    const result = yield* Schema.decodeUnknownEffect(SpectrumResult)(body).pipe(
       Effect.mapError(() => new DataError({ message: "The spectrum reply was not understood.", status: 502 })),
     );
+    // A container still running an older image must not answer: its numbers may be wrong or differently shaped.
+    if (result.engine !== SPECTRUM_ENGINE) {
+      return yield* new DataError({
+        message: "The spectrum service is updating. Try again in a few minutes.",
+        status: 503,
+      });
+    }
+    return result;
   }
   const message = Schema.decodeUnknownOption(ErrorBody)(body);
   return yield* new DataError({
