@@ -30,8 +30,12 @@ const spectrum = (request: Request) =>
     const hit = yield* Effect.promise(async () => cache?.match(key));
     if (hit) return hit;
     const result = yield* run(query).pipe(Effect.flatMap(readSpectrumReply));
-    const response = Response.json(result, { headers: { "Cache-Control": "public, max-age=3600" } });
-    yield* Effect.promise(async () => cache?.put(key, response.clone()));
+    // Never cache an answer where exposures were found but none could be read: that is a failure, not a result.
+    const cacheable = result.points.length > 0 || result.covering === 0;
+    const response = Response.json(result, {
+      headers: { "Cache-Control": cacheable ? "public, max-age=3600" : "no-store" },
+    });
+    if (cacheable) yield* Effect.promise(async () => cache?.put(key, response.clone()));
     return response;
   }).pipe(Effect.catchTag("AtlasDataError", (error) => Effect.succeed(atlasErrorResponse(error))));
 

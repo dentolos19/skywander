@@ -174,17 +174,25 @@ def spectrum(ra, dec, start, end, workers=6):
         config_kwargs={"connect_timeout": 15, "read_timeout": 120, "retries": {"total_max_attempts": 1}},
     )
 
+    errors = []
+
     def one(row):
         try:
             return read_point(filesystem, row, ra, dec)
         except (OSError, ValueError, KeyError) as error:
             logging.getLogger(__name__).warning("Spectrum read failed for %s: %r", row.get("obs_id"), error)
+            errors.append(f"{type(error).__name__}: {error}"[:160])
             return None
 
     with ThreadPoolExecutor(workers) as pool:
         points = [p for p in pool.map(one, rows) if p]
     points.sort(key=lambda p: p["wavelength_um"])
-    return {"covering": len(rows), "points": points}
+    return {
+        "covering": len(rows),
+        "points": points,
+        "failed": len(errors),
+        "first_error": errors[0] if errors else None,
+    }
 
 
 MAX_DAYS = 125
