@@ -27,6 +27,18 @@ afterEach(() => {
 });
 afterAll(() => Object.assign(globalThis, { fetch: originalFetch, caches: originalCaches }));
 
+test("Wikimedia tracking parameters are dropped so the proxy accepts thumbnails", async () => {
+  const tracked =
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/42_Draconis.jpg/500px-42_Draconis.jpg?utm_source=en.wikipedia.org&utm_campaign=parser";
+  const proxied = imageUrl(tracked);
+  expect(new URL(proxied, "https://tekong.example").searchParams.get("url")).toBe(
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/42_Draconis.jpg/500px-42_Draconis.jpg",
+  );
+  const response = await Effect.runPromise(getObjectImage(new Request(new URL(proxied, "https://tekong.example"))));
+  expect(response.status).toBe(200);
+  expect(imageUrl("https://example.org/a.png?x=1")).toContain(encodeURIComponent("?x=1"));
+});
+
 test("live object photos and reference tiles share the images cache", async () => {
   const photo = new Request(
     new URL(imageUrl("https://upload.wikimedia.org/wikipedia/commons/example.png"), "https://tekong.example"),
