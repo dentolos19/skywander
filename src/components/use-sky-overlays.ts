@@ -85,7 +85,8 @@ export function useSkyOverlays({
       }
       const [ra, dec] = map.getRaDec();
       const fov = map.getFov()[0];
-      if (fov > OVERLAY_MAX_FOV_DEG) {
+      // A small tolerance so zooming to exactly the limit (the notice's Zoom In) is not still "too wide" after rounding.
+      if (fov > OVERLAY_MAX_FOV_DEG * 1.001) {
         pair.clean.removeAll();
         pair.flagged.removeAll();
         set(catalog, { state: "zoom", fov });
