@@ -14,6 +14,7 @@ import {
   plotPoints,
   spectrumCounts,
   spectrumEmptyMessage,
+  spectrumErrorMessage,
   SpectrumResult,
 } from "#/lib/atlas/spectrum";
 import { Schema } from "effect";
@@ -48,21 +49,22 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
         start,
         end,
       });
-      const response = await fetch(`/api/sky/spectrum?${params}`);
-      const body: unknown = await response.json();
+      const response = await fetch(`/api/sky/spectrum?${params}`, { signal: AbortSignal.timeout(300_000) });
+      const body: unknown = await response.json().catch(() => undefined);
       if (id !== run.current) return;
       if (!response.ok) {
-        const text = typeof body === "object" && body && "error" in body ? String(body.error) : "Spectrum failed.";
+        const detail = typeof body === "object" && body && "error" in body ? String(body.error) : undefined;
         setState("error");
-        setMessage(text);
+        setMessage(spectrumErrorMessage(response.status, detail));
         return;
       }
       setPlotted({ ra, dec, result: Schema.decodeUnknownSync(SpectrumResult)(body) });
       setState("idle");
-    } catch {
+    } catch (error) {
       if (id !== run.current) return;
       setState("error");
-      setMessage("The spectrum could not be read right now.");
+      const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+      setMessage(spectrumErrorMessage(timedOut ? "timeout" : error instanceof TypeError ? "network" : 502));
     }
   };
 
@@ -100,7 +102,7 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
             {state === "loading" ? "Reading exposures (1 to 3 minutes)…" : "Plot Spectrum at Map Centre"}
           </Button>
           {state === "error" && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm leading-5">
               {message}
             </p>
           )}
@@ -110,7 +112,9 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                 RA {plotted.ra.toFixed(4)}°, Dec {plotted.dec.toFixed(4)}° · {spectrumCounts(plotted.result)}
               </p>
               {plotted.result.points.length === 0 ? (
-                <p className="text-sm">{spectrumEmptyMessage(plotted.result)}</p>
+                <p role="status" className="rounded-md border border-amber-400/40 bg-amber-400/10 p-2 text-sm leading-5">
+                  {spectrumEmptyMessage(plotted.result)}
+                </p>
               ) : (
                 <>
                   <svg

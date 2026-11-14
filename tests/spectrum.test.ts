@@ -11,6 +11,7 @@ import {
   SPECTRUM_ENGINE,
   spectrumCounts,
   spectrumEmptyMessage,
+  spectrumErrorMessage,
   type SpectrumPoint,
 } from "../src/lib/atlas/spectrum";
 import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
@@ -96,16 +97,29 @@ describe("spectrum panel text", () => {
 
   test("the empty message uses the same covering count as the header", () => {
     expect(spectrumEmptyMessage(draconis)).toBe(
-      "47 exposures cover this position, but the source's light falls on saturated or masked pixels in 46 of them (1 has the position at the detector edge), so no brightness could be measured. Very bright stars saturate the detector.",
+      "47 exposures cover this position, but the source's light falls on saturated or masked pixels in 46 of them (1 has the position at the detector edge), so no brightness could be measured. Very bright stars saturate the detector; try a fainter star nearby.",
     );
     expect(spectrumEmptyMessage({ covering: 5, points: [], masked: 5 })).toContain("in all of them");
     expect(spectrumEmptyMessage({ covering: 3, points: [], failed: 3, first_error: "OSError: x" })).toContain(
-      "none could be read right now (OSError: x)",
+      "none could be read from NASA's archive right now (OSError: x). This is not caused by your choice.",
     );
     expect(spectrumEmptyMessage({ covering: 2, points: [], edge: 2 })).toContain("edge of the detector in all of them");
     expect(spectrumEmptyMessage({ covering: 0, points: [] })).toBe(
-      "No exposures cover this position for these dates. Try a wider date range.",
+      "No exposures cover this position for these dates. Public SPHEREx data used here spans about May 14 to October 5, 2026. Try a wider date range.",
     );
+  });
+
+  test("each failure says what happened, whether the visitor caused it, and what to do", () => {
+    expect(spectrumErrorMessage(429)).toContain("busy");
+    expect(spectrumErrorMessage(429)).toContain("Nothing is wrong with your choice");
+    expect(spectrumErrorMessage(429)).toContain("press Plot again");
+    expect(spectrumErrorMessage(503)).toContain("being updated");
+    expect(spectrumErrorMessage(400, "The date range must be 1 to 125 days long, with the end after the start.")).toBe(
+      "The date range must be 1 to 125 days long, with the end after the start. Change the dates (1 to 125 days) or move the map, then press Plot again.",
+    );
+    expect(spectrumErrorMessage(502, "OSError: x")).toContain("(OSError: x). This is not caused by your choice.");
+    expect(spectrumErrorMessage("timeout")).toContain("took too long");
+    expect(spectrumErrorMessage("network")).toContain("Check your connection");
   });
 
   test("only answers that unreadable exposures left empty are not cached", () => {

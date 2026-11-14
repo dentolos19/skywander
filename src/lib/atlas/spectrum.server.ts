@@ -10,7 +10,13 @@ const ErrorBody = Schema.Struct({ error: Schema.String });
 /** Cache key and container query: positions are rounded to 0.36 arcsec so near-identical clicks share a result. */
 export const normalizeSpectrumQuery = (params: Record<string, string>) =>
   Schema.decodeUnknownEffect(SpectrumQuery)(params).pipe(
-    Effect.mapError(() => new DataError({ message: "Provide ra, dec, start and end (YYYY-MM-DD).", status: 400 })),
+    Effect.mapError(
+      () =>
+        new DataError({
+          message: "The position or dates are not valid (RA 0 to 360°, Dec −90 to 90°, dates as YYYY-MM-DD).",
+          status: 400,
+        }),
+    ),
     Effect.flatMap((query) => {
       const days = (Date.parse(query.end) - Date.parse(query.start)) / DAY;
       return Number.isFinite(days) && days > 0 && days <= MAX_DAYS
@@ -22,7 +28,12 @@ export const normalizeSpectrumQuery = (params: Record<string, string>) =>
               end: query.end,
             }).toString(),
           )
-        : Effect.fail(new DataError({ message: `Choose between 1 and ${MAX_DAYS} days.`, status: 400 }));
+        : Effect.fail(
+            new DataError({
+              message: `The date range must be 1 to ${MAX_DAYS} days long, with the end after the start.`,
+              status: 400,
+            }),
+          );
     }),
   );
 

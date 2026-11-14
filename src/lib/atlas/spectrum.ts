@@ -99,13 +99,31 @@ export function spectrumEmptyMessage(result: SpectrumResult): string {
   if (masked > 0) {
     const share = masked >= covering ? "all of them" : `${masked} of them`;
     const rest = also.length ? ` (${also.join("; ")})` : "";
-    return `${covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}${rest}, so no brightness could be measured. Very bright stars saturate the detector.`;
+    return `${covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}${rest}, so no brightness could be measured. Very bright stars saturate the detector; try a fainter star nearby.`;
   }
   if (covering > 0 && failed > 0)
-    return `${covering} exposures cover this position, but none could be read right now${result.first_error ? ` (${result.first_error})` : ""}. Try again shortly.`;
+    return `${covering} exposures cover this position, but none could be read from NASA's archive right now${result.first_error ? ` (${result.first_error})` : ""}. This is not caused by your choice. Try again in a minute.`;
   if (covering > 0 && edge > 0)
-    return `${covering} exposures were found here, but the position lies at the edge of the detector in all of them, so no brightness could be measured. Try a wider date range.`;
-  return "No exposures cover this position for these dates. Try a wider date range.";
+    return `${covering} exposures were found here, but the position lies at the edge of the detector in all of them, so no brightness could be measured. Try a wider date range or a slightly different spot.`;
+  return `No exposures cover this position for these dates. ${QR3_SPAN} Try a wider date range.`;
+}
+
+/** Span of the public QR3 collections, from an IRSA query of min(t_min) and max(t_max) on November 14, 2026. */
+export const QR3_SPAN = "Public SPHEREx data used here spans about May 14 to October 5, 2026.";
+
+/** Plain-language error for a failed spectrum request: what happened, whose fault, and what to do next. */
+export function spectrumErrorMessage(status: number | "timeout" | "network", detail?: string): string {
+  if (status === "timeout")
+    return "The spectrum took too long to answer (over five minutes). This is not caused by your choice. Try again, or choose a shorter date range.";
+  if (status === "network")
+    return "The site could not be reached. Check your connection and press Plot again.";
+  if (status === 400)
+    return `${detail ?? "The position or dates are not valid."} Change the dates (1 to 125 days) or move the map, then press Plot again.`;
+  if (status === 429)
+    return "The spectrum service is busy with other requests (it runs at most two at once). Nothing is wrong with your choice. Wait about a minute and press Plot again.";
+  if (status === 503)
+    return "The spectrum service is being updated. Nothing is wrong with your choice. Try again in a few minutes.";
+  return `The spectrum could not be read right now${detail ? ` (${detail})` : ""}. This is not caused by your choice. Try again in a minute; if it keeps failing, choose a shorter date range.`;
 }
 
 /** Flux in millijansky, the unit the chart uses. */
