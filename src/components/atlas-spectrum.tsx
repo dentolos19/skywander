@@ -97,7 +97,7 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
           </div>
           <Button type="button" onClick={plot} disabled={state === "loading" || !start || !end || start >= end}>
             {state === "loading" ? <LoaderCircleIcon className="animate-spin" /> : <ChartSplineIcon />}
-            {state === "loading" ? "Reading exposures (about a minute)…" : "Plot Spectrum at Map Centre"}
+            {state === "loading" ? "Reading exposures (1 to 3 minutes)…" : "Plot Spectrum at Map Centre"}
           </Button>
           {state === "error" && (
             <p role="alert" className="text-sm text-destructive">
