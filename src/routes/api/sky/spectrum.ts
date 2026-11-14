@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
 import { atlasErrorResponse } from "#/lib/atlas/runtime.server";
+import { isCacheableSpectrum } from "#/lib/atlas/spectrum";
 import { normalizeSpectrumQuery, readSpectrumReply } from "#/lib/atlas/spectrum.server";
 import { spectrumWorker } from "#/lib/atlas/worker";
 import { DataError } from "#/lib/errors";
@@ -13,7 +14,7 @@ const LOCAL_URL = import.meta.env.DEV
   : undefined;
 
 // Bump when the spectrum measurement or reply shape changes so stale cached answers are not reused.
-const CACHE_VERSION = "v5";
+const CACHE_VERSION = "v6";
 
 const run = (query: string) =>
   Effect.tryPromise({
@@ -40,8 +41,8 @@ const spectrum = (request: Request) =>
     const hit = yield* Effect.promise(async () => cache?.match(key));
     if (hit) return hit;
     const result = yield* run(query).pipe(Effect.flatMap(readSpectrumReply));
-    // Never cache an answer where exposures were found but none could be read: that is a failure, not a result.
-    const cacheable = result.points.length > 0 || result.covering === 0 || (result.masked ?? 0) > 0;
+    // Never cache an answer where unreadable exposures left no point: that is a failure, not a result.
+    const cacheable = isCacheableSpectrum(result);
     const response = Response.json(result, {
       headers: { "Cache-Control": cacheable ? "public, max-age=3600" : "no-store" },
     });

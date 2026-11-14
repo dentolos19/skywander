@@ -46,9 +46,12 @@ SYSTEMATIC = 0.05
 # Share of the source's light that must fall on usable pixels. Below it the core is saturated or masked and
 # the fit extrapolates; on R Draconis (saturated) the share was 0 and fitted fluxes reached 1e19 mJy.
 MIN_COVERAGE = 0.7
-MASKED = "masked"
+# Outcomes of one exposure that give no point. Every covering exposure ends as a point or one of these.
+MASKED = "masked"  # the source's light is mostly on saturated or masked pixels, or too few pixels are usable
+EDGE = "edge"  # the position is off the detector or within HALF pixels of its edge, so no full window exists
+FAILED = "failed"  # the exposure could not be read
 # Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
-ENGINE = 4
+ENGINE = 5
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
@@ -138,7 +141,7 @@ def fit_point_source(image, variance, flags, psf, offset):
 
 
 def read_point(filesystem, row, ra, dec):
-    """One exposure's measurement at the position, or None if it does not cover it."""
+    """One exposure's measurement at the position, or MASKED or EDGE when it gives none."""
     uri = cloud_location(row["cloud_access"], row["access_url"])
     with (
         filesystem.open(uri.removeprefix("s3://"), "rb", block_size=1 << 20) as handle,
@@ -150,7 +153,7 @@ def read_point(filesystem, row, ra, dec):
         if not (
             HALF <= xi < header["NAXIS1"] - HALF and HALF <= yi < header["NAXIS2"] - HALF
         ):
-            return None
+            return EDGE
         window = (slice(yi - HALF, yi + HALF + 1), slice(xi - HALF, xi + HALF + 1))
         image = np.asarray(hdul["IMAGE"].section[window], dtype=float)
         variance = np.asarray(hdul["VARIANCE"].section[window], dtype=float)
@@ -241,19 +244,22 @@ def spectrum(ra, dec, start, end, workers=6):
         except (OSError, ValueError, KeyError) as error:
             logging.getLogger(__name__).warning("Spectrum read failed for %s: %r", row.get("obs_id"), error)
             errors.append(f"{type(error).__name__}: {error}"[:160])
-            return None
+            return FAILED
 
     with ThreadPoolExecutor(workers) as pool:
-        measured = [p for p in pool.map(one, rows) if p]
-    points = [p for p in measured if p != MASKED]
-    points.sort(key=lambda p: p["wavelength_um"])
+        outcomes = list(pool.map(one, rows))
+    return {"engine": ENGINE, **tally(outcomes), "first_error": errors[0] if errors else None}
+
+
+def tally(outcomes):
+    """Counts per outcome; covering always equals points + masked + edge + failed."""
+    points = sorted((o for o in outcomes if isinstance(o, dict)), key=lambda p: p["wavelength_um"])
     return {
-        "engine": ENGINE,
-        "covering": len(rows),
+        "covering": len(outcomes),
         "points": points,
-        "masked": len(measured) - len(points),
-        "failed": len(errors),
-        "first_error": errors[0] if errors else None,
+        "masked": outcomes.count(MASKED),
+        "edge": outcomes.count(EDGE),
+        "failed": outcomes.count(FAILED),
     }
 
 
