@@ -134,8 +134,8 @@ export async function wakeWorker(count: number): Promise<void> {
   if (!started) throw new Error("Could not wake any worker.");
 }
 
-/** Spectra use the last pool slot, which region work only reaches when five regions are queued. */
+/** Spectra have their own container instance, separate from the region pool. */
 export function spectrumWorker() {
   const workers = env.WORKER as DurableObjectNamespace<Worker>;
-  return workers.get(workers.idFromName(`atlas-regions-${WORKER_LIMIT - 1}`));
+  return workers.get(workers.idFromName("atlas-spectrum"));
 }

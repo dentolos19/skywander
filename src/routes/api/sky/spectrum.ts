@@ -10,7 +10,7 @@ import { DataError } from "#/lib/errors";
 const LOCAL_URL = import.meta.env.DEV ? "http://127.0.0.1:8765/spectrum" : undefined;
 
 // Bump when the spectrum measurement or reply shape changes so stale cached answers are not reused.
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 
 const run = (query: string) =>
   Effect.tryPromise({
