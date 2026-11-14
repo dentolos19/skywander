@@ -30,10 +30,22 @@ test("All includes every category without merging objects that share a name", ()
 test("preview URLs use catalog coordinates and bounded fields", () => {
   const star = SKY_LIBRARY.find(({ id }) => id === "stars")!.objects[0];
   const url = new URL(objectPreview(star));
-  expect(url.origin).toBe("https://gsss.stsci.edu");
-  expect(url.searchParams.get("POS")).toBe(`${star.ra},${star.dec}`);
-  expect(url.searchParams.get("SIZE")).toBe("0.2");
-  expect(url.searchParams.get("ISIZE")).toBe("320");
-  expect(new URL(objectPreview({ ...star, type: "Galaxy" })).searchParams.get("SIZE")).toBe("1");
-  expect(new URL(objectPreview({ ...star, fov: 90 })).searchParams.get("SIZE")).toBe("20");
+  expect(url.origin).toBe("https://skyview.gsfc.nasa.gov");
+  expect(url.searchParams.get("position")).toBe(`${star.ra},${star.dec}`);
+  expect(url.searchParams.get("survey")).toBe("DSS2 Red");
+  expect(url.searchParams.get("size")).toBe(`2,${2 / 1.5}`);
+  expect(url.searchParams.get("pixels")).toBe("480,320");
+  expect(url.searchParams.get("Return")).toBe("jpeg");
+  expect(new URL(objectPreview({ ...star, type: "Galaxy" })).searchParams.get("size")).toBe(`1,${1 / 1.5}`);
+  expect(new URL(objectPreview({ ...star, fov: 90 })).searchParams.get("size")).toBe(`20,${20 / 1.5}`);
+  const galaxies = SKY_LIBRARY.find(({ id }) => id === "galaxies")!.objects;
+  for (const [id, width] of [
+    ["PGC 17223", 12],
+    ["NGC 292", 7],
+    ["M31", 4.5],
+    ["M33", 1.5],
+  ] as const) {
+    const object = galaxies.find(({ name }) => name.endsWith(` · ${id}`))!;
+    expect(new URL(objectPreview(object)).searchParams.get("size")).toBe(`${width},${width / 1.5}`);
+  }
 });

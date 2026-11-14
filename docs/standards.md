@@ -42,7 +42,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 - `bun check --no-script` must pass before merge.
 - All manifest field names use snake_case to match Python output exactly.
 - Validate API parameters, catalog rows, and external JSON with Effect Schema. Scope database clients to a query/request and cancel browser Effects when their view closes or changes.
-- Library preview URLs use only bundled celestial coordinates and bounded dimensions on the fixed HTTPS STScI DSS JPG host. Load images lazily on paginated cards, attribute DSS/STScI, and retain navigation with an unavailable-image fallback. Previews are reference sky fields, not SPHEREx products. See [ADR 0048](adr/0048-library-sky-previews.md).
+- Library preview URLs use only bundled celestial coordinates and bounded dimensions on the fixed HTTPS NASA SkyView host. Request DSS2 red-band JPEGs at 480×320 with matching 3:2 angular fields; display them without cropping. Append cards in batches as the Library scrolls and load images lazily, attribute DSS/STScI and NASA SkyView, and retain navigation with an unavailable-image fallback. Previews are reference sky fields, not SPHEREx products. See [ADR 0070](adr/0070-library-preview-mosaics.md).
 
 ## Sky Viewer and Atlas Naming
 
