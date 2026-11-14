@@ -124,7 +124,7 @@ const mag = (value: number | null, digits = 2) => (value === null ? "–" : valu
 /** Lines shown when a marker is opened; contamination is listed first so it is not missed. */
 export function gaiaDetails(source: GaiaSource) {
   const flags: string[] = [];
-  if (source.ruwe !== null && source.ruwe > RUWE_LIMIT) flags.push(`poor astrometric fit (RUWE ${source.ruwe.toFixed(1)})`);
+  if (source.ruwe !== null && source.ruwe > RUWE_LIMIT) flags.push(`poor astrometric fit (RUWE ${source.ruwe.toFixed(2)})`);
   if (source.duplicated) flags.push("duplicated source");
   const proper =
     source.pmra_mas_yr === null || source.pmdec_mas_yr === null

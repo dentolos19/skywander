@@ -77,7 +77,10 @@ describe("overlay contamination", () => {
 
   test("lists Gaia and WISE concerns before the measurements", () => {
     const gaia = gaiaDetails({ id: "1", ra: 1, dec: 1, g: 10, parallax_mas: 1, pmra_mas_yr: 2, pmdec_mas_yr: 3, ruwe: 2.2, duplicated: true });
-    expect(gaia.flags).toEqual(["poor astrometric fit (RUWE 2.2)", "duplicated source"]);
+    expect(gaia.flags).toEqual(["poor astrometric fit (RUWE 2.20)", "duplicated source"]);
+    // Just above the 1.4 limit must not read as 1.4.
+    const edge = gaiaDetails({ id: "2", ra: 1, dec: 1, g: 10, parallax_mas: 1, pmra_mas_yr: 2, pmdec_mas_yr: 3, ruwe: 1.43, duplicated: false });
+    expect(edge.flags).toEqual(["poor astrometric fit (RUWE 1.43)"]);
     expect(gaia.rows[2]).toEqual(["Proper motion RA, Dec (mas/yr)", "2.0, 3.0"]);
     const wise = wiseDetails({ id: "J1", ra: 1, dec: 1, w1: 8, w2: null, w3: null, w4: null, extended: 1, contamination: "H000", blend: 2 });
     expect(wise.flags).toEqual(["W1: probably spurious (halo)", "extended: profile-fit χ² too high", "blended (2 components)"]);

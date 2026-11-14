@@ -5,7 +5,7 @@ import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import type { OverlayStatus } from "#/components/use-sky-overlays";
+import { OVERLAY_MAX_FOV_DEG, type OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
 import { OVERLAY_CATALOGS, OVERLAYS, type OverlayCatalog } from "#/lib/sky/overlays";
@@ -212,7 +212,7 @@ function overlayMessage(status: OverlayStatus) {
     case "loading":
       return "Loading sources…";
     case "zoom":
-      return "Zoom in to about 1° or less to load sources.";
+      return `Zoom in to ${OVERLAY_MAX_FOV_DEG}° wide or less to load sources.`;
     case "error":
       return status.message;
     case "ok":
