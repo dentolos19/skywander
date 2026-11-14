@@ -271,6 +271,9 @@ def handle(query):
     try:
         return 200, spectrum(ra, dec, start, end)
     except Exception as error:  # surfaced to the panel as a plain message
-        return 502, {"error": f"Could not read SPHEREx exposures: {error}"[:200]}
+        root = error
+        while root.__cause__ or root.__context__:
+            root = root.__cause__ or root.__context__
+        return 502, {"error": f"Could not read SPHEREx exposures ({type(root).__name__}: {root})"[:240]}
     finally:
         SLOTS.release()
