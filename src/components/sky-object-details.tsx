@@ -9,10 +9,13 @@ import { LABEL_TYPES } from "#/lib/sky/labels";
 import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
 import type { SkyObject } from "#/lib/sky/objects";
 
+export const selectedGalleryIndex = (images: ObjectInfo["images"], selected?: string) =>
+  Math.max(0, images.findIndex(({ url }) => url === selected));
+
 export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClose: () => void }) {
   const [info, setInfo] = useState<ObjectInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [imageIndex, setImageIndex] = useState(0);
+  const [selectedImage, setSelectedImage] = useState<string>();
   const [loadedImage, setLoadedImage] = useState("");
   const [failedImages, setFailedImages] = useState<string[]>([]);
   useEffect(
@@ -31,7 +34,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
   );
 
   const images = info?.images.filter(({ url }) => !failedImages.includes(url)) ?? [];
-  const index = Math.min(imageIndex, Math.max(0, images.length - 1));
+  const index = selectedGalleryIndex(images, selectedImage);
   const image = images[index];
   const match = catalogLabel(object);
   const [name, identifier] = object.name.split(" · ");
@@ -76,7 +79,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
                   variant="outline"
                   size="icon-sm"
                   aria-label="Previous Image"
-                  onClick={() => setImageIndex((index + images.length - 1) % images.length)}
+                  onClick={() => setSelectedImage(images[(index + images.length - 1) % images.length]?.url)}
                 >
                   <ChevronLeftIcon />
                 </Button>
@@ -84,7 +87,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
                   variant="outline"
                   size="icon-sm"
                   aria-label="Next Image"
-                  onClick={() => setImageIndex((index + 1) % images.length)}
+                  onClick={() => setSelectedImage(images[(index + 1) % images.length]?.url)}
                 >
                   <ChevronRightIcon />
                 </Button>
@@ -107,7 +110,7 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
                   type="button"
                   aria-label={`Show Image ${position + 1}`}
                   aria-pressed={index === position}
-                  onClick={() => setImageIndex(position)}
+                  onClick={() => setSelectedImage(item.url)}
                   className="h-12 w-16 shrink-0 overflow-hidden rounded-md border-2 border-input outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"
                 >
                   <img

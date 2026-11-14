@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
+import { candidateAnchor } from "#/lib/atlas/candidate-layout";
 import {
   type Candidate,
   CANDIDATE_NOTICE,
@@ -22,6 +23,16 @@ const RUN_TITLES = {
   skipped: "Search Skipped",
   failed: "Search Failed",
 };
+
+export function CandidatePosition({ candidate }: { candidate: Candidate }) {
+  const [ra, dec] = candidateAnchor(candidate);
+  const label = candidate.evidence.detections.length > 0 ? "Observed position" : "Sky position";
+  return (
+    <span className="mt-1 block text-xs text-muted-foreground tabular-nums">
+      {label}: RA {ra.toFixed(3)}°, Dec {dec.toFixed(3)}°
+    </span>
+  );
+}
 
 export function AtlasCandidates({
   initialized,
@@ -68,7 +79,7 @@ export function AtlasCandidates({
               <div className="rounded-lg bg-muted/40 p-3">
                 <p className="font-medium">Choose A Region</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  Open a region with published imagery from Analysis or Regions to see its candidates.
+                  Open a region with published imagery from Analysis → Regions to see its candidates.
                 </p>
               </div>
             )}
@@ -96,7 +107,7 @@ export function AtlasCandidates({
               <div role="status" className="rounded-lg bg-muted/40 p-3">
                 <p className="font-medium">Region Not Searched</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                  This generation predates automated detection. Load the region again from Analysis to search it.
+                  This generation predates automated detection. Run a new analysis to search it.
                 </p>
               </div>
             )}
@@ -170,9 +181,7 @@ export function AtlasCandidates({
                       </span>
                       <ChevronRightIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     </span>
-                    <span className="mt-1 block text-xs text-muted-foreground tabular-nums">
-                      RA {candidate.ra.toFixed(3)}°, Dec {candidate.dec.toFixed(3)}°
-                    </span>
+                    <CandidatePosition candidate={candidate} />
                     <span className="mt-2 block text-xs text-muted-foreground tabular-nums">
                       {candidate.detectionCount} detections · {formatSpeed(candidate.speedArcsecHr)} ·{" "}
                       {candidate.motionSignificance.toFixed(0)}σ motion

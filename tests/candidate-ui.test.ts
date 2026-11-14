@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasCandidatePopup } from "../src/components/atlas-candidate-popup";
+import { CandidatePosition } from "../src/components/atlas-candidates";
 import type { Candidate } from "../src/lib/atlas/candidates";
 
 const candidate: Candidate = {
@@ -48,6 +49,30 @@ const candidate: Candidate = {
     },
   },
 };
+
+test("candidate list shows the observed map anchor rather than an extrapolated reference position", () => {
+  const moving: Candidate = {
+    ...candidate,
+    ra: 245.767,
+    dec: 66.871,
+    evidence: {
+      ...candidate.evidence,
+      detections: [
+        { ...candidate.evidence.detections[0], t: "2026-07-11T10:37:37Z", ra: 248.447, dec: 66.685 },
+        { ...candidate.evidence.detections[0], t: "2026-07-11T08:56:37Z", ra: 248.249, dec: 66.700 },
+        { ...candidate.evidence.detections[0], t: "2026-07-11T08:58:46Z", ra: 248.253, dec: 66.699 },
+      ],
+    },
+  };
+  const markup = renderToStaticMarkup(createElement(CandidatePosition, { candidate: moving }));
+  expect(markup).toContain("Observed position: RA 248.253°, Dec 66.699°");
+  expect(markup).not.toContain("245.767°");
+
+  const noDetections = { ...moving, evidence: { ...moving.evidence, detections: [] } };
+  const fallback = renderToStaticMarkup(createElement(CandidatePosition, { candidate: noDetections }));
+  expect(fallback).toContain("Sky position: RA 245.767°, Dec 66.871°");
+  expect(fallback).not.toContain("Observed position");
+});
 
 test("candidate overview stays cautious while keeping detailed evidence available", () => {
   const markup = renderToStaticMarkup(
