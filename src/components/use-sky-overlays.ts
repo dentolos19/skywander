@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { getJson } from "#/lib/client";
 import {
+  changedCatalogs,
   gaiaDetails,
   OVERLAY_CATALOGS,
   OVERLAYS,
@@ -145,8 +146,12 @@ export function useSkyOverlays({
     };
   }, [initialized, library, view]);
 
+  // Refresh only the catalog that was toggled; refreshing both refetched the other one on every toggle.
+  const previous = useRef<Record<OverlayCatalog, boolean>>({ gaia: false, wise: false });
   useEffect(() => {
-    OVERLAY_CATALOGS.forEach((id) => refresh.current(id));
+    const changed = changedCatalogs(previous.current, enabled);
+    previous.current = { ...enabled };
+    changed.forEach((id) => refresh.current(id));
   }, [enabled.gaia, enabled.wise]);
 
   return status;

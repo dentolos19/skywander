@@ -7,6 +7,12 @@ export const MAX_OVERLAY_SOURCES = 600;
 export const OVERLAY_CATALOGS = ["gaia", "wise"] as const;
 export type OverlayCatalog = (typeof OVERLAY_CATALOGS)[number];
 
+/** Catalogs whose on/off state differs between two settings; only these need a refresh. */
+export const changedCatalogs = (
+  before: Record<OverlayCatalog, boolean>,
+  after: Record<OverlayCatalog, boolean>,
+): OverlayCatalog[] => OVERLAY_CATALOGS.filter((id) => before[id] !== after[id]);
+
 export const OVERLAYS: Record<
   OverlayCatalog,
   { name: string; color: string; shape: "circle" | "square"; source: string; description: string }

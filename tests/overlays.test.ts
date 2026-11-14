@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 
 import {
+  changedCatalogs,
   describeWiseContamination,
   gaiaDetails,
   gaiaQuery,
@@ -122,5 +123,13 @@ describe("overlay queries", () => {
     ] as Record<string, string>[]) {
       expect(Exit.isFailure(Effect.runSyncExit(normalizeOverlayQuery(bad)))).toBe(true);
     }
+  });
+});
+
+describe("overlay toggles", () => {
+  test("ticking WISE after Gaia refreshes only WISE", () => {
+    expect(changedCatalogs({ gaia: true, wise: false }, { gaia: true, wise: true })).toEqual(["wise"]);
+    expect(changedCatalogs({ gaia: false, wise: false }, { gaia: true, wise: false })).toEqual(["gaia"]);
+    expect(changedCatalogs({ gaia: true, wise: true }, { gaia: true, wise: true })).toEqual([]);
   });
 });
