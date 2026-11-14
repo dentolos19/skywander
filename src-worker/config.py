@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 
-PIPELINE_VERSION = json.loads(
-    Path(__file__).with_name("processing-version.json").read_text()
-)["version"]
+PROCESSING = json.loads(Path(__file__).with_name("processing-version.json").read_text())
+PIPELINE_VERSION = PROCESSING["version"]
+COLLECTIONS = tuple(PROCESSING["collections"])
+WAVELENGTHS = PROCESSING["wavelengths"]
 QUALITY_LIMIT = 10.0
 
 # Candidate detection (ADR 0054). All thresholds are starting values to tune on real frames.

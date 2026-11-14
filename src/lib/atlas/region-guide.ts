@@ -1,9 +1,93 @@
-import { DateTime, Option } from "effect";
+import { DateTime, Option, Schema } from "effect";
 
-import type { RegionInput } from "./regions";
+import processing from "../../../src-worker/processing-version.json";
+import { COLLECTIONS, type RegionInput, type RegionSelection } from "./regions";
 
 export const MIN_REGION_DEG = 0.05;
 export const MAX_REGION_DEG = 1;
+export const COVERAGE_LIMIT = 50_000;
+const Freq = Schema.Literals(["0.910um", "0.931um"]);
+export const RegionCoverage = Schema.Struct({
+  dates: Schema.Array(
+    Schema.Struct({
+      date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+      wavelengths: Schema.Array(Schema.Struct({ freq: Freq, photos: Schema.Int.check(Schema.isGreaterThan(0)) })).check(
+        Schema.isMinLength(1),
+      ),
+    }),
+  ),
+});
+export type RegionCoverage = typeof RegionCoverage.Type;
+
+export function observationSelection(
+  coverage: RegionCoverage | null,
+  preferred: RegionInput["freq"],
+  from: string,
+  through: string,
+) {
+  const available = coverage?.dates ?? [];
+  const freq = available.some((day) => day.wavelengths.some((band) => band.freq === preferred))
+    ? preferred
+    : (available[0]?.wavelengths[0]?.freq ?? preferred);
+  const dates = available.filter((day) => day.wavelengths.some((band) => band.freq === freq));
+  const span =
+    from && through
+      ? (DateTime.toEpochMillis(DateTime.makeUnsafe(through)) - DateTime.toEpochMillis(DateTime.makeUnsafe(from))) /
+        86_400_000
+      : -1;
+  const within = span >= 0 && span <= 30 ? dates.filter((day) => day.date >= from && day.date <= through) : [];
+  const start = dates.some((day) => day.date === from) ? from : (within.at(-1)?.date ?? dates[0]?.date ?? "");
+  const first = start ? DateTime.toEpochMillis(DateTime.makeUnsafe(start)) : 0;
+  const ends = dates.filter((day) => {
+    const days = (DateTime.toEpochMillis(DateTime.makeUnsafe(day.date)) - first) / 86_400_000;
+    return days >= 0 && days <= 30;
+  });
+  const end = ends.find((day) => day.date <= through)?.date ?? start;
+  const selected = dates.filter((day) => day.date >= start && day.date <= end);
+  const photos = selected.reduce(
+    (total, day) => total + (day.wavelengths.find((band) => band.freq === freq)?.photos ?? 0),
+    0,
+  );
+  return { dates, end, ends, freq, photos, selected, start };
+}
+
+// shortcut: archive spectral bounds cover whole exposures; read calibrated cutouts here if pixel-level guarantees are needed.
+export function coverageQuery(input: RegionSelection) {
+  return [
+    `SELECT TOP ${COVERAGE_LIMIT + 1} t_min,em_min,em_max FROM ivoa.obscore`,
+    `WHERE obs_collection IN (${COLLECTIONS.map((value) => `'${value}'`).join(",")})`,
+    "AND energy_bandpassname = 'SPHEREx-D1'",
+    `AND INTERSECTS(s_region, CIRCLE('ICRS', ${input.ra}, ${input.dec}, ${(input.size_deg / Math.SQRT2).toFixed(6)})) = 1`,
+  ].join(" ");
+}
+
+export function parseCoverage(text: string): RegionCoverage {
+  if (text.length > 4 * 1024 * 1024) throw new Error("Coverage response is too large.");
+  const [header, ...lines] = text.trim().split(/\r?\n/);
+  if (header !== "t_min,em_min,em_max" || lines.length > COVERAGE_LIMIT)
+    throw new Error("Coverage response is invalid or incomplete. Try a smaller region.");
+  const row = Schema.Tuple([Schema.FiniteFromString, Schema.FiniteFromString, Schema.FiniteFromString]);
+  const dates = new Map<string, Map<RegionInput["freq"], number>>();
+  for (const line of lines) {
+    const [day, low, high] = Schema.decodeUnknownSync(row)(line.split(","));
+    if (low <= 0 || high < low) throw new Error("Invalid spectral range.");
+    const date = DateTime.formatIsoDateUtc(DateTime.makeUnsafe((Math.floor(day) - 40587) * 86400000));
+    const bands = dates.get(date) ?? new Map<RegionInput["freq"], number>();
+    for (const freq of Object.keys(processing.wavelengths) as RegionInput["freq"][]) {
+      const [min, max] = processing.wavelengths[freq];
+      if (low <= max * 1e-6 && high >= min * 1e-6) bands.set(freq, (bands.get(freq) ?? 0) + 1);
+    }
+    if (bands.size) dates.set(date, bands);
+  }
+  return {
+    dates: [...dates]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([date, bands]) => ({
+        date,
+        wavelengths: [...bands].map(([freq, photos]) => ({ freq, photos })),
+      })),
+  };
+}
 
 /** Names the first field a visitor needs to fix before a region can load, or returns null when all are usable. */
 export function regionInputProblem(fields: { ra: string; dec: string; width: string; start: string; end: string }) {
@@ -39,21 +123,21 @@ export function estimateMinutes(photos: number) {
 }
 
 export function estimateText(photos: number) {
-  if (photos === 0) return "No matching QR3 detector 1 records were found for these dates.";
+  if (photos === 0) return "No matching DR1/QR3 detector 1 records were found for these dates.";
   const { low, high } = estimateMinutes(photos);
   const noun = photos === 1 ? "record" : "records";
-  return `About ${photos} QR3 detector 1 ${noun} match; usable images may differ. Estimated time: ${low}–${high} minutes.`;
+  return `About ${photos} DR1/QR3 detector 1 ${noun} ${photos === 1 ? "matches" : "match"}; usable images may differ. Estimated time: ${low}–${high} minutes.`;
 }
 
 const mjd = (day: string, offsetDays = 0) =>
   DateTime.toEpochMillis(DateTime.makeUnsafe(day)) / 86_400_000 + 40_587 + offsetDays;
 
-/** Detector-1 footprints in both QR3 collections that intersect the region's enclosing circle. */
+/** Detector-1 footprints in all four DR1/QR3 collections that intersect the region's enclosing circle. */
 export function photoCountQuery(input: RegionInput) {
   const radius = input.size_deg / Math.SQRT2;
   return [
     "SELECT COUNT(*) AS n FROM ivoa.obscore",
-    "WHERE obs_collection IN ('spherex_qr3','spherex_qr3_deep')",
+    `WHERE obs_collection IN (${COLLECTIONS.map((value) => `'${value}'`).join(",")})`,
     "AND energy_bandpassname = 'SPHEREx-D1'",
     `AND t_min >= ${mjd(input.start_date)} AND t_min < ${mjd(input.end_date, 1)}`,
     `AND INTERSECTS(s_region, CIRCLE('ICRS', ${input.ra}, ${input.dec}, ${radius.toFixed(6)})) = 1`,

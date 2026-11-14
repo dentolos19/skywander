@@ -192,3 +192,15 @@ test("reports SIMBAD request failures and aborts interrupted requests", async ()
   await Effect.runPromise(Fiber.interrupt(fiber));
   expect(signal?.aborted).toBe(true);
 });
+
+test("resolves the abbreviated WISE 0855 target through its catalog identifier", async () => {
+  const resolver = mock<ResolveName>((name, success) => {
+    expect(name).toBe("WISE J085510.83-071442.5");
+    success({ ra: 133.81890825, dec: -7.247048 });
+  });
+  await expect(Effect.runPromise(resolveObject(apiWithResolver(resolver), "WISE 0855"))).resolves.toEqual({
+    name: "WISE 0855",
+    ra: 133.81890825,
+    dec: -7.247048,
+  });
+});

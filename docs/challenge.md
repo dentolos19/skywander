@@ -130,3 +130,16 @@ The earlier moving-example goal used October 20 local observations near predicte
 - [Official Planet X and SPHEREx Challenge](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/), published September 17, 2026.
 
 Within a selected on-demand region, the map displays the latest valid SPHEREx image at each position, with a date slider for historical cumulative views. These maps mix exposure times and do not establish motion. Former pair APIs are retired. See [ADR 0020](adr/0020-latest-valid-atlas-snapshots.md) and [ADR 0044](adr/0044-retire-preprocessing-paths.md).
+
+## Coverage-Aware Selection — November 14, 2026
+
+The local Analysis form offers archive-matched dates and the two supported wavelength presets before processing. DR1 and QR3 wide/deep spectral images are searched together in version 8, retaining the dated-exposure timeline. These changes are not deployed. Metadata matches do not guarantee usable pixels or establish scientific completeness. See [ADR 0076](adr/0076-dr1-and-qr3-image-discovery.md) and [ADR 0077](adr/0077-coverage-aware-region-selection.md).
+
+The local Analysis workflow combines new requests and shared regions in one tabbed panel. Choose archive-matched observation dates and wavelength, run analysis, then inspect region details, processing progress, published coverage, and timeline dates. Metadata matches do not guarantee usable pixels, and automated candidates still require investigation. See [the current specification](specs.md#region-request-guidance). This November 14, 2026 panel update is not deployed.
+
+
+## Suggested Analysis Targets — November 14, 2026
+
+New Analysis offers the five named testing targets below Coordinates Or Name: Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis. The suggestions appear in a single horizontal scrolling row without a visible label. These shortcuts use the existing name-resolution flow and candidate-date lookup; off-screen centers navigate into view, while visible centers preserve the camera. Visitors still choose observations and explicitly select Run Analysis. Implemented locally, not deployed.
+
+The [November 14 local field run](development.md#five-suggested-target-fields--november-14-2026) published two real dated snapshots for each of the five fields. Accepted coverage remained partial, and the checked Barnard's Star and WISE 0855 positions were not covered. This demonstrates field imagery and timelines, not detections of all five targets or scientific completeness. Five workers operated concurrently locally; production concurrency and cost remain unverified.

@@ -23,14 +23,11 @@ import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-invest
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasDisplay } from "#/components/atlas-display";
-import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasExposures } from "#/components/atlas-exposures";
-import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyLayers } from "#/components/sky-layers";
-import { useSkyOverlays } from "#/components/use-sky-overlays";
-import { overlayNotice } from "#/lib/sky/overlays";
 import { SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
@@ -48,6 +45,7 @@ import {
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import { useSkyOverlays } from "#/components/use-sky-overlays";
 import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
 import {
   type Candidate,
@@ -75,6 +73,7 @@ import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
 import {
   type Camera,
   INITIAL_CAMERA,
+  inView,
   type MapSearch,
   maxFov,
   parseMapSearch,
@@ -82,6 +81,7 @@ import {
   worldAt,
 } from "#/lib/sky/map";
 import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
+import { overlayNotice } from "#/lib/sky/overlays";
 import { skySuggestions } from "#/lib/sky/suggestions";
 
 export function SkyViewer({ initial }: { initial: MapSearch }) {
@@ -127,7 +127,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [regionSize, setRegionSize] = useState(0.3);
   const [selectingRegion, setSelectingRegion] = useState(false);
   const [selectionVersion, setSelectionVersion] = useState(0);
-  const [watchVersion, setWatchVersion] = useState(0);
   const selecting = useRef(false);
   const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
@@ -709,6 +708,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       imageOutline.current.addFootprints(snapshot.coverage.polygons.filter((points) => points.length >= 3).map(line));
     }
     if (regionCenter) regionOutline.current.addFootprints([line(regionFootprint(...regionCenter, regionSize))]);
+    else if (viewingRegion && !ready)
+      regionOutline.current.addFootprints([
+        line(regionFootprint(viewingRegion.ra, viewingRegion.dec, viewingRegion.size_deg)),
+      ]);
     if (showCached) {
       cachedOutlines.current.addFootprints(
         cachedRegions
@@ -723,6 +726,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     initialized,
     regionCenter,
     regionSize,
+    viewingRegion,
     cachedRegions,
     showCached,
     mode,
@@ -1014,7 +1018,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         selecting.current = false;
         setSelectingRegion(false);
         setSelectionVersion(0);
-        setWatchVersion(0);
         setRegionCenter(null);
         setShowCached(false);
       }
@@ -1037,7 +1040,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       selecting.current = false;
       setSelectingRegion(false);
       setSelectionVersion(0);
-      setWatchVersion(0);
       setRegionCenter(null);
       setShowCached(false);
     }
@@ -1052,10 +1054,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const zoomTo = (fov: number) =>
     map.current?.setFoV(Math.max(0.01, Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), fov)));
   const zoom = (factor: number) => zoomTo(camera.current.fov * factor);
-  const previewRegion = useCallback((center: [number, number], size: number) => {
-    setRegionCenter(center);
-    setRegionSize(size);
-  }, []);
+  const previewRegion = useCallback(
+    (center: [number, number], size: number) => {
+      setRegionCenter(center);
+      setRegionSize(size);
+      const view = map.current;
+      if (view && !inView(view, ...center)) fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, size * 2) });
+    },
+    [fly],
+  );
   const openRegion = (value: RegionRequest | CachedRegion, activate = true) => {
     const id = "request_id" in value ? value.request_id : value.id;
     const region = "region_id" in value ? value.region_id : value.id;
@@ -1087,7 +1094,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setMessage(newest ? "Loading SPHEREx Snapshot…" : "The selected region has no published imagery yet.");
     if (activate) {
       const { ra, dec, size_deg } = value.parameters;
-      setRegionCenter("geometry" in value ? null : [ra, dec]);
+      setRegionCenter(null);
       setRegionSize(size_deg);
       fly({ ra, dec, fov: Math.max(0.1, size_deg * 2) });
     }
@@ -1586,31 +1593,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           showCandidates={showCandidates}
         />
         {mode === "explore" && <SkyLibrary initialized={initialized} onSelect={selectSuggestion} />}
-        {mode === "spherex" && requestId && ready && (
-          <AtlasDisplay
-            compare={compare}
-            current={timeline[index]}
-            dates={timeline}
-            display={display}
-            message={compareMessage}
-            onExposures={() => {
-              setCompare(DEFAULT_COMPARE);
-              selectCandidate(undefined);
-              setShowExposures(true);
-            }}
-            reducedMotion={reducedMotion}
-            setCompare={setCompare}
-            setDisplay={setDisplay}
-          />
-        )}
-        {mode === "spherex" && requestId && ready && (
-          <AtlasSpectrum
-            getView={() => {
-              const view = map.current;
-              return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;
-            }}
-          />
-        )}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}
@@ -1619,7 +1601,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             size={regionSize}
             selecting={selectingRegion}
             selectionVersion={selectionVersion}
-            watchVersion={watchVersion}
+            candidates={candidateData}
+            candidateError={candidateError}
             directory={regionDirectory}
             onPreview={previewRegion}
             getView={() => {
@@ -1649,17 +1632,28 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             onUpdate={updateRegion}
           />
         )}
-        {mode === "spherex" && !selectingRegion && (
-          <AtlasRegionDirectory
-            initialized={initialized}
-            directory={regionDirectory}
-            onOpen={(value) => {
-              selecting.current = false;
-              setSelectingRegion(false);
-              openRegion(value);
-              if ("region_id" in value) {
-                setWatchVersion((current) => current + 1);
-              }
+        {mode === "spherex" && requestId && ready && (
+          <AtlasDisplay
+            compare={compare}
+            current={timeline[index]}
+            dates={timeline}
+            display={display}
+            message={compareMessage}
+            onExposures={() => {
+              setCompare(DEFAULT_COMPARE);
+              selectCandidate(undefined);
+              setShowExposures(true);
+            }}
+            reducedMotion={reducedMotion}
+            setCompare={setCompare}
+            setDisplay={setDisplay}
+          />
+        )}
+        {mode === "spherex" && requestId && ready && (
+          <AtlasSpectrum
+            getView={() => {
+              const view = map.current;
+              return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;
             }}
           />
         )}
@@ -1885,7 +1879,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Right-click
         for sky position actions, or use Shift+F10 with the map focused.
         {mode === "spherex" &&
-          " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
+          " Analysis contains New Analysis and Regions tabs for running an analysis, following progress, and opening cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object checks nearby bundled objects
         first, then looks up other positions through SIMBAD. Escape cancels identification and closes object details.
         Click or tap a visible label to open its details without moving the camera. Layers controls star, galaxy,

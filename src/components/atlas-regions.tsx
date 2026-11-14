@@ -1,13 +1,25 @@
 import { Effect, Option, Schema } from "effect";
 import { SlidersHorizontalIcon } from "lucide-react";
+import { Tabs } from "radix-ui";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
+import { AtlasRegionDetails } from "#/components/atlas-region-details";
+import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import { estimateText, parseCoordinates, regionFromView, regionInputProblem, regionSendError } from "#/lib/atlas/region-guide";
-import { type CachedRegion, CachedRegions, RegionInput, RegionRequest } from "#/lib/atlas/regions";
+import type { RegionCandidates } from "#/lib/atlas/candidates";
+import {
+  estimateText,
+  observationSelection,
+  parseCoordinates,
+  RegionCoverage,
+  regionFromView,
+  regionInputProblem,
+  regionSendError,
+} from "#/lib/atlas/region-guide";
+import { type CachedRegion, CachedRegions, RegionInput, RegionRequest, RegionSelection } from "#/lib/atlas/regions";
 import { getJson } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import type { SkyObject } from "#/lib/sky/objects";
@@ -26,11 +38,7 @@ export const stages: Record<RegionRequest["state"], string> = {
   canceled: "Canceled",
 };
 const statusMessage = "Region information is temporarily unavailable. Please try again.";
-const RegionEstimate = Schema.Struct({
-  cached: Schema.Boolean,
-  photos: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-});
-const estimateUnavailable = "Observation estimate unavailable. You can still load this region.";
+const estimateUnavailable = "Observation availability is unavailable.";
 
 export function regionRequestError(data: unknown) {
   const error = Schema.decodeUnknownOption(
@@ -73,7 +81,8 @@ export function AtlasRegions({
   size,
   selecting,
   selectionVersion,
-  watchVersion,
+  candidates,
+  candidateError,
   directory,
   onPreview,
   getView,
@@ -90,7 +99,8 @@ export function AtlasRegions({
   size: number;
   selecting: boolean;
   selectionVersion: number;
-  watchVersion: number;
+  candidates: RegionCandidates | null;
+  candidateError: string;
   directory: ReturnType<typeof useAtlasRegionDirectory>;
   onPreview: (center: [number, number], size: number) => void;
   getView: () => { center: [number, number]; fov: number } | null;
@@ -102,11 +112,15 @@ export function AtlasRegions({
   onUpdate: (value: RegionRequest) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState(requestId ? "regions" : "new");
+  const [details, setDetails] = useState(Boolean(requestId));
+  const newTab = useRef<HTMLButtonElement>(null);
+  const regionsTab = useRef<HTMLButtonElement>(null);
   const [ra, setRa] = useState("");
   const [dec, setDec] = useState("");
   const [width, setWidth] = useState(String(size));
-  const [start, setStart] = useState("2026-07-23");
-  const [end, setEnd] = useState("2026-07-23");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   const [freq, setFreq] = useState<RegionInput["freq"]>("0.910um");
   const [job, setJob] = useState<RegionRequest | null>(null);
   const [message, setMessage] = useState("");
@@ -115,12 +129,15 @@ export function AtlasRegions({
   const [viewMessage, setViewMessage] = useState("");
   const [findMessage, setFindMessage] = useState("");
   const [finding, setFinding] = useState(false);
-  const [estimate, setEstimate] = useState("");
+  const [coverage, setCoverage] = useState<RegionCoverage | null>(null);
+  const [coverageMessage, setCoverageMessage] = useState("");
+  const selection = observationSelection(coverage, freq, start, end);
+  const estimate = coverage ? estimateText(selection.photos) : "";
+  const [coverageIndex, setCoverageIndex] = useState(0);
   const [refreshIndex, setRefreshIndex] = useState(0);
   const callback = useRef(onUpdate);
   callback.current = onUpdate;
   const seen = useRef("");
-  const populatedJob = useRef("");
   const mounted = useRef(false);
   const lookup = useRef<AbortController | null>(null);
 
@@ -147,33 +164,19 @@ export function AtlasRegions({
   }, [center, cancelFind]);
 
   useEffect(() => {
-    if (selectionVersion) setOpen(true);
+    if (selectionVersion) {
+      setOpen(true);
+      setTab("new");
+    }
   }, [selectionVersion]);
 
   useEffect(() => {
-    if (watchVersion) setOpen(true);
-  }, [watchVersion]);
-
-  useEffect(() => {
-    const value = directory.lastChange;
+    const value = directory.processing.find((item) => item.id === requestId) ?? directory.lastChange;
     if (!value || value.id !== requestId) return;
     setJob(value);
     setStatusError("");
     setRefreshIndex((current) => current + 1);
-  }, [directory.lastChange, requestId]);
-
-  useEffect(() => {
-    if (!job || populatedJob.current === job.id) return;
-    cancelFind();
-    populatedJob.current = job.id;
-    const parameters = job.parameters;
-    setRa(String(parameters.ra));
-    setDec(String(parameters.dec));
-    setWidth(String(parameters.size_deg));
-    setStart(parameters.start_date);
-    setEnd(parameters.end_date);
-    setFreq(parameters.freq);
-  }, [job, cancelFind]);
+  }, [directory.lastChange, directory.processing, requestId]);
 
   useEffect(() => {
     if (!requestId) {
@@ -222,52 +225,45 @@ export function AtlasRegions({
   }, [requestId, refreshIndex, directory.changeVersion]);
 
   useEffect(() => {
-    if (!open || selecting) {
-      setEstimate("");
-      return;
-    }
-    const input = Schema.decodeUnknownOption(RegionInput)({
+    setCoverage(null);
+    setCoverageMessage("");
+    if (!open || tab !== "new" || selecting) return;
+    const input = Schema.decodeUnknownOption(RegionSelection)({
       ra: ra === "" ? Number.NaN : Number(ra),
       dec: dec === "" ? Number.NaN : Number(dec),
       size_deg: width === "" ? Number.NaN : Number(width),
-      start_date: start,
-      end_date: end,
-      freq,
     });
-    if (Option.isNone(input)) {
-      setEstimate("");
-      return;
-    }
+    if (Option.isNone(input)) return;
     const controller = new AbortController();
     const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
+    params.set("coverage", "1");
+    setCoverageMessage("Finding available DR1 and QR3 dates and wavelengths…");
     const timer = setTimeout(() => {
-      setEstimate("Estimating matching QR3 detector 1 observations…");
       fetch(`/api/sky/region-estimate?${params}`, {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
       })
         .then(async (response) => {
           if (!response.ok) throw new Error(estimateUnavailable);
-          return Schema.decodeUnknownSync(RegionEstimate)(await response.json());
+          return Schema.decodeUnknownSync(Schema.Struct({ coverage: RegionCoverage }))(await response.json());
         })
         .then((value) => {
-          if (!controller.signal.aborted)
-            setEstimate(
-              value.cached
-                ? "This region is already loaded."
-                : value.photos === null
-                  ? estimateUnavailable
-                  : estimateText(value.photos),
-            );
+          if (!controller.signal.aborted) {
+            setCoverage(value.coverage);
+            setCoverageMessage("");
+          }
         })
         .catch(() => {
-          if (!controller.signal.aborted) setEstimate(estimateUnavailable);
+          if (!controller.signal.aborted)
+            setCoverageMessage(
+              "Availability lookup unavailable or too large. Retry availability or choose a smaller region to continue.",
+            );
         });
     }, 750);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [open, selecting, ra, dec, width, start, end, freq]);
+  }, [open, selecting, tab, ra, dec, width, coverageIndex]);
 
   const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
     setViewMessage("");
@@ -339,19 +335,23 @@ export function AtlasRegions({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setMessage("");
+    if (!coverage || selection.photos === 0) {
+      setMessage("Choose available observation dates before running analysis.");
+      return;
+    }
     let input: RegionInput;
     try {
       input = Schema.decodeUnknownSync(RegionInput)({
         ra: Number(ra),
         dec: Number(dec),
         size_deg: Number(width),
-        start_date: start,
-        end_date: end,
-        freq,
+        start_date: selection.start,
+        end_date: selection.end,
+        freq: selection.freq,
       });
     } catch {
       setMessage(
-        `${regionInputProblem({ ra, dec, width, start, end }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
+        `${regionInputProblem({ ra, dec, width, start: selection.start, end: selection.end }) ?? "Check the region and dates."} Fix it, then press Run Analysis again.`,
       );
       return;
     }
@@ -363,12 +363,16 @@ export function AtlasRegions({
         return;
       }
       setJob(result);
+      setTab("regions");
+      setDetails(true);
+      regionsTab.current?.focus();
       directory.note(result);
       onPreview([result.parameters.ra, result.parameters.dec], result.parameters.size_deg);
       onOpen(result);
       setRefreshIndex((value) => value + 1);
     } catch (error) {
-      if (mounted.current) setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
+      if (mounted.current)
+        setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -384,7 +388,8 @@ export function AtlasRegions({
       directory.note(result);
       setRefreshIndex((value) => value + 1);
     } catch (error) {
-      if (mounted.current) setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
+      if (mounted.current)
+        setMessage(regionSendError(error) ?? (error instanceof Error ? error.message : statusMessage));
     } finally {
       if (mounted.current) setBusy(false);
     }
@@ -413,66 +418,148 @@ export function AtlasRegions({
           </Button>
         </PopoverTrigger>
         <SkyPanel
-          className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
-          title="Load SPHEREx"
+          className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+          title="Analysis"
           closeLabel="Close Analysis"
-          description="Choose a center, width, dates, and wavelength. Uncached regions may take several minutes."
+          description="Analyze SPHEREx observations or explore shared region results."
           onCloseAutoFocus={(event) => {
             if (selecting) event.preventDefault();
           }}
         >
-          <AtlasAnalysisPanel
-            active={Boolean(job && !terminal.has(job.state))}
-            busy={busy}
-            cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
-            canceling={directory.canceling}
-            estimate={estimate}
-            finding={finding}
-            findMessage={findMessage}
-            fields={{
-              ra,
-              dec,
-              width,
-              start,
-              end,
-              freq,
-              setRa: (value) => {
-                cancelFind();
-                setRa(value);
-              },
-              setDec: (value) => {
-                cancelFind();
-                setDec(value);
-              },
-              setWidth: (value) => {
-                cancelFind();
-                setWidth(value);
-              },
-              setStart,
-              setEnd,
-              setFreq,
-              preview,
+          <Tabs.Root
+            value={tab}
+            onValueChange={(value) => {
+              setTab(value);
+              setMessage("");
             }}
-            job={job}
-            message={message}
-            onCancel={() => {
-              if (job) void directory.cancel(job.id);
-            }}
-            onRefresh={() => void restart("refresh")}
-            onRetry={() => void restart("retry")}
-            onFind={find}
-            onFindChange={cancelFind}
-            onUseView={fillFromView}
-            onSelectMap={() => {
-              cancelFind();
-              setOpen(false);
-              onSelectMap();
-            }}
-            onSubmit={(event) => void submit(event)}
-            stage={job ? stages[job.state] : ""}
-            statusError={statusError}
-            viewMessage={viewMessage}
-          />
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <Tabs.List
+              aria-label="Analysis sections"
+              className="mt-3 grid shrink-0 grid-cols-2 rounded-lg bg-muted p-1"
+            >
+              <Tabs.Trigger
+                ref={newTab}
+                value="new"
+                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+              >
+                New Analysis
+              </Tabs.Trigger>
+              <Tabs.Trigger
+                ref={regionsTab}
+                value="regions"
+                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+              >
+                Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}
+              </Tabs.Trigger>
+            </Tabs.List>
+            <div className="mt-3 shrink-0 border-b" />
+            <Tabs.Content
+              value="new"
+              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
+            >
+              <AtlasAnalysisPanel
+                busy={busy}
+                estimate={estimate}
+                coverage={coverage}
+                coverageMessage={coverageMessage}
+                finding={finding}
+                findMessage={findMessage}
+                fields={{
+                  ra,
+                  dec,
+                  width,
+                  start,
+                  end,
+                  freq,
+                  setRa: (value) => {
+                    cancelFind();
+                    setRa(value);
+                  },
+                  setDec: (value) => {
+                    cancelFind();
+                    setDec(value);
+                  },
+                  setWidth: (value) => {
+                    cancelFind();
+                    setWidth(value);
+                  },
+                  setStart,
+                  setEnd,
+                  setFreq,
+                  preview,
+                }}
+                message={message}
+                onCoverageRetry={() => setCoverageIndex((value) => value + 1)}
+                onFind={find}
+                onFindChange={cancelFind}
+                onUseView={fillFromView}
+                onSelectMap={() => {
+                  cancelFind();
+                  setOpen(false);
+                  onSelectMap();
+                }}
+                onSubmit={(event) => void submit(event)}
+                viewMessage={viewMessage}
+              />
+            </Tabs.Content>
+            <Tabs.Content
+              value="regions"
+              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
+            >
+              {details && requestId ? (
+                <AtlasRegionDetails
+                  active={Boolean(job && !terminal.has(job.state))}
+                  busy={busy}
+                  candidates={candidates}
+                  candidateError={candidateError}
+                  cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
+                  canceling={directory.canceling}
+                  job={job?.id === requestId ? job : null}
+                  message={message}
+                  onBack={() => {
+                    setDetails(false);
+                    setMessage("");
+                    regionsTab.current?.focus();
+                  }}
+                  onCancel={() => {
+                    if (job) void directory.cancel(job.id);
+                  }}
+                  onRefresh={() => void restart("refresh")}
+                  onRetry={() => void restart("retry")}
+                  onUseSettings={() => {
+                    if (!job) return;
+                    cancelFind();
+                    const parameters = job.parameters;
+                    setRa(String(parameters.ra));
+                    setDec(String(parameters.dec));
+                    setWidth(String(parameters.size_deg));
+                    setStart(parameters.start_date);
+                    setEnd(parameters.end_date);
+                    setFreq(parameters.freq);
+                    onPreview([parameters.ra, parameters.dec], parameters.size_deg);
+                    setTab("new");
+                    setMessage("");
+                    newTab.current?.focus();
+                  }}
+                  statusError={statusError}
+                />
+              ) : (
+                <AtlasRegionDirectory
+                  directory={directory}
+                  onOpen={(value) => {
+                    setJob("region_id" in value ? value : null);
+                    setDetails(true);
+                    setMessage("");
+                    setStatusError("");
+                    regionsTab.current?.focus();
+                    onOpen(value);
+                    setRefreshIndex((current) => current + 1);
+                  }}
+                />
+              )}
+            </Tabs.Content>
+          </Tabs.Root>
         </SkyPanel>
       </Popover>
       {selecting && (

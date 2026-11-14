@@ -3,10 +3,19 @@ import { expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AtlasAnalysisPanel } from "../src/components/atlas-analysis-panel";
+import { AtlasRegionDetails } from "../src/components/atlas-region-details";
+import { AtlasRegionDirectory } from "../src/components/atlas-region-directory";
 import type { RegionRequest } from "../src/lib/atlas/regions";
 
-function render(state: RegionRequest["state"], age: number, photos = 0, createdAge = age) {
+function render(
+  state: RegionRequest["state"],
+  age: number,
+  photos = 0,
+  createdAge = age,
+  processed = 0,
+  detecting = 0,
+  directory = false,
+) {
   const noop = () => {};
   const updated_at = new Date(Date.now() - age).toISOString();
   const job: RegionRequest = {
@@ -23,49 +32,46 @@ function render(state: RegionRequest["state"], age: number, photos = 0, createdA
       pixel_scale_arcsec: 6.2,
     },
     state,
-    counts: { discovered: photos },
+    counts: { discovered: photos, processed, detecting },
     error: null,
     created_at: new Date(Date.now() - createdAge).toISOString(),
     updated_at,
     published_generation_id: null,
     snapshots: [],
   };
-  const fields = {
-    ra: "0",
-    dec: "0",
-    width: "0.3",
-    start: "2026-07-23",
-    end: "2026-07-23",
-    freq: "0.910um" as const,
-    setRa: noop,
-    setDec: noop,
-    setWidth: noop,
-    setStart: noop,
-    setEnd: noop,
-    setFreq: noop,
-    preview: noop,
-  };
+  if (directory)
+    return renderToStaticMarkup(
+      createElement(AtlasRegionDirectory, {
+        directory: {
+          regions: [],
+          processing: [job],
+          failed: [],
+          busy: false,
+          message: "",
+          canceling: undefined,
+          cancelError: undefined,
+          lastChange: undefined,
+          changeVersion: { current: 0 },
+          cancel: async () => {},
+          note: noop,
+        },
+        onOpen: noop,
+      }),
+    );
   return renderToStaticMarkup(
-    createElement(AtlasAnalysisPanel, {
+    createElement(AtlasRegionDetails, {
       job,
-      fields,
       active: ["queued", "discovering", "reading", "processing", "publishing"].includes(state),
       busy: false,
-      estimate: "",
-      finding: false,
-      findMessage: "",
+      candidates: null,
+      candidateError: "",
       message: "",
-      stage: state,
       statusError: "",
       onCancel: noop,
       onRefresh: noop,
       onRetry: noop,
-      onFind: noop,
-      onFindChange: noop,
-      onSelectMap: noop,
-      onSubmit: noop,
-      onUseView: noop,
-      viewMessage: "",
+      onBack: noop,
+      onUseSettings: noop,
     }),
   );
 }
@@ -93,4 +99,45 @@ test("slow requests with recent heartbeats keep guidance while stalled requests 
   expect(stalled).toContain("No recent updates. Retry to resume processing.");
   expect(stalled).toContain(">Retry</button>");
   expect(stalled).not.toContain("Recent updates have been received.");
+});
+
+test("region details expose real stage progress without calling candidate search complete", () => {
+  const markup = render("processing", 0, 20, 0, 7);
+  expect(markup).toContain('role="progressbar"');
+  expect(markup).toContain('aria-valuenow="7"');
+  expect(markup).toContain('aria-valuemax="20"');
+  expect(markup).toContain("Cancel Processing");
+  expect(markup).toContain("Canceling stops it for everyone.");
+  const detection = render("publishing", 0, 20, 0, 20, 1);
+  expect(detection).toContain("Searching For Candidates");
+  expect(detection).toContain("before publishing.");
+  expect(detection).not.toContain("Candidate Search: Complete");
+  expect(detection).not.toContain("Refresh Analysis");
+});
+
+test("a stale detection flag does not replace earlier retry stages", () => {
+  for (const [state, stage] of [
+    ["queued", "Waiting For Processor To Start"],
+    ["discovering", "Finding Observations"],
+    ["reading", "Reading Source Data"],
+    ["processing", "Processing Images"],
+  ] as const) {
+    const markup = render(state, 0, 20, 0, 7, 1);
+    const directory = render(state, 0, 20, 0, 7, 1, true);
+    expect(markup).not.toContain("Searching For Candidates");
+    expect(markup).not.toContain("Image processing is complete.");
+    expect(directory).toContain(stage);
+    expect(directory).not.toContain("Searching For Candidates");
+  }
+  expect(render("publishing", 0, 20, 0, 20, 1)).toContain("Searching For Candidates");
+  expect(render("publishing", 0, 20, 0, 20, 1, true)).toContain("Searching For Candidates");
+});
+
+test("empty imagery guides visitors to different observations without implying metadata guarantees usable pixels", () => {
+  const empty = render("empty", 0, 1);
+  expect(empty).toContain("Change Observations");
+  expect(empty).toContain("cover this field at other wavelengths");
+  expect(empty).toContain("refreshing the same settings may return the same result");
+  expect(render("ready", 0, 1)).not.toContain("Change Observations");
+  expect(render("empty", 0)).toContain("Archive metadata can appear before image discovery updates.");
 });

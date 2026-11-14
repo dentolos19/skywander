@@ -4,7 +4,7 @@ import { DateTime, Effect, Schema } from "effect";
 import { Database, query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
-import { countRegionPhotos } from "./photo-count.server";
+import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
 import {
   CachedRegion,
   PROCESSING_VERSION,
@@ -14,6 +14,7 @@ import {
   regionParameters,
   RegionRequest,
   regionRequestKey,
+  RegionSelection,
 } from "./regions";
 import { Uuid } from "./selection";
 import { wakeWorker } from "./worker";
@@ -27,7 +28,8 @@ const Resumable = Schema.Struct({
   processing_version: Schema.NullOr(Schema.String),
   inventory_compatible: Schema.Boolean,
 });
-const versionError = "This request uses a different processing version. Choose Load Region to create a new request.";
+const versionError =
+  "This request uses a different processing version. Choose Analysis → New Analysis → Run Analysis to create a new request.";
 const Quota = Schema.Struct({
   now_ms: Schema.Finite,
   midnight_ms: Schema.Finite,
@@ -300,7 +302,7 @@ export const regionObservations = Effect.fn("regionObservations")(function* (
     AND (${generation}::uuid IS NULL OR g.id=${generation}::uuid)
     AND (${snapshot}::text IS NULL OR g.snapshot_ids ? lower(${snapshot}::text))
     AND (${generation}::uuid IS NOT NULL OR ${snapshot}::text IS NOT NULL OR g.id=r.published_generation_id)
-    ORDER BY g.created_at,g.id LIMIT 1`,
+    ORDER BY (g.id=r.published_generation_id) DESC,g.created_at DESC,g.id DESC LIMIT 1`,
     Schema.Struct({
       evidence: Schema.mutable(Schema.Array(RegionEvidence)),
       snapshot_observations: Schema.Array(
@@ -427,7 +429,7 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
     await connection.execute(sql`UPDATE atlas_region_requests SET state='queued', error=NULL, lease_token=NULL, lease_expires_at=NULL,
       inventory=CASE WHEN ${refresh} THEN NULL ELSE inventory END,
       attempts=CASE WHEN ${refresh} THEN 0 ELSE attempts END,
-      counts=CASE WHEN ${refresh} THEN '{}'::jsonb ELSE counts END,
+      counts=CASE WHEN ${refresh} THEN '{}'::jsonb ELSE counts - 'detecting' END,
       attempt_history=attempt_history || jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text)), updated_at=now()
       WHERE id=${id}::uuid`);
     return true;
@@ -464,26 +466,41 @@ const searchNumber = (params: URLSearchParams, key: string) => {
 };
 
 export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URLSearchParams) {
-  const input = yield* Schema.decodeUnknownEffect(RegionInput)({
+  const coverage = params.get("coverage") === "1";
+  const selection = {
     ra: searchNumber(params, "ra"),
     dec: searchNumber(params, "dec"),
     size_deg: searchNumber(params, "size_deg"),
-    start_date: params.get("start_date"),
-    end_date: params.get("end_date"),
-    freq: params.get("freq"),
-  }).pipe(Effect.mapError(() => new DataError({ message: "Enter valid region coordinates and dates.", status: 400 })));
+  };
+  const invalidRegion = () => new DataError({ message: "Enter valid region coordinates and dates.", status: 400 });
+  const input = coverage
+    ? {
+        kind: "coverage" as const,
+        value: yield* Schema.decodeUnknownEffect(RegionSelection)(selection).pipe(Effect.mapError(invalidRegion)),
+      }
+    : {
+        kind: "estimate" as const,
+        value: yield* Schema.decodeUnknownEffect(RegionInput)({
+          ...selection,
+          start_date: params.get("start_date"),
+          end_date: params.get("end_date"),
+          freq: params.get("freq"),
+        }).pipe(Effect.mapError(invalidRegion)),
+      };
   const now = yield* DateTime.now;
-  if (input.end_date > DateTime.formatIsoDateUtc(now))
+  if (input.kind === "estimate" && input.value.end_date > DateTime.formatIsoDateUtc(now))
     return yield* new DataError({ message: "Observation dates cannot be in the future.", status: 400 });
-  const requestHash = yield* Effect.tryPromise({
-    try: () => digest(regionRequestKey(input)),
-    catch: () => new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
-  });
-  const [ready] = yield* query(
-    sql`SELECT id FROM atlas_region_requests WHERE request_hash=${requestHash} AND state='ready'`,
-    Id,
-  );
-  if (ready) return { cached: true as const, photos: null };
+  if (input.kind === "estimate") {
+    const requestHash = yield* Effect.tryPromise({
+      try: () => digest(regionRequestKey(input.value)),
+      catch: () => new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
+    });
+    const [ready] = yield* query(
+      sql`SELECT id FROM atlas_region_requests WHERE request_hash=${requestHash} AND state='ready'`,
+      Id,
+    );
+    if (ready) return { cached: true as const, photos: null };
+  }
   const database = yield* Database;
   return yield* Effect.acquireUseRelease(
     database.connect,
@@ -503,7 +520,11 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
                 status: 429,
                 retry_after_seconds: 10,
               });
-            const photos = await Effect.runPromise(countRegionPhotos(input), { signal });
+            if (input.kind === "coverage") {
+              const result = await Effect.runPromise(getRegionCoverage(input.value), { signal });
+              return { cached: false as const, photos: null, coverage: result };
+            }
+            const photos = await Effect.runPromise(countRegionPhotos(input.value), { signal });
             return { cached: false as const, photos };
           } finally {
             await connection.execute(sql`ROLLBACK`);

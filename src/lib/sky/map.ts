@@ -8,6 +8,7 @@ export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
 export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: number) {
   return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
 }
+
 const OTHER_LABEL_KINDS = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"] as const;
 export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constellations"] as const;
 export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
@@ -76,4 +77,10 @@ export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
     // shortcut: Aladin 3.8.2 throws off-projection; remove when upstream handles missing coordinates.
     if (!(error instanceof TypeError)) throw error;
   }
+}
+
+export function inView(view: Pick<Aladin, "getSize" | "world2pix">, ra: number, dec: number) {
+  const point = view.world2pix(ra, dec);
+  const [width, height] = view.getSize();
+  return Boolean(point && point[0] >= 0 && point[0] < width && point[1] >= 0 && point[1] < height);
 }

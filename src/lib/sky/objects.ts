@@ -53,7 +53,7 @@ export const resolveObject = Effect.fn("resolveObject")(function* (api: Pick<typ
     try {
       // shortcut: Sesame has no cancellation handle; upgrade when Aladin exposes one.
       api.Utils.Sesame.resolveAstronomicalName(
-        objectName,
+        objectName.replace(/^WISE\s+0855$/i, "WISE J085510.83-071442.5"),
         (position) => resume(Effect.succeed(position)),
         (error) => {
           const notFound = Predicate.isString(error) && error.toLowerCase().includes("coo not found");

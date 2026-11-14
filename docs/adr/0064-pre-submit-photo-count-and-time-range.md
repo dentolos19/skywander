@@ -3,6 +3,7 @@
 Status: Accepted. Verified locally on November 10, 2026 and included in the November 13 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 
 November 10, 2026 correction: the IRSA call is bounded to 30 seconds, not 15, because measured count queries took 4–24 seconds.
+Coverage amendment: [0077](0077-coverage-aware-region-selection.md) replaces the form's count-only lookup with available dates and supported wavelengths; the existing count API mode remains.
 Date: 2026-11-10
 Supersedes: The "no finish-time estimates" clause in [the on-demand plan](../on-demand-spherex-plan.md) visitor flow, step 3. Counts during processing remain as specified. Builds on [ADR 0035](0035-on-demand-spherex-regions.md) and [ADR 0047](0047-region-work-budgets.md).
 

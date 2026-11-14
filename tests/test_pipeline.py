@@ -213,6 +213,28 @@ class PipelineTests(PipelineCase):
         cloud = product["source_metadata"]["cloud_access"]
         uri = cloud_location(json.dumps(cloud), product["source_url"])
         self.assertTrue(uri.startswith("s3://nasa-irsa-spherex/qr3/level2/"))
+        dr1_url = product["source_url"].replace("/qr3/", "/dr1/")
+        dr1_cloud = {
+            "aws": {
+                **cloud["aws"],
+                "key": cloud["aws"]["key"].replace("qr3/", "dr1/", 1),
+            }
+        }
+        self.assertTrue(
+            cloud_location(dr1_cloud, dr1_url).startswith(
+                "s3://nasa-irsa-spherex/dr1/level2/"
+            )
+        )
+        with self.assertRaises(ValueError):
+            cloud_location(
+                {
+                    "aws": {
+                        **dr1_cloud["aws"],
+                        "key": dr1_cloud["aws"]["key"].replace("dr1/", "qr2/", 1),
+                    }
+                },
+                dr1_url.replace("/dr1/", "/qr2/"),
+            )
         for value in (
             None,
             "invalid JSON",

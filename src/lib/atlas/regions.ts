@@ -5,6 +5,7 @@ import { SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
 
 export const PROCESSING_VERSION = processing.version;
+export const COLLECTIONS = processing.collections;
 
 const Day = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
@@ -19,6 +20,9 @@ const Coordinates = {
   dec: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
   size_deg: Schema.Finite.check(Schema.isBetween({ minimum: 0.05, maximum: 1 })),
 };
+
+export const RegionSelection = Schema.Struct(Coordinates);
+export type RegionSelection = typeof RegionSelection.Type;
 
 export const RegionInput = Schema.Struct({
   ...Coordinates,
@@ -38,7 +42,7 @@ export type RegionInput = typeof RegionInput.Type;
 
 export const RegionParameters = Schema.Struct({
   ...RegionInput.fields,
-  collection: Schema.Literal("spherex_qr3"),
+  collection: Schema.Literals(["spherex_qr3", "spherex_dr1_qr3"]),
   pixel_scale_arcsec: Schema.Literal(6.2),
   processing_version: Schema.optionalKey(Schema.String),
 });
@@ -52,7 +56,7 @@ export function regionParameters(input: RegionInput): RegionParameters {
     start_date: input.start_date,
     end_date: input.end_date,
     freq: input.freq,
-    collection: "spherex_qr3",
+    collection: "spherex_dr1_qr3",
     pixel_scale_arcsec: 6.2,
     processing_version: PROCESSING_VERSION,
   };
@@ -62,7 +66,7 @@ export function regionRequestKey(input: RegionInput) {
   const { processing_version, ...parameters } = regionParameters(input);
   return JSON.stringify({
     ...parameters,
-    collections: ["spherex_qr3", "spherex_qr3_deep"],
+    collections: COLLECTIONS,
     processing_version,
   });
 }
@@ -126,7 +130,7 @@ export const RegionEvidence = Schema.Struct({
   observed_at: Schema.optionalKey(Schema.String),
   detector: Schema.optionalKey(Schema.String),
   footprint: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(8192)))),
-  collections: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Literals(["spherex_qr3", "spherex_qr3_deep"])))),
+  collections: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Literals(COLLECTIONS)))),
   source_url: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^https:\/\/irsa\.ipac\.caltech\.edu\//))),
   status: Schema.optionalKey(Schema.String),
   reason: Schema.optionalKey(Schema.NullOr(Schema.String)),

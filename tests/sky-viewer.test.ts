@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SkyViewer } from "../src/components/sky-viewer";
-import { maxFov, parseMapSearch } from "../src/lib/sky/map";
+import { inView, maxFov, parseMapSearch } from "../src/lib/sky/map";
 
 test("candidate links restore only valid candidate identities", () => {
   expect(parseMapSearch({ candidate: "a123456789abcdef" }).candidate).toBe("a123456789abcdef");
@@ -40,7 +40,8 @@ test("SPHEREx controls appear only in analysis mode", () => {
   const analysis = render("spherex");
   expect(analysis).not.toContain("Library</button>");
   expect(analysis).toContain("Analysis</button>");
-  expect(analysis).toContain("Regions</button>");
+  expect(analysis).not.toContain("Regions</button>");
+  expect(analysis).toContain("Analysis contains New Analysis and Regions tabs");
   expect(analysis).toContain("Cached Regions");
   expect(analysis).not.toContain('aria-label="SPHEREx Region Controls"');
   expect(analysis).not.toContain("SPHEREx Timeline");
@@ -58,5 +59,25 @@ test("initial loading exposes mode choices without presenting a retry as an erro
     expect(markup).toContain('role="status" aria-busy="true"');
     expect(markup).toContain('data-slot="skeleton"');
     expect(markup).not.toContain("Try Again");
+  }
+});
+
+test("region navigation distinguishes visible, off-screen, and unprojectable sky positions", () => {
+  for (const [point, visible] of [
+    [[400, 300], true],
+    [[0, 0], true],
+    [[799, 599], true],
+    [[-1, 300], false],
+    [[800, 300], false],
+    [[400, -1], false],
+    [[400, 600], false],
+    [null, false],
+    [[Number.NaN, 300], false],
+  ] as const) {
+    const view = {
+      getSize: (): [number, number] => [800, 600],
+      world2pix: () => (point ? ([...point] as [number, number]) : null),
+    };
+    expect(inView(view, 248, 66)).toBe(visible);
   }
 });

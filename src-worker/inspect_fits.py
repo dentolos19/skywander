@@ -119,7 +119,7 @@ def cloud_location(value, url):
             aws["bucket_name"] != "nasa-irsa-spherex"
             or aws["region"] != "us-east-1"
             or aws["key"] != expected
-            or not expected.startswith("qr3/level2/")
+            or not expected.startswith(("dr1/level2/", "qr3/level2/"))
             or not expected.endswith(".fits")
             or any(part in ("", ".", "..") for part in expected.split("/"))
         ):

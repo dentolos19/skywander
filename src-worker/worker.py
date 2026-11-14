@@ -28,11 +28,13 @@ truststore.inject_into_ssl()
 
 import requests
 from config import (
+    COLLECTIONS,
     DETECTION_TIME_LIMIT,
     DETECTION_TIME_RESERVE,
     DETECTION_VERSION,
     PIPELINE_VERSION,
     RANKER_DEFAULT,
+    WAVELENGTHS,
 )
 from database import connect
 from psycopg.types.json import Jsonb
@@ -47,7 +49,6 @@ from region_budget import (
 
 logger = logging.getLogger("worker")
 ACTIVE = ("discovering", "reading", "processing", "publishing")
-WAVELENGTHS = {"0.910um": (0.9075, 0.9125), "0.931um": (0.9285, 0.9335)}
 VERSION_ERROR = "This request uses a different processing version. Choose Load Region to create a new request."
 
 
@@ -109,7 +110,7 @@ def region_config(parameters, request_id):
     if end < start or (end - start).days >= 31:
         raise ValueError("Region date range is outside the supported range")
     freq = parameters["freq"]
-    if freq not in WAVELENGTHS or parameters["collection"] != "spherex_qr3":
+    if freq not in WAVELENGTHS or parameters["collection"] != "spherex_dr1_qr3":
         raise ValueError("Unsupported SPHEREx collection or wavelength")
     low, high = WAVELENGTHS[freq]
     return {
@@ -120,7 +121,7 @@ def region_config(parameters, request_id):
         "dec": dec,
         "size_deg": size,
         "pixel_scale_arcsec": pixel,
-        "collection": "spherex_qr3",
+        "collection": "spherex_dr1_qr3",
         "start": datetime.combine(start, day_time.min, UTC),
         "end": datetime.combine(end + timedelta(days=1), day_time.min, UTC),
         "wavelengths": [{"id": freq, "min_um": low, "max_um": high}],
@@ -178,7 +179,7 @@ def prepare_inventory(connection, job, atlas, quota):
     quota.stage("discovering")
     # No discovery session: every explicit refresh obtains fresh complete SIA responses.
     found: dict[tuple[str, str], dict[str, Any]] = {}
-    for collection in ("spherex_qr3", "spherex_qr3_deep"):
+    for collection in COLLECTIONS:
         for product in discover(
             {**atlas, "collection": collection}, atlas["wavelengths"][0]
         ):
@@ -634,7 +635,8 @@ def claim(connection):
               WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now()))
               ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
             ) UPDATE atlas_region_requests r SET state='discovering',lease_token=%s,
-              lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,updated_at=now()
+              lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,
+              counts=counts-'detecting',updated_at=now()
               FROM next WHERE r.id=next.id RETURNING r.id""",
             (list(ACTIVE), token),
         ).fetchone()

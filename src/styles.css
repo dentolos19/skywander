@@ -244,7 +244,7 @@
     gap: 20px;
   }
 }
-@media (max-width: 1152px) {
+@media (max-width: 1600px) {
   .map-timeline {
     bottom: 64px;
     left: 16px;

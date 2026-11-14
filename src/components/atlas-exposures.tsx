@@ -178,8 +178,8 @@ function ExposurePanel({
           <div className="space-y-2 p-4 text-sm" role="status">
             <p className="font-medium">No Exposure Images Yet</p>
             <p className="text-muted-foreground">
-              Exposure images are unavailable for this generation. Use Analysis → Load Region to request a compatible
-              version. Images can still be unavailable when there are too few usable observations.
+              Exposure images are unavailable for this generation. Use Analysis → New Analysis → Run Analysis to request
+              a compatible version. Images can still be unavailable when there are too few usable observations.
             </p>
           </div>
         )}

@@ -88,3 +88,61 @@ test("recognizes cached regions without acquiring the estimate lock", async () =
   });
   expect(await run(estimateRegion(params()))).toEqual({ cached: true, photos: null });
 });
+
+test("coverage accepts geometry without dates, uses the archive lock, and validates results", async () => {
+  const dialect = new PgDialect();
+  const statements: string[] = [];
+  execute.mockImplementation(async (statement: SQL) => {
+    const text = dialect.sqlToQuery(statement).sql;
+    statements.push(text);
+    if (text.includes("pg_try_advisory_xact_lock")) return [{ acquired: true }];
+    return [];
+  });
+  fetchResponse = () => new Response("t_min,em_min,em_max\n61279.25,7.45e-7,1.11e-6");
+  const request = new URLSearchParams({ ra: "311.062882", dec: "39.958969", size_deg: "0.3", coverage: "1" });
+  const result = await run(estimateRegion(request));
+  expect(result).toMatchObject({ cached: false, photos: null, coverage: { dates: [{ date: "2026-08-27" }] } });
+  expect(statements.some((text) => text.includes("WHERE request_hash="))).toBe(false);
+  expect(statements.at(-1)).toBe("ROLLBACK");
+  fetchResponse = () => new Response("malformed upstream response");
+  await expect(run(estimateRegion(request))).rejects.toThrow("Observation estimate is unavailable");
+});
+
+test("invalid coverage geometry is rejected before database or archive work", async () => {
+  await expect(
+    run(estimateRegion(new URLSearchParams({ coverage: "1", ra: "311", dec: "40", size_deg: "2" }))),
+  ).rejects.toThrow("Enter valid region coordinates and dates");
+  expect(execute).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("oversized archive responses are canceled before their whole body is read", async () => {
+  const dialect = new PgDialect();
+  execute.mockImplementation(async (statement: SQL) =>
+    dialect.sqlToQuery(statement).sql.includes("pg_try_advisory_xact_lock") ? [{ acquired: true }] : [],
+  );
+
+  for (const coverage of [true, false]) {
+    let delivered = 0;
+    let canceled = false;
+    const chunk = new Uint8Array(1024 * 1024).fill(120);
+    fetchResponse = () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            delivered += 1;
+            controller.enqueue(chunk);
+            if (delivered === 16) controller.close();
+          },
+          cancel() {
+            canceled = true;
+          },
+        }),
+      );
+    const request = params();
+    if (coverage) request.set("coverage", "1");
+    await expect(run(estimateRegion(request))).rejects.toThrow("Observation estimate is unavailable");
+    expect(delivered).toBeLessThan(16);
+    expect(canceled).toBe(true);
+  }
+});

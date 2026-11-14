@@ -3,9 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { Option, Schema } from "effect";
 
 import {
+  coverageQuery,
   estimateMinutes,
   estimateText,
+  observationSelection,
   parseCoordinates,
+  parseCoverage,
   photoCountQuery,
   regionFromView,
 } from "../src/lib/atlas/region-guide";
@@ -21,6 +24,29 @@ const region = Schema.decodeUnknownSync(RegionInput)({
 });
 
 describe("region guidance", () => {
+  test("availability spans dates and collections, and reports only overlapping supported wavelengths", () => {
+    const query = coverageQuery(region);
+    expect(query).toContain("'spherex_dr1','spherex_dr1_deep','spherex_qr3','spherex_qr3_deep'");
+    expect(query).not.toContain("t_min >=");
+    const coverage = parseCoverage(
+      "t_min,em_min,em_max\n61279.1,9.07e-7,9.12e-7\n61279.2,9.07e-7,9.12e-7\n61280.9,9.28e-7,9.34e-7\n61281,1.1e-6,1.6e-6",
+    );
+    expect(coverage.dates).toEqual([
+      { date: "2026-08-28", wavelengths: [{ freq: "0.931um", photos: 1 }] },
+      { date: "2026-08-27", wavelengths: [{ freq: "0.910um", photos: 2 }] },
+    ]);
+    expect(parseCoverage("t_min,em_min,em_max\n")).toEqual({ dates: [] });
+  });
+
+  test("invalid or truncated archive results never masquerade as empty coverage", () => {
+    for (const text of [
+      "upstream error",
+      "t_min,em_min,em_max\nNaN,1,2",
+      "t_min,em_min,em_max\n61279,2,1",
+      `t_min,em_min,em_max\n${"61279,1,2\n".repeat(50001)}`,
+    ])
+      expect(() => parseCoverage(text)).toThrow();
+  });
   test("estimates a minute range that covers the measured local runs", () => {
     // Measured runs (photos, seconds): every one falls inside the range.
     for (const [photos, seconds] of [
@@ -38,9 +64,9 @@ describe("region guidance", () => {
     }
     expect(estimateMinutes(20)).toEqual({ low: 2, high: 5 });
     expect(estimateMinutes(1)).toEqual({ low: 1, high: 2 });
-    expect(estimateText(0)).toBe("No matching QR3 detector 1 records were found for these dates.");
+    expect(estimateText(0)).toBe("No matching DR1/QR3 detector 1 records were found for these dates.");
     expect(estimateText(20)).toBe(
-      "About 20 QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
+      "About 20 DR1/QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
     );
   });
 
@@ -49,7 +75,7 @@ describe("region guidance", () => {
     expect(query).toContain("t_min >= 61279 AND t_min < 61286");
     expect(query).toContain("INTERSECTS(s_region, CIRCLE('ICRS', 271.5, 66.5, 0.707107)) = 1");
     expect(query).toContain("energy_bandpassname = 'SPHEREx-D1'");
-    expect(query).toContain("'spherex_qr3','spherex_qr3_deep'");
+    expect(query).toContain("'spherex_dr1','spherex_dr1_deep','spherex_qr3','spherex_qr3_deep'");
   });
 
   test("turns the current view into a region or asks to zoom in", () => {
@@ -75,5 +101,39 @@ describe("region guidance", () => {
     expect(Option.isNone(parseCoordinates("08h75m10s -07d14m42s"))).toBe(true);
     expect(Option.isNone(parseCoordinates("-00h30m00s +07d14m42s"))).toBe(true);
     expect(Option.isNone(parseCoordinates("-01h30m00s +07d14m42s"))).toBe(true);
+  });
+});
+
+test("fixed observation choices recover stale selections and enforce the inclusive 31-day range", () => {
+  const coverage = {
+    dates: [
+      { date: "2026-08-20", wavelengths: [{ freq: "0.931um" as const, photos: 3 }] },
+      { date: "2026-07-21", wavelengths: [{ freq: "0.910um" as const, photos: 2 }] },
+      { date: "2026-07-20", wavelengths: [{ freq: "0.910um" as const, photos: 5 }] },
+      { date: "2026-06-20", wavelengths: [{ freq: "0.910um" as const, photos: 1 }] },
+    ],
+  };
+  const selected = observationSelection(coverage, "0.910um", "2026-07-20", "2026-07-21");
+  expect(selected).toMatchObject({ start: "2026-07-20", end: "2026-07-21", photos: 7 });
+  expect(selected.selected).toHaveLength(2);
+  expect(selected.ends.map((day) => day.date)).toEqual(["2026-07-21", "2026-07-20"]);
+  const stale = observationSelection(coverage, "0.910um", "2026-01-01", "2026-08-20");
+  expect(stale).toMatchObject({ start: "2026-07-21", end: "2026-07-21", photos: 2 });
+  const boundary = observationSelection(coverage, "0.910um", "2026-06-20", "2026-07-20");
+  expect(boundary).toMatchObject({ start: "2026-06-20", end: "2026-07-20", photos: 6 });
+  expect(boundary.ends.map((day) => day.date)).not.toContain("2026-07-21");
+  expect(observationSelection(coverage, "0.910um", "2026-07-19", "2026-07-22")).toMatchObject({
+    start: "2026-07-20",
+    end: "2026-07-21",
+    photos: 7,
+  });
+  const changedBand = observationSelection(coverage, "0.931um", "2026-07-20", "2026-07-21");
+  expect(changedBand).toMatchObject({ start: "2026-08-20", end: "2026-08-20", photos: 3 });
+  expect(observationSelection({ dates: [coverage.dates[0]] }, "0.910um", "", "").freq).toBe("0.931um");
+  expect(observationSelection(null, "0.910um", "2026-07-20", "2026-07-21")).toMatchObject({
+    start: "",
+    end: "",
+    photos: 0,
+    dates: [],
   });
 });

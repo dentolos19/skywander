@@ -133,7 +133,7 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
       expect(query.sql).toContain("THEN 0 ELSE attempts END");
-      expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts END");
+      expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts - 'detecting' END");
       expect(query.params.filter((parameter) => parameter === false)).toHaveLength(3);
       state = "queued";
       updates += 1;
@@ -190,11 +190,15 @@ test("retry and refresh reject old or unverifiable processing checkpoints", asyn
   for (const refresh of [false, true]) {
     for (const value of [null, "old-version"]) {
       version = value;
-      await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow("Choose Load Region");
+      await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow(
+        "Choose Analysis → New Analysis → Run Analysis",
+      );
     }
     version = PROCESSING_VERSION;
     inventoryCompatible = false;
-    await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow("Choose Load Region");
+    await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow(
+      "Choose Analysis → New Analysis → Run Analysis",
+    );
     inventoryCompatible = true;
   }
   state = "processing";

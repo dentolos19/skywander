@@ -70,13 +70,16 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("2 GiB", str(WorkLimit("output_bytes")))
         self.assertIn("30-minute", str(WorkLimit("time")))
 
-    def test_discovery_deduplicates_both_collections_and_bounds_union(self):
+    def test_discovery_deduplicates_four_collections_and_bounds_union(self):
         source = observation()
         alternate = {**source, "source_id": "same-file-other-collection"}
         atlas = {"wavelengths": [{"id": "0.910um"}]}
         quota = SimpleNamespace(stage=lambda *args: None, check=lambda: None)
         with (
-            patch("discover.discover", side_effect=[[source], [alternate]]),
+            patch(
+                "discover.discover",
+                side_effect=[[source], [alternate], [source], [alternate]],
+            ),
             patch("worker.source_head", return_value='"revision"'),
         ):
             products, _, _ = prepare_inventory(
@@ -84,13 +87,14 @@ class WorkerTest(unittest.TestCase):
             )
         self.assertEqual(len(products), 1)
         self.assertEqual(
-            products[0]["collections"], ["spherex_qr3", "spherex_qr3_deep"]
+            products[0]["collections"],
+            ["spherex_dr1", "spherex_dr1_deep", "spherex_qr3", "spherex_qr3_deep"],
         )
-        self.assertEqual(len(products[0]["collection_metadata"]), 2)
+        self.assertEqual(len(products[0]["collection_metadata"]), 4)
         with (
             patch(
                 "discover.discover",
-                side_effect=[[observation(i) for i in range(114)], []],
+                side_effect=[[observation(i) for i in range(114)], [], [], []],
             ),
             patch("worker.source_head", return_value='"revision"'),
         ):
@@ -100,7 +104,7 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(len(products), 114)
         conflict = {**observation(1), "source_id": source["source_id"]}
         with (
-            patch("discover.discover", side_effect=[[source], [conflict]]),
+            patch("discover.discover", side_effect=[[source], [conflict], [], []]),
             self.assertRaisesRegex(ValueError, "Conflicting FITS sources"),
         ):
             prepare_inventory(
@@ -186,7 +190,7 @@ class WorkerTest(unittest.TestCase):
             "start_date": "2026-08-01",
             "end_date": "2026-08-31",
             "freq": "0.910um",
-            "collection": "spherex_qr3",
+            "collection": "spherex_dr1_qr3",
             "processing_version": PIPELINE_VERSION,
         }
         region = region_config(parameters, uuid4())
@@ -260,6 +264,43 @@ class WorkerTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class WorkerIntegration(unittest.TestCase):
+    def test_reclaim_clears_detection_phase_and_preserves_budget(self):
+        url = os.environ["DATABASE_URL"]
+        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
+        request_id, token = uuid4(), uuid4()
+        inventory = {"products": ["source"], "fingerprint": "saved"}
+        counts = {
+            "detecting": 1,
+            "input_bytes": 123,
+            "output_bytes": 456,
+            "processed": 7,
+        }
+        with connect(url) as connection:
+            connection.execute("""CREATE TEMP TABLE atlas_region_requests (
+                id uuid PRIMARY KEY, state text NOT NULL, lease_token uuid,
+                lease_expires_at timestamptz, attempts integer NOT NULL,
+                counts jsonb NOT NULL, inventory jsonb, error text,
+                created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
+            connection.execute(
+                """INSERT INTO atlas_region_requests
+                (id,state,lease_token,lease_expires_at,attempts,counts,inventory,created_at,updated_at)
+                VALUES (%s,'publishing',%s,now()-interval '1 second',1,%s,%s,now(),now())""",
+                (request_id, token, Jsonb(counts), Jsonb(inventory)),
+            )
+            recovered = claim(connection)
+            self.assertEqual(recovered[0], str(request_id))
+            self.assertNotEqual(recovered[1], str(token))
+            row = connection.execute(
+                "SELECT state,counts,inventory,attempts FROM atlas_region_requests WHERE id=%s",
+                (request_id,),
+            ).fetchone()
+            self.assertEqual(row["state"], "discovering")
+            self.assertEqual(row["attempts"], 2)
+            self.assertEqual(
+                row["counts"], {"input_bytes": 123, "output_bytes": 456, "processed": 7}
+            )
+            self.assertEqual(row["inventory"], inventory)
+
     def test_five_workers_claim_distinct_jobs_and_recover_expired_leases(self):
         url = os.environ["DATABASE_URL"]
         self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
@@ -273,7 +314,8 @@ class WorkerIntegration(unittest.TestCase):
                 control.execute("""CREATE TABLE atlas_region_requests (
                     id uuid PRIMARY KEY, state text NOT NULL, lease_token uuid,
                     lease_expires_at timestamptz, attempts integer NOT NULL,
-                    error text, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
+                    error text, counts jsonb NOT NULL DEFAULT '{}'::jsonb,
+                    created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
                 jobs = [uuid4() for _ in range(6)]
                 for job in jobs:
                     control.execute(

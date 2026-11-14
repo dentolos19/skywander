@@ -1,3 +1,19 @@
 {
-  "version": "7"
+  "version": "8",
+  "collections": [
+    "spherex_dr1",
+    "spherex_dr1_deep",
+    "spherex_qr3",
+    "spherex_qr3_deep"
+  ],
+  "wavelengths": {
+    "0.910um": [
+      0.9075,
+      0.9125
+    ],
+    "0.931um": [
+      0.9285,
+      0.9335
+    ]
+  }
 }
