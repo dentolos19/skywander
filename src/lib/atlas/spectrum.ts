@@ -118,7 +118,7 @@ export function spectrumErrorMessage(status: number | "timeout" | "network", det
   if (status === "network")
     return "The site could not be reached. Check your connection and press Plot again.";
   if (status === 400)
-    return `${detail ?? "The position or dates are not valid."} Change the dates (1 to 125 days) or move the map, then press Plot again.`;
+    return `${detail ?? "The position or dates are not valid."} Change the dates or move the map, then press Plot again.`;
   if (status === 429)
     return "The spectrum service is busy with other requests (it runs at most two at once). Nothing is wrong with your choice. Wait about a minute and press Plot again.";
   if (status === 503)

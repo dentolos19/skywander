@@ -41,6 +41,8 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
     const [ra, dec] = view.center;
     const id = ++run.current;
     setState("loading");
+    // Clear the previous answer so an error for this request is never read alongside an older result.
+    setPlotted(null);
     setMessage("");
     try {
       const params = new URLSearchParams({
