@@ -8,6 +8,8 @@ The result is a flux density in Jy with a 1-sigma error. Exposures are taken on 
 dates, so a variable source mixes epochs.
 """
 
+import logging
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -203,12 +205,23 @@ def spectrum(ra, dec, start, end, workers=6):
             )
             rows.append(row)
     rows = rows[:MAX_EXPOSURES]
-    filesystem = s3fs.S3FileSystem(anon=True)
+    # The container's environment holds the private bucket's endpoint (AWS_ENDPOINT_URL_S3), so name
+    # NASA's public AWS endpoint explicitly, as region processing does.
+    client_kwargs = {"region_name": "us-east-1"}
+    if os.environ.get("AWS_CA_BUNDLE"):
+        client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
+    filesystem = s3fs.S3FileSystem(
+        anon=True,
+        endpoint_url="https://s3.us-east-1.amazonaws.com",
+        client_kwargs=client_kwargs,
+        config_kwargs={"connect_timeout": 15, "read_timeout": 120, "retries": {"total_max_attempts": 1}},
+    )
 
     def one(row):
         try:
             return read_point(filesystem, row, ra, dec)
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError) as error:
+            logging.getLogger(__name__).warning("Spectrum read failed for %s: %r", row.get("obs_id"), error)
             return None
 
     with ThreadPoolExecutor(workers) as pool:
