@@ -38,11 +38,14 @@ export function useSkyOverlays({
   initialized,
   library,
   view,
+  viewChanged,
 }: {
   enabled: Record<OverlayCatalog, boolean>;
   initialized: boolean;
   library: RefObject<typeof A | null>;
   view: RefObject<Aladin | null>;
+  /** Set to the overlay's move handler; the Sky Viewer calls it whenever the view pans or zooms. */
+  viewChanged: RefObject<(() => void) | null>;
 }) {
   const [status, setStatus] = useState(initial);
   const layers = useRef<Layers | null>(null);
@@ -135,16 +138,18 @@ export function useSkyOverlays({
         MOVE_DELAY_MS,
       );
     };
-    map.on("positionChanged", schedule);
-    map.on("zoomChanged", schedule);
+    // Aladin keeps one callback per event, so map.on here would replace the Sky Viewer's own camera,
+    // label and URL handler. The viewer calls this from its handler instead.
+    viewChanged.current = schedule;
     OVERLAY_CATALOGS.forEach((id) => refresh.current(id));
     return () => {
       active = false;
+      viewChanged.current = null;
       clearTimeout(timer.current);
       Object.values(cancels.current).forEach((cancel) => cancel?.());
       cancels.current = {};
     };
-  }, [initialized, library, view]);
+  }, [initialized, library, view, viewChanged]);
 
   // Refresh only the catalog that was toggled; refreshing both refetched the other one on every toggle.
   const previous = useRef<Record<OverlayCatalog, boolean>>({ gaia: false, wise: false });

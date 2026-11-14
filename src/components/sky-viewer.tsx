@@ -146,7 +146,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [grid, setGrid] = useState(false);
   const [ready, setReady] = useState(false);
   const [initialized, setInitialized] = useState(false);
-  const overlayStatus = useSkyOverlays({ enabled: overlays, initialized, library, view: map });
+  const overlayViewChanged = useRef<(() => void) | null>(null);
+  const overlayStatus = useSkyOverlays({
+    enabled: overlays,
+    initialized,
+    library,
+    view: map,
+    viewChanged: overlayViewChanged,
+  });
   const [message, setMessage] = useState("Loading Sky Viewer…");
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
@@ -560,6 +567,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
           placeCandidate.current?.();
+          overlayViewChanged.current?.();
           clearTimeout(movementTimer);
           movementTimer = setTimeout(updateUrl, 100);
         };
