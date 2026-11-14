@@ -105,9 +105,11 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
               </p>
               {plotted.result.points.length === 0 ? (
                 <p className="text-sm">
-                  {plotted.result.covering > 0 && (plotted.result.failed ?? 0) > 0
-                    ? `${plotted.result.covering} exposures cover this position, but none could be read right now${plotted.result.first_error ? ` (${plotted.result.first_error})` : ""}. Try again shortly.`
-                    : "No usable readings at this position for these dates. Try a wider date range."}
+                  {(plotted.result.masked ?? 0) > 0
+                    ? `${plotted.result.masked} exposures cover this position, but the source's light falls on saturated or masked pixels in all of them, so no brightness could be measured. Very bright stars saturate the detector.`
+                    : plotted.result.covering > 0 && (plotted.result.failed ?? 0) > 0
+                      ? `${plotted.result.covering} exposures cover this position, but none could be read right now${plotted.result.first_error ? ` (${plotted.result.first_error})` : ""}. Try again shortly.`
+                      : "No usable readings at this position for these dates. Try a wider date range."}
                 </p>
               ) : (
                 <>
@@ -163,9 +165,12 @@ Flags nearby: ${mark.point.flags_near.join(", ")}`
               <Contamination points={plotted.result.points} />
               <p className="text-xs leading-5 text-muted-foreground">
                 Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
-                from {dates[0] ?? start} to {dates.at(-1) ?? end}, so a variable source mixes dates. Error bars include
-                a 9% allowance for exposure-to-exposure scatter measured on steady stars. Checked against WISE W1
-                at 3.4 µm: within 3–9%.
+                from {dates[0] ?? start} to {dates.at(-1) ?? end}, so a variable source mixes dates.
+                {(plotted.result.masked ?? 0) > 0 && plotted.result.points.length > 0
+                  ? ` ${plotted.result.masked} more exposures were left out because the source sits on saturated or masked pixels.`
+                  : ""}{" "}
+                Error bars include a 5% allowance measured on five steady stars. Checked against WISE W1 at 3.4 µm on
+                those stars: 2–9% low (median 3%).
               </p>
             </section>
           )}

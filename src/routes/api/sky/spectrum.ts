@@ -10,7 +10,7 @@ import { DataError } from "#/lib/errors";
 const LOCAL_URL = import.meta.env.DEV ? "http://127.0.0.1:8765/spectrum" : undefined;
 
 // Bump when the spectrum measurement or reply shape changes so stale cached answers are not reused.
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 
 const run = (query: string) =>
   Effect.tryPromise({
@@ -34,7 +34,7 @@ const spectrum = (request: Request) =>
     if (hit) return hit;
     const result = yield* run(query).pipe(Effect.flatMap(readSpectrumReply));
     // Never cache an answer where exposures were found but none could be read: that is a failure, not a result.
-    const cacheable = result.points.length > 0 || result.covering === 0;
+    const cacheable = result.points.length > 0 || result.covering === 0 || (result.masked ?? 0) > 0;
     const response = Response.json(result, {
       headers: { "Cache-Control": cacheable ? "public, max-age=3600" : "no-store" },
     });

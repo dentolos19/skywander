@@ -14,7 +14,7 @@ Measured evidence (November 14, 2026, R Draconis field, QR3 exposures from July 
 
 Add a synchronous `GET /spectrum` to the worker container's existing web server (`worker.py`, which already answers `/health` and `/wake`) and call it from a Worker route through the container's Durable Object. Results are cached at the edge by rounded position and date range. Spectra use the last pool slot (`atlas-regions-4`), which region work reaches only when five regions are queued, so they do not enlarge the five-container cap. A container serves at most two spectra at once and answers 429 when busy, and the request span is limited to 125 days.
 
-This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sections, PSF tables), the same discovery code and the same network egress as region processing, with no new queue, table or storage. Nothing is written to Postgres or the bucket. The measurement is PSF-fitting photometry with variance weighting and quality-flag masking, and error bars that include a measured 9% exposure-to-exposure scatter; see the [specification](../specs.md#on-demand-spectrum).
+This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sections, PSF tables), the same discovery code and the same network egress as region processing, with no new queue, table or storage. Nothing is written to Postgres or the bucket. The measurement is PSF-fitting photometry with variance weighting and quality-flag masking, and error bars that include a 5% allowance measured on five steady stars; exposures whose source pixels are saturated or masked are left out; see the [specification](../specs.md#on-demand-spectrum).
 
 ## Alternatives Considered
 
@@ -24,7 +24,7 @@ This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sect
 
 ## Consequences
 
-Each uncached spectrum occupies a container for roughly a minute, which counts against the monthly cost cap that still needs separate verification. A cold container start adds time before the first answer, and the basic instance type may be slower than the laptop measurement, so Preview timing must be checked. The route is public and unauthenticated, bounded by the two-slot limit, the 125-day span, input validation and caching, not by per-visitor quotas. Spectra reflect public QR3 coverage, so a position seen by few detectors has gaps. Brightness agreed with WISE W1 within 3 to 9% at 3.4 micrometres for two stars; other wavelengths were checked only for smoothness. Variable sources mix dates.
+Each uncached spectrum occupies a container for roughly a minute, which counts against the monthly cost cap that still needs separate verification. A cold container start adds time before the first answer, and the basic instance type may be slower than the laptop measurement, so Preview timing must be checked. The route is public and unauthenticated, bounded by the two-slot limit, the 125-day span, input validation and caching, not by per-visitor quotas. Spectra reflect public QR3 coverage, so a position seen by few detectors has gaps. On five steady stars brightness at 3.4 micrometres was 2 to 9% below WISE W1 (median 3%); other wavelengths were checked only for smoothness. Very bright stars such as R Draconis saturate the detector and return no measurement. Variable sources mix dates.
 
 ## References
 
