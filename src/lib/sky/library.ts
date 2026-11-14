@@ -15,14 +15,22 @@ export const SKY_LIBRARY = [
   ...categories,
 ];
 
-export function objectPreview(object: SkyObject) {
+function previewWidth(object: SkyObject) {
   const fields: Record<string, number> = { "PGC 17223": 12, "NGC 292": 7, M31: 4.5, M33: 1.5 };
   // shortcut: large constellation previews show a central field; opening one still frames its whole figure.
-  const width = Math.min(
+  return Math.min(
     fields[object.name.split(" · ")[1]] ??
       (object.fov ? object.fov * 1.5 : object.type === "Star" || object.type === "Double Star" ? 2 : 1),
     20,
   );
+}
+
+export function objectPreview(object: SkyObject) {
+  return `/api/sky/previews/v1/${object.ra}_${object.dec}_${previewWidth(object)}.jpg`;
+}
+
+export function previewSource(object: SkyObject) {
+  const width = previewWidth(object);
   const params = new URLSearchParams({
     position: `${object.ra},${object.dec}`,
     survey: "DSS2 Red",
@@ -36,5 +44,5 @@ export function objectPreview(object: SkyObject) {
     quicklook: "jpeg",
     Return: "jpeg",
   });
-  return `https://skyview.gsfc.nasa.gov/cgi-bin/images?${params}`;
+  return `https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?${params}`;
 }

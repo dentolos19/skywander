@@ -16,6 +16,8 @@ The GitHub Actions image-generation workflow was disabled on November 9, 2026 an
 
 New jobs and inventories persist scientific processing version 7. Recovery rejects older or untagged work; Load Region creates a compatible request while historical cached generations remain readable. Historical snapshot links use their own generation's timeline, and stalled active jobs expose a guarded Retry after two minutes without updates. See [ADR 0050](docs/adr/0050-versioned-region-jobs.md) and [ADR 0051](docs/adr/0051-generation-scoped-timelines.md).
 
+Shared image caching is implemented locally as of November 14, 2026, without a verified production rollout. The `images` Cloudflare namespace covers Library previews, object photos, reference-sky tiles, and validated published SPHEREx images, alongside browser caching. It does not replace durable scientific storage or resource/generation validation. See [ADR 0072](docs/adr/0072-shared-image-cache.md).
+
 ## Language
 
 - **Sky Viewer**: The general celestial map, reference imagery, camera, search, labels, and known-object exploration.

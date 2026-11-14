@@ -20,6 +20,7 @@ export const Route = createFileRoute("/api/sky/region-requests/$requestId/candid
             return new Response(response.body, {
               headers: {
                 "Content-Type": "image/png",
+                "X-Image-Cache": response.headers.get("X-Image-Cache") || "BYPASS",
                 "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "public, max-age=31536000, immutable",
               },

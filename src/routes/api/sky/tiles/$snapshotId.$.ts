@@ -24,6 +24,8 @@ export const Route = createFileRoute("/api/sky/tiles/$snapshotId/$")({
               "X-Content-Type-Options": "nosniff",
             });
             headers.set("Cache-Control", "public, max-age=31536000, immutable");
+            const cacheStatus = response.headers.get("X-Image-Cache");
+            if (cacheStatus) headers.set("X-Image-Cache", cacheStatus);
             return new Response(response.body, { headers });
           }),
           request.signal,

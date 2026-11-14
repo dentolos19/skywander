@@ -1,6 +1,7 @@
 # 0070: Library Preview Mosaics
 
 Status: Accepted, implemented locally; production rollout not verified.
+Direct browser-to-SkyView delivery is superseded by [ADR 0071](0071-library-thumbnail-cache.md); survey, framing, and scrolling decisions remain.
 Date: 2026-11-14.
 Supersedes: Preview-service and card-loading decisions in [ADR 0048](0048-library-sky-previews.md).
 

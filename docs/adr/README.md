@@ -97,3 +97,5 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0068](0068-region-exposure-playback.md)              | Bounded generation-owned exposure playback independent of candidate detection.                                                                                                       |
 | [0069](0069-retire-remaining-preprocessing-adapters.md) | Removed inactive aggregate snapshot routing, second-image export, and unused preprocessing helpers while preserving required historical-data readers. |
 | [0070](0070-library-preview-mosaics.md) | NASA SkyView DSS2 red-band previews with wider framing and incremental Library scrolling. |
+| [0071](0071-library-thumbnail-cache.md) | Versioned Library thumbnail URLs backed by browser and Cloudflare edge caches. |
+| [0072](0072-shared-image-cache.md) | One `images` cache for reference imagery, object photos, Library previews, and published SPHEREx images. |

@@ -337,7 +337,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         const view = api.aladin(element, {
           target: `${camera.current.ra} ${camera.current.dec}`,
           fov: camera.current.fov,
-          survey: "https://stpubdata.s3.us-east-1.amazonaws.com/mast/skybackgrounds/DSSColor",
+          survey: new URL("/api/sky/reference", window.location.origin).href,
           cooFrame: "ICRSd",
           log: false,
           projection: choices.current.projection,
