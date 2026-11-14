@@ -9,6 +9,9 @@ import { DataError } from "#/lib/errors";
 // Vite dev mode can run without containers (Windows): talk to src-worker/spectrum_server.py instead.
 const LOCAL_URL = import.meta.env.DEV ? "http://127.0.0.1:8765/spectrum" : undefined;
 
+// Bump when the spectrum measurement or reply shape changes so stale cached answers are not reused.
+const CACHE_VERSION = "v2";
+
 const run = (query: string) =>
   Effect.tryPromise({
     try: async () => {
@@ -25,7 +28,7 @@ const spectrum = (request: Request) =>
   Effect.gen(function* () {
     const query = yield* normalizeSpectrumQuery(Object.fromEntries(new URL(request.url).searchParams));
     // Results depend only on the sky position and dates, so repeat requests are served from the edge cache.
-    const key = new Request(`https://spectrum.cache.invalid/?${query}`);
+    const key = new Request(`https://spectrum.cache.invalid/${CACHE_VERSION}/?${query}`);
     const cache = typeof caches === "undefined" ? undefined : (caches as unknown as { default: Cache }).default;
     const hit = yield* Effect.promise(async () => cache?.match(key));
     if (hit) return hit;
