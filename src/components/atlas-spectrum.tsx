@@ -119,6 +119,10 @@ export function AtlasSpectrum({ getView }: { getView: () => { center: [number, n
                 </p>
               ) : (
                 <>
+                  <p className="text-xs leading-5">
+                    Each dot is one SPHEREx exposure of this spot, in its own infrared colour and on its own date.
+                  </p>
+                  <p className="text-xs font-medium text-muted-foreground">Brightness (mJy)</p>
                   <svg
                     viewBox={`${-AXIS} -6 ${AXIS + W + 12} ${H + 30}`}
                     role="img"
@@ -167,6 +171,13 @@ Flags nearby: ${mark.point.flags_near.join(", ")}`
                       {shape.y[0].toFixed(0)}
                     </text>
                   </svg>
+                  <p className="text-center text-xs font-medium text-muted-foreground">
+                    Wavelength (µm): the colour of infrared light, shorter to longer
+                  </p>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    How to read it: the vertical line through each dot is its uncertainty. Hollow dots may be affected by
+                    contamination (see the note below).
+                  </p>
                   <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                     {detectors.map((name) => (
                       <span key={name} className="inline-flex items-center gap-1">
@@ -180,9 +191,11 @@ Flags nearby: ${mark.point.flags_near.join(", ")}`
               <Contamination points={plotted.result.points} />
               {plotted.result.points.length > 0 && (
                 <p className="text-xs leading-5 text-muted-foreground">
-                  Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
-                  from {dates[0]} to {dates.at(-1)}, so a variable source mixes dates. Error bars include a 5% allowance
-                  measured on five steady stars. Checked against WISE W1 at 3.4 µm on those stars: 2–9% low (median 3%).
+                  How sure are these numbers? Brightness is fitted from the shape of the star's image, with the sky
+                  background removed and bad pixels left out. Each error bar includes an extra 5% allowance, measured on
+                  five steady stars. On those stars, brightness at 3.4 µm came out 2–9% lower than the WISE W1
+                  catalogue (median 3% lower). No catalogue check was made at 0.75–1.1 µm. Exposures are from{" "}
+                  {dates[0]} to {dates.at(-1)}, so a star that changes brightness mixes dates.
                 </p>
               )}
             </section>
