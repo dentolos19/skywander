@@ -1,0 +1,81 @@
+"""The spectrum photometry recovers an injected star, ignores flagged pixels and reports honest errors."""
+
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+from spectrum import (
+    BAD_BITS,
+    HALF,
+    MIN_PIXELS,
+    OVERSAMPLE,
+    PSF_CENTRE,
+    PSF_SIZE,
+    fit_point_source,
+    pixel_model,
+)
+
+SIZE = 2 * HALF + 1
+
+
+def gaussian_psf(fwhm_pixels=2.4):
+    sigma = fwhm_pixels * OVERSAMPLE / 2.355
+    axis = np.arange(PSF_SIZE) - PSF_CENTRE
+    grid = np.exp(-(axis[:, None] ** 2 + axis[None, :] ** 2) / (2 * sigma**2))
+    return grid / grid.sum()
+
+
+def scene(amplitude, background, offset, noise, seed):
+    rng = np.random.default_rng(seed)
+    model = pixel_model(gaussian_psf(), offset)
+    image = amplitude * model + background + rng.normal(0, noise, model.shape)
+    variance = np.full(model.shape, noise**2)
+    return image, variance, np.zeros(model.shape, dtype=np.int64)
+
+
+class PhotometryTest(unittest.TestCase):
+    def test_pixel_model_keeps_the_flux(self):
+        model = pixel_model(gaussian_psf(), (0.3, -0.4))
+        self.assertAlmostEqual(model.sum(), 1.0, places=2)
+        self.assertEqual(model.shape, (SIZE, SIZE))
+
+    def test_recovers_flux_background_and_offset_source(self):
+        image, variance, flags = scene(500.0, 20.0, (0.3, -0.4), 0.5, seed=1)
+        amplitude, error, chi2, pixels = fit_point_source(
+            image, variance, flags, gaussian_psf(), (0.3, -0.4)
+        )
+        self.assertLess(abs(amplitude - 500.0), 4 * error)
+        self.assertLess(error, 5.0)
+        self.assertLess(chi2, 1.5)
+        self.assertEqual(pixels, SIZE * SIZE)
+
+    def test_bad_flagged_pixels_do_not_bias_the_fit(self):
+        image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=2)
+        image[HALF + 1, HALF] = 1e6
+        flags[HALF + 1, HALF] = 1024  # HOT
+        amplitude, error, _, pixels = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        self.assertLess(abs(amplitude - 500.0), 4 * error)
+        self.assertEqual(pixels, SIZE * SIZE - 1)
+
+    def test_source_flag_alone_is_not_a_reason_to_mask(self):
+        self.assertEqual(BAD_BITS & (1 << 21), 0)
+
+    def test_too_few_usable_pixels_gives_no_measurement(self):
+        image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=3)
+        flags[: SIZE - 2, :] = 64  # NONFUNC
+        self.assertGreater(SIZE * SIZE - (SIZE - 2) * SIZE, 0)
+        self.assertLess(SIZE * SIZE - (SIZE - 2) * SIZE, MIN_PIXELS)
+        self.assertIsNone(fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0)))
+
+    def test_missing_pixels_are_skipped(self):
+        image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=4)
+        image[0, :] = np.nan
+        _, _, _, pixels = fit_point_source(image, variance, flags, gaussian_psf(), (0.0, 0.0))
+        self.assertEqual(pixels, SIZE * SIZE - SIZE)
+
+
+if __name__ == "__main__":
+    unittest.main()

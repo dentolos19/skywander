@@ -1,0 +1,64 @@
+import { Schema } from "effect";
+
+/** One exposure's reading at the chosen position. Exposures differ in date, so a spectrum mixes epochs. */
+export const SpectrumPoint = Schema.Struct({
+  wavelength_um: Schema.Finite,
+  bandwidth_um: Schema.Finite,
+  flux_jy: Schema.Finite,
+  error_jy: Schema.Finite,
+  snr: Schema.Finite,
+  chi2: Schema.Finite,
+  pixels: Schema.Int,
+  detector: Schema.String,
+  observed_at: Schema.String,
+});
+export type SpectrumPoint = typeof SpectrumPoint.Type;
+
+export const SpectrumResult = Schema.Struct({
+  covering: Schema.Int,
+  points: Schema.Array(SpectrumPoint),
+});
+export type SpectrumResult = typeof SpectrumResult.Type;
+
+export const SpectrumQuery = Schema.Struct({
+  ra: Schema.FiniteFromString.check(Schema.isBetween({ minimum: 0, maximum: 360 })),
+  dec: Schema.FiniteFromString.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
+  start: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+  end: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+});
+
+export const DETECTOR_COLOURS: Record<string, string> = {
+  "SPHEREx-D1": "#38bdf8",
+  "SPHEREx-D2": "#34d399",
+  "SPHEREx-D3": "#a3e635",
+  "SPHEREx-D4": "#fbbf24",
+  "SPHEREx-D5": "#fb923c",
+  "SPHEREx-D6": "#f87171",
+};
+
+/** Flux in millijansky, the unit the chart uses. */
+export const mJy = (jy: number) => jy * 1000;
+
+/** Maps points to SVG coordinates inside a width x height plot; the y range covers the error bars. */
+export function plotPoints(points: readonly SpectrumPoint[], width: number, height: number) {
+  if (points.length === 0) return { x: [0, 1] as const, y: [0, 1] as const, marks: [] };
+  const xs = points.map((p) => p.wavelength_um);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const y0 = Math.min(0, ...points.map((p) => mJy(p.flux_jy - p.error_jy)));
+  const y1 = Math.max(...points.map((p) => mJy(p.flux_jy + p.error_jy)));
+  const spanX = x1 - x0 || 1;
+  const spanY = y1 - y0 || 1;
+  const toY = (value: number) => height - ((value - y0) / spanY) * height;
+  return {
+    x: [x0, x1] as const,
+    y: [y0, y1] as const,
+    marks: points.map((point) => ({
+      point,
+      cx: ((point.wavelength_um - x0) / spanX) * width,
+      cy: toY(mJy(point.flux_jy)),
+      top: toY(mJy(point.flux_jy + point.error_jy)),
+      bottom: toY(mJy(point.flux_jy - point.error_jy)),
+    })),
+  };
+}

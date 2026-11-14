@@ -1,0 +1,44 @@
+import { Effect, Schema } from "effect";
+
+import { DataError } from "../errors";
+import { SpectrumQuery, SpectrumResult } from "./spectrum";
+
+const MAX_DAYS = 125;
+const DAY = 86_400_000;
+const ErrorBody = Schema.Struct({ error: Schema.String });
+
+/** Cache key and container query: positions are rounded to 0.36 arcsec so near-identical clicks share a result. */
+export const normalizeSpectrumQuery = (params: Record<string, string>) =>
+  Schema.decodeUnknownEffect(SpectrumQuery)(params).pipe(
+    Effect.mapError(() => new DataError({ message: "Provide ra, dec, start and end (YYYY-MM-DD).", status: 400 })),
+    Effect.flatMap((query) => {
+      const days = (Date.parse(query.end) - Date.parse(query.start)) / DAY;
+      return Number.isFinite(days) && days > 0 && days <= MAX_DAYS
+        ? Effect.succeed(
+            new URLSearchParams({
+              ra: query.ra.toFixed(4),
+              dec: query.dec.toFixed(4),
+              start: query.start,
+              end: query.end,
+            }).toString(),
+          )
+        : Effect.fail(new DataError({ message: `Choose between 1 and ${MAX_DAYS} days.`, status: 400 }));
+    }),
+  );
+
+/** Decodes a container/local-server reply into a typed spectrum or a DataError carrying its message. */
+export const readSpectrumReply = Effect.fnUntraced(function* (reply: { status: number; body: string }) {
+  const body: unknown = yield* Effect.try({ try: () => JSON.parse(reply.body), catch: () => undefined }).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (reply.status === 200) {
+    return yield* Schema.decodeUnknownEffect(SpectrumResult)(body).pipe(
+      Effect.mapError(() => new DataError({ message: "The spectrum reply was not understood.", status: 502 })),
+    );
+  }
+  const message = Schema.decodeUnknownOption(ErrorBody)(body);
+  return yield* new DataError({
+    message: message._tag === "Some" ? message.value.error : "The spectrum could not be read right now.",
+    status: reply.status === 429 ? 429 : reply.status >= 400 && reply.status < 500 ? 400 : 502,
+  });
+});

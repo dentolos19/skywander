@@ -356,3 +356,7 @@ Environment: local macOS, local Postgres on port 5433, S3Mock on port 9090, and 
 The built-in browser exercised coordinate conversion, cached snapshots, A/B comparison, legacy exposure-unavailable guidance, general exposure playback, candidate list/details, Escape dismissal, phone layout at 390×844, and reduced-motion manual stepping. A guarded two-frame synthetic sprite exercised the available metadata/image path; its temporary summary fields and private objects were removed afterward, preserving the existing runs and candidates. Scientific completeness for the five challenge targets remains open. Physical-device behavior and operating costs were not measured. Optional Aladin startup logging was disabled after its remote telemetry request failed; astronomy data access remains separate.
 
 A final source review identified that legacy candidate cutout references also need migration when version-root storage is moved to region paths. The migration now handles or rejects such evidence before deleting original objects; never assume a successful snapshot-only move establishes candidate cutout readiness.
+
+## Spectrum panel (feature/spectrum)
+
+With a region loaded, **Spectrum** plots the map-centre position. On Windows `cf dev` cannot run containers, so start `python src-worker/spectrum_server.py` (port 8765) before `bun run dev`, and dev mode uses it instead of the container. Run `python -m unittest tests.test_spectrum` and `bun test tests/spectrum.test.ts`. See [the specification](specs.md#on-demand-spectrum).

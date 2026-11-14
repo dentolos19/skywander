@@ -21,6 +21,7 @@ import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-invest
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasDisplay } from "#/components/atlas-display";
+import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasExposures } from "#/components/atlas-exposures";
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
@@ -1463,6 +1464,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             reducedMotion={reducedMotion}
             setCompare={setCompare}
             setDisplay={setDisplay}
+          />
+        )}
+        {mode === "spherex" && requestId && ready && (
+          <AtlasSpectrum
+            getView={() => {
+              const view = map.current;
+              return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;
+            }}
           />
         )}
         {mode === "spherex" && (

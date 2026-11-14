@@ -1,0 +1,34 @@
+# 0070: Read On-Demand Spectra Through the Container Web Server
+
+Status: Proposed. Implemented on the `feature/spectrum` branch and tested locally and against the built container image; not yet verified on a Preview or production deployment.
+Date: 2026-11-14
+Supersedes: None
+
+## Context
+
+The challenge suggests, as optional "extra kudos", that the tool generate spectra on the fly. A SPHEREx exposure shows each position at only one wavelength, so the spectrum of one position needs that position measured in every exposure that covers it, from several detectors and dates. The viewer's region pipeline processes a bounded region per request through a Postgres queue, with daily snapshots, a 10 builds/day quota and an 8 GiB input budget. A spectrum has a different shape: one point, up to about 120 exposures, a small cutout from each, answered in about a minute without producing durable assets.
+
+Measured evidence (November 14, 2026, R Draconis field, QR3 exposures from July 6 to 16): 46 of 46 exposures covering a star were fitted, and the container image answered in about 61 seconds on a developer laptop. Cutouts are 21 x 21 pixel windows read with anonymous range requests from NASA's public S3 files, using the existing SIA discovery.
+
+## Decision and Rationale
+
+Add a synchronous `GET /spectrum` to the worker container's existing web server (`worker.py`, which already answers `/health` and `/wake`) and call it from a Worker route through the container's Durable Object. Results are cached at the edge by rounded position and date range. Spectra use the last pool slot (`atlas-regions-4`), which region work reaches only when five regions are queued, so they do not enlarge the five-container cap. A container serves at most two spectra at once and answers 429 when busy, and the request span is limited to 125 days.
+
+This reuses the Python astronomy stack (astropy WCS/SIP, spectral WCS, FITS sections, PSF tables), the same discovery code and the same network egress as region processing, with no new queue, table or storage. Nothing is written to Postgres or the bucket. The measurement is PSF-fitting photometry with variance weighting and quality-flag masking, and error bars that include a measured 9% exposure-to-exposure scatter; see the [specification](../specs.md#on-demand-spectrum).
+
+## Alternatives Considered
+
+- Queue spectra like region requests: reuses quotas and recovery but adds a table, polling latency and durable storage for results that are cheap to recompute and cacheable.
+- Parse FITS in the browser or Worker: avoids containers, but the Worker lacks the FITS, WCS-SIP, spectral WCS and PSF tooling, and NASA's bucket has not been verified for browser cross-origin range reads.
+- Reuse retained region cutouts: free of new transfers, but they hold only the one requested narrow band, so they cannot give a multi-detector spectrum.
+
+## Consequences
+
+Each uncached spectrum occupies a container for roughly a minute, which counts against the monthly cost cap that still needs separate verification. A cold container start adds time before the first answer, and the basic instance type may be slower than the laptop measurement, so Preview timing must be checked. The route is public and unauthenticated, bounded by the two-slot limit, the 125-day span, input validation and caching, not by per-visitor quotas. Spectra reflect public QR3 coverage, so a position seen by few detectors has gaps. Brightness agreed with WISE W1 within 3 to 9% at 3.4 micrometres for two stars; other wavelengths were checked only for smoothness. Variable sources mix dates.
+
+## References
+
+- [Specification: On-Demand Spectrum](../specs.md#on-demand-spectrum)
+- [Worker guide](../../src-worker/README.md#on-demand-spectrum)
+- [ADR 0046: bounded worker pool](0046-bounded-worker-pool.md)
+- Code: `src-worker/spectrum.py`, `src/routes/api/sky/spectrum.ts`, `src/components/atlas-spectrum.tsx`; tests `tests/test_spectrum.py`, `tests/spectrum.test.ts`

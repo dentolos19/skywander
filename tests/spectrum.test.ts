@@ -1,0 +1,78 @@
+import { describe, expect, test } from "bun:test";
+
+import { Effect, Exit } from "effect";
+
+import { mJy, plotPoints, type SpectrumPoint } from "../src/lib/atlas/spectrum";
+import { normalizeSpectrumQuery, readSpectrumReply } from "../src/lib/atlas/spectrum.server";
+
+const point = (wavelength_um: number, flux_jy: number, error_jy: number): SpectrumPoint => ({
+  wavelength_um,
+  bandwidth_um: 0.01,
+  flux_jy,
+  error_jy,
+  snr: flux_jy / error_jy,
+  chi2: 1,
+  pixels: 441,
+  detector: "SPHEREx-D1",
+  observed_at: "2026-07-10T00:00:00+00:00",
+});
+
+const failure = <A, E>(effect: Effect.Effect<A, E>) => {
+  const exit = Effect.runSyncExit(effect);
+  return Exit.isFailure(exit) ? exit.cause : undefined;
+};
+
+describe("spectrum query", () => {
+  test("rounds the position so near-identical clicks share one cached result", () => {
+    const query = Effect.runSync(
+      normalizeSpectrumQuery({ ra: "248.16750012", dec: "66.755049", start: "2026-07-01", end: "2026-08-01" }),
+    );
+    expect(query).toBe("ra=248.1675&dec=66.7550&start=2026-07-01&end=2026-08-01");
+  });
+
+  test("rejects bad positions, dates and spans over 125 days", () => {
+    const bad: Record<string, string>[] = [
+      { ra: "400", dec: "0", start: "2026-07-01", end: "2026-08-01" },
+      { ra: "10", dec: "95", start: "2026-07-01", end: "2026-08-01" },
+      { ra: "10", dec: "0", start: "July 1", end: "2026-08-01" },
+      { ra: "10", dec: "0", start: "2026-08-01", end: "2026-07-01" },
+      { ra: "10", dec: "0", start: "2026-01-01", end: "2026-12-01" },
+      { ra: "10" },
+    ];
+    for (const params of bad) expect(failure(normalizeSpectrumQuery(params))).toBeDefined();
+  });
+});
+
+describe("spectrum reply", () => {
+  test("decodes a good reply", () => {
+    const body = JSON.stringify({ covering: 1, points: [point(1, 0.2, 0.02)] });
+    expect(Effect.runSync(readSpectrumReply({ status: 200, body })).points).toHaveLength(1);
+  });
+
+  test("turns container errors into plain messages and keeps busy as 429", () => {
+    const busy = failure(readSpectrumReply({ status: 429, body: JSON.stringify({ error: "Spectra are busy" }) }));
+    expect(JSON.stringify(busy)).toContain("Spectra are busy");
+    expect(JSON.stringify(busy)).toContain("429");
+    expect(JSON.stringify(failure(readSpectrumReply({ status: 200, body: "not json" })))).toContain("502");
+    expect(JSON.stringify(failure(readSpectrumReply({ status: 500, body: "" })))).toContain("could not be read");
+  });
+});
+
+describe("spectrum plot", () => {
+  test("covers the error bars and starts at zero", () => {
+    const shape = plotPoints([point(1, 0.2, 0.05), point(3, 0.1, 0.02)], 320, 160);
+    expect(shape.x).toEqual([1, 3]);
+    expect(shape.y[0]).toBe(0);
+    expect(shape.y[1]).toBeCloseTo(mJy(0.25));
+    const [first, second] = shape.marks;
+    expect(first?.cx).toBe(0);
+    expect(second?.cx).toBe(320);
+    expect(first!.top).toBeCloseTo(0);
+    expect(first!.top).toBeLessThan(first!.cy);
+    expect(first!.cy).toBeLessThan(first!.bottom);
+  });
+
+  test("handles no points", () => {
+    expect(plotPoints([], 320, 160).marks).toEqual([]);
+  });
+});

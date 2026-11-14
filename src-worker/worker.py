@@ -19,7 +19,7 @@ from datetime import time as day_time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlparse
 from uuid import uuid4
 
 import truststore
@@ -770,7 +770,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
     def do_GET(self):
-        if self.path != "/health":
+        url = urlparse(self.path)
+        if url.path == "/spectrum":
+            from spectrum import handle
+
+            status, body = handle({k: v[0] for k, v in parse_qs(url.query).items()})
+            self.respond(status, body)
+            return
+        if url.path != "/health":
             self.respond(404, {"error": "Not found"})
             return
         try:

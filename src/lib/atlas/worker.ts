@@ -39,6 +39,16 @@ export class Worker extends Container<Cloudflare.Env> {
     await this.schedule(1, "watch", watch);
   }
 
+  /** Runs one spectrum read inside the container (its web server answers /spectrum). */
+  async spectrum(query: string): Promise<{ status: number; body: string }> {
+    await this.startAndWaitForPorts({
+      ports: 8080,
+      cancellationOptions: { instanceGetTimeoutMS: 120_000, portReadyTimeoutMS: 120_000 },
+    });
+    const response = await this.containerFetch(`http://localhost/spectrum?${query}`);
+    return { status: response.status, body: await response.text() };
+  }
+
   async watch(watch: Watch): Promise<void> {
     if ((await this.ctx.storage.get("region-watch")) !== watch.token) return;
     try {
@@ -122,4 +132,10 @@ export async function wakeWorker(count: number): Promise<void> {
     started += results.filter((result) => result.status === "fulfilled").length;
   }
   if (!started) throw new Error("Could not wake any worker.");
+}
+
+/** Spectra use the last pool slot, which region work only reaches when five regions are queued. */
+export function spectrumWorker() {
+  const workers = env.WORKER as DurableObjectNamespace<Worker>;
+  return workers.get(workers.idFromName(`atlas-regions-${WORKER_LIMIT - 1}`));
 }

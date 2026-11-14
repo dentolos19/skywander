@@ -1,0 +1,151 @@
+import { ChartSplineIcon, LoaderCircleIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
+
+import { SkyPanel } from "#/components/sky-panel";
+import { Button } from "#/components/ui/button";
+import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { DETECTOR_COLOURS, mJy, plotPoints, SpectrumResult } from "#/lib/atlas/spectrum";
+import { Schema } from "effect";
+
+const W = 320;
+const H = 160;
+const fieldClass =
+  "h-9 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
+type Plotted = { ra: number; dec: number; result: SpectrumResult };
+
+export function AtlasSpectrum({ getView }: { getView: () => { center: [number, number]; fov: number } | null }) {
+  const ids = useId();
+  const [start, setStart] = useState("2026-07-01");
+  const [end, setEnd] = useState("2026-11-01");
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [message, setMessage] = useState("");
+  const [plotted, setPlotted] = useState<Plotted | null>(null);
+  const run = useRef(0);
+
+  const plot = async () => {
+    const view = getView();
+    if (!view) return;
+    const [ra, dec] = view.center;
+    const id = ++run.current;
+    setState("loading");
+    setMessage("");
+    try {
+      const params = new URLSearchParams({
+        ra: ((ra % 360) + 360) % 360 + "",
+        dec: String(dec),
+        start,
+        end,
+      });
+      const response = await fetch(`/api/sky/spectrum?${params}`);
+      const body: unknown = await response.json();
+      if (id !== run.current) return;
+      if (!response.ok) {
+        const text = typeof body === "object" && body && "error" in body ? String(body.error) : "Spectrum failed.";
+        setState("error");
+        setMessage(text);
+        return;
+      }
+      setPlotted({ ra, dec, result: Schema.decodeUnknownSync(SpectrumResult)(body) });
+      setState("idle");
+    } catch {
+      if (id !== run.current) return;
+      setState("error");
+      setMessage("The spectrum could not be read right now.");
+    }
+  };
+
+  const shape = plotted ? plotPoints(plotted.result.points, W, H) : null;
+  const detectors = plotted ? [...new Set(plotted.result.points.map((p) => p.detector))].sort() : [];
+  const dates = plotted ? plotted.result.points.map((p) => p.observed_at.slice(0, 10)).sort() : [];
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" aria-label="Spectrum">
+          <ChartSplineIcon /> Spectrum
+        </Button>
+      </PopoverTrigger>
+      <SkyPanel
+        title="Spectrum"
+        description="Brightness (flux density) of the source at the map centre, colour by colour."
+      >
+        <div className="flex flex-col gap-4 pt-4">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground" htmlFor={`${ids}-start`}>
+              From
+              <input id={`${ids}-start`} className={fieldClass} type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+            </label>
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground" htmlFor={`${ids}-end`}>
+              To
+              <input id={`${ids}-end`} className={fieldClass} type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+            </label>
+          </div>
+          <Button type="button" onClick={plot} disabled={state === "loading" || !start || !end || start >= end}>
+            {state === "loading" ? <LoaderCircleIcon className="animate-spin" /> : <ChartSplineIcon />}
+            {state === "loading" ? "Reading exposures (about a minute)…" : "Plot Spectrum at Map Centre"}
+          </Button>
+          {state === "error" && (
+            <p role="alert" className="text-sm text-destructive">
+              {message}
+            </p>
+          )}
+          {plotted && shape && (
+            <section aria-label="Spectrum chart" className="flex flex-col gap-2">
+              <p className="text-xs text-muted-foreground">
+                RA {plotted.ra.toFixed(4)}°, Dec {plotted.dec.toFixed(4)}° · {plotted.result.points.length} usable of{" "}
+                {plotted.result.covering} exposures
+              </p>
+              {plotted.result.points.length === 0 ? (
+                <p className="text-sm">No usable readings at this position for these dates. Try a wider date range.</p>
+              ) : (
+                <>
+                  <svg viewBox={`-6 -6 ${W + 12} ${H + 30}`} role="img" aria-label="Brightness against wavelength" className="w-full">
+                    <line x1="0" y1={H} x2={W} y2={H} stroke="currentColor" opacity="0.4" />
+                    <line x1="0" y1="0" x2="0" y2={H} stroke="currentColor" opacity="0.4" />
+                    {shape.marks.map((mark) => {
+                      const colour = DETECTOR_COLOURS[mark.point.detector] ?? "#e5e7eb";
+                      return (
+                        <g key={`${mark.point.observed_at}-${mark.point.wavelength_um}`}>
+                          <line x1={mark.cx} x2={mark.cx} y1={mark.top} y2={mark.bottom} stroke={colour} opacity="0.55" />
+                          <circle cx={mark.cx} cy={mark.cy} r="3" fill={colour} />
+                          <title>
+                            {mark.point.wavelength_um.toFixed(3)} µm · {mark.point.detector} ·{" "}
+                            {mark.point.observed_at.slice(0, 10)} · {mJy(mark.point.flux_jy).toFixed(1)} ±{" "}
+                            {mJy(mark.point.error_jy).toFixed(1)} mJy · signal-to-noise {mark.point.snr.toFixed(0)}
+                          </title>
+                        </g>
+                      );
+                    })}
+                    <text x="0" y={H + 14} fontSize="10" fill="currentColor" opacity="0.7">
+                      {shape.x[0].toFixed(2)} µm
+                    </text>
+                    <text x={W} y={H + 14} fontSize="10" textAnchor="end" fill="currentColor" opacity="0.7">
+                      {shape.x[1].toFixed(2)} µm
+                    </text>
+                    <text x="4" y="10" fontSize="10" fill="currentColor" opacity="0.7">
+                      {shape.y[1].toFixed(0)} mJy
+                    </text>
+                  </svg>
+                  <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                    {detectors.map((name) => (
+                      <span key={name} className="inline-flex items-center gap-1">
+                        <span className="size-2 rounded-full" style={{ background: DETECTOR_COLOURS[name] }} />
+                        {name.replace("SPHEREx-", "Detector ")}
+                      </span>
+                    ))}
+                  </p>
+                </>
+              )}
+              <p className="text-xs leading-5 text-muted-foreground">
+                Each dot is one exposure (PSF-fitted flux density, background removed, bad pixels masked), taken
+                from {dates[0] ?? start} to {dates.at(-1) ?? end}, so a variable source mixes dates. Error bars include
+                a 9% allowance for exposure-to-exposure scatter measured on steady stars. Checked against WISE W1
+                at 3.4 µm: within 3–9%.
+              </p>
+            </section>
+          )}
+        </div>
+      </SkyPanel>
+    </Popover>
+  );
+}
