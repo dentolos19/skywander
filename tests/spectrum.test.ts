@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 
 import {
+  isCacheableSpectrum,
   mJy,
   plotPoints,
   spectrumCounts,
@@ -76,11 +77,13 @@ describe("spectrum reply", () => {
 });
 
 describe("spectrum panel text", () => {
-  // R Draconis, July 2026: 47 exposures cover the star, 46 put it on saturated pixels, 1 gave nothing else.
-  const draconis = { covering: 47, points: [], masked: 46, failed: 0 };
+  // R Draconis, July 2026: 47 exposures cover the star, 46 put it on saturated pixels, 1 at the detector edge.
+  const draconis = { covering: 47, points: [], masked: 46, edge: 1, failed: 0 };
 
   test("counts every reason against the covering exposures", () => {
-    expect(spectrumCounts(draconis)).toBe("0 usable of 47 exposures (46 on saturated or masked pixels)");
+    expect(spectrumCounts(draconis)).toBe(
+      "0 usable of 47 exposures (46 on saturated or masked pixels) (1 at the detector edge)",
+    );
     expect(spectrumCounts({ covering: 10, points: [point(1, 0.2, 0.02)], masked: 2, failed: 3 })).toBe(
       "1 usable of 10 exposures (2 on saturated or masked pixels) (3 could not be read)",
     );
@@ -88,13 +91,24 @@ describe("spectrum panel text", () => {
   });
 
   test("the empty message uses the same covering count as the header", () => {
-    expect(spectrumEmptyMessage(draconis)).toContain("47 exposures cover this position");
-    expect(spectrumEmptyMessage(draconis)).toContain("saturated or masked pixels in 46 of them");
+    expect(spectrumEmptyMessage(draconis)).toBe(
+      "47 exposures cover this position, but the source's light falls on saturated or masked pixels in 46 of them (1 has the position at the detector edge), so no brightness could be measured. Very bright stars saturate the detector.",
+    );
     expect(spectrumEmptyMessage({ covering: 5, points: [], masked: 5 })).toContain("in all of them");
     expect(spectrumEmptyMessage({ covering: 3, points: [], failed: 3, first_error: "OSError: x" })).toContain(
       "none could be read right now (OSError: x)",
     );
-    expect(spectrumEmptyMessage({ covering: 0, points: [] })).toContain("Try a wider date range");
+    expect(spectrumEmptyMessage({ covering: 2, points: [], edge: 2 })).toContain("edge of the detector in all of them");
+    expect(spectrumEmptyMessage({ covering: 0, points: [] })).toBe(
+      "No exposures cover this position for these dates. Try a wider date range.",
+    );
+  });
+
+  test("only answers that unreadable exposures left empty are not cached", () => {
+    expect(isCacheableSpectrum(draconis)).toBe(true);
+    expect(isCacheableSpectrum({ covering: 0, points: [] })).toBe(true);
+    expect(isCacheableSpectrum({ covering: 3, points: [], masked: 1, failed: 2 })).toBe(false);
+    expect(isCacheableSpectrum({ covering: 3, points: [point(1, 0.2, 0.02)], failed: 2 })).toBe(true);
   });
 });
 

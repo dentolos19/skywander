@@ -15,13 +15,14 @@ export const SpectrumPoint = Schema.Struct({
 export type SpectrumPoint = typeof SpectrumPoint.Type;
 
 /** The measurement version the site accepts; keep equal to ENGINE in src-worker/spectrum.py. */
-export const SPECTRUM_ENGINE = 3;
+export const SPECTRUM_ENGINE = 4;
 
 export const SpectrumResult = Schema.Struct({
   engine: Schema.optional(Schema.Int),
   covering: Schema.Int,
   points: Schema.Array(SpectrumPoint),
   masked: Schema.optional(Schema.Int),
+  edge: Schema.optional(Schema.Int),
   failed: Schema.optional(Schema.Int),
   first_error: Schema.optional(Schema.NullOr(Schema.String)),
 });
@@ -43,27 +44,42 @@ export const DETECTOR_COLOURS: Record<string, string> = {
   "SPHEREx-D6": "#f87171",
 };
 
-/** Panel header counts, all against the exposures that cover the position. */
+/** Panel header counts. Every covering exposure is usable, masked, at the detector edge, or unreadable. */
 export function spectrumCounts(result: SpectrumResult): string {
   const masked = result.masked ?? 0;
+  const edge = result.edge ?? 0;
   const failed = result.failed ?? 0;
   return [
     `${result.points.length} usable of ${result.covering} exposures`,
     masked > 0 ? ` (${masked} on saturated or masked pixels)` : "",
+    edge > 0 ? ` (${edge} at the detector edge)` : "",
     failed > 0 ? ` (${failed} could not be read)` : "",
   ].join("");
 }
 
+/** A reply is a result worth caching unless unreadable exposures left it with no point. */
+export const isCacheableSpectrum = (result: SpectrumResult) => result.points.length > 0 || (result.failed ?? 0) === 0;
+
 /** The message shown when no exposure gave a usable reading. */
 export function spectrumEmptyMessage(result: SpectrumResult): string {
+  const { covering } = result;
   const masked = result.masked ?? 0;
+  const edge = result.edge ?? 0;
+  const failed = result.failed ?? 0;
+  const also = [
+    edge > 0 ? `${edge} ${edge === 1 ? "has" : "have"} the position at the detector edge` : "",
+    failed > 0 ? `${failed} could not be read` : "",
+  ].filter(Boolean);
   if (masked > 0) {
-    const share = masked >= result.covering ? "all of them" : `${masked} of them`;
-    return `${result.covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}, so no brightness could be measured. Very bright stars saturate the detector.`;
+    const share = masked >= covering ? "all of them" : `${masked} of them`;
+    const rest = also.length ? ` (${also.join("; ")})` : "";
+    return `${covering} exposures cover this position, but the source's light falls on saturated or masked pixels in ${share}${rest}, so no brightness could be measured. Very bright stars saturate the detector.`;
   }
-  if (result.covering > 0 && (result.failed ?? 0) > 0)
-    return `${result.covering} exposures cover this position, but none could be read right now${result.first_error ? ` (${result.first_error})` : ""}. Try again shortly.`;
-  return "No usable readings at this position for these dates. Try a wider date range.";
+  if (covering > 0 && failed > 0)
+    return `${covering} exposures cover this position, but none could be read right now${result.first_error ? ` (${result.first_error})` : ""}. Try again shortly.`;
+  if (covering > 0 && edge > 0)
+    return `${covering} exposures were found here, but the position lies at the edge of the detector in all of them, so no brightness could be measured. Try a wider date range.`;
+  return "No exposures cover this position for these dates. Try a wider date range.";
 }
 
 /** Flux in millijansky, the unit the chart uses. */

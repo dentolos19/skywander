@@ -69,6 +69,17 @@ class PhotometryTest(unittest.TestCase):
 
         self.assertEqual(BAD_BITS, (QUALITY_BAD_MASK | 1 << 23) & ~(1 << 29))
 
+    def test_every_covering_exposure_is_counted_once(self):
+        from spectrum import EDGE, FAILED, MASKED, tally
+
+        point = {"wavelength_um": 1.0}
+        result = tally([MASKED] * 46 + [EDGE] + [point, FAILED])
+        self.assertEqual(
+            result["covering"],
+            len(result["points"]) + result["masked"] + result["edge"] + result["failed"],
+        )
+        self.assertEqual((result["masked"], result["edge"], result["failed"]), (46, 1, 1))
+
     def test_too_few_usable_pixels_gives_no_measurement(self):
         image, variance, flags = scene(500.0, 20.0, (0.0, 0.0), 0.5, seed=3)
         flags[: SIZE - 2, :] = 64  # NONFUNC
