@@ -302,7 +302,7 @@ Included in the November 13, 2026 production deployment. The first version-7 req
 
 ## On-Demand Spectrum
 
-Proposed in [ADR 0074](adr/0074-on-demand-spectrum-in-container-server.md). Implemented on `feature/spectrum`, verified locally and against the built container image on November 14, 2026, and not yet on a Preview or production deployment.
+Proposed in [ADR 0074](adr/0074-on-demand-spectrum-in-container-server.md). Implemented on `feature/spectrum`, verified locally and against the built container image on November 14, 2026. On the `feature/spectrum` Preview (commit d534b8b, engine 4, about 10 minutes after deployment, November 14, 2026) the clean W1 9.3 star J163238.43+663507.9 returned 35 of 48 exposures (12 masked, 1 edge) in 77 s uncached and 0.1 s from the edge cache, and R Draconis returned 0 of 47 (46 masked, 1 edge) in 56 s. Not yet in production.
 
 - With a region loaded, the Spectrum control reads the map centre and a date range (default July 1 to November 1, 2026, at most 125 days) and plots flux density against wavelength, one point per exposure, coloured by detector, with error bars and a tooltip of wavelength, detector, date, flux, error and signal-to-noise.
 - `GET /api/sky/spectrum?ra=&dec=&start=&end=` validates inputs (RA 0 to 360, Dec -90 to 90, YYYY-MM-DD dates, 1 to 125 days), rounds the position to 0.0001 degrees, serves repeats from the edge cache for one hour and otherwise calls the container's `GET /spectrum`. Errors are plain messages: 400 invalid, 429 busy, 502 unavailable. In Vite dev mode without containers the route calls `src-worker/spectrum_server.py` on port 8765.
