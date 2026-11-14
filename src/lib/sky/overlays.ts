@@ -13,6 +13,65 @@ export const changedCatalogs = (
   after: Record<OverlayCatalog, boolean>,
 ): OverlayCatalog[] => OVERLAY_CATALOGS.filter((id) => before[id] !== after[id]);
 
+/** Views wider than this would need too many sources to be useful; the layer asks the user to zoom in. */
+export const OVERLAY_MAX_FOV_DEG = 1.5;
+
+/** What one overlay layer is doing; `fov` is the map width in degrees when the state was set. */
+export type OverlayStatus =
+  | { state: "off" }
+  | { state: "loading" }
+  | { state: "zoom"; fov: number }
+  | { state: "error"; message: string }
+  | { state: "ok"; shown: number; flagged: number; truncated: boolean; fov: number };
+
+const degrees = (value: number) => `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}°`;
+
+/** The short line under each overlay checkbox in the Layers panel. */
+export function overlayMessage(status: OverlayStatus) {
+  switch (status.state) {
+    case "loading":
+      return "Loading sources…";
+    case "zoom":
+      return `Paused: the map is ${degrees(status.fov)} wide. Zoom in to ${OVERLAY_MAX_FOV_DEG}° or less to load sources.`;
+    case "error":
+      return status.message;
+    case "ok":
+      if (status.shown === 0) return "No sources in this view.";
+      return `${status.shown} sources shown${status.flagged ? `, ${status.flagged} flagged` : ""}.${
+        status.truncated ? ` Only the brightest ${MAX_OVERLAY_SOURCES} are shown; zoom in to see fainter ones.` : ""
+      }`;
+    default:
+      return "";
+  }
+}
+
+/** On-map notice when a switched-on overlay cannot show everything at this zoom, with the width to zoom to. */
+export function overlayNotice(status: Record<OverlayCatalog, OverlayStatus>) {
+  const names = (ids: OverlayCatalog[]) => ids.map((id) => OVERLAYS[id].name).join(" and ");
+  const tooWide = OVERLAY_CATALOGS.filter((id) => status[id].state === "zoom");
+  const wide = tooWide.length ? status[tooWide[0]] : undefined;
+  if (wide?.state === "zoom") {
+    return {
+      kind: "zoom" as const,
+      text: `Zoom in until the map is about ${OVERLAY_MAX_FOV_DEG}° wide to see ${names(tooWide)} (now ${degrees(wide.fov)}).`,
+      targetFov: OVERLAY_MAX_FOV_DEG,
+    };
+  }
+  const truncated = OVERLAY_CATALOGS.filter((id) => {
+    const value = status[id];
+    return value.state === "ok" && value.truncated;
+  });
+  const full = truncated.length ? status[truncated[0]] : undefined;
+  if (full?.state === "ok") {
+    return {
+      kind: "truncated" as const,
+      text: `Only the brightest ${MAX_OVERLAY_SOURCES} ${names(truncated)} in view are shown. Zoom in to see fainter ones.`,
+      targetFov: full.fov / 2,
+    };
+  }
+  return null;
+}
+
 export const OVERLAYS: Record<
   OverlayCatalog,
   { name: string; color: string; shape: "circle" | "square"; source: string; description: string }

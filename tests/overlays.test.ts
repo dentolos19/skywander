@@ -8,6 +8,9 @@ import {
   gaiaDetails,
   gaiaQuery,
   MAX_OVERLAY_RADIUS_DEG,
+  OVERLAY_MAX_FOV_DEG,
+  overlayMessage,
+  overlayNotice,
   overlayRadius,
   wiseCone,
   wiseDetails,
@@ -134,5 +137,32 @@ describe("overlay toggles", () => {
     expect(changedCatalogs({ gaia: true, wise: false }, { gaia: true, wise: true })).toEqual(["wise"]);
     expect(changedCatalogs({ gaia: false, wise: false }, { gaia: true, wise: false })).toEqual(["gaia"]);
     expect(changedCatalogs({ gaia: true, wise: true }, { gaia: true, wise: true })).toEqual([]);
+  });
+});
+
+describe("overlay notices", () => {
+  const off = { state: "off" } as const;
+
+  test("a switched-on layer in a view wider than the limit asks to zoom to the limit", () => {
+    const notice = overlayNotice({ gaia: { state: "zoom", fov: 24.54 }, wise: { state: "zoom", fov: 24.54 } });
+    expect(notice?.kind).toBe("zoom");
+    expect(notice?.targetFov).toBe(OVERLAY_MAX_FOV_DEG);
+    expect(notice?.text).toBe(
+      "Zoom in until the map is about 1.5° wide to see Gaia stars and WISE sources (now 25°).",
+    );
+    expect(overlayMessage({ state: "zoom", fov: 3.2 })).toBe(
+      "Paused: the map is 3.2° wide. Zoom in to 1.5° or less to load sources.",
+    );
+  });
+
+  test("a truncated layer suggests halving the view; nothing shows when all fits or layers are off", () => {
+    const truncated = overlayNotice({ gaia: { state: "ok", shown: 600, flagged: 86, truncated: true, fov: 1 }, wise: off });
+    expect(truncated).toEqual({
+      kind: "truncated",
+      text: "Only the brightest 600 Gaia stars in view are shown. Zoom in to see fainter ones.",
+      targetFov: 0.5,
+    });
+    expect(overlayNotice({ gaia: { state: "ok", shown: 10, flagged: 0, truncated: false, fov: 1 }, wise: off })).toBeNull();
+    expect(overlayNotice({ gaia: off, wise: { state: "loading" } })).toBeNull();
   });
 });

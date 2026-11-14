@@ -5,10 +5,10 @@ import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import { OVERLAY_MAX_FOV_DEG, type OverlayStatus } from "#/components/use-sky-overlays";
+import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
-import { OVERLAY_CATALOGS, OVERLAYS, type OverlayCatalog } from "#/lib/sky/overlays";
+import { OVERLAY_CATALOGS, OVERLAYS, type OverlayCatalog, overlayMessage } from "#/lib/sky/overlays";
 
 const rowClass =
   "flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-muted";
@@ -149,7 +149,14 @@ export function SkyLayers({
                       />
                     </label>
                     {overlays[id] && (
-                      <p role="status" className="px-2.5 pb-2 text-xs leading-5 text-muted-foreground">
+                      <p
+                        role="status"
+                        className={
+                          overlayStatus[id].state === "zoom" || overlayStatus[id].state === "error"
+                            ? "px-2.5 pb-2 text-xs leading-5 font-medium text-amber-300"
+                            : "px-2.5 pb-2 text-xs leading-5 text-muted-foreground"
+                        }
+                      >
                         {overlayMessage(overlayStatus[id])}
                       </p>
                     )}
@@ -207,19 +214,3 @@ export function SkyLayers({
   );
 }
 
-function overlayMessage(status: OverlayStatus) {
-  switch (status.state) {
-    case "loading":
-      return "Loading sources…";
-    case "zoom":
-      return `Zoom in to ${OVERLAY_MAX_FOV_DEG}° wide or less to load sources.`;
-    case "error":
-      return status.message;
-    case "ok":
-      return status.shown === 0
-        ? "No sources in this view."
-        : `${status.shown} sources shown${status.flagged ? `, ${status.flagged} flagged` : ""}${status.truncated ? ". More exist; zoom in to see them." : "."}`;
-    default:
-      return "";
-  }
-}

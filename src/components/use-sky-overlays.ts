@@ -10,22 +10,16 @@ import {
   OVERLAY_CATALOGS,
   OVERLAYS,
   type OverlayCatalog,
+  OVERLAY_MAX_FOV_DEG,
   OverlayResult,
+  type OverlayStatus,
   overlayRadius,
   wiseDetails,
 } from "#/lib/sky/overlays";
 
-/** Views wider than this would need too many sources to be useful; the layer asks the user to zoom in. */
-export const OVERLAY_MAX_FOV_DEG = 1.5;
+export { OVERLAY_MAX_FOV_DEG, type OverlayStatus };
 const FLAGGED_COLOR = "#f87171";
 const MOVE_DELAY_MS = 800;
-
-export type OverlayStatus =
-  | { state: "off" }
-  | { state: "loading" }
-  | { state: "zoom" }
-  | { state: "error"; message: string }
-  | { state: "ok"; shown: number; flagged: number; truncated: boolean };
 
 const initial: Record<OverlayCatalog, OverlayStatus> = { gaia: { state: "off" }, wise: { state: "off" } };
 
@@ -94,7 +88,7 @@ export function useSkyOverlays({
       if (fov > OVERLAY_MAX_FOV_DEG) {
         pair.clean.removeAll();
         pair.flagged.removeAll();
-        set(catalog, { state: "zoom" });
+        set(catalog, { state: "zoom", fov });
         return;
       }
       set(catalog, { state: "loading" });
@@ -122,7 +116,7 @@ export function useSkyOverlays({
         else for (const source of result.sources) add(source, wiseDetails(source));
         pair.clean.show();
         pair.flagged.show();
-        set(catalog, { state: "ok", shown: result.sources.length, flagged, truncated: result.truncated });
+        set(catalog, { state: "ok", shown: result.sources.length, flagged, truncated: result.truncated, fov });
       };
       cancels.current[catalog] = Effect.runCallback(
         getJson(OverlayResult, `/api/sky/overlay?${params}`, `${OVERLAYS[catalog].source} is not answering right now.`).pipe(

@@ -347,6 +347,26 @@
   border-radius: 12px;
   background: var(--background);
 }
+/* Catalog overlay notice: top centre, below the region banner when one is shown. */
+.sky-overlay-notice {
+  position: absolute;
+  z-index: 20;
+  top: 84px;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  max-width: min(32rem, calc(100% - 32px));
+  align-items: center;
+  gap: 12px;
+  transform: translateX(-50%);
+  padding: 10px 12px;
+  border: 1px solid rgb(251 191 36 / 0.5);
+  border-radius: 12px;
+  background: var(--background);
+}
+.sky-overlay-notice[data-below-region="true"] {
+  top: 168px;
+}
 .sky-viewer ::selection,
 .sky-about-dialog ::selection {
   background: var(--primary);
@@ -396,6 +416,12 @@
   .sky-region-focus,
   .sky-selection {
     top: 132px;
+  }
+  .sky-overlay-notice {
+    top: 132px;
+  }
+  .sky-overlay-notice[data-below-region="true"] {
+    top: 216px;
   }
   .sky-tools {
     right: 16px;

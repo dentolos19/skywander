@@ -15,6 +15,7 @@ import {
   SearchIcon,
   TelescopeIcon,
   XIcon,
+  ZoomInIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
@@ -29,6 +30,7 @@ import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-region
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyLayers } from "#/components/sky-layers";
 import { useSkyOverlays } from "#/components/use-sky-overlays";
+import { overlayNotice } from "#/lib/sky/overlays";
 import { SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
@@ -154,6 +156,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     view: map,
     viewChanged: overlayViewChanged,
   });
+  const notice = overlayNotice(overlayStatus);
+  // Dismissing hides this kind of notice until it changes; a new kind (zoom vs truncated) shows again.
+  const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
   const [message, setMessage] = useState("Loading Sky Viewer…");
   const [attempt, setAttempt] = useState(0);
   const reduced = useRef(false);
@@ -1044,13 +1049,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     const fov = camera.current.fov;
     applyProjection(value, fov >= PROJECTION_FOV[choices.current.projection] ? PROJECTION_FOV[value] : fov);
   };
-  const zoom = (factor: number) =>
-    map.current?.setFoV(
-      Math.max(
-        0.01,
-        Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), camera.current.fov * factor),
-      ),
-    );
+  const zoomTo = (fov: number) =>
+    map.current?.setFoV(Math.max(0.01, Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), fov)));
+  const zoom = (factor: number) => zoomTo(camera.current.fov * factor);
   const previewRegion = useCallback((center: [number, number], size: number) => {
     setRegionCenter(center);
     setRegionSize(size);
@@ -1544,6 +1545,29 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           </div>
           <Button variant="outline" size="sm" onClick={leaveRegion} aria-keyshortcuts="Escape">
             <LogOutIcon /> Escape
+          </Button>
+        </section>
+      )}
+      {notice && dismissedNotice !== notice.kind && (
+        <section
+          aria-label="Catalog overlay notice"
+          className="sky-overlay-notice"
+          data-below-region={mode === "spherex" && Boolean(viewingRegion)}
+        >
+          <p role="status" className="text-xs leading-5 font-medium">
+            {notice.text}
+          </p>
+          <Button variant="outline" size="sm" className="shrink-0" onClick={() => zoomTo(notice.targetFov)}>
+            <ZoomInIcon /> Zoom In
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 shrink-0"
+            aria-label="Dismiss overlay notice"
+            onClick={() => setDismissedNotice(notice.kind)}
+          >
+            <XIcon />
           </Button>
         </section>
       )}
