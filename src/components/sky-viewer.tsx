@@ -3,6 +3,7 @@ import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
 import { Cause, Effect, Exit } from "effect";
 import {
   CompassIcon,
+  CopyIcon,
   CrosshairIcon,
   Grid2X2Icon,
   InfoIcon,
@@ -31,6 +32,15 @@ import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "#/components/ui/dropdown-menu";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
@@ -150,6 +160,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
   const [guide, setGuide] = useState(true);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; position: [number, number] } | null>(null);
+  const [copyMessage, setCopyMessage] = useState("");
   const compareLayers = useRef<Survey[]>([]);
   const [display, setDisplay] = useState(DEFAULT_DISPLAY);
   const [compare, setCompare] = useState(DEFAULT_COMPARE);
@@ -344,6 +356,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           mode: "dark",
         });
         map.current = view;
+        // shortcut: Aladin 3.8.2 opens this on mouseup/long-press despite showContextMenu; remove when upstream fixes it.
+        view.contextMenu._show = () => {};
         constellationLines.current = api.graphicOverlay({
           name: "Constellation Lines",
           color: "#c4b5fd",
@@ -1104,9 +1118,24 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     updateUrl();
     container.current?.focus({ preventScroll: true });
   };
+  const openContextMenu = (x?: number, y?: number) => {
+    const view = map.current;
+    const bounds = container.current?.getBoundingClientRect();
+    if (!view || !bounds) return;
+    const left = x ?? bounds.left + bounds.width / 2;
+    const top = y ?? bounds.top + bounds.height / 2;
+    const position = worldAt(view, left - bounds.left, top - bounds.top);
+    setCopyMessage("");
+    setContextMenu(position ? { x: left, y: top, position } : null);
+  };
   const keys = (event: KeyboardEvent) => {
     const view = map.current;
     if (!view) return;
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      openContextMenu();
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -1208,7 +1237,77 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
+        onMouseDownCapture={(event) => {
+          if (event.button === 2) event.stopPropagation();
+        }}
+        onContextMenuCapture={(event) => {
+          event.preventDefault();
+          // Aladin's canvas opens its default menu even with showContextMenu disabled.
+          event.stopPropagation();
+          openContextMenu(event.clientX, event.clientY);
+        }}
       />
+      {contextMenu && (
+        <DropdownMenu open onOpenChange={(open) => !open && setContextMenu(null)}>
+          <DropdownMenuTrigger
+            aria-hidden="true"
+            tabIndex={-1}
+            className="pointer-events-none fixed size-0"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+          />
+          <DropdownMenuContent
+            aria-label="Sky Position Actions"
+            className="dark w-64 p-1.5"
+            sideOffset={0}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              container.current?.focus({ preventScroll: true });
+            }}
+            onEscapeKeyDown={(event) => event.stopPropagation()}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>
+                RA {contextMenu.position[0].toFixed(6)}° · Dec {contextMenu.position[1].toFixed(6)}°
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                className="min-h-9 gap-2 px-2"
+                onSelect={() => {
+                  selecting.current = false;
+                  setSelectingRegion(false);
+                  lookupPosition(...contextMenu.position);
+                }}
+              >
+                <SearchIcon /> Identify Here
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-9 gap-2 px-2"
+                onSelect={() =>
+                  fly({ ra: contextMenu.position[0], dec: contextMenu.position[1], fov: camera.current.fov })
+                }
+              >
+                <CrosshairIcon /> Center Here
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="min-h-9 gap-2 px-2"
+                onSelect={async (event) => {
+                  event.preventDefault();
+                  try {
+                    await navigator.clipboard.writeText(
+                      contextMenu.position.map((value) => value.toFixed(6)).join(" "),
+                    );
+                    setCopyMessage("Coordinates Copied");
+                  } catch {
+                    setCopyMessage("Copy Failed. Try Again.");
+                  }
+                }}
+              >
+                <CopyIcon /> <span aria-live="polite">{copyMessage || "Copy Coordinates"}</span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <header className="sky-toolbar">
         <div className="sky-navigation">
           <SkyMenu
@@ -1736,7 +1835,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       )}
 
       <p id="map-instructions" className="sr-only">
-        Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom.
+        Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Right-click
+        for sky position actions, or use Shift+F10 with the map focused.
         {mode === "spherex" &&
           " Analysis loads a SPHEREx region. Regions shows active requests and cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object checks nearby bundled objects
