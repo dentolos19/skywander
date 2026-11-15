@@ -1,7 +1,9 @@
 import type { Aladin } from "aladin-lite";
 import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
+import { COMPARE_MODES } from "../atlas/display";
 import { Uuid } from "../atlas/selection";
+import { OVERLAY_CATALOGS } from "./overlays";
 
 export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
 export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
@@ -58,6 +60,19 @@ const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LAB
   }),
   Schema.withDecodingDefault(Effect.succeed(LABEL_KINDS.join(","))),
 );
+const overlayKinds = Schema.mutable(Schema.Array(Schema.Literals(OVERLAY_CATALOGS)));
+const overlays = Schema.Union([Schema.String, Schema.Array(Schema.Literals(OVERLAY_CATALOGS))]).pipe(
+  Schema.decodeTo(overlayKinds, {
+    decode: SchemaGetter.transformEffect((value, options) =>
+      SchemaParser.decodeUnknownEffect(overlayKinds)(
+        Predicate.isString(value) ? (value === "" ? [] : value.split(",")) : value,
+        options,
+      ).pipe(Effect.map((selected) => OVERLAY_CATALOGS.filter((kind) => selected.includes(kind)))),
+    ),
+    encode: SchemaGetter.transform((value) => value.join(",")),
+  }),
+  Schema.withDecodingDefault(Effect.succeed("")),
+);
 const MapSearchInput = Schema.Struct({
   projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
   region: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
@@ -65,6 +80,10 @@ const MapSearchInput = Schema.Struct({
   request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
+  compare: Schema.Literals(COMPARE_MODES).pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
+  compare_snapshot: Schema.optional(Uuid),
+  compare_fade: cameraNumber(0, 1, 0.5),
+  overlays,
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
     Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
@@ -83,12 +102,26 @@ export function parseMapSearch(input: Record<string, unknown>) {
     region: input.region === "" ? undefined : input.region,
     freq: input.freq === "" ? undefined : input.freq,
     candidate: input.candidate === "" ? undefined : input.candidate,
+    compare_snapshot: input.compare_snapshot === "" ? undefined : input.compare_snapshot,
+    compare_fade: input.compare_fade === "" ? undefined : input.compare_fade,
   });
   return {
     ...search,
+    compare_snapshot: search.compare_snapshot?.toLowerCase(),
     ra: ((search.ra % 360) + 360) % 360,
     fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
   };
+}
+
+export function isComparisonAllowed(
+  selected: string | undefined,
+  comparison: string | undefined,
+  local: readonly { id: string }[],
+  compatible: readonly { id: string }[],
+) {
+  if (!selected || !comparison || selected.toLowerCase() === comparison.toLowerCase()) return false;
+  const id = comparison.toLowerCase();
+  return local.some((item) => item.id.toLowerCase() === id) || compatible.some((item) => item.id.toLowerCase() === id);
 }
 
 export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
@@ -100,8 +133,20 @@ export function worldAt(view: Pick<Aladin, "pix2world">, x: number, y: number) {
   }
 }
 
-export function inView(view: Pick<Aladin, "getSize" | "world2pix">, ra: number, dec: number) {
+export function inView(
+  view: Pick<Aladin, "getSize" | "world2pix" | "getFov">,
+  ra: number,
+  dec: number,
+  regionWidth: number,
+) {
   const point = view.world2pix(ra, dec);
   const [width, height] = view.getSize();
-  return Boolean(point && point[0] >= 0 && point[0] < width && point[1] >= 0 && point[1] < height);
+  return Boolean(
+    point &&
+    point[0] >= 0 &&
+    point[0] < width &&
+    point[1] >= 0 &&
+    point[1] < height &&
+    view.getFov()[0] <= Math.max(0.1, regionWidth * 3) + 1e-6,
+  );
 }

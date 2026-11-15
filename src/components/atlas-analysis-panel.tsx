@@ -5,7 +5,7 @@ import { Button } from "#/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "#/components/ui/field";
 import { ScrollArea, ScrollBar } from "#/components/ui/scroll-area";
 import { observationSelection, type RegionCoverage } from "#/lib/atlas/region-guide";
-import type { RegionInput } from "#/lib/atlas/regions";
+import type { CachedRegion, CachedRegionResults, RegionInput } from "#/lib/atlas/regions";
 
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
@@ -15,12 +15,15 @@ export function AtlasAnalysisPanel({
   busy,
   coverage,
   coverageMessage,
+  cachedResults,
+  cachedMessage,
   estimate,
   fields,
   finding,
   findMessage,
   message,
   onCoverageRetry,
+  onOpenCached,
   onFind,
   onFindChange,
   onSelectMap,
@@ -31,6 +34,8 @@ export function AtlasAnalysisPanel({
   busy: boolean;
   coverage?: RegionCoverage | null;
   coverageMessage?: string;
+  cachedResults?: CachedRegionResults | null;
+  cachedMessage?: string;
   estimate: string;
   finding: boolean;
   findMessage: string;
@@ -51,6 +56,7 @@ export function AtlasAnalysisPanel({
   };
   message: string;
   onCoverageRetry: () => void;
+  onOpenCached: (value: CachedRegion) => void;
   onFind: (text: string) => void;
   onFindChange: () => void;
   onSelectMap: () => void;
@@ -61,6 +67,14 @@ export function AtlasAnalysisPanel({
   const [findText, setFindText] = useState("");
   const selection = observationSelection(coverage ?? null, fields.freq, fields.start, fields.end);
   const dates = coverage?.dates ?? [];
+  const cacheSearchAvailable = Boolean(coverageMessage && !coverageMessage.startsWith("Finding"));
+  const datePlaceholder = coverage
+    ? "No Dates Available"
+    : coverageMessage?.startsWith("Finding")
+      ? "Checking Dates…"
+      : coverageMessage
+        ? "Availability Unavailable"
+        : "Choose A Region";
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
@@ -225,6 +239,51 @@ export function AtlasAnalysisPanel({
                   )}
                 </div>
               )}
+              {cacheSearchAvailable && cachedMessage && (
+                <p role="status" className="text-xs leading-5 text-muted-foreground">
+                  {cachedMessage}
+                </p>
+              )}
+              {cacheSearchAvailable && cachedResults && (
+                <div className="space-y-2 rounded-lg border bg-background/40 p-3">
+                  <p className="text-sm font-medium">Cached Results</p>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    These are previously prepared results for this exact field and wavelength. They are historical and
+                    do not describe all current archive observations.
+                  </p>
+                  {cachedResults.regions.length === 0 ? (
+                    <p className="text-xs">No cached results match this field and wavelength.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {cachedResults.regions.map((region) => (
+                        <button
+                          key={region.request_id}
+                          type="button"
+                          className="w-full rounded-md border p-2 text-left text-xs hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+                          onClick={() => onOpenCached(region)}
+                        >
+                          <span className="block font-medium">Open Cached Result</span>
+                          <span className="mt-1 block text-muted-foreground">
+                            Requested: {region.parameters.start_date} – {region.parameters.end_date} UTC ·{" "}
+                            {region.snapshots.length} {region.snapshots.length === 1 ? "snapshot" : "snapshots"}
+                          </span>
+                          <span className="mt-1 block text-muted-foreground">
+                            Latest snapshot dates:{" "}
+                            {region.snapshots
+                              .slice(0, 3)
+                              .map((snapshot) => snapshot.cutoff_at.slice(0, 10))
+                              .join(", ")}
+                            {region.snapshots.length > 3 ? ", …" : ""}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {cachedResults.has_more && (
+                    <p className="text-xs text-muted-foreground">Showing the 20 most recent results.</p>
+                  )}
+                </div>
+              )}
               {coverage && dates.length === 0 && (
                 <p role="status" className="text-xs leading-5">
                   No DR1 or QR3 archive matches for the supported wavelengths. Try another sky region.
@@ -244,7 +303,7 @@ export function AtlasAnalysisPanel({
                   </p>
                 </div>
               )}
-              <FieldGroup className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <Field className="min-w-0 gap-1.5">
                   <FieldLabel htmlFor="analysis-start" className="text-xs">
                     From (UTC)
@@ -257,10 +316,10 @@ export function AtlasAnalysisPanel({
                     required
                     onChange={(event) => {
                       fields.setStart(event.target.value);
-                      fields.setEnd(event.target.value);
+                      fields.setEnd(selection.end);
                     }}
                   >
-                    {!selection.dates.length && <option value="">No Dates Available</option>}
+                    {!selection.dates.length && <option value="">{datePlaceholder}</option>}
                     {selection.dates.map((day) => (
                       <option key={day.date} value={day.date}>
                         {day.date}
@@ -280,7 +339,7 @@ export function AtlasAnalysisPanel({
                     required
                     onChange={(event) => fields.setEnd(event.target.value)}
                   >
-                    {!selection.ends.length && <option value="">No Dates Available</option>}
+                    {!selection.ends.length && <option value="">{datePlaceholder}</option>}
                     {selection.ends.map((day) => (
                       <option key={day.date} value={day.date}>
                         {day.date}
@@ -288,7 +347,7 @@ export function AtlasAnalysisPanel({
                     ))}
                   </select>
                 </Field>
-              </FieldGroup>
+              </div>
               <p className="text-xs leading-5 text-muted-foreground">
                 {selection.dates.length > 0
                   ? `${selection.selected.length} of ${selection.dates.length} candidate dates selected for this preset. `
@@ -306,14 +365,14 @@ export function AtlasAnalysisPanel({
                 aria-describedby="analysis-wavelength-help"
                 className={fieldClass}
                 value={selection.freq}
-                disabled={!dates.length}
+                disabled={!dates.length && !cacheSearchAvailable}
                 onChange={(event) => fields.setFreq(event.target.value as RegionInput["freq"])}
               >
                 {(["0.910um", "0.931um"] as const).map((freq) => {
                   const count = dates.filter((day) => day.wavelengths.some((band) => band.freq === freq)).length;
                   return (
-                    <option key={freq} value={freq} disabled={!count}>
-                      {freq.replace("um", " µm")} · {count} candidate dates
+                    <option key={freq} value={freq} disabled={coverage ? !count : !cacheSearchAvailable}>
+                      {freq.replace("um", " µm")} · {coverage ? `${count} candidate dates` : "availability unknown"}
                     </option>
                   );
                 })}

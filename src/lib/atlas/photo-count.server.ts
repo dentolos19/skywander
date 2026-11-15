@@ -10,6 +10,7 @@ const PhotoCount = Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreate
 const archiveText = (url: string) =>
   HttpClient.get(url).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
+    Effect.retry({ times: 1 }),
     Effect.flatMap((response) =>
       Effect.tryPromise(async () => {
         const body = Option.getOrThrow(HttpClientResponse.toWeb(response));

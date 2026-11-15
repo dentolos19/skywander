@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SkyViewer } from "../src/components/sky-viewer";
-import { inView, maxFov, observeSkyZoom, parseMapSearch } from "../src/lib/sky/map";
+import { inView, isComparisonAllowed, maxFov, observeSkyZoom, parseMapSearch } from "../src/lib/sky/map";
 
 test("zoom and resize events refresh overlays and release listeners", () => {
   const target = new EventTarget();
@@ -36,6 +36,37 @@ test("candidate links restore only valid candidate identities", () => {
   expect(parseMapSearch({ candidate: "a123456789abcdef" }).candidate).toBe("a123456789abcdef");
   expect(parseMapSearch({ candidate: "" }).candidate).toBeUndefined();
   expect(() => parseMapSearch({ candidate: "../candidate" })).toThrow();
+});
+
+test("shared comparison and overlay parameters are bounded and canonical", () => {
+  const id = "abcdef00-0000-5000-8000-000000000002";
+  expect(parseMapSearch({})).toMatchObject({ compare: "off", compare_fade: 0.5, overlays: [] });
+  expect(
+    parseMapSearch({
+      compare: "fade",
+      compare_snapshot: id.toUpperCase(),
+      compare_fade: "0.35",
+      overlays: "wise,gaia,wise",
+    }),
+  ).toMatchObject({ compare: "fade", compare_snapshot: id, compare_fade: 0.35, overlays: ["gaia", "wise"] });
+  for (const value of [
+    { compare: "invalid" },
+    { compare_snapshot: "../secret" },
+    { compare_fade: "1.1" },
+    { compare_fade: "NaN" },
+    { overlays: "gaia,other" },
+  ])
+    expect(() => parseMapSearch(value)).toThrow();
+});
+
+test("only a distinct local or confirmed compatible date can load as a comparison", () => {
+  const local = [{ id: "local" }];
+  const compatible = [{ id: "compatible" }];
+  expect(isComparisonAllowed("current", "local", local, [])).toBe(true);
+  expect(isComparisonAllowed("current", "compatible", local, compatible)).toBe(true);
+  expect(isComparisonAllowed("current", "compatible", local, [])).toBe(false);
+  expect(isComparisonAllowed("current", "current", local, compatible)).toBe(false);
+  expect(isComparisonAllowed(undefined, "local", local, compatible)).toBe(false);
 });
 
 test("region zoom limits retain close-up framing in either projection and release to the full sky", () => {
@@ -102,8 +133,20 @@ test("region navigation distinguishes visible, off-screen, and unprojectable sky
   ] as const) {
     const view = {
       getSize: (): [number, number] => [800, 600],
+      getFov: (): [number, number] => [0.6, 0.4],
       world2pix: () => (point ? ([...point] as [number, number]) : null),
     };
-    expect(inView(view, 248, 66)).toBe(visible);
+    expect(inView(view, 248, 66, 0.3)).toBe(visible);
+  }
+});
+
+test("selecting a region zooms in from all-sky even when its center is visible", () => {
+  for (const fov of [360, 180, 3.6, 0.91, 0.9, 0.6, 0.3]) {
+    const view = {
+      getSize: (): [number, number] => [800, 600],
+      world2pix: (): [number, number] => [400, 300],
+      getFov: (): [number, number] => [fov, fov],
+    };
+    expect(inView(view, 331, -56, 0.3)).toBe(fov <= 0.9);
   }
 });

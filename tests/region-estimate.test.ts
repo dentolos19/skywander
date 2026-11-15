@@ -105,7 +105,9 @@ test("coverage accepts geometry without dates, uses the archive lock, and valida
   expect(statements.some((text) => text.includes("WHERE request_hash="))).toBe(false);
   expect(statements.at(-1)).toBe("ROLLBACK");
   fetchResponse = () => new Response("malformed upstream response");
-  await expect(run(estimateRegion(request))).rejects.toThrow("Observation estimate is unavailable");
+  await expect(run(estimateRegion(request))).rejects.toThrow(
+    "IRSA observation availability is temporarily unavailable",
+  );
 });
 
 test("invalid coverage geometry is rejected before database or archive work", async () => {
@@ -141,8 +143,27 @@ test("oversized archive responses are canceled before their whole body is read",
       );
     const request = params();
     if (coverage) request.set("coverage", "1");
-    await expect(run(estimateRegion(request))).rejects.toThrow("Observation estimate is unavailable");
+    await expect(run(estimateRegion(request))).rejects.toThrow(
+      coverage ? "IRSA observation availability is temporarily unavailable" : "Observation estimate is unavailable",
+    );
     expect(delivered).toBeLessThan(16);
     expect(canceled).toBe(true);
   }
+});
+
+test("a transient archive failure is retried without reporting empty coverage", async () => {
+  const dialect = new PgDialect();
+  execute.mockImplementation(async (statement: SQL) =>
+    dialect.sqlToQuery(statement).sql.includes("pg_try_advisory_xact_lock") ? [{ acquired: true }] : [],
+  );
+  let attempts = 0;
+  fetchResponse = () =>
+    ++attempts === 1
+      ? new Response("unavailable", { status: 502 })
+      : new Response("t_min,em_min,em_max\n61279.25,7.45e-7,1.11e-6");
+  const result = await run(
+    estimateRegion(new URLSearchParams({ ra: "331", dec: "-56", size_deg: "0.3", coverage: "1" })),
+  );
+  expect(attempts).toBe(2);
+  expect(result).toMatchObject({ coverage: { dates: [{ date: "2026-08-27" }] } });
 });

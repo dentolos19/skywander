@@ -19,7 +19,14 @@ import {
   regionInputProblem,
   regionSendError,
 } from "#/lib/atlas/region-guide";
-import { type CachedRegion, CachedRegions, RegionInput, RegionRequest, RegionSelection } from "#/lib/atlas/regions";
+import {
+  type CachedRegion,
+  CachedRegionResults,
+  CachedRegions,
+  RegionInput,
+  RegionRequest,
+  RegionSelection,
+} from "#/lib/atlas/regions";
 import { getJson } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import type { SkyObject } from "#/lib/sky/objects";
@@ -131,6 +138,10 @@ export function AtlasRegions({
   const [finding, setFinding] = useState(false);
   const [coverage, setCoverage] = useState<RegionCoverage | null>(null);
   const [coverageMessage, setCoverageMessage] = useState("");
+  const [cachedResults, setCachedResults] = useState<CachedRegionResults | null>(null);
+  const [cachedMessage, setCachedMessage] = useState("");
+  const [cachedKey, setCachedKey] = useState("");
+  const currentCacheKey = JSON.stringify([ra, dec, width, freq]);
   const selection = observationSelection(coverage, freq, start, end);
   const estimate = coverage ? estimateText(selection.photos) : "";
   const [coverageIndex, setCoverageIndex] = useState(0);
@@ -243,7 +254,15 @@ export function AtlasRegions({
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),
       })
         .then(async (response) => {
-          if (!response.ok) throw new Error(estimateUnavailable);
+          if (!response.ok) {
+            const problem = Schema.decodeUnknownOption(Schema.Struct({ error: Schema.String }))(
+              await response.json().catch(() => undefined),
+            );
+            throw new DataError({
+              message: Option.isSome(problem) ? problem.value.error : estimateUnavailable,
+              status: response.status,
+            });
+          }
           return Schema.decodeUnknownSync(Schema.Struct({ coverage: RegionCoverage }))(await response.json());
         })
         .then((value) => {
@@ -252,10 +271,12 @@ export function AtlasRegions({
             setCoverageMessage("");
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (!controller.signal.aborted)
             setCoverageMessage(
-              "Availability lookup unavailable or too large. Retry availability or choose a smaller region to continue.",
+              error instanceof DataError
+                ? error.message
+                : "Observation availability could not be checked. Retry shortly; this does not mean there are no observations.",
             );
         });
     }, 750);
@@ -264,6 +285,44 @@ export function AtlasRegions({
       controller.abort();
     };
   }, [open, selecting, tab, ra, dec, width, coverageIndex]);
+
+  useEffect(() => {
+    setCachedResults(null);
+    setCachedMessage("");
+    setCachedKey(currentCacheKey);
+    if (!open || tab !== "new" || selecting || coverage || !coverageMessage || coverageMessage.startsWith("Finding"))
+      return;
+    const input = Schema.decodeUnknownOption(RegionSelection)({
+      ra: ra === "" ? Number.NaN : Number(ra),
+      dec: dec === "" ? Number.NaN : Number(dec),
+      size_deg: width === "" ? Number.NaN : Number(width),
+    });
+    if (Option.isNone(input)) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
+    params.set("coverage", "1");
+    params.set("cached", "1");
+    params.set("freq", freq);
+    setCachedMessage("Finding cached results…");
+    fetch(`/api/sky/region-estimate?${params}`, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Cached results are unavailable.");
+        return Schema.decodeUnknownSync(CachedRegionResults)(await response.json());
+      })
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setCachedResults(value);
+          setCachedMessage("");
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setCachedMessage("Cached results could not be checked. Try again or open Regions.");
+      });
+    return () => controller.abort();
+  }, [open, selecting, tab, ra, dec, width, freq, coverage, coverageMessage, currentCacheKey]);
 
   const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
     setViewMessage("");
@@ -463,6 +522,8 @@ export function AtlasRegions({
                 estimate={estimate}
                 coverage={coverage}
                 coverageMessage={coverageMessage}
+                cachedResults={cachedKey === currentCacheKey ? cachedResults : null}
+                cachedMessage={cachedKey === currentCacheKey ? cachedMessage : ""}
                 finding={finding}
                 findMessage={findMessage}
                 fields={{
@@ -491,6 +552,16 @@ export function AtlasRegions({
                 }}
                 message={message}
                 onCoverageRetry={() => setCoverageIndex((value) => value + 1)}
+                onOpenCached={(value) => {
+                  setJob(null);
+                  setDetails(true);
+                  setMessage("");
+                  setStatusError("");
+                  setTab("regions");
+                  regionsTab.current?.focus();
+                  onOpen(value);
+                  setRefreshIndex((current) => current + 1);
+                }}
                 onFind={find}
                 onFindChange={cancelFind}
                 onUseView={fillFromView}

@@ -40,10 +40,10 @@ test("playback is offered only for multiple dates and describes cumulative image
   expect(render([first])).not.toContain("Play Dates");
   const multiple = render([first, "2026-07-02T00:00:00Z"]);
   expect(multiple).toContain("Play Dates");
-  expect(multiple).toContain("Dates show cumulative images");
+  expect(multiple).toMatch(/<p class="(?![^"]*sr-only)[^"]*">Cumulative images: each pixel/);
 });
 
-test("playback can be disabled while another player is open or motion is reduced", () => {
+test("playback can be disabled while another player is open", () => {
   const markup = renderToStaticMarkup(
     createElement(AtlasTimeline, {
       dates: ["2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z"],
@@ -54,4 +54,19 @@ test("playback can be disabled while another player is open or motion is reduced
     }),
   );
   expect(markup).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Play Dates<\/button>/);
+});
+
+test("reduced motion disables autoplay and explains manual date selection", () => {
+  const markup = renderToStaticMarkup(
+    createElement(AtlasTimeline, {
+      dates: ["2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z"],
+      index: 0,
+      reducedMotion: true,
+      onValueChange: () => {},
+      onValueCommit: () => {},
+    }),
+  );
+  expect(markup).toMatch(/<button[^>]*disabled[^>]*>[\s\S]*?Play Dates<\/button>/);
+  expect(markup).toContain("Reduced motion is enabled. Autoplay is off; use the slider to change dates.");
+  expect(markup).toContain('aria-valuetext="Jul 1, 2026"');
 });

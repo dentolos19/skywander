@@ -23,6 +23,7 @@ import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-invest
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasDisplay } from "#/components/atlas-display";
+import { AtlasExample, cachedExample } from "#/components/atlas-example";
 import { AtlasExposures } from "#/components/atlas-exposures";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { AtlasSpectrum } from "#/components/atlas-spectrum";
@@ -55,9 +56,11 @@ import {
   RegionCandidates,
   STATUS_COLORS,
 } from "#/lib/atlas/candidates";
+import { type ComparisonCatalog, ComparisonCatalogSchema, comparisonDates } from "#/lib/atlas/comparison";
 import {
   BLINK_MS,
   COMPARE_COLORMAPS,
+  type CompareSettings,
   DEFAULT_COMPARE,
   DEFAULT_DISPLAY,
   displayCuts,
@@ -74,6 +77,7 @@ import {
   type Camera,
   INITIAL_CAMERA,
   inView,
+  isComparisonAllowed,
   type MapSearch,
   maxFov,
   observeSkyZoom,
@@ -82,7 +86,7 @@ import {
   worldAt,
 } from "#/lib/sky/map";
 import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
-import { overlayNotice } from "#/lib/sky/overlays";
+import { OVERLAY_CATALOGS, overlayNotice } from "#/lib/sky/overlays";
 import { skySuggestions } from "#/lib/sky/suggestions";
 
 export function SkyViewer({ initial }: { initial: MapSearch }) {
@@ -112,6 +116,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     mode: initial.mode,
     labels: initial.labels,
     projection: initial.projection,
+    compare: initial.compare === "off" ? undefined : initial.compare,
+    compare_snapshot: initial.compare_snapshot,
+    compare_fade: initial.compare === "fade" ? initial.compare_fade : undefined,
+    overlays: initial.overlays,
   });
   const labelCatalogs = useRef<{ id: MapSearch["labels"][number]; catalog: Catalog }[]>([]);
   const layoutLabels = useRef<(() => void) | null>(null);
@@ -126,6 +134,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [viewingRegion, setViewingRegion] = useState<RegionRequest["parameters"] | null>(null);
   const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
   const [regionSize, setRegionSize] = useState(0.3);
+  const regionSizeRef = useRef(regionSize);
+  regionSizeRef.current = regionSize;
   const [selectingRegion, setSelectingRegion] = useState(false);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const selecting = useRef(false);
@@ -133,7 +143,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
   const [showCandidates, setShowCandidates] = useState(Boolean(initial.candidate));
-  const [overlays, setOverlays] = useState({ gaia: false, wise: false });
+  const [overlays, setOverlays] = useState({
+    gaia: initial.overlays.includes("gaia"),
+    wise: initial.overlays.includes("wise"),
+  });
   const [showInsufficient, setShowInsufficient] = useState(false);
   const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
   const [candidateError, setCandidateError] = useState("");
@@ -180,9 +193,22 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [copyMessage, setCopyMessage] = useState("");
   const compareLayers = useRef<Survey[]>([]);
   const [display, setDisplay] = useState(DEFAULT_DISPLAY);
-  const [compare, setCompare] = useState(DEFAULT_COMPARE);
+  const [compare, setCompare] = useState<CompareSettings>({
+    mode: initial.compare,
+    snapshot: initial.compare_snapshot,
+    fade: initial.compare_fade,
+  });
   const [compareReady, setCompareReady] = useState(false);
   const [compareMessage, setCompareMessage] = useState("");
+  const [comparisons, setComparisons] = useState<{ key: string; data?: ComparisonCatalog; error?: string } | null>(
+    null,
+  );
+  const [comparisonLookup, setComparisonLookup] = useState<{
+    key: string;
+    data?: ComparisonCatalog;
+    error?: string;
+  } | null>(null);
+  const [comparisonAttempt, setComparisonAttempt] = useState(0);
   const [blinkOn, setBlinkOn] = useState(true);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -327,6 +353,22 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     layoutLabels.current?.();
     updateUrl();
   }, [labels, initialized]);
+
+  useEffect(() => {
+    choices.current.overlays = OVERLAY_CATALOGS.filter((catalog) => overlays[catalog]);
+    updateUrl();
+  }, [overlays]);
+
+  useEffect(() => {
+    choices.current.compare = compare.mode === "off" ? undefined : compare.mode;
+    choices.current.compare_snapshot = compare.mode === "off" ? undefined : compare.snapshot;
+    choices.current.compare_fade = compare.mode === "fade" ? compare.fade : undefined;
+    updateUrl();
+  }, [compare]);
+
+  useEffect(() => {
+    if (reducedMotion && compare.mode === "blink") setCompare((value) => ({ ...value, mode: "fade" }));
+  }, [reducedMotion, compare.mode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -484,6 +526,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               selecting.current = false;
               setSelectingRegion(false);
               setRegionCenter([((ra % 360) + 360) % 360, dec]);
+              if (!inView(view, ra, dec, regionSizeRef.current))
+                fly({ ra, dec, fov: Math.max(0.1, regionSizeRef.current * 2) });
               setSelectionVersion((value) => value + 1);
             }
             return;
@@ -604,7 +648,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
-  }, [lookupObject, lookupPosition, selectCandidate]);
+  }, [lookupObject, lookupPosition, selectCandidate, fly]);
 
   const candidateKey = mode === "spherex" && requestId && snapshotId ? `${requestId}/${snapshotId}` : "";
   const candidateData = candidates && candidates.key === candidateKey ? candidates.data : null;
@@ -876,13 +920,97 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     for (const [name, colors] of Object.entries(COMPARE_COLORMAPS)) map.current?.addColormap(name, colors);
   }, [initialized]);
 
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- Dates are scoped to a region request.
-    setCompare(DEFAULT_COMPARE);
-  }, [requestId]);
+  const loadedSnapshot = ready && snapshot && snapshot.id === snapshotId ? snapshot.id : undefined;
+  const comparisonKey =
+    mode === "spherex" && requestId && loadedSnapshot
+      ? `${requestId}/${loadedSnapshot}/${attempt}/${comparisonAttempt}`
+      : "";
+  const comparisonState = comparisons?.key === comparisonKey ? comparisons : null;
+  const currentDates =
+    comparisonState?.data?.snapshots.filter((item) => item.request_id !== requestId && item.freq === freq) ?? [];
+  const localDates =
+    requestId &&
+    catalogRequest === requestId &&
+    loadedSnapshot &&
+    catalog.snapshots.some((item) => item.id === loadedSnapshot)
+      ? catalog.snapshots.filter((item) => item.freq === freq)
+      : [];
+  const requestedComparison =
+    comparisonState?.data &&
+    compare.snapshot &&
+    compare.snapshot.toLowerCase() !== loadedSnapshot?.toLowerCase() &&
+    !isComparisonAllowed(loadedSnapshot, compare.snapshot, localDates, currentDates)
+      ? compare.snapshot
+      : undefined;
+  const lookupKey = requestedComparison ? `${comparisonKey}/${requestedComparison.toLowerCase()}` : "";
+  const lookupState = comparisonLookup?.key === lookupKey ? comparisonLookup : null;
+  const lookupEnabled = compare.mode !== "off";
+  const compatibleDates = comparisonDates(currentDates, requestedComparison, lookupState?.data?.requested).filter(
+    (item) => item.request_id !== requestId && item.freq === freq,
+  );
 
-  const compareSnapshot = mode === "spherex" && compare.mode !== "off" ? compare.snapshot : undefined;
-  const loadedSnapshot = ready ? snapshot?.id : undefined;
+  useEffect(() => {
+    if (!comparisonKey || !requestId || !loadedSnapshot) return;
+    let disposed = false;
+    const params = new URLSearchParams({ snapshot: loadedSnapshot });
+    const cancel = Effect.runCallback(
+      getJson(
+        ComparisonCatalogSchema,
+        `/api/sky/region-requests/${requestId}/comparisons?${params}`,
+        "Other cached dates are temporarily unavailable.",
+      ).pipe(
+        Effect.tap((data) =>
+          Effect.sync(() => {
+            if (!disposed) setComparisons({ key: comparisonKey, data });
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!disposed) setComparisons({ key: comparisonKey, error: error.message });
+          }),
+        ),
+      ),
+    );
+    return () => {
+      disposed = true;
+      cancel();
+    };
+  }, [comparisonKey, requestId, loadedSnapshot]);
+
+  useEffect(() => {
+    if (!lookupEnabled || !lookupKey || !requestId || !loadedSnapshot || !requestedComparison || lookupState) return;
+    let disposed = false;
+    const params = new URLSearchParams({ snapshot: loadedSnapshot, compare_snapshot: requestedComparison });
+    const cancel = Effect.runCallback(
+      getJson(
+        ComparisonCatalogSchema,
+        `/api/sky/region-requests/${requestId}/comparisons?${params}`,
+        "The shared comparison date is temporarily unavailable.",
+      ).pipe(
+        Effect.tap((data) =>
+          Effect.sync(() => {
+            if (!disposed) setComparisonLookup({ key: lookupKey, data });
+          }),
+        ),
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            if (!disposed) setComparisonLookup({ key: lookupKey, error: error.message });
+          }),
+        ),
+      ),
+    );
+    return () => {
+      disposed = true;
+      cancel();
+    };
+  }, [lookupEnabled, lookupKey, requestId, loadedSnapshot, requestedComparison, lookupState]);
+
+  const compareSnapshot =
+    mode === "spherex" &&
+    compare.mode !== "off" &&
+    isComparisonAllowed(loadedSnapshot, compare.snapshot, localDates, compatibleDates)
+      ? compare.snapshot
+      : undefined;
   useEffect(() => {
     const api = library.current;
     const view = map.current;
@@ -995,6 +1123,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     const restore = () => {
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
+      const reloadCatalog = search.request === choices.current.request && search.snapshot !== choices.current.snapshot;
       if (search.mode === "explore" || search.request !== choices.current.request) focusRegion(null);
       if (search.request !== choices.current.request || search.snapshot !== choices.current.snapshot) {
         setReady(false);
@@ -1010,8 +1139,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         mode: search.mode,
         labels: search.labels,
         projection: search.projection,
+        compare: search.compare === "off" ? undefined : search.compare,
+        compare_snapshot: search.compare_snapshot,
+        compare_fade: search.compare === "fade" ? search.compare_fade : undefined,
+        overlays: search.overlays,
       };
       setLabels(search.labels);
+      setOverlays({ gaia: search.overlays.includes("gaia"), wise: search.overlays.includes("wise") });
+      setCompare({ mode: search.compare, snapshot: search.compare_snapshot, fade: search.compare_fade });
       if (search.mode === "explore") {
         selecting.current = false;
         setSelectingRegion(false);
@@ -1027,6 +1162,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       setRequestId(search.request || undefined);
       setSnapshotId(search.snapshot);
       setCandidateId(search.candidate);
+      if (reloadCatalog) setAttempt((value) => value + 1);
     };
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
@@ -1057,7 +1193,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       setRegionCenter(center);
       setRegionSize(size);
       const view = map.current;
-      if (view && !inView(view, ...center)) fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, size * 2) });
+      if (view && !inView(view, ...center, size)) fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, size * 2) });
     },
     [fly],
   );
@@ -1066,7 +1202,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     const region = "region_id" in value ? value.region_id : value.id;
     const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
     const sameRequest = choices.current.request === id;
-    if (!sameRequest) selectCandidate(undefined);
+    if (!sameRequest) {
+      selectCandidate(undefined);
+      setCompare(DEFAULT_COMPARE);
+    }
     choices.current = {
       ...choices.current,
       request: id,
@@ -1074,6 +1213,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       mode: activate ? "spherex" : choices.current.mode,
       freq: value.parameters.freq,
       snapshot: newest?.id,
+      compare: sameRequest ? choices.current.compare : undefined,
+      compare_snapshot: sameRequest ? choices.current.compare_snapshot : undefined,
+      compare_fade: sameRequest ? choices.current.compare_fade : undefined,
     };
     regionGeneration.current = {
       request: id,
@@ -1122,7 +1264,16 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     selectCandidate(undefined);
     selecting.current = false;
     setSelectingRegion(false);
-    choices.current = { ...choices.current, request: undefined, region: undefined, snapshot: undefined };
+    choices.current = {
+      ...choices.current,
+      request: undefined,
+      region: undefined,
+      snapshot: undefined,
+      compare: undefined,
+      compare_snapshot: undefined,
+      compare_fade: undefined,
+    };
+    setCompare(DEFAULT_COMPARE);
     regionGeneration.current = {};
     setRequestId(undefined);
     setSnapshotId(undefined);
@@ -1176,6 +1327,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       selecting.current = false;
       setSelectingRegion(false);
       setRegionCenter(view.getRaDec());
+      if (!inView(view, ...view.getRaDec(), regionSize))
+        fly({ ra: view.getRaDec()[0], dec: view.getRaDec()[1], fov: Math.max(0.1, regionSize * 2) });
       setSelectionVersion((value) => value + 1);
       return;
     }
@@ -1209,17 +1362,22 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     pendingSnapshot || snapshotId,
     pendingSnapshot ? undefined : snapshot?.cutoff_at,
   );
-  const currentDate = timeline[index]?.id;
   const dateIds = timeline.map((row) => row.id).join(",");
+  const dateOptions = [
+    ...timeline,
+    ...compatibleDates.filter((item) => !timeline.some((local) => local.id === item.id)),
+  ].sort((a, b) => a.cutoff_at.localeCompare(b.cutoff_at));
+  const comparisonDateIds = dateOptions.map((row) => row.id).join(",");
   useEffect(() => {
-    if (compare.mode === "off" || !currentDate) return;
-    const ids = dateIds.split(",");
-    if (compare.snapshot && compare.snapshot !== currentDate && ids.includes(compare.snapshot)) return;
-    const position = ids.indexOf(currentDate);
+    if (compare.mode === "off" || !loadedSnapshot) return;
+    if (compare.snapshot && compare.snapshot.toLowerCase() !== loadedSnapshot.toLowerCase()) return;
+    const ids = comparisonDateIds ? comparisonDateIds.split(",") : [];
+    const position = ids.findIndex((id) => id.toLowerCase() === loadedSnapshot.toLowerCase());
     const nearest = ids[position - 1] ?? ids[position + 1];
-    // oxlint-disable-next-line react/set-state-in-effect -- A comparison needs a distinct date in the current generation.
+    if (!nearest && (!comparisonState || comparisonState.error)) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- A comparison needs a distinct authorized snapshot.
     setCompare((value) => (nearest ? { ...value, snapshot: nearest } : { ...value, mode: "off" }));
-  }, [compare.mode, compare.snapshot, currentDate, dateIds]);
+  }, [compare.mode, compare.snapshot, loadedSnapshot, comparisonDateIds, comparisonState]);
   const loading = message === "Loading Sky Viewer…" || message === "Loading SPHEREx Snapshot…";
   return (
     <main
@@ -1511,9 +1669,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         </TooltipProvider>
       </header>
       {initialized && guide && !viewingRegion && !object && !objectBusy && !pointer && !selectingRegion && (
-        <aside className="sky-guide" aria-label="Getting Started">
-          <div className="flex items-start justify-between gap-4">
-            <div>
+        <aside
+          className="sky-guide"
+          aria-label="Getting Started"
+          data-compact-example={
+            mode === "spherex" && Boolean(cachedExample(cachedRegions)) && (!notice || dismissedNotice === notice.kind)
+          }
+        >
+          <div className="sky-guide-intro flex items-start justify-between gap-4">
+            <div className="sky-guide-copy">
               <h2 className="text-lg font-medium tracking-tight">
                 {mode === "explore" ? "Find Your Place in the Sky" : "Explore the Infrared Sky"}
               </h2>
@@ -1527,6 +1691,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               <XIcon />
             </Button>
           </div>
+          {mode === "spherex" && (
+            <div className="sky-guide-example">
+              <AtlasExample
+                cachedRegions={cachedRegions}
+                onOpen={(region) => {
+                  setGuide(false);
+                  openRegion(region);
+                }}
+              />
+            </div>
+          )}
         </aside>
       )}
       {selectingRegion && (
@@ -1634,9 +1809,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           <AtlasDisplay
             compare={compare}
             current={timeline[index]}
-            dates={timeline}
+            dates={dateOptions}
             display={display}
             message={compareMessage}
+            comparisonLoading={Boolean(
+              (comparisonKey && !comparisonState) || (compare.mode !== "off" && lookupKey && !lookupState),
+            )}
+            comparisonError={comparisonState?.error ?? (compare.mode !== "off" ? lookupState?.error : "") ?? ""}
+            comparisonTruncated={comparisonState?.data?.truncated ?? false}
+            onRetryComparisons={() => setComparisonAttempt((value) => value + 1)}
             onExposures={() => {
               setCompare(DEFAULT_COMPARE);
               selectCandidate(undefined);
@@ -1861,6 +2042,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           dates={timeline.map((row) => row.cutoff_at)}
           index={index}
           ready={ready}
+          reducedMotion={reducedMotion}
           disabled={reducedMotion || showExposures || investigating || (!ready && !loading)}
           onPlay={() => setCompare(DEFAULT_COMPARE)}
           onValueChange={(value) => setPendingSnapshot(timeline[value]?.id)}

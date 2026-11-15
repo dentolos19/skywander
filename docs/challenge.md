@@ -116,11 +116,11 @@ Each requested region is searched for automated candidates (see [ADR 0054](adr/0
 
 ## Open Questions
 
-The team still needs to:
+The technical work still needs to:
 
-- Verify fresh version-7 production processing, multi-date playback, five-way concurrency, and recovery after rollout.
+- Restore fresh archive discovery and demonstrate usable moving-object evidence. Verify production processing and playback after a coordinated version-9 rollout, plus five-way concurrency and recovery.
 - Complete the two-minute user test and physical-device gesture checks.
-- Assess calibration and quality behavior on further real examples without presenting candidate changes as confirmed discoveries.
+- Assess calibration and quality behavior on further real examples, including the five target positions, without presenting candidate changes as confirmed discoveries.
 - Measure processing, database, and storage costs within the monthly cap.
 
 The earlier moving-example goal used October 20 local observations near predicted positions for 29 Amphitrite. Its processor and comparison routes are retired; that historical result is not a current publication commitment.
@@ -133,17 +133,21 @@ Within a selected on-demand region, the map displays the latest valid SPHEREx im
 
 ## Coverage-Aware Selection — November 14, 2026
 
-The local Analysis form offers archive-matched dates and the two supported wavelength presets before processing. DR1 and QR3 wide/deep spectral images are searched together in version 8, retaining the dated-exposure timeline. These changes are not deployed. Metadata matches do not guarantee usable pixels or establish scientific completeness. See [ADR 0076](adr/0076-dr1-and-qr3-image-discovery.md) and [ADR 0077](adr/0077-coverage-aware-region-selection.md).
+The Analysis form offers archive-matched dates and the two supported wavelength presets before processing. DR1 and QR3 wide/deep spectral images are searched together beginning with version 8, retaining the dated-exposure timeline. The last verified production baseline, commit `cf1723f`, deployed in [run 43619385895](https://github.com/dentolos19/tekong/actions/runs/43619385895) on November 15 at 01:07–01:09 Singapore time; Container version 17 reached 100%. A 01:14 production sample contained no version-8 generation, so successful fresh processing remains unverified. Version 9 and the later availability and cache-recovery changes are local and have not been deployed by this task. Metadata matches do not guarantee usable pixels or establish scientific completeness. See [ADR 0076](adr/0076-dr1-and-qr3-image-discovery.md) and [ADR 0077](adr/0077-coverage-aware-region-selection.md).
 
-The local Analysis workflow combines new requests and shared regions in one tabbed panel. Choose archive-matched observation dates and wavelength, run analysis, then inspect region details, processing progress, published coverage, and timeline dates. Metadata matches do not guarantee usable pixels, and automated candidates still require investigation. See [the current specification](specs.md#region-request-guidance). This November 14, 2026 panel update is not deployed.
+The Analysis workflow combines new requests and shared regions in one tabbed panel. Choose archive-matched observation dates and wavelength, run analysis, then inspect region details, processing progress, published coverage, and timeline dates. Metadata matches do not guarantee usable pixels, and automated candidates still require investigation. The November 14 panel update is in the November 15 production baseline; subsequent date-default, retry, and cache-recovery changes remain local. See [the current specification](specs.md#region-request-guidance).
 
 
 ## Suggested Analysis Targets — November 14, 2026
 
-New Analysis offers the five named testing targets below Coordinates Or Name: Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis. The suggestions appear in a single horizontal scrolling row without a visible label. These shortcuts use the existing name-resolution flow and candidate-date lookup; off-screen centers navigate into view, while visible centers preserve the camera. Visitors still choose observations and explicitly select Run Analysis. Implemented locally, not deployed.
+New Analysis offers the five named testing targets below Coordinates Or Name: Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis. The suggestions appear in a single horizontal scrolling row without a visible label. These shortcuts use the existing name-resolution flow and candidate-date lookup. Visitors still choose observations and explicitly select Run Analysis. The suggestion row is in the November 15 production baseline; the later wide-view framing fix remains local.
 
 The [November 14 local field run](development.md#five-suggested-target-fields--november-14-2026) published two real dated snapshots for each of the five fields. Accepted coverage remained partial, and the checked Barnard's Star and WISE 0855 positions were not covered. This demonstrates field imagery and timelines, not detections of all five targets or scientific completeness. Five workers operated concurrently locally; production concurrency and cost remain unverified.
 
 ## Integrated Overlays And Spectrum — November 14, 2026
 
-The local app now combines Gaia/AllWISE overlays and a separate QR3 position spectrum with the DR1/QR3 imagery workflow. Catalog positions are reference information; contamination flags are cautions, not SPHEREx detections. Spectrum coverage can be absent even when DR1 imagery exists, and its points mix exposure dates. Current scope and limits are in the [spectrum specification](specs.md#on-demand-spectrum) and [overlay specification](specs.md#catalog-overlays-and-contamination-flags). This integration is not a production deployment or a complete five-object detection demonstration.
+The app combines Gaia/AllWISE overlays and a separate QR3 position spectrum with the DR1/QR3 imagery workflow. Catalog positions are reference information; contamination flags are cautions, not SPHEREx detections. Spectrum coverage can be absent even when DR1 imagery exists, and its points mix exposure dates. These features are in the November 15 production baseline, which is not a complete five-object detection demonstration. Current scope and limits are in the [spectrum specification](specs.md#on-demand-spectrum) and [overlay specification](specs.md#catalog-overlays-and-contamination-flags).
+
+## Local Comparison And Preview — November 15, 2026
+
+Local version 9 prepares up to 12 individual exposures spread across the request inventory's time baseline, with exact shown times and checkpointed counts where available. The viewer distinguishes those exposures from cumulative daily snapshots. Compatible published snapshots from separate requests can be compared across their separate date windows, and comparison and Gaia/WISE overlay choices are shareable. The getting-started example opens existing field imagery without claiming a detected target. These post-baseline changes have not been deployed by this task; they do not establish common pixel coverage, motion, or scientific completeness. See [ADR 0079](adr/0079-baseline-spanning-exposure-previews.md), [ADR 0080](adr/0080-compatible-cross-request-comparison.md), and [the product specification](specs.md).

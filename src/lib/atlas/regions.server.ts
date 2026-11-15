@@ -98,6 +98,17 @@ async function digest(value: string) {
     .join("");
 }
 
+function hashRegionGeometry(value: typeof RegionSelection.Type) {
+  return digest(
+    JSON.stringify({
+      ra: value.ra === 360 ? 0 : value.ra || 0,
+      dec: value.dec || 0,
+      size_deg: value.size_deg,
+      pixel_scale_arcsec: 6.2,
+    }),
+  );
+}
+
 export function quotaError(quota: typeof Quota.Type, wakeOnly: boolean) {
   const daily = wakeOnly ? quota.wakes[19] : quota.attempts[9];
   const hourly = wakeOnly ? quota.client_wakes[4] : quota.client_attempts[2];
@@ -353,9 +364,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
   const [geometryHash, requestHash, client] = yield* Effect.tryPromise({
     try: () =>
       Promise.all([
-        digest(
-          JSON.stringify({ ra: geometry.ra, dec: geometry.dec, size_deg: geometry.size_deg, pixel_scale_arcsec: 6.2 }),
-        ),
+        hashRegionGeometry(input),
         digest(regionRequestKey(input)),
         digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
       ]),
@@ -490,6 +499,36 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
   const now = yield* DateTime.now;
   if (input.kind === "estimate" && input.value.end_date > DateTime.formatIsoDateUtc(now))
     return yield* new DataError({ message: "Observation dates cannot be in the future.", status: 400 });
+  if (input.kind === "coverage" && params.get("cached") === "1") {
+    const freq = yield* Schema.decodeUnknownEffect(RegionInput.fields.freq)(params.get("freq")).pipe(
+      Effect.mapError(invalidRegion),
+    );
+    const hash = yield* Effect.tryPromise({
+      try: () => hashRegionGeometry(input.value),
+      catch: () => new DataError({ message: "Cached regions are temporarily unavailable.", status: 503 }),
+    });
+    const regions = yield* query(
+      sql`SELECT p.id,r.id AS request_id,p.geometry,r.parameters,r.state,
+      to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+      to_char(g.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS published_at,
+      coalesce((SELECT jsonb_agg(jsonb_build_object(
+        'id', s.id, 'freq', s.freq,
+        'cutoff_at', to_char(s.cutoff_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
+        'coverage', (s.metadata->'coverage'->>'atlas_fraction')::float8
+      ) ORDER BY s.cutoff_at DESC,s.id) FROM atlas_snapshots s
+      WHERE g.snapshot_ids ? s.id::text AND s.freq=${freq}
+      AND s.metadata->>'region_request_id'=r.id::text),'[]'::jsonb) AS snapshots FROM atlas_regions p
+      JOIN atlas_region_requests r ON r.region_id=p.id
+      JOIN atlas_region_generations g ON g.id=r.published_generation_id AND g.request_id=r.id
+      WHERE p.geometry_hash=${hash} AND r.parameters->>'freq'=${freq}
+      AND jsonb_array_length(g.snapshot_ids)>0 AND EXISTS (
+        SELECT 1 FROM atlas_snapshots s WHERE g.snapshot_ids ? s.id::text
+        AND s.freq=${freq} AND s.metadata->>'region_request_id'=r.id::text
+      ) ORDER BY g.created_at DESC,r.id LIMIT 21`,
+      CachedRegion,
+    );
+    return { cached: true as const, regions: regions.slice(0, 20), has_more: regions.length > 20 };
+  }
   if (input.kind === "estimate") {
     const requestHash = yield* Effect.tryPromise({
       try: () => digest(regionRequestKey(input.value)),
@@ -521,7 +560,20 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
                 retry_after_seconds: 10,
               });
             if (input.kind === "coverage") {
-              const result = await Effect.runPromise(getRegionCoverage(input.value), { signal });
+              const result = await Effect.runPromise(
+                getRegionCoverage(input.value).pipe(
+                  Effect.mapError(
+                    () =>
+                      new DataError({
+                        message:
+                          "IRSA observation availability is temporarily unavailable. This does not mean this region has no observations. Retry shortly or open a cached region from Analysis → Regions.",
+                        status: 503,
+                        retry_after_seconds: 30,
+                      }),
+                  ),
+                ),
+                { signal },
+              );
               return { cached: false as const, photos: null, coverage: result };
             }
             const photos = await Effect.runPromise(countRegionPhotos(input.value), { signal });

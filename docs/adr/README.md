@@ -106,5 +106,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0077](0077-coverage-aware-region-selection.md) | Bounded metadata availability for dates and supported wavelengths before submitting a region. |
 | [0078](0078-available-observation-dates.md) | Fixed available-date choices required for new browser analyses, with a unified request/detail workflow. |
 | [0079](0079-baseline-spanning-exposure-previews.md) | Version-9 exposure previews sample the frozen time baseline before optional candidate search. |
+| [0080](0080-compatible-cross-request-comparison.md) | Bounded compatibility-checked comparison dates from other published requests and shared comparison state. |
+| [0081](0081-cached-results-during-archive-outages.md) | Separate exact-field cached recovery during live availability failures, preserving the submission gate. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

@@ -118,7 +118,7 @@ test("fixed observation choices recover stale selections and enforce the inclusi
   expect(selected.selected).toHaveLength(2);
   expect(selected.ends.map((day) => day.date)).toEqual(["2026-07-21", "2026-07-20"]);
   const stale = observationSelection(coverage, "0.910um", "2026-01-01", "2026-08-20");
-  expect(stale).toMatchObject({ start: "2026-07-21", end: "2026-07-21", photos: 2 });
+  expect(stale).toMatchObject({ start: "2026-07-20", end: "2026-07-21", photos: 7 });
   const boundary = observationSelection(coverage, "0.910um", "2026-06-20", "2026-07-20");
   expect(boundary).toMatchObject({ start: "2026-06-20", end: "2026-07-20", photos: 6 });
   expect(boundary.ends.map((day) => day.date)).not.toContain("2026-07-21");
@@ -135,5 +135,58 @@ test("fixed observation choices recover stale selections and enforce the inclusi
     end: "",
     photos: 0,
     dates: [],
+  });
+});
+
+test("new analysis favors the most recent multi-date window without exceeding 31 inclusive days", () => {
+  const coverage = {
+    dates: ["2026-10-01", "2026-08-20", "2026-08-19", "2026-07-21", "2026-07-20"].map((date) => ({
+      date,
+      wavelengths: [{ freq: "0.910um" as const, photos: 1 }],
+    })),
+  };
+  expect(observationSelection(coverage, "0.910um", "", "")).toMatchObject({
+    start: "2026-07-21",
+    end: "2026-08-20",
+    photos: 3,
+  });
+  expect(observationSelection({ dates: [coverage.dates[0]] }, "0.910um", "", "")).toMatchObject({
+    start: "2026-10-01",
+    end: "2026-10-01",
+    photos: 1,
+  });
+  expect(observationSelection({ dates: [coverage.dates[0], coverage.dates[1]] }, "0.910um", "", "")).toMatchObject({
+    start: "2026-10-01",
+    end: "2026-10-01",
+    photos: 1,
+  });
+});
+
+test("changing From preserves a valid Through and clamps an invalid endpoint to the available interval", () => {
+  const coverage = {
+    dates: ["2026-08-20", "2026-07-21", "2026-07-20", "2026-06-20"].map((date) => ({
+      date,
+      wavelengths: [{ freq: "0.910um" as const, photos: 1 }],
+    })),
+  };
+  expect(observationSelection(coverage, "0.910um", "2026-07-20", "2026-07-21")).toMatchObject({
+    start: "2026-07-20",
+    end: "2026-07-21",
+    photos: 2,
+  });
+  expect(observationSelection(coverage, "0.910um", "2026-06-20", "2026-07-21")).toMatchObject({
+    start: "2026-06-20",
+    end: "2026-07-20",
+    photos: 2,
+  });
+  expect(observationSelection(coverage, "0.910um", "2026-07-21", "2026-07-20")).toMatchObject({
+    start: "2026-07-21",
+    end: "2026-07-21",
+    photos: 1,
+  });
+  expect(observationSelection(coverage, "0.910um", "2026-07-20", "2026-07-20")).toMatchObject({
+    start: "2026-07-20",
+    end: "2026-07-20",
+    photos: 1,
   });
 });

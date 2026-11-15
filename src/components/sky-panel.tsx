@@ -33,7 +33,7 @@ export function SkyPanel({
         <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-full w-0" />
       </PopoverAnchor>
       <PopoverContent
-        className={cn("dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-4 shadow-xl", className)}
+        className={cn("dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-clip rounded-xl p-4 shadow-xl", className)}
         align="start"
         side="top"
         collisionPadding={16}

@@ -327,7 +327,7 @@
   background: var(--background);
 }
 .sky-viewer:has(.sky-tools button[aria-expanded="true"]) .sky-guide,
-.sky-viewer:has(.sky-navigation button[aria-expanded="true"]) .sky-guide {
+.sky-viewer:has(.sky-toolbar button[aria-expanded="true"]) .sky-guide {
   visibility: hidden;
 }
 .sky-region-focus,
@@ -458,6 +458,40 @@
 }
 @media (max-height: 640px) {
   .sky-guide {
+    display: none;
+  }
+  .sky-guide[data-compact-example="true"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    max-height: max(0px, calc(100svh - 160px));
+    overflow: auto;
+    padding: 12px;
+  }
+  .sky-guide[data-compact-example="true"] .sky-guide-copy {
+    display: none;
+  }
+  .sky-guide[data-compact-example="true"] .sky-guide-intro {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .sky-guide[data-compact-example="true"] .sky-guide-example {
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .sky-guide[data-compact-example="true"] .sky-guide-example > div {
+    margin-top: 0;
+  }
+}
+@media (max-width: 640px) and (max-height: 640px) {
+  .sky-guide[data-compact-example="true"] {
+    max-height: max(0px, calc(100svh - 216px));
+  }
+}
+@media (max-height: 210px), (max-width: 640px) and (max-height: 270px) {
+  .sky-guide[data-compact-example="true"] {
     display: none;
   }
 }

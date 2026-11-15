@@ -10,7 +10,11 @@ export const Route = createFileRoute("/api/sky/region-estimate")({
       GET: ({ request }) =>
         runResponse(
           estimateRegion(new URL(request.url).searchParams).pipe(
-            Effect.map((data) => Response.json(data, { headers: { "Cache-Control": "private, max-age=300" } })),
+            Effect.map((data) =>
+              Response.json(data, {
+                headers: { "Cache-Control": "regions" in data ? "no-store" : "private, max-age=300" },
+              }),
+            ),
           ),
           request.signal,
         ),

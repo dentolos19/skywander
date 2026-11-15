@@ -29,7 +29,14 @@ import {
   STRETCHES,
 } from "#/lib/atlas/display";
 
-export type DisplayDate = { id: string; cutoff_at: string; coverage?: number };
+export type DisplayDate = {
+  id: string;
+  cutoff_at: string;
+  coverage?: number;
+  request_id?: string;
+  start_date?: string;
+  end_date?: string;
+};
 
 const fieldClass =
   "h-9 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
@@ -46,7 +53,11 @@ export function AtlasDisplay({
   dates,
   display,
   message,
+  comparisonLoading,
+  comparisonError,
+  comparisonTruncated,
   onExposures,
+  onRetryComparisons,
   reducedMotion,
   setCompare,
   setDisplay,
@@ -56,7 +67,11 @@ export function AtlasDisplay({
   dates: DisplayDate[];
   display: DisplaySettings;
   message: string;
+  comparisonLoading: boolean;
+  comparisonError: string;
+  comparisonTruncated: boolean;
   onExposures: () => void;
+  onRetryComparisons: () => void;
   reducedMotion: boolean;
   setCompare: Dispatch<SetStateAction<CompareSettings>>;
   setDisplay: Dispatch<SetStateAction<DisplaySettings>>;
@@ -65,11 +80,13 @@ export function AtlasDisplay({
   const [open, setOpen] = useState(false);
   const others = dates.filter((item) => item.id !== current?.id);
   const other = others.find((item) => item.id === compare.snapshot);
+  const localDates = others.filter((item) => !item.request_id);
+  const cachedDates = others.filter((item) => item.request_id);
   const colour = compare.mode === "colour";
   const sparse = [current, other].some((item) => item?.coverage !== undefined && item.coverage < 0.1);
   const chooseMode = (mode: CompareMode) =>
     setCompare((value) => {
-      if (mode === "off" || others.some((item) => item.id === value.snapshot)) return { ...value, mode };
+      if (mode === "off" || value.snapshot) return { ...value, mode };
       const index = dates.findIndex((item) => item.id === current?.id);
       const nearest = dates[index - 1] ?? dates[index + 1];
       return { ...value, mode, snapshot: nearest?.id };
@@ -122,7 +139,10 @@ export function AtlasDisplay({
                     size="sm"
                     variant={compare.mode === mode ? "default" : "outline"}
                     aria-pressed={compare.mode === mode}
-                    disabled={(mode !== "off" && others.length === 0) || (mode === "blink" && reducedMotion)}
+                    disabled={
+                      (mode !== "off" && others.length === 0 && !compare.snapshot) ||
+                      (mode === "blink" && reducedMotion)
+                    }
                     className="h-10 justify-start gap-2 px-3"
                     onClick={() => chooseMode(mode)}
                   >
@@ -142,9 +162,35 @@ export function AtlasDisplay({
                   </Button>
                 ))}
               </div>
-              {others.length === 0 && (
+              {comparisonLoading && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  Checking other cached dates…
+                </p>
+              )}
+              {comparisonError && (
+                <div className="rounded-lg border border-border p-3 text-xs leading-5" role="status">
+                  <p>{comparisonError} Dates from the current request remain available.</p>
+                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={onRetryComparisons}>
+                    Retry Cached Dates
+                  </Button>
+                </div>
+              )}
+              {comparisonTruncated && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  Showing the 100 most recent compatible cached dates.
+                </p>
+              )}
+              {others.length === 0 && !comparisonLoading && !comparisonError && (
                 <p role="status" className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-5 text-muted-foreground">
-                  One date is available at this wavelength. Load another date range to compare.
+                  No other compatible dates are available. Load the same region and wavelength for another date range to
+                  compare.
+                </p>
+              )}
+              {compare.mode !== "off" && compare.snapshot && !other && (
+                <p role="status" className="text-xs leading-5 text-muted-foreground">
+                  {comparisonLoading
+                    ? "Checking whether the shared comparison date is available…"
+                    : "The selected comparison date is unavailable. Choose another date."}
                 </p>
               )}
               {reducedMotion && (
@@ -176,11 +222,29 @@ export function AtlasDisplay({
                         value={compare.snapshot ?? ""}
                         onChange={(event) => setCompare((value) => ({ ...value, snapshot: event.target.value }))}
                       >
-                        {others.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {formatDate(item.cutoff_at)}
+                        {compare.snapshot && !other && (
+                          <option value={compare.snapshot} disabled>
+                            Selected Date Unavailable
                           </option>
-                        ))}
+                        )}
+                        {localDates.length > 0 && (
+                          <optgroup label="Current Request">
+                            {localDates.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {formatDate(item.cutoff_at)}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {cachedDates.length > 0 && (
+                          <optgroup label="Other Cached Requests">
+                            {cachedDates.map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {formatDate(item.cutoff_at)} · {item.start_date}–{item.end_date}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
                       </select>
                       <span className="text-muted-foreground">{percent(other?.coverage)}</span>
                     </Field>
@@ -208,7 +272,9 @@ export function AtlasDisplay({
                         : "Slide between date A and date B. Look for a dot that fades out in one place and in at another."}
                   </p>
                   <p className="text-xs leading-5 text-muted-foreground">
-                    Each date is cumulative: pixels show their newest valid observation up to that day.
+                    Each date is cumulative, with its newest valid observation at each pixel. Coverage, wavelength
+                    calibration, and brightness scales can differ between requests. This view is not a calibrated
+                    difference image and does not confirm motion.
                   </p>
                   {sparse && (
                     <p role="status" className="text-xs leading-5">

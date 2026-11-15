@@ -24,6 +24,7 @@ export function AtlasTimeline({
   index,
   ready = true,
   disabled = false,
+  reducedMotion = false,
   onValueChange,
   onValueCommit,
   onPlay,
@@ -32,6 +33,7 @@ export function AtlasTimeline({
   index: number;
   ready?: boolean;
   disabled?: boolean;
+  reducedMotion?: boolean;
   onValueChange: (value: number) => void;
   onValueCommit: (value: number) => void;
   onPlay?: () => void;
@@ -40,6 +42,7 @@ export function AtlasTimeline({
   const area = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [playing, setPlaying] = useState(false);
+  const autoplayDisabled = disabled || reducedMotion;
   const commit = useRef(onValueCommit);
   commit.current = onValueCommit;
   const revealSelected = useCallback(() => {
@@ -72,18 +75,18 @@ export function AtlasTimeline({
   }, [revealSelected]);
 
   useEffect(() => {
-    if (disabled && playing) {
+    if (autoplayDisabled && playing) {
       // oxlint-disable-next-line react/set-state-in-effect -- Stop when another player opens or loading fails.
       setPlaying(false);
       return;
     }
-    if (!playing || !ready || disabled || last < 1) return;
+    if (!playing || !ready || autoplayDisabled || last < 1) return;
     const timer = window.setTimeout(() => {
       if (!document.hidden) commit.current((index + 1) % dates.length);
       else setPlaying(false);
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [playing, ready, disabled, index, dates.length, last]);
+  }, [playing, ready, autoplayDisabled, index, dates.length, last]);
 
   return (
     <section className="map-timeline w-[32rem] max-w-[calc(100vw-2rem)]" aria-label="SPHEREx Timeline">
@@ -94,7 +97,7 @@ export function AtlasTimeline({
             size="sm"
             variant="outline"
             aria-pressed={playing}
-            disabled={disabled}
+            disabled={autoplayDisabled}
             onClick={() => {
               if (!playing) onPlay?.();
               setPlaying(!playing);
@@ -110,7 +113,14 @@ export function AtlasTimeline({
           {playing && !ready ? "Loading Next Date…" : `${index + 1} of ${dates.length}`}
         </span>
       </div>
-      <p className="sr-only">Dates show cumulative images, with each pixel from its newest valid observation.</p>
+      <p className="mb-2 px-1 text-[11px] leading-4 whitespace-normal text-foreground/80 drop-shadow-md">
+        Cumulative images: each pixel shows its newest valid observation through that date.
+      </p>
+      {reducedMotion && last > 0 && (
+        <p className="mb-2 px-1 text-[11px] leading-4 whitespace-normal text-foreground/80 drop-shadow-md">
+          Reduced motion is enabled. Autoplay is off; use the slider to change dates.
+        </p>
+      )}
       <ScrollArea ref={area} type="auto" className="w-full">
         <div className="w-full px-7 pb-2" style={{ minWidth: `${Math.max(0, last) * 56 + 68}px` }}>
           <div className="relative mx-1.5 h-4 text-[10px] text-foreground/80 drop-shadow-md" aria-hidden="true">

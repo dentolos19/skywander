@@ -36,13 +36,24 @@ export function observationSelection(
         86_400_000
       : -1;
   const within = span >= 0 && span <= 30 ? dates.filter((day) => day.date >= from && day.date <= through) : [];
-  const start = dates.some((day) => day.date === from) ? from : (within.at(-1)?.date ?? dates[0]?.date ?? "");
+  const dayMillis = (date: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(date));
+  const recent =
+    dates.find((day, index) => {
+      const previous = dates[index + 1];
+      return previous && dayMillis(day.date) - dayMillis(previous.date) <= 30 * 86_400_000;
+    }) ?? dates[0];
+  const recentDates = recent
+    ? dates.filter((day) => day.date <= recent.date && dayMillis(recent.date) - dayMillis(day.date) <= 30 * 86_400_000)
+    : [];
+  const validStart = dates.some((day) => day.date === from);
+  const start = validStart ? from : (within.at(-1)?.date ?? recentDates.at(-1)?.date ?? "");
   const first = start ? DateTime.toEpochMillis(DateTime.makeUnsafe(start)) : 0;
   const ends = dates.filter((day) => {
     const days = (DateTime.toEpochMillis(DateTime.makeUnsafe(day.date)) - first) / 86_400_000;
     return days >= 0 && days <= 30;
   });
-  const end = ends.find((day) => day.date <= through)?.date ?? start;
+  const end =
+    ends.find((day) => day.date <= through)?.date ?? (!validStart && !within.length ? (recent?.date ?? start) : start);
   const selected = dates.filter((day) => day.date >= start && day.date <= end);
   const photos = selected.reduce(
     (total, day) => total + (day.wavelengths.find((band) => band.freq === freq)?.photos ?? 0),
@@ -112,8 +123,7 @@ export function regionInputProblem(fields: { ra: string; dec: string; width: str
 export function regionSendError(error: unknown) {
   if (error instanceof DOMException && error.name === "TimeoutError")
     return "The site took too long to accept the request. Nothing is wrong with your choices; please try again.";
-  if (error instanceof TypeError)
-    return "The site could not be reached. Check your connection and try again.";
+  if (error instanceof TypeError) return "The site could not be reached. Check your connection and try again.";
   return undefined;
 }
 

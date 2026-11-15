@@ -3,6 +3,7 @@
 Status: Accepted. Implemented locally on November 14, 2026; not deployed.
 Date: 2026-11-14
 Supersedes: The manual-date-entry fallback in [0077](0077-coverage-aware-region-selection.md). Its bounded metadata lookup remains in effect.
+Amended: [0081](0081-cached-results-during-archive-outages.md) adds an explicit cache-only recovery path while preserving the live-availability submission gate.
 
 ## Context
 

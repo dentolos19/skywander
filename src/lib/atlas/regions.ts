@@ -116,6 +116,12 @@ export const CachedRegion = Schema.Struct({
   snapshots: Schema.mutable(Schema.Array(SnapshotSummary)),
 });
 export type CachedRegion = typeof CachedRegion.Type;
+export const CachedRegionResults = Schema.Struct({
+  cached: Schema.Literal(true),
+  regions: Schema.mutable(Schema.Array(CachedRegion)),
+  has_more: Schema.Boolean,
+});
+export type CachedRegionResults = typeof CachedRegionResults.Type;
 export const CachedRegions = Schema.Struct({
   regions: Schema.mutable(Schema.Array(CachedRegion)),
   processing: Schema.mutable(Schema.Array(RegionRequest)),

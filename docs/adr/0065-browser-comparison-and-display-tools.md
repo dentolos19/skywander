@@ -2,6 +2,7 @@
 
 Status: Accepted. Verified locally on November 10, 2026 and included in the November 13 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-10
+Comparison amendment, 2026-11-15: [0080](0080-compatible-cross-request-comparison.md) extends visual comparison to server-validated compatible snapshots from other requests. Original implementation details below remain historical.
 Supersedes: None. Extends the request-scoped timeline in [ADR 0039](0039-on-demand-only-viewer.md).
 
 ## Context
