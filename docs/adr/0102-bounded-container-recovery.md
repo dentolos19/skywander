@@ -1,6 +1,6 @@
 # 0102: Recover Containers Without Long Concurrency Blocks
 
-Status: Accepted. Implemented locally on November 15, 2026; rollout pending.
+Status: Accepted. Deployed on November 15, 2026 in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942). See the [rollout record](../deployment.md#worker-instance-handover--november-15-2026); production fault injection was not performed.
 Date: 2026-11-15
 Supersedes: The three-failure cutoff for capacity and rollout failures in [0049](0049-active-worker-supervision.md). Healthy queue supervision and scientific limits remain unchanged.
 

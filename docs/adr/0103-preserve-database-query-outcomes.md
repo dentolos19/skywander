@@ -1,6 +1,6 @@
 # 0103: Preserve Query Outcomes During Connection Cleanup
 
-Status: Accepted. Implemented locally on November 15, 2026; rollout pending.
+Status: Accepted. Deployed on November 15, 2026 in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942). See the [rollout record](../deployment.md#worker-instance-handover--november-15-2026); production database-failure recovery was not exercised.
 Date: 2026-11-15
 Supersedes: None
 

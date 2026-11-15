@@ -7,7 +7,7 @@ Supersedes: None
 
 Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.
 
-Capacity and naming amendment (2026-11-15, source only; rollout pending): [0101](0101-eight-region-slots-in-ten-container-pool.md) replaces the capacity and naming portions below with eight `region-0` through `region-7` slots and a ten-container application limit, including separate `index` and `spectrum` instances. Original counts and names below remain historical; queue and scientific contracts remain.
+Capacity and naming amendment (2026-11-15; deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942)): [0101](0101-eight-region-slots-in-ten-container-pool.md) replaces the capacity and naming portions below with eight `region-0` through `region-7` slots and a ten-container application limit, including separate `index` and `spectrum` instances. Original counts and names below remain historical; queue and scientific contracts remain.
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0101: Keep Eight Processing Slots Within Ten Containers
 
-Status: Accepted. Implemented locally; not deployed by this task.
+Status: Accepted. Deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942); production naming handover observed on November 15, 2026. See the [rollout record](../deployment.md#worker-instance-handover--november-15-2026).
 Date: 2026-11-15
 Supersedes: The five-slot capacity and instance names in [0046](0046-bounded-worker-pool.md), and the shared five-container capacity in [0074](0074-on-demand-spectrum-in-container-server.md). Their queue, lifecycle, and spectrum-processing decisions remain.
 

@@ -2,7 +2,7 @@
 
 ## Cloudflare Failure Recovery
 
-**Status**: Implemented locally on November 15, 2026; not deployed by this task. See [ADR 0102](adr/0102-bounded-container-recovery.md) and [ADR 0103](adr/0103-preserve-database-query-outcomes.md).
+**Status**: Deployed on November 15, 2026 in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942). The [handover record](deployment.md#worker-instance-handover--november-15-2026) distinguishes observed deployment state from unexercised failure recovery. See [ADR 0102](adr/0102-bounded-container-recovery.md) and [ADR 0103](adr/0103-preserve-database-query-outcomes.md).
 
 - Container startup and stop operations use an instance-local lifecycle serializer, outside application Durable Object concurrency blocks. Concurrent index calls coalesce. Index recovery is scheduled before startup; failed startup clears its claim, and interrupted claims expire after 900 seconds. Private health and wake calls have 10-second network timeouts. Index health failures retry twice before release; valid busy responses keep supervision active despite queue health returning 503.
 - Region capacity/restart deferrals use token-fenced 30/60/120/240-second delays, capped at 300 seconds and the remaining 15-minute recovery window. Recovery alarms do not consume scientific attempts or public admission quotas. Expiry retains saved queue rows and requires explicit Retry from Regions. Successful health resets the failure streak; other failures keep the three-consecutive-failure cutoff. Idle-stop and lease recovery remain unchanged.

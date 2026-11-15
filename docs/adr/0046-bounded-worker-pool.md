@@ -5,7 +5,7 @@ Supervision amendment: [0049](0049-active-worker-supervision.md) removes the fix
 Date: 2026-11-09
 Supersedes: The singleton worker limit in [0038](0038-cloudflare-region-worker.md); the Container, durable request, and private publication boundaries remain.
 
-Capacity and naming amendment (2026-11-15, source only; rollout pending): [0101](0101-eight-region-slots-in-ten-container-pool.md) replaces the capacity and naming portions below with eight `region-0` through `region-7` slots and a ten-container application limit, including separate `index` and `spectrum` instances. Original counts and names below remain historical; queue and scientific contracts remain.
+Capacity and naming amendment (2026-11-15; deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942)): [0101](0101-eight-region-slots-in-ten-container-pool.md) replaces the capacity and naming portions below with eight `region-0` through `region-7` slots and a ten-container application limit, including separate `index` and `spectrum` instances. Original counts and names below remain historical; queue and scientific contracts remain.
 
 ## Context
 
