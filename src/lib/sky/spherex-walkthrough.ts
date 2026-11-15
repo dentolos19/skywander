@@ -142,7 +142,7 @@ export const spherexSteps = [
     id: "spherex-exit",
     title: "Leave the Focused View",
     description:
-      "Click Escape or Close on the viewing label to leave the current region or spectral product. Leaving a focused region lets you zoom out to the wide sky again; it does not cancel background jobs. If there is no viewing label, use Skip This Step to finish.",
+      "Click Escape or Close on the viewing label to leave the current region or spectral product. Panning stays within the outlined region. Leaving a focused region lets you zoom out to the wide sky again; it does not cancel background jobs. If there is no viewing label, use Skip This Step to finish.",
     target: '[data-walkthrough="region-exit"]',
     action: "region-exit",
   },

@@ -2,6 +2,7 @@ import type { Aladin } from "aladin-lite";
 import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
 import { COMPARE_MODES } from "../atlas/display";
+import { regionHalfWidth } from "../atlas/regions";
 import { Uuid } from "../atlas/selection";
 import { OVERLAY_CATALOGS } from "./overlays";
 
@@ -9,6 +10,33 @@ export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
 export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
 export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: number) {
   return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
+}
+
+export function constrainRegion(
+  position: [number, number],
+  region: { ra: number; dec: number; size_deg: number } | null,
+): [number, number] {
+  if (!region) return position;
+  const rad = Math.PI / 180;
+  const latitude = position[1] * rad;
+  const center = region.dec * rad;
+  const longitude = (position[0] - region.ra) * rad;
+  const denominator =
+    Math.sin(center) * Math.sin(latitude) + Math.cos(center) * Math.cos(latitude) * Math.cos(longitude);
+  if (denominator <= 0) return [region.ra, region.dec];
+  // Match the requested footprint's TAN plane, including RA wrap and polar fields.
+  const x = (Math.cos(latitude) * Math.sin(longitude)) / denominator;
+  const y =
+    (Math.cos(center) * Math.sin(latitude) - Math.sin(center) * Math.cos(latitude) * Math.cos(longitude)) / denominator;
+  const half = regionHalfWidth(region.size_deg) * rad;
+  if (Math.abs(x) <= half + 1e-12 && Math.abs(y) <= half + 1e-12) return position;
+  const boundedX = Math.max(-half, Math.min(half, x));
+  const boundedY = Math.max(-half, Math.min(half, y));
+  const base = Math.cos(center) - boundedY * Math.sin(center);
+  return [
+    (((region.ra + Math.atan2(boundedX, base) / rad) % 360) + 360) % 360,
+    Math.atan2(Math.sin(center) + boundedY * Math.cos(center), Math.hypot(base, boundedX)) / rad,
+  ];
 }
 
 export function observeSkyZoom(

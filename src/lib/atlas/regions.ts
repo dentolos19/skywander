@@ -149,14 +149,18 @@ export const RegionObservations = Schema.Struct({
 });
 export type RegionObservations = typeof RegionObservations.Type;
 
+export function regionHalfWidth(sizeDeg: number) {
+  const pixels = sizeDeg / (6.2 / 3600);
+  const whole = Math.floor(pixels);
+  const side = whole + (pixels - whole > 0.5 || (pixels - whole === 0.5 && whole % 2 === 1) ? 1 : 0);
+  return (side * 6.2) / 7200;
+}
+
 export function regionFootprint(ra: number, dec: number, sizeDeg: number): [number, number][] {
   const rad = Math.PI / 180;
   const longitude = ra * rad;
   const latitude = dec * rad;
-  const pixels = sizeDeg / (6.2 / 3600);
-  const whole = Math.floor(pixels);
-  const side = whole + (pixels - whole > 0.5 || (pixels - whole === 0.5 && whole % 2 === 1) ? 1 : 0);
-  const half = (side * 6.2 * rad) / 7200;
+  const half = regionHalfWidth(sizeDeg) * rad;
   const center = [
     Math.cos(latitude) * Math.cos(longitude),
     Math.cos(latitude) * Math.sin(longitude),

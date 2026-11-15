@@ -4,7 +4,43 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { SkyViewer } from "../src/components/sky-viewer";
-import { inView, isComparisonAllowed, maxFov, observeSkyZoom, parseMapSearch } from "../src/lib/sky/map";
+import { regionFootprint, regionHalfWidth } from "../src/lib/atlas/regions";
+import {
+  constrainRegion,
+  inView,
+  isComparisonAllowed,
+  maxFov,
+  observeSkyZoom,
+  parseMapSearch,
+} from "../src/lib/sky/map";
+
+test("focused navigation stays inside the same TAN boundary across RA wrap and poles", () => {
+  const free: [number, number] = [40, 20];
+  expect(constrainRegion(free, null)).toBe(free);
+  for (const [ra, dec] of [
+    [0, 0],
+    [359.9, 66],
+    [250, 90],
+    [120, -90],
+  ]) {
+    const region = { ra, dec, size_deg: 0.3 };
+    for (const point of regionFootprint(ra, dec, region.size_deg)) expect(constrainRegion(point, region)).toBe(point);
+    for (const point of [
+      [180, 0],
+      [45, 85],
+      [300, -85],
+    ] as [number, number][]) {
+      const bounded = constrainRegion(point, region);
+      expect(bounded[0]).toBeGreaterThanOrEqual(0);
+      expect(bounded[0]).toBeLessThan(360);
+      expect(Math.abs(bounded[1])).toBeLessThanOrEqual(90);
+      expect(constrainRegion(bounded, region)).toBe(bounded);
+    }
+  }
+  const edge = (Math.atan((regionHalfWidth(0.3) * Math.PI) / 180) * 180) / Math.PI;
+  expect(constrainRegion([5, 0], { ra: 0, dec: 0, size_deg: 0.3 })[0]).toBeCloseTo(edge, 10);
+  expect(constrainRegion([355, 0], { ra: 0, dec: 0, size_deg: 0.3 })[0]).toBeCloseTo(360 - edge, 10);
+});
 
 test("zoom and resize events refresh overlays and release listeners", () => {
   const target = new EventTarget();

@@ -77,6 +77,7 @@ import { labelAt, labelLayout, nearbyObject } from "#/lib/sky/label-layout";
 import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
 import {
   type Camera,
+  constrainRegion,
   INITIAL_CAMERA,
   inView,
   isComparisonAllowed,
@@ -142,7 +143,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [productMessage, setProductMessage] = useState("");
   const [productAttempt, setProductAttempt] = useState(0);
   const lastProduct = useRef("");
-  const viewing = useRef<RegionRequest["parameters"] | null>(null);
+  const viewing = useRef<{ ra: number; dec: number; size_deg: number } | null>(null);
   const [viewingRegion, setViewingRegion] = useState<RegionRequest["parameters"] | null>(null);
   const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
   const [regionSize, setRegionSize] = useState(0.3);
@@ -232,12 +233,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const fly = useCallback((position: Camera) => {
     const view = map.current;
     if (!view) return;
+    const [ra, dec] = constrainRegion([position.ra, position.dec], viewing.current);
     view.stopAnimation();
     if (reduced.current) {
-      view.gotoRaDec(position.ra, position.dec);
+      view.gotoRaDec(ra, dec);
       view.setFoV(Math.min(position.fov, maxFov(choices.current.projection, viewing.current?.size_deg)));
     } else {
-      view.animateToRaDec(position.ra, position.dec, 1);
+      view.animateToRaDec(ra, dec, 1);
       view.zoomToFoV(Math.min(position.fov, maxFov(choices.current.projection, viewing.current?.size_deg)), 1);
     }
   }, []);
@@ -286,6 +288,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     view.stopAnimation();
     view.setFoVRange(0.01, maximum);
     if (view.getFov()[0] > maximum) view.setFoV(maximum);
+    const position = view.getRaDec();
+    const bounded = constrainRegion(position, parameters);
+    if (bounded !== position) view.gotoRaDec(...bounded);
   };
 
   const openProduct = (id: string, channel?: number) => {
@@ -309,7 +314,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     if (restore && viewingRegion) {
       focusRegion(viewingRegion);
       fly({ ra: viewingRegion.ra, dec: viewingRegion.dec, fov: Math.max(0.1, viewingRegion.size_deg * 2) });
-    }
+    } else if (restore) focusRegion(null);
     updateUrl();
   };
 
@@ -673,7 +678,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         const maximum = maxFov(choices.current.projection, viewing.current?.size_deg);
         view.setFoVRange(0.01, maximum);
         if (view.getFov()[0] > maximum) view.setFoV(maximum);
+        let correctingPosition = false;
         const moved = () => {
+          if (correctingPosition) return;
+          const position = view.getRaDec();
+          const bounded = constrainRegion(position, viewing.current);
+          if (bounded !== position) {
+            correctingPosition = true;
+            view.stopAnimation();
+            view.gotoRaDec(...bounded);
+            correctingPosition = false;
+          }
           const [ra, dec] = view.getRaDec();
           camera.current = { ra, dec, fov: view.getFov()[0] };
           layoutLabels.current?.();
@@ -815,10 +830,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       imageOutline.current.addFootprints(snapshot.coverage.polygons.filter((points) => points.length >= 3).map(line));
     }
     if (regionCenter) regionOutline.current.addFootprints([line(regionFootprint(...regionCenter, regionSize))]);
-    else if (viewingRegion && !ready)
-      regionOutline.current.addFootprints([
-        line(regionFootprint(viewingRegion.ra, viewingRegion.dec, viewingRegion.size_deg)),
-      ]);
+    const outlined = product ? productInfo?.result.region : viewingRegion;
+    if (outlined)
+      regionOutline.current.addFootprints([line(regionFootprint(outlined.ra, outlined.dec, outlined.size_deg))]);
     if (showCached) {
       cachedOutlines.current.addFootprints(
         cachedRegions
@@ -834,6 +848,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     regionCenter,
     regionSize,
     viewingRegion,
+    productInfo,
     cachedRegions,
     showCached,
     mode,
@@ -1032,6 +1047,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           return;
         }
         survey.setOpacity(1);
+        viewing.current = image.result.region;
+        view.setFoVRange(0.01, maxFov(choices.current.projection, image.result.region.size_deg));
         setProductInfo(image);
         setProductMessage("");
         if (image.selected && selectedProductChannel === undefined) {
@@ -1040,8 +1057,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         }
         if (lastProduct.current !== selectedProductId) {
           lastProduct.current = selectedProductId;
-          viewing.current = null;
-          view.setFoVRange(0.01, PROJECTION_FOV[choices.current.projection]);
           const { ra, dec, size_deg } = image.result.region;
           fly({ ra, dec, fov: Math.max(0.1, size_deg * 2) });
         }
@@ -1420,7 +1435,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   };
   const updateRegion = (value: RegionRequest) => {
     if (value.id !== choices.current.request) return;
-    if (choices.current.mode === "spherex" && !viewing.current) {
+    if (choices.current.mode === "spherex" && (choices.current.product || !viewing.current)) {
       if (choices.current.product) setViewingRegion(value.parameters);
       else focusRegion(value.parameters);
     }
@@ -2184,11 +2199,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 onClick={() => {
                   walkthroughAction("reset");
                   fly(
-                    viewingRegion
+                    viewing.current
                       ? {
-                          ra: viewingRegion.ra,
-                          dec: viewingRegion.dec,
-                          fov: maxFov(choices.current.projection, viewingRegion.size_deg),
+                          ra: viewing.current.ra,
+                          dec: viewing.current.dec,
+                          fov: maxFov(choices.current.projection, viewing.current.size_deg),
                         }
                       : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
                   );
