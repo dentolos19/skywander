@@ -85,7 +85,7 @@ export const exploreSteps = [
     id: "explore-share",
     title: "Share Your View",
     description:
-      "Open Menu and choose Copy View Link to copy this sky view. The link preserves the center, zoom, mode, projection, labels, and telescope overlays. Open panels, Library filters, and selected known-object details are not saved in the link.",
+      "Open Menu and choose Copy View Link, directly above About Space Tekong, to copy this sky view. The link preserves the center, zoom, mode, projection, labels, and telescope overlays. Open panels, Library filters, and selected known-object details are not saved in the link.",
     target: '[data-walkthrough="menu"]',
     action: "share",
   },

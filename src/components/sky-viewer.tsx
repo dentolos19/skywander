@@ -1404,21 +1404,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const zoomTo = (fov: number) =>
     map.current?.setFoV(Math.max(0.01, Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), fov)));
   const zoom = (factor: number) => zoomTo(camera.current.fov * factor);
-  const previewRegion = useCallback(
-    (center: [number, number], size: number) => {
-      setRegionCenter(center);
-      setRegionSize(size);
-      const view = map.current;
-      if (view && !inView(view, ...center, size)) fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, size * 2) });
-    },
-    [fly],
-  );
   const openRegion = (value: RegionRequest | CachedRegion, activate = true) => {
     if (choices.current.product && activate) closeProduct(false);
     const id = "request_id" in value ? value.request_id : value.id;
     const region = "region_id" in value ? value.region_id : value.id;
     const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
     const sameRequest = choices.current.request === id;
+    if (activate && !sameRequest && (viewing.current || choices.current.request)) leaveRegion(false);
     if (!sameRequest) {
       selectCandidate(undefined);
       setCompare(DEFAULT_COMPARE);
@@ -1479,7 +1471,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       updateUrl();
     }
   };
-  const leaveRegion = () => {
+  const leaveRegion = (recenter = true) => {
     walkthroughAction("region-exit");
     if (choices.current.product) closeProduct(false);
     focusRegion(null);
@@ -1506,9 +1498,20 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setSnapshot(null);
     frame.current = null;
     layers.current.forEach((layer) => layer.setOpacity(0));
-    fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] });
+    if (recenter) fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] });
     updateUrl();
-    container.current?.focus({ preventScroll: true });
+    if (recenter) container.current?.focus({ preventScroll: true });
+  };
+  const previewRegion = (center: [number, number], size: number) => {
+    const current = viewing.current;
+    const changed = Boolean(
+      current && (current.ra % 360 !== center[0] % 360 || current.dec !== center[1] || current.size_deg !== size),
+    );
+    if (changed || choices.current.product) leaveRegion(false);
+    setRegionCenter(center);
+    setRegionSize(size);
+    const view = map.current;
+    if (view && !inView(view, ...center, size)) fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, size * 2) });
   };
   const openContextMenu = (x?: number, y?: number) => {
     const view = map.current;
@@ -2078,6 +2081,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 : Effect.fail(new DataError({ message: "The map is still loading.", status: 503 }))
             }
             onSelectMap={() => {
+              if (viewing.current || choices.current.product) leaveRegion(false);
               clearObject();
               stopSelection();
               selecting.current = true;

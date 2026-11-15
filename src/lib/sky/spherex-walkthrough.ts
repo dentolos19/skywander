@@ -37,7 +37,7 @@ export const spherexSteps = [
     id: "spherex-target",
     title: "Choose a Target",
     description:
-      "Choose a suggested target, resolve a name, or pick on the map. Escape a focused region first to navigate beyond its border. These are reference positions for surrounding fields, not guaranteed detections.",
+      "Choose a suggested target, resolve a name, or pick on the map. Choosing a different field automatically exits the previous region’s bounds. These are reference positions for surrounding fields, not guaranteed detections.",
     target: '[data-walkthrough="region-targets"]',
     action: "region-selected",
   },

@@ -105,11 +105,6 @@ export function SkyMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          {onShare && (
-            <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onSelect={onShare}>
-              <Share2Icon /> Copy View Link
-            </DropdownMenuItem>
-          )}
           {onWalkthrough && (
             <>
               <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
@@ -123,6 +118,11 @@ export function SkyMenu({
             </>
           )}
           <DropdownMenuGroup>
+            {onShare && (
+              <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onSelect={onShare}>
+                <Share2Icon /> Copy View Link
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => setAbout(true)}>
               <InfoIcon /> About Space Tekong
             </DropdownMenuItem>
