@@ -72,3 +72,10 @@ worker: compose
 
 worker-once: compose
     uv run --locked python src-worker/worker.py --once
+
+# Synchronize metadata only. No images are prepared by these commands.
+index pages="10": compose
+    uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
+
+index-watch: compose
+    uv run --locked python src-worker/observation_index.py --loop

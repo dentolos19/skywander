@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { bindings, defineConfig, defineContainer, exports } from "cf/config";
+import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/config";
 
 import * as entrypoint from "./src/server.ts" with { type: "cf-worker" };
 
@@ -48,6 +48,7 @@ export default defineConfig(({ mode, isPreview }) => {
           ],
       workersDev: false,
       previewUrls: false,
+      triggers: isPreview || mode === "development" ? [] : [triggers.scheduled({ schedule: "* * * * *" })],
       exports: {
         Worker: exports.durableObject({ storage: "sqlite", container: worker }),
       },

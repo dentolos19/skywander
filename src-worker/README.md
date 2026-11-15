@@ -50,6 +50,41 @@ Python and TypeScript share the scientific identity version in `src-worker/proce
 
 Native Worker Previews run under the parent `tekong` Worker. The updated URL layout uses one Preview per normalized branch name at `<branch-name>.tekong.dennise.dev`; successive commits update it while retaining the same Neon database and bucket. The nested parent domain and native `zuhair` Preview deployed successfully on November 13, 2026; see the [nested rollout record](../docs/deployment.md#nested-preview-rollout-november-13-2026). See [ADR 0062](../docs/adr/0062-stable-branch-preview-hostnames.md). Cloudflare provisions an isolated Container application and Durable Object namespace for each Preview, while Neon supplies a separate queue and private `main` bucket endpoint. The Preview binding names local class `Worker` without a production `script_name`. The five-slot pool, production quotas, and scientific budgets apply independently to each Preview. A new Neon branch inherits the parent's rows and objects, including queued work that may become eligible; later writes remain isolated. Git branch deletion does not remove hosted resources, and deleting a Cloudflare Preview does not delete its Neon branch. See [Preview Setup And Cleanup](../docs/development.md#branch-previews) and [ADR 0061](../docs/adr/0061-native-worker-previews.md). The native `feature/region-explorer` Preview deployed successfully on November 13, 2026; see the [rollout record](../docs/deployment.md#native-preview-rollout-november-13-2026).
 
+## Observation Metadata Index
+
+Apply `migrations/20261115030947_observation_index` to the configured database before running the new app or worker. It adds three `spherex_` metadata tables, built-in PostgreSQL spatial indexes, and `spherex_search` / `spherex_index_status` SQL functions; no PostGIS, private source credentials, or bucket migration is needed. The migration's custom function SQL is not represented in the Drizzle schema snapshot, so preserve it in future migrations.
+
+```sh
+just index                  # Local configured database, at most 10 pages.
+just index 2                # A shorter local batch.
+just index-watch            # Resume continuously; Ctrl+C stops after the current operation.
+# Explicit environment, useful for a controlled bootstrap:
+uv run --env-file .env.production python src-worker/observation_index.py --pages 10
+# Prioritize a planning period already listed in spherex_partitions:
+uv run --env-file .env python src-worker/observation_index.py --pages 2 --prefix qr3/level2/2026W20_2A/
+```
+
+Confirm `DATABASE_URL` before running: index writes go to that database. The source endpoint is fixed to anonymous AWS S3 in `us-east-1`, independently of the private `main` bucket credentials. `--workers` accepts 1–16 concurrent header readers (default eight); pages contain at most 250 listed objects. New/changed FITS files use an ETag-conditioned 64 KiB prefix read, which may contain leading data bytes but never decodes image planes. The catalog uses celestial WCS caps and broad detector bands, not measured narrow-band coverage. It does not prepare cutouts, previews, timelines, or images. Unchanged ETags reuse existing metadata.
+
+The CLI holds a direct-session indexer lock. Each successful page commits records and its continuation token together. First-time pages are visible as incomplete positive data. A refresh builds a replacement scan while keeping the last published scan, swaps only after completion, and removes superseded metadata for that partition. Failed listing/header reads retain the cursor and publication. `error` stores the latest partition failure; the next invocation resumes it. A permanently invalid object can block its partition and needs operator attention. Do not manually mark an unfinished scan complete.
+
+Inspect status without reading image data:
+
+```sql
+SELECT * FROM spherex_index_status();
+SELECT release, count(*) AS partitions,
+       count(*) FILTER (WHERE published_scan IS NOT NULL AND scanning IS NULL) AS finished
+FROM spherex_partitions GROUP BY release;
+SELECT prefix, cursor IS NOT NULL AS resumable, error
+FROM spherex_partitions WHERE error IS NOT NULL;
+```
+
+`complete` requires both release listings and every finished partition to be no more than seven days old. `published` counts partitions with visible metadata, including partially bootstrapped partitions; it is not a completed-partition count. Positive queries can run during bootstrap, but dates/counts can omit unindexed exposures. Empty incomplete/stale queries fail with unknown coverage. A refreshed analysis searches the index as it stands, not the live archive. Objects whose ETags changed must be reindexed before processing; the worker never combines stale WCS metadata with changed bytes.
+
+After deployment, a production-only one-minute Cloudflare cron checks for missing, unfinished, or day-old metadata. It starts a private `atlas-index` instance for at most ten pages / 600 seconds. A 15-second watch coalesces ticks and stops the instance on completion or after 660 seconds. Capacity failures retry on a later tick. It shares the application's five-container cap with region workers and spectra; metadata backfill can reduce image throughput. Development and native previews have no scheduled indexing; use the CLI against their database. The initial full-archive scan may take many batches and adds S3 request, transfer, Neon, and container costs. No image processing is scheduled.
+
+The November 15 implementation applied the additive migration and seeded metadata in Neon, but has not deployed the cron, worker image, or application. See [the dated implementation record](../docs/development.md#s3-observation-index--november-15-2026) and [ADR 0082](../docs/adr/0082-s3-observation-index.md).
+
 ## Source Cache
 
 Completed source cutouts and SHA-256 hashes may be reused from `.tmp/atlas-cache/` in the processing environment. Cache identity includes upstream revision/ETag, field geometry, wavelength-independent inputs, and processing version. Validate size and digest on hits; corrupt and incomplete entries are replaced. A filesystem lock protects access and least-recently-used eviction, with a 2 GiB cap. Container-local storage is disposable; durable source and processed assets live in the private `main` bucket.

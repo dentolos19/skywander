@@ -109,4 +109,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0080](0080-compatible-cross-request-comparison.md) | Bounded compatibility-checked comparison dates from other published requests and shared comparison state. |
 | [0081](0081-cached-results-during-archive-outages.md) | Separate exact-field cached recovery during live availability failures, preserving the submission gate. |
 
+| [0082](0082-s3-observation-index.md) | Public S3 header metadata indexed in Neon, with resumable maintenance and on-demand image processing. |
+
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

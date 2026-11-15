@@ -1,16 +1,70 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  customType,
   doublePrecision,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+export const spherexRelease = pgTable("spherex_releases", {
+  release: text().primaryKey(),
+  listedAt: timestamp("listed_at", { withTimezone: true }),
+});
+
+export const spherexPartition = pgTable("spherex_partitions", {
+  prefix: text().primaryKey(),
+  release: text()
+    .notNull()
+    .references(() => spherexRelease.release),
+  publishedScan: uuid("published_scan"),
+  scanning: uuid(),
+  cursor: text(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  error: text(),
+});
+
+const skyBox = customType<{ data: string }>({ dataType: () => "box" });
+export const spherexObservation = pgTable(
+  "spherex_observations",
+  {
+    scan: uuid().notNull(),
+    key: text().notNull(),
+    partition: text()
+      .notNull()
+      .references(() => spherexPartition.prefix),
+    etag: text().notNull(),
+    bytes: integer().notNull(),
+    detector: integer().notNull(),
+    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+    emMin: doublePrecision("em_min").notNull(),
+    emMax: doublePrecision("em_max").notNull(),
+    x: doublePrecision().notNull(),
+    y: doublePrecision().notNull(),
+    z: doublePrecision().notNull(),
+    radius: doublePrecision().notNull(),
+    chord: doublePrecision().notNull(),
+    skyBounds: skyBox("sky_bounds").generatedAlwaysAs(sql`box(point(x-chord,y-chord),point(x+chord,y+chord))`),
+    metadata: jsonb().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.scan, t.key] }),
+    index("spherex_observations_sky_idx").using("gist", t.skyBounds),
+    index("spherex_observations_time_idx").on(t.observedAt, t.detector),
+    index("spherex_observations_partition_idx").on(t.partition, t.scan),
+    check(
+      "spherex_observations_bounds",
+      sql`${t.radius} between 0 and 5 and ${t.x} between -1 and 1 and ${t.y} between -1 and 1 and ${t.z} between -1 and 1 and ${t.emMin}>0 and ${t.emMax}>=${t.emMin} and ${t.detector} between 1 and 6`,
+    ),
+  ],
+);
 
 export const atlasSources = pgTable(
   "atlas_sources",

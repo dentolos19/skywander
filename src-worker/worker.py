@@ -756,6 +756,34 @@ class Server(socketserver.ThreadingTCPServer):
 
         threading.Thread(target=run, daemon=True).start()
 
+    def index(self):
+        with self.lock:
+            if self.busy:
+                return
+            self.busy = True
+
+        def run():
+            try:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        str(Path(__file__).with_name("observation_index.py")),
+                        "--pages",
+                        "10",
+                    ],
+                    check=True,
+                    timeout=600,
+                )
+            except Exception:
+                logger.exception(
+                    "Observation indexing stopped; its checkpoint is retained"
+                )
+            finally:
+                with self.lock:
+                    self.busy = False
+
+        threading.Thread(target=run, daemon=True).start()
+
 
 class Handler(BaseHTTPRequestHandler):
     @property
@@ -808,6 +836,10 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self):
+        if self.path == "/index":
+            self.worker_server.index()
+            self.respond(202, {"accepted": True})
+            return
         if self.path != "/wake":
             self.respond(404, {"error": "Not found"})
             return

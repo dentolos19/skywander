@@ -274,3 +274,37 @@ test("the pool wakes at most five stable slots and tolerates partial failures", 
   await expect(wakeWorker(2)).rejects.toThrow("Could not wake any worker.");
   expect(woken).toEqual(["atlas-regions", "atlas-regions-1", "atlas-regions-2", "atlas-regions-3", "atlas-regions-4"]);
 });
+
+test("index supervision coalesces cron calls and releases its container slot", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      blockConcurrencyWhile: async <T>(fn: () => Promise<T>) => fn(),
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+        delete: async (key: string) => {
+          values.delete(key);
+        },
+      },
+    } as never,
+    {AWS_ENDPOINT_URL_S3:"http://localhost:9090",DATABASE_URL:"postgresql://test:test@localhost:5433/main"} as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  await worker.index();
+  await worker.index();
+  expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(1);
+  const watch = fake.schedules[0] as unknown as { token: string; deadline: number };
+  expect(values.get("index-watch")).toBe(watch.token);
+  await worker.watchIndex(watch);
+  expect(fake.stops).toBe(0);
+  fake.health.busy = false;
+  await worker.watchIndex(watch);
+  expect(fake.stops).toBe(1);
+  expect(values.has("index-watch")).toBe(false);
+  await worker.index();
+  await worker.watchIndex(watch);
+  expect(fake.stops).toBe(1);
+});

@@ -1,5 +1,9 @@
 import { Container } from "@cloudflare/containers";
 import { env } from "cloudflare:workers";
+import { sql } from "drizzle-orm";
+import { Effect, Schema } from "effect";
+
+import { Database, query } from "#/lib/database/database.server";
 
 import { WORKER_LIMIT } from "./worker-pool";
 
@@ -37,6 +41,44 @@ export class Worker extends Container<Cloudflare.Env> {
     };
     await this.ctx.storage.put("region-watch", watch.token);
     await this.schedule(1, "watch", watch);
+  }
+
+  async index(): Promise<void> {
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (await this.ctx.storage.get("index-watch")) return;
+      await this.startAndWaitForPorts({
+        ports: 8080,
+        cancellationOptions: { instanceGetTimeoutMS: 120_000, portReadyTimeoutMS: 120_000 },
+      });
+      const response = await this.containerFetch("http://localhost/index", { method: "POST" });
+      await response.text();
+      if (!response.ok) throw new Error("Could not start observation indexing.");
+      const watch = { token: crypto.randomUUID(), deadline: Date.now() + 660_000 };
+      await this.ctx.storage.put("index-watch", watch.token);
+      await this.schedule(15, "watchIndex", watch);
+    });
+  }
+
+  async watchIndex(watch: { token: string; deadline: number }): Promise<void> {
+    if ((await this.ctx.storage.get("index-watch")) !== watch.token) return;
+    try {
+      const response = await this.containerFetch("http://localhost/health");
+      const body = (await response.json()) as { busy?: boolean };
+      if (response.ok && body.busy === true && Date.now() < watch.deadline) {
+        await this.schedule(15, "watchIndex", watch);
+        return;
+      }
+    } catch {
+      console.error("Observation indexer stopped; its checkpoint is retained.");
+    }
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if ((await this.ctx.storage.get("index-watch")) !== watch.token) return;
+      try {
+        await this.stop();
+      } finally {
+        await this.ctx.storage.delete("index-watch");
+      }
+    });
   }
 
   /** Runs one spectrum read inside the container (its web server answers /spectrum). */
@@ -138,4 +180,19 @@ export async function wakeWorker(count: number): Promise<void> {
 export function spectrumWorker() {
   const workers = env.WORKER as DurableObjectNamespace<Worker>;
   return workers.get(workers.idFromName("atlas-spectrum"));
+}
+
+export async function refreshIndex(): Promise<void> {
+  const [state] = await Effect.runPromise(
+    query(
+      sql`SELECT
+    (SELECT count(*) FROM spherex_releases WHERE listed_at>now()-interval '1 day')<2
+    OR EXISTS(SELECT 1 FROM spherex_partitions WHERE published_scan IS NULL OR scanning IS NOT NULL
+      OR updated_at<now()-interval '1 day') AS needed`,
+      Schema.Struct({ needed: Schema.Boolean }),
+    ).pipe(Effect.provide(Database.layer)),
+  );
+  if (!state?.needed) return;
+  const workers = env.WORKER as DurableObjectNamespace<Worker>;
+  await workers.get(workers.idFromName("atlas-index")).index();
 }
