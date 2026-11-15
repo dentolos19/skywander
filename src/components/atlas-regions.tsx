@@ -620,7 +620,7 @@ export function AtlasRegions({
               {details && requestId ? (
                 <AtlasRegionDetails
                   active={Boolean(job && !terminal.has(job.state))}
-                  busy={busy}
+                  busy={busy || Boolean(directory.retrying || directory.canceling)}
                   candidates={candidates}
                   candidateError={candidateError}
                   cancelError={job && directory.cancelError?.id === job.id ? directory.cancelError.message : undefined}
@@ -702,6 +702,7 @@ export function useAtlasRegionDirectory(active: boolean) {
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
   const [canceling, setCanceling] = useState<string>();
+  const [retrying, setRetrying] = useState<string>();
   const [cancelError, setCancelError] = useState<{ id: string; message: string }>();
   const [lastChange, setLastChange] = useState<RegionRequest>();
   const [refreshIndex, setRefreshIndex] = useState(0);
@@ -733,16 +734,17 @@ export function useAtlasRegionDirectory(active: boolean) {
     setRefreshIndex((current) => current + 1);
   };
 
-  const cancel = async (id: string) => {
-    setCanceling(id);
+  const change = async (id: string, action: "cancel" | "retry") => {
+    const setPending = action === "cancel" ? setCanceling : setRetrying;
+    setPending(id);
     setCancelError(undefined);
     try {
-      const value = await submitRequest(`/api/sky/region-requests/${id}/cancel`);
+      const value = await submitRequest(`/api/sky/region-requests/${id}/${action}`);
       note(value);
     } catch (error) {
       if (mounted.current) setCancelError({ id, message: error instanceof Error ? error.message : statusMessage });
     } finally {
-      if (mounted.current) setCanceling(undefined);
+      if (mounted.current) setPending(undefined);
     }
   };
 
@@ -811,9 +813,11 @@ export function useAtlasRegionDirectory(active: boolean) {
     message,
     canceling,
     cancelError,
+    retrying,
     lastChange,
     changeVersion,
-    cancel,
+    cancel: (id: string) => change(id, "cancel"),
+    retry: (id: string) => change(id, "retry"),
     note,
   };
 }

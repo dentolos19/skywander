@@ -46,15 +46,17 @@ function render(
       createElement(AtlasRegionDirectory, {
         directory: {
           regions: [],
-          processing: [job],
-          failed: [],
+          processing: ["queued", "discovering", "reading", "processing", "publishing"].includes(state) ? [job] : [],
+          failed: ["failed", "canceled", "limited"].includes(state) ? [job] : [],
           busy: false,
           message: "",
           canceling: undefined,
           cancelError: undefined,
+          retrying: undefined,
           lastChange: undefined,
           changeVersion: { current: 0 },
           cancel: async () => {},
+          retry: async () => {},
           note: noop,
         },
         onOpen: noop,
@@ -150,5 +152,18 @@ test("partial-index analyses disclose that their results may be incomplete", () 
     expect(markup).toContain("Partial observation index.");
     expect(markup).toContain("Refresh after indexing progresses to find more observations.");
     expect(render(state, 0, 1)).not.toContain("incomplete observation index");
+  }
+});
+
+test("directory cards offer accessible icon actions for their lifecycle", () => {
+  const processing = render("processing", 0, 3, 0, 1, 0, true);
+  expect(processing).toContain('aria-label="Cancel processing at RA 0.000°, Dec 0.000°"');
+  expect(processing).not.toContain(">Cancel</button>");
+  expect(processing).toContain('data-size="icon-sm"');
+  for (const state of ["failed", "limited", "canceled"] as const) {
+    const failed = render(state, 0, 3, 0, 1, 0, true);
+    expect(failed).toContain('aria-label="Retry processing at RA 0.000°, Dec 0.000°"');
+    expect(failed).not.toContain('aria-label="Cancel processing');
+    expect(failed).toContain("lucide-rotate-ccw");
   }
 });
