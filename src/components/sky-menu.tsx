@@ -211,12 +211,12 @@ export function SkyMenu({
                         Aladin Lite 3.8.2
                       </a>{" "}
                       ·{" "}
-                      <a className="underline underline-offset-4" href="/licenses/aladin-LGPL-3.0.txt">
-                        LGPL 3.0
+                      <a className="underline underline-offset-4" href="/licenses/aladin-GPL-3.0.txt">
+                        GPL 3.0 Notice
                       </a>{" "}
                       ·{" "}
-                      <a className="underline underline-offset-4" href="/licenses/aladin-GPL-3.0.txt">
-                        GPL Notice
+                      <a className="underline underline-offset-4" href="/licenses/aladin-LGPL-3.0.txt">
+                        LGPL 3.0 Notice
                       </a>{" "}
                       ·{" "}
                       <a
