@@ -108,7 +108,14 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0079](0079-baseline-spanning-exposure-previews.md) | Version-9 exposure previews sample the frozen time baseline before optional candidate search. |
 | [0080](0080-compatible-cross-request-comparison.md) | Bounded compatibility-checked comparison dates from other published requests and shared comparison state. |
 | [0081](0081-cached-results-during-archive-outages.md) | Separate exact-field cached recovery during live availability failures, preserving the submission gate. |
-
 | [0082](0082-s3-observation-index.md) | Public S3 header metadata indexed in Neon, with resumable maintenance and on-demand image processing. |
+| [0083](0083-live-irsa-with-index-fallback.md) | Live IRSA discovery with published Neon fallback, preserving index completeness and on-demand image processing. |
+| [0084](0084-explicit-observation-source-bootstrap.md) | Bounded explicit S3 source-key hints for an incomplete observation index. |
+| [0086](0086-position-spectra-and-time-exploration.md) | Bounded DR1/QR3 position spectra and wavelength-matched time exploration with measurement provenance. |
+| [0087](0087-on-demand-scientific-product-jobs.md) | Additive immutable scientific product jobs sharing the five-container pool, public quotas, and private publication. |
+| [0088](0088-official-spectral-cube-visualization.md) | On-demand official DR1 102-channel cutouts and false-color RGB composites with coverage and source provenance. |
+| [0089](0089-calibrated-epoch-subtraction.md) | Independent calibrated Level 2 epoch subtraction with PSF matching, marginal statistical variance, and quality gates. |
+| [0090](0090-fixed-wavelength-ranges.md) | Narrow presets and wider/custom wavelength ranges, fixed across every date of a request-scoped timeline. |
+
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

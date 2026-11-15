@@ -16,10 +16,11 @@ describe("region guidance", () => {
     const coverage = parseCoverage(
       "t_min,em_min,em_max\n61279.1,9.07e-7,9.12e-7\n61279.2,9.07e-7,9.12e-7\n61280.9,9.28e-7,9.34e-7\n61281,1.1e-6,1.6e-6",
     );
-    expect(coverage.dates).toEqual([
-      { date: "2026-08-28", wavelengths: [{ freq: "0.931um", photos: 1 }] },
-      { date: "2026-08-27", wavelengths: [{ freq: "0.910um", photos: 2 }] },
-    ]);
+    expect(coverage.dates.map((day) => day.date)).toEqual(["2026-08-29", "2026-08-28", "2026-08-27"]);
+    expect(coverage.dates[0].wavelengths).toContainEqual({ freq: "1.250um", photos: 1 });
+    expect(coverage.dates[1].wavelengths).toContainEqual({ freq: "0.931um", photos: 1 });
+    expect(coverage.dates[2].wavelengths).toContainEqual({ freq: "0.910um", photos: 2 });
+    expect(coverage.dates[2].wavelengths).toContainEqual({ freq: "0.750-1.090um", photos: 2 });
     expect(parseCoverage("t_min,em_min,em_max\n")).toEqual({ dates: [] });
   });
 
@@ -49,9 +50,9 @@ describe("region guidance", () => {
     }
     expect(estimateMinutes(20)).toEqual({ low: 2, high: 5 });
     expect(estimateMinutes(1)).toEqual({ low: 1, high: 2 });
-    expect(estimateText(0)).toBe("No matching indexed DR1/QR3 detector 1 records were found for these dates.");
+    expect(estimateText(0)).toBe("No matching DR1/QR3 records were found for these dates and wavelength range.");
     expect(estimateText(20)).toBe(
-      "About 20 indexed DR1/QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
+      "About 20 DR1/QR3 records match; usable images may differ. Estimated time: 2–5 minutes.",
     );
   });
 

@@ -32,17 +32,18 @@ class LeaseLost(Exception):
 
 
 class Budget:
-    def __init__(self, connection, request_id, token):
+    def __init__(self, connection, request_id, token, *, product=False):
         self.connection = connection
         self.request_id = request_id
         self.token = token
+        self.table = "atlas_product_requests" if product else "atlas_region_requests"
         self.deadline = time.monotonic() + TIME_LIMIT
 
     def check(self):
         if time.monotonic() >= self.deadline:
             raise WorkLimit("time")
         row = self.connection.execute(
-            """SELECT id FROM atlas_region_requests WHERE id=%s AND lease_token=%s
+            f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
             AND lease_expires_at > now()""",
             (self.request_id, self.token),
         ).fetchone()
@@ -55,7 +56,7 @@ class Budget:
         self.check()
         limit = INPUT_LIMIT if key == "input_bytes" else OUTPUT_LIMIT
         row = self.connection.execute(
-            """UPDATE atlas_region_requests
+            f"""UPDATE {self.table}
             SET counts=jsonb_set(counts,ARRAY[%s],to_jsonb(coalesce((counts->>%s)::bigint,0)+%s),true),
                 updated_at=now()
             WHERE id=%s AND lease_token=%s AND lease_expires_at>now()
@@ -69,7 +70,7 @@ class Budget:
     def stage(self, state, counts=None, inventory=None, error=None):
         self.check()
         row = self.connection.execute(
-            """UPDATE atlas_region_requests SET state=%s,counts=counts || %s::jsonb,
+            f"""UPDATE {self.table} SET state=%s,counts=counts || %s::jsonb,
                 inventory=coalesce(%s::jsonb,inventory),error=%s,updated_at=now()
             WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
             (
@@ -87,7 +88,7 @@ class Budget:
     def fence(self, connection):
         self.check()
         row = connection.execute(
-            """SELECT id FROM atlas_region_requests WHERE id=%s AND lease_token=%s
+            f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
             AND lease_expires_at>now() FOR UPDATE""",
             (self.request_id, self.token),
         ).fetchone()

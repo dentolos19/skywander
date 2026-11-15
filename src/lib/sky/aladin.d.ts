@@ -42,6 +42,7 @@ declare module "aladin-lite" {
     init: Promise<void>;
     aladin(element: HTMLElement, options: Record<string, unknown>): Aladin;
     imageHiPS(url: string, options?: Record<string, unknown>): Survey;
+    image(url: string, options?: Record<string, unknown>): Survey;
     graphicOverlay(options: Record<string, unknown>): Overlay;
     polygon(points: [number, number][]): { isInStroke(): boolean; select(): void };
     polyline(points: [number, number][], options?: Record<string, unknown>): { isInStroke(): boolean; select(): void };

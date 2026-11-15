@@ -2,6 +2,7 @@
 
 Status: Accepted for the local app during the authorized branch integration on November 14, 2026. Historical feature-branch checks are recorded in the specification; the integrated app is not deployed to production.
 Date: 2026-11-14
+Spectrum scope amendment, 2026-11-15: [0086](0086-position-spectra-and-time-exploration.md) extends discovery to DR1 and QR3 and adds explicit position/time exploration. The original QR3 measurements below remain historical evidence.
 Supersedes: None
 
 Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.

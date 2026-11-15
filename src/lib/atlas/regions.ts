@@ -3,6 +3,7 @@ import { DateTime, Option, Schema } from "effect";
 import processing from "../../../src-worker/processing-version.json";
 import { SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
+import { Wavelength } from "./wavelengths";
 
 export const PROCESSING_VERSION = processing.version;
 export const COLLECTIONS = processing.collections;
@@ -14,7 +15,6 @@ const Day = Schema.String.check(
     return Option.isSome(date) && DateTime.formatIsoDate(date.value) === value;
   }),
 );
-const Freq = Schema.Literals(["0.910um", "0.931um"]);
 const Coordinates = {
   ra: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 360 })),
   dec: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),
@@ -28,7 +28,7 @@ export const RegionInput = Schema.Struct({
   ...Coordinates,
   start_date: Day,
   end_date: Day,
-  freq: Freq,
+  freq: Wavelength,
 }).check(
   Schema.makeFilter((value) => {
     const days =

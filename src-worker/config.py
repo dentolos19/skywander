@@ -1,6 +1,7 @@
 """Shared scientific processing version and quality threshold."""
 
 import json
+import re
 from pathlib import Path
 
 PROCESSING = json.loads(Path(__file__).with_name("processing-version.json").read_text())
@@ -8,6 +9,20 @@ PIPELINE_VERSION = PROCESSING["version"]
 COLLECTIONS = tuple(PROCESSING["collections"])
 WAVELENGTHS = PROCESSING["wavelengths"]
 QUALITY_LIMIT = 10.0
+
+
+def wavelength_limits(freq):
+    if not isinstance(freq, str):
+        raise TypeError("Invalid wavelength range")
+    if freq in WAVELENGTHS:
+        return WAVELENGTHS[freq]
+    match = re.fullmatch(r"(\d\.\d{3})-(\d\.\d{3})um", freq, flags=re.ASCII)
+    if match:
+        low, high = map(float, match.groups())
+        if 0.75 <= low < high <= 5:
+            return [low, high]
+    raise ValueError("Invalid wavelength range")
+
 
 # Candidate detection (ADR 0054). All thresholds are starting values to tune on real frames.
 DETECTION_VERSION = "2.2.1"

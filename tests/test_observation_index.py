@@ -4,6 +4,7 @@ import os
 import sys
 import unittest
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -12,7 +13,7 @@ import truststore
 
 truststore.inject_into_ssl()
 from astropy.io import fits
-from observation_index import read_metadata, sync_page
+from observation_index import next_partition, read_metadata, seed_sources, sync_page
 
 KEY = "qr3/level2/2026W20_2A/l2b-v27-2026-267/1/level2_2026W20_2A_0001_1D1_spx_l2b-v27-2026-267.fits"
 
@@ -118,6 +119,56 @@ class HeaderTests(unittest.TestCase):
             any("UPDATE" in call.args[0] for call in connection.execute.call_args_list)
         )
 
+    def test_seed_validates_keys_before_any_remote_access(self):
+        client = MagicMock()
+        for keys in ([], ["https://example.org/source.fits"], [KEY] * 1001):
+            with self.assertRaises(ValueError):
+                seed_sources(client, MagicMock(), keys)
+        client.head_object.assert_not_called()
+
+    def test_seed_preserves_bootstrap_cursor_and_never_certifies_completeness(self):
+        client = self.client()
+        client.head_object.return_value = {
+            "ETag": '"revision"',
+            "ContentLength": 66000000,
+        }
+        connection = MagicMock()
+        scan = uuid.uuid4()
+        connection.execute.return_value.fetchone.return_value = {
+            "published_scan": scan,
+            "scanning": scan,
+            "cursor": "resume-here",
+        }
+        seed_sources(client, connection, [KEY])
+        sql = [call.args[0] for call in connection.execute.call_args_list]
+        self.assertFalse(
+            any(
+                "cursor=" in statement or "scanning=NULL" in statement
+                for statement in sql
+            )
+        )
+        self.assertEqual(
+            connection.cursor.return_value.__enter__.return_value.executemany.call_count,
+            1,
+        )
+        self.assertEqual(client.get_object.call_args.kwargs["IfMatch"], '"revision"')
+        self.assertEqual(connection.execute.call_args.args[1][:2], (scan, scan))
+
+    def test_seed_cannot_modify_a_completed_partition(self):
+        client = self.client()
+        client.head_object.return_value = {
+            "ETag": '"revision"',
+            "ContentLength": 66000000,
+        }
+        connection = MagicMock()
+        connection.execute.return_value.fetchone.return_value = {
+            "published_scan": uuid.uuid4(),
+            "scanning": None,
+        }
+        with self.assertRaisesRegex(ValueError, "full refresh"):
+            seed_sources(client, connection, [KEY])
+        connection.cursor.assert_not_called()
+
 
 class ContainerTests(unittest.TestCase):
     def test_private_index_task_is_bounded_and_does_not_drain_region_jobs(self):
@@ -146,6 +197,192 @@ class ContainerTests(unittest.TestCase):
     os.environ.get("ATLAS_TEST_DATABASE_URL"), "requires local catalog database"
 )
 class SpatialTests(unittest.TestCase):
+    def test_seeded_hints_are_reconciled_with_completed_listing(self):
+        from urllib.parse import urlparse
+
+        from database import connect
+
+        url = os.environ["ATLAS_TEST_DATABASE_URL"]
+        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
+        period = f"2099W52_{uuid.uuid4().hex}"
+        prefix = f"qr3/level2/{period}/"
+        keys = [
+            f"{prefix}l2b-v27-2026-267/1/level2_{period}_{i:04}_1D1_spx_l2b-v27-2026-267.fits"
+            for i in range(1, 7)
+        ]
+        confirmed, absent, revised, changed, listed, late = keys
+        etags = {key: "original" for key in keys}
+        client = MagicMock()
+        client.head_object.side_effect = lambda **kwargs: {
+            "ETag": etags[kwargs["Key"]],
+            "ContentLength": 100,
+        }
+        client.list_objects_v2.side_effect = [
+            {
+                "IsTruncated": True,
+                "NextContinuationToken": "next-page",
+                "Contents": [
+                    {"Key": confirmed, "ETag": "original", "Size": 100},
+                    {"Key": revised, "ETag": "revision-two", "Size": 100},
+                    {"Key": changed, "ETag": "original", "Size": 100},
+                ],
+            },
+            {
+                "IsTruncated": False,
+                "Contents": [{"Key": listed, "ETag": "original", "Size": 100}],
+            },
+        ]
+
+        def metadata(_client, item):
+            return {
+                "key": item["Key"],
+                "etag": item["ETag"],
+                "bytes": item["Size"],
+                "detector": 1,
+                "observed_at": datetime(2026, 5, 14, tzinfo=UTC),
+                "em_min": 0.7,
+                "em_max": 1.12,
+                "x": 1,
+                "y": 0,
+                "z": 0,
+                "radius": 0.4,
+                "chord": 2 * math.sin(math.radians(0.4) / 2),
+                "metadata": {"index_key": item["Key"]},
+            }
+
+        with connect(url) as connection:
+            try:
+                with connection.transaction():
+                    connection.execute(
+                        "INSERT INTO spherex_releases(release) VALUES('qr3') ON CONFLICT DO NOTHING"
+                    )
+                    connection.execute(
+                        "INSERT INTO spherex_partitions(prefix,release) VALUES(%s,'qr3')",
+                        (prefix,),
+                    )
+
+                    def partition():
+                        return connection.execute(
+                            "SELECT * FROM spherex_partitions WHERE prefix=%s",
+                            (prefix,),
+                        ).fetchone()
+
+                    def rows():
+                        records = connection.execute(
+                            "SELECT key,etag,metadata FROM spherex_observations WHERE partition=%s",
+                            (prefix,),
+                        ).fetchall()
+                        return {record["key"]: record for record in records}
+
+                    with patch(
+                        "observation_index.read_metadata", side_effect=metadata
+                    ) as read:
+                        seed_sources(
+                            client, connection, [confirmed, absent, revised, changed]
+                        )
+                        self.assertFalse(
+                            connection.execute(
+                                "SELECT * FROM spherex_index_status()"
+                            ).fetchone()["complete"]
+                        )
+                        scan = partition()["scanning"]
+                        self.assertEqual(partition()["published_scan"], scan)
+                        self.assertTrue(
+                            all(
+                                row["metadata"]["index_seeded"]
+                                for row in rows().values()
+                            )
+                        )
+
+                        read.reset_mock()
+                        sync_page(client, connection, partition())
+                        read.assert_called_once_with(
+                            client,
+                            {"Key": revised, "ETag": "revision-two", "Size": 100},
+                        )
+                        after_first = rows()
+                        self.assertEqual(partition()["cursor"], "next-page")
+                        for key in (confirmed, revised, changed):
+                            self.assertNotIn(
+                                "index_seeded", after_first[key]["metadata"]
+                            )
+                        self.assertTrue(after_first[absent]["metadata"]["index_seeded"])
+
+                        # Reseeding an already listed ETag must preserve confirmation.
+                        # A newly changed ETag and an unlisted late hint stay unconfirmed.
+                        etags[revised] = "revision-two"
+                        etags[changed] = "revision-after-listing"
+                        seed_sources(
+                            client, connection, [confirmed, revised, changed, late]
+                        )
+                        after_seed = rows()
+                        for key in (confirmed, revised):
+                            self.assertNotIn(
+                                "index_seeded", after_seed[key]["metadata"]
+                            )
+                        for key in (absent, changed, late):
+                            self.assertTrue(after_seed[key]["metadata"]["index_seeded"])
+                        self.assertEqual(
+                            after_seed[changed]["etag"], "revision-after-listing"
+                        )
+
+                        read.reset_mock()
+                        sync_page(client, connection, partition())
+                        read.assert_called_once_with(
+                            client, {"Key": listed, "ETag": "original", "Size": 100}
+                        )
+                        self.assertEqual(
+                            client.list_objects_v2.call_args.kwargs[
+                                "ContinuationToken"
+                            ],
+                            "next-page",
+                        )
+                        self.assertEqual(partition()["published_scan"], scan)
+                        self.assertIsNone(partition()["scanning"])
+                        self.assertIsNone(partition()["cursor"])
+                        final = rows()
+                        self.assertEqual(set(final), {confirmed, revised, listed})
+                        self.assertEqual(final[revised]["etag"], "revision-two")
+                        self.assertTrue(
+                            all(
+                                "index_seeded" not in row["metadata"]
+                                for row in final.values()
+                            )
+                        )
+                    raise RuntimeError("rollback test data")
+            except RuntimeError as error:
+                self.assertEqual(str(error), "rollback test data")
+
+    def test_failed_partition_cooldown_does_not_block_other_work(self):
+        from database import connect
+
+        with connect(os.environ["ATLAS_TEST_DATABASE_URL"]) as c:
+            try:
+                with c.transaction():
+                    c.execute(
+                        "INSERT INTO spherex_releases(release) VALUES('qr3') ON CONFLICT DO NOTHING"
+                    )
+                    c.execute(
+                        "UPDATE spherex_partitions SET error='temporarily deferred',updated_at=now()"
+                    )
+                    names = [
+                        "qr3/level2/selection-" + str(uuid.uuid4()) + "/"
+                        for _ in range(3)
+                    ]
+                    c.execute(
+                        "INSERT INTO spherex_partitions(prefix,release,error,updated_at) VALUES(%s,'qr3','bad header',now()),(%s,'qr3',NULL,NULL),(%s,'qr3','retryable',now()-interval '10 minutes')",
+                        names,
+                    )
+                    self.assertEqual(next_partition(c)["prefix"], names[1])
+                    self.assertEqual(next_partition(c, names[0])["prefix"], names[0])
+                    c.execute(
+                        "DELETE FROM spherex_partitions WHERE prefix=%s", (names[1],)
+                    )
+                    self.assertEqual(next_partition(c)["prefix"], names[2])
+                    raise RuntimeError("rollback test data")
+            except RuntimeError as error:
+                self.assertEqual(str(error), "rollback test data")
+
     def test_wrap_poles_and_invisible_drafts(self):
         from urllib.parse import urlparse
 

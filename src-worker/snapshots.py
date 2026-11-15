@@ -247,6 +247,7 @@ def publish_snapshot(
         "warnings": [
             "Pixels come from different observation times, each using the newest valid source up to the cutoff.",
             "Unobserved pixels remain transparent. Wavelength varies across the field. This visualization does not detect motion.",
+            "Every timeline date uses the same selected wavelength limits. Broader ranges mix wavelengths; actual per-pixel wavelengths can differ between dates.",
         ],
         "assets": sorted(path.relative_to(root).as_posix() for path in files),
         "asset_keys": asset_keys,

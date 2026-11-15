@@ -15,6 +15,7 @@ function render(
   processed = 0,
   detecting = 0,
   directory = false,
+  indexPartial = 0,
 ) {
   const noop = () => {};
   const updated_at = new Date(Date.now() - age).toISOString();
@@ -32,7 +33,7 @@ function render(
       pixel_scale_arcsec: 6.2,
     },
     state,
-    counts: { discovered: photos, processed, detecting },
+    counts: { discovered: photos, processed, detecting, ...(indexPartial ? { index_partial: indexPartial } : {}) },
     error: null,
     created_at: new Date(Date.now() - createdAge).toISOString(),
     updated_at,
@@ -140,4 +141,13 @@ test("empty imagery guides visitors to different observations without implying m
   expect(empty).toContain("refreshing the same settings may return the same result");
   expect(render("ready", 0, 1)).not.toContain("Change Observations");
   expect(render("empty", 0)).toContain("Archive metadata can appear before image discovery updates.");
+});
+
+test("partial-index analyses disclose that their results may be incomplete", () => {
+  for (const state of ["processing", "ready", "empty"] as const) {
+    const markup = render(state, 0, 1, 0, 1, 0, false, 1);
+    expect(markup).toContain("The current or latest analysis used an incomplete observation index.");
+    expect(markup).toContain("refresh the analysis to search again.");
+    expect(render(state, 0, 1)).not.toContain("incomplete observation index");
+  }
 });

@@ -129,6 +129,12 @@ export function AtlasRegionDetails({
               )}
               {stalled && <p className="text-xs leading-5">No recent updates. Retry to resume processing.</p>}
               {job.error && <p className="text-xs leading-5">{job.error}</p>}
+              {job.counts.index_partial === 1 && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  The current or latest analysis used an incomplete observation index. More observations may become
+                  available as indexing progresses; refresh the analysis to search again.
+                </p>
+              )}
               <p className="text-xs text-muted-foreground">
                 Last Updated: <time dateTime={job.updated_at}>{new Date(job.updated_at).toLocaleString()}</time>
               </p>

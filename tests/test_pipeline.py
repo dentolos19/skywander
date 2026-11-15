@@ -1,8 +1,12 @@
+import gzip
 import json
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
@@ -20,7 +24,7 @@ from astropy.io import fits
 from astropy.time import Time
 from atlas import fragment, prepare_source
 from botocore.exceptions import ClientError, EndpointConnectionError
-from discover import discover, query_window
+from discover import discover, indexed_window, live_window, query_window
 from fixtures import configuration, make_fits, observation
 from inspect_fits import (
     cloud_location,
@@ -37,6 +41,15 @@ from publish import (
 )
 from region_budget import WorkLimit
 from wavelength import spectral_wcs, wavelength_at_position
+
+
+def sia_response(body):
+    response = MagicMock()
+    response.status_code = 200
+    response.headers = {}
+    response.__enter__.return_value = response
+    response.raw.read1.side_effect = [body, b""]
+    return response
 
 
 class PipelineCase(unittest.TestCase):
@@ -154,14 +167,303 @@ class PipelineTests(PipelineCase):
         ):
             connection.__enter__.return_value = connection
             with self.assertRaisesRegex(RuntimeError, "still building"):
-                query_window(self.region, self.wavelength, start, end)
+                indexed_window(self.region, self.wavelength, start, end)
             result.fetchall.return_value = [
                 {"metadata": {}, "etag": "revision", "scan": "scan"}
             ] * 101
             with self.assertRaises(WorkLimit):
-                query_window(
+                indexed_window(
                     {**self.region, "_request_limit": 100}, self.wavelength, start, end
                 )
+
+    def test_live_first_fallback_and_limits(self):
+        args = (self.region, self.wavelength, self.region["start"], self.region["end"])
+        with (
+            patch("discover.live_window", return_value=[]) as live,
+            patch("discover.indexed_window") as index,
+        ):
+            self.assertEqual(query_window(*args), [])
+            live.assert_called_once()
+            index.assert_not_called()
+        with (
+            patch("discover.live_window", side_effect=ValueError("bad response")),
+            patch(
+                "discover.indexed_window", return_value=[{"index_complete": False}]
+            ) as index,
+        ):
+            self.assertEqual(query_window(*args), [{"index_complete": False}])
+            index.assert_called_once()
+        with (
+            patch("discover.live_window", side_effect=WorkLimit("observations")),
+            patch("discover.indexed_window") as index,
+            self.assertRaises(WorkLimit),
+        ):
+            query_window(*args)
+        index.assert_not_called()
+
+    def test_live_union_validates_and_deduplicates_s3_identity(self):
+        source = observation()
+        row = {
+            "obs_id": "test",
+            "energy_bandpassname": "SPHEREx-D1",
+            "access_url": source["source_url"],
+            "access_format": "image/fits",
+            "cloud_access": source["source_metadata"]["cloud_access"],
+            "t_min": Time(source["observed_at"]).mjd,
+        }
+        table = MagicMock()
+        table.colnames = list(row)
+        table.__iter__.side_effect = lambda: iter([row])
+        body = [b'<VOTABLE><INFO name="QUERY_STATUS" value="OK"/></VOTABLE>']
+        with (
+            patch("discover.requests.get") as get,
+            patch("discover.parse_single_table") as parse,
+        ):
+            get.side_effect = lambda *_args, **_kwargs: sia_response(body[0])
+            parse.return_value.to_table.return_value = table
+            rows = live_window(
+                {**self.region, "collection": "spherex_dr1_qr3"},
+                self.wavelength,
+                self.region["start"],
+                self.region["end"],
+            )
+            self.assertEqual(get.call_count, 4)
+            self.assertTrue(
+                all(
+                    call.kwargs["headers"] == {"Accept-Encoding": "identity"}
+                    for call in get.call_args_list
+                )
+            )
+            self.assertEqual(len(rows), 1)
+            self.assertTrue(
+                rows[0]["obs_publisher_did"].startswith("s3://nasa-irsa-spherex/")
+            )
+            body[0] = b'<VOTABLE><INFO name="QUERY_STATUS" value="OVERFLOW"/></VOTABLE>'
+            with self.assertRaises(WorkLimit):
+                live_window(
+                    self.region,
+                    self.wavelength,
+                    self.region["start"],
+                    self.region["end"],
+                )
+
+    def test_live_discovery_rejects_headers_after_deadline(self):
+        response = MagicMock()
+        response.status_code = 200
+        indexed_rows = [{"discovery_source": "index"}]
+        with (
+            patch("discover.time.monotonic", side_effect=[100] + [131] * 10),
+            patch("discover.requests.get") as get,
+            patch("discover.indexed_window", return_value=indexed_rows) as index,
+            self.assertLogs("discover", level="WARNING"),
+        ):
+            get.return_value.__enter__.return_value = response
+            self.assertEqual(
+                query_window(
+                    self.region,
+                    self.wavelength,
+                    self.region["start"],
+                    self.region["end"],
+                ),
+                indexed_rows,
+            )
+        response.raw.read1.assert_not_called()
+        index.assert_called_once()
+        for request in get.call_args_list:
+            timeout = request.kwargs["timeout"].clone()
+            timeout.start_connect()
+            self.assertGreater(timeout.read_timeout, 20)
+            self.assertEqual(timeout.connect_timeout, 5)
+
+    def test_live_discovery_accepts_a_slow_valid_response(self):
+        body = b'<VOTABLE><INFO name="QUERY_STATUS" value="OK"/></VOTABLE>'
+        table = MagicMock()
+        table.colnames = [
+            "access_url",
+            "access_format",
+            "cloud_access",
+            "obs_id",
+            "energy_bandpassname",
+            "t_min",
+        ]
+        table.__iter__.side_effect = lambda: iter([])
+        with (
+            patch("discover.time.monotonic", side_effect=[100] + [120] * 20),
+            patch("discover.requests.get") as get,
+            patch("discover.parse_single_table") as parse,
+            patch("discover.indexed_window") as index,
+        ):
+            get.side_effect = lambda *_args, **_kwargs: sia_response(body)
+            parse.return_value.to_table.return_value = table
+            self.assertEqual(
+                query_window(
+                    self.region,
+                    self.wavelength,
+                    self.region["start"],
+                    self.region["end"],
+                ),
+                [],
+            )
+            index.assert_not_called()
+
+    def test_live_collection_failure_does_not_hide_overflow_or_return_partial(self):
+        body = [b'<VOTABLE><INFO name="QUERY_STATUS" value="OVERFLOW"/></VOTABLE>']
+
+        def get(_url, params, **_kwargs):
+            if params["COLLECTION"] == "spherex_dr1":
+                raise requests.Timeout("unavailable")
+            return sia_response(body[0])
+
+        table = MagicMock()
+        table.colnames = [
+            "access_url",
+            "access_format",
+            "cloud_access",
+            "obs_id",
+            "energy_bandpassname",
+            "t_min",
+        ]
+        table.__iter__.side_effect = lambda: iter([])
+        indexed_rows = [{"discovery_source": "index"}]
+        args = (
+            {**self.region, "collection": "spherex_dr1"},
+            self.wavelength,
+            self.region["start"],
+            self.region["end"],
+        )
+        with (
+            patch("discover.requests.get", side_effect=get),
+            patch("discover.parse_single_table") as parse,
+            patch("discover.indexed_window", return_value=indexed_rows) as index,
+        ):
+            parse.return_value.to_table.return_value = table
+            with self.assertRaises(WorkLimit):
+                query_window(*args)
+            index.assert_not_called()
+
+            body[0] = b'<VOTABLE><INFO name="QUERY_STATUS" value="OK"/></VOTABLE>'
+            with self.assertLogs("discover", level="WARNING"):
+                self.assertEqual(query_window(*args), indexed_rows)
+            index.assert_called_once()
+
+    def test_live_discovery_rejects_unexpected_compressed_sia_body(self):
+        body = b'<VOTABLE><INFO name="QUERY_STATUS" value="OK"/></VOTABLE>'
+        encoded = gzip.compress(body)
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server_thread = threading.Thread(
+            target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        )
+        server_thread.start()
+        real_get = requests.get
+        url = f"http://127.0.0.1:{server.server_port}/SIA"
+        indexed_rows = [{"discovery_source": "index"}]
+        try:
+            with (
+                patch(
+                    "discover.requests.get",
+                    side_effect=lambda _url, **kwargs: real_get(url, **kwargs),
+                ),
+                patch("discover.parse_single_table") as parse,
+                patch("discover.indexed_window", return_value=indexed_rows) as index,
+                self.assertLogs("discover", level="WARNING"),
+            ):
+                self.assertEqual(
+                    query_window(
+                        self.region,
+                        self.wavelength,
+                        self.region["start"],
+                        self.region["end"],
+                    ),
+                    indexed_rows,
+                )
+                parse.assert_not_called()
+                index.assert_called_once()
+        finally:
+            server.shutdown()
+            server.server_close()
+            server_thread.join(timeout=1)
+
+    def test_stalled_sia_collections_use_the_index_in_bounded_time(self):
+        real_get = requests.get
+        for stall in ("headers", "body", "trickle"):
+            with self.subTest(stall=stall):
+                release = threading.Event()
+
+                class Handler(BaseHTTPRequestHandler):
+                    mode = stall
+                    release_event = release
+
+                    def do_GET(self):
+                        if self.mode in ("body", "trickle"):
+                            self.send_response(200)
+                            self.send_header("Content-Length", "64")
+                            self.end_headers()
+                            self.wfile.flush()
+                        if self.mode == "trickle":
+                            try:
+                                while not self.release_event.is_set():
+                                    self.wfile.write(b"x")
+                                    self.wfile.flush()
+                                    self.release_event.wait(0.03)
+                            except (BrokenPipeError, ConnectionResetError):
+                                pass
+                            return
+                        self.release_event.wait(1.5)
+
+                    def log_message(self, format, *args):
+                        pass
+
+                server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+                server.daemon_threads = True
+                server_thread = threading.Thread(
+                    target=server.serve_forever,
+                    kwargs={"poll_interval": 0.01},
+                    daemon=True,
+                )
+                server_thread.start()
+                url = f"http://127.0.0.1:{server.server_port}/SIA"
+                indexed_rows = [{"discovery_source": "index"}]
+                try:
+                    with (
+                        patch("discover.SIA_DEADLINE_SECONDS", 0.2),
+                        patch("discover.SIA_CONNECT_TIMEOUT_SECONDS", 0.1),
+                        patch(
+                            "discover.requests.get",
+                            side_effect=lambda _url, test_url=url, **kwargs: real_get(
+                                test_url, **kwargs
+                            ),
+                        ),
+                        patch("discover.indexed_window", return_value=indexed_rows),
+                        self.assertLogs("discover", level="WARNING"),
+                    ):
+                        started = time.monotonic()
+                        self.assertEqual(
+                            query_window(
+                                {**self.region, "collection": "spherex_dr1_qr3"},
+                                self.wavelength,
+                                self.region["start"],
+                                self.region["end"],
+                            ),
+                            indexed_rows,
+                        )
+                        self.assertLess(time.monotonic() - started, 1)
+                finally:
+                    release.set()
+                    server.shutdown()
+                    server.server_close()
+                    server_thread.join(timeout=1)
 
     def test_download_boundary_and_transient_retries(self):
         for url in (

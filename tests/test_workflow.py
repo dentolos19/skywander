@@ -426,7 +426,8 @@ await assert.rejects(loadAndParseConfig(process.argv[1], {mode:'preview',isPrevi
                     "migrate",
                     "test",
                     "start",
-                    "worker-once",
+                    "worker",
+                    "index",
                 ):
                     with self.subTest(ci=ci, recipe=recipe):
                         log.write_text("")

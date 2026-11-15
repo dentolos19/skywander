@@ -142,6 +142,42 @@ export const atlasRegionGeneration = pgTable("atlas_region_generations", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const atlasProductRequest = pgTable(
+  "atlas_product_requests",
+  {
+    id: uuid().primaryKey(),
+    requestHash: text("request_hash").notNull().unique(),
+    kind: text().notNull(),
+    version: text().notNull(),
+    parameters: jsonb().notNull(),
+    state: text().default("queued").notNull(),
+    counts: jsonb().default({}).notNull(),
+    inventory: jsonb(),
+    result: jsonb(),
+    objectPrefix: text("object_prefix"),
+    assets: jsonb().default([]).notNull(),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    attempts: integer().default(0).notNull(),
+    error: text(),
+    attemptHistory: jsonb("attempt_history").default([]).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("atlas_product_requests_queue_idx").on(table.state, table.createdAt),
+    check("atlas_product_requests_kind_check", sql`${table.kind} in ('cube', 'rgb', 'difference')`),
+    check(
+      "atlas_product_requests_state_check",
+      sql`${table.state} in ('queued', 'discovering', 'reading', 'processing', 'publishing', 'ready', 'empty', 'failed', 'limited', 'canceled')`,
+    ),
+    check(
+      "atlas_product_requests_ready_check",
+      sql`${table.state} <> 'ready' or (${table.result} is not null and ${table.objectPrefix} is not null)`,
+    ),
+  ],
+);
+
 // One detection run per committed generation; a skipped, incomplete or failed run is still recorded.
 export const atlasCandidateRun = pgTable(
   "atlas_candidate_runs",

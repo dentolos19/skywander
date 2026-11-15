@@ -1,12 +1,11 @@
 import { DateTime, Option, Schema } from "effect";
 
-import processing from "../../../src-worker/processing-version.json";
 import type { RegionInput } from "./regions";
+import { Wavelength, wavelengthLimits, WAVELENGTHS } from "./wavelengths";
 
 export const MIN_REGION_DEG = 0.05;
 export const MAX_REGION_DEG = 1;
 export const COVERAGE_LIMIT = 50_000;
-const Freq = Schema.Literals(["0.910um", "0.931um"]);
 export const IndexStatus = Schema.Struct({
   complete: Schema.Boolean,
   published: Schema.Int,
@@ -14,13 +13,15 @@ export const IndexStatus = Schema.Struct({
   updated_at: Schema.NullOr(Schema.String),
 });
 export const RegionCoverage = Schema.Struct({
+  freq: Schema.optional(Wavelength),
+  source: Schema.optional(Schema.Literals(["irsa", "index"])),
   index: Schema.optional(IndexStatus),
   dates: Schema.Array(
     Schema.Struct({
       date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
-      wavelengths: Schema.Array(Schema.Struct({ freq: Freq, photos: Schema.Int.check(Schema.isGreaterThan(0)) })).check(
-        Schema.isMinLength(1),
-      ),
+      wavelengths: Schema.Array(
+        Schema.Struct({ freq: Wavelength, photos: Schema.Int.check(Schema.isGreaterThan(0)) }),
+      ).check(Schema.isMinLength(1)),
     }),
   ),
 });
@@ -32,10 +33,11 @@ export function observationSelection(
   from: string,
   through: string,
 ) {
-  const available = coverage?.dates ?? [];
-  const freq = available.some((day) => day.wavelengths.some((band) => band.freq === preferred))
-    ? preferred
-    : (available[0]?.wavelengths[0]?.freq ?? preferred);
+  const available = coverage?.freq && coverage.freq !== preferred ? [] : (coverage?.dates ?? []);
+  const freq =
+    coverage?.freq !== undefined || available.some((day) => day.wavelengths.some((band) => band.freq === preferred))
+      ? preferred
+      : (available[0]?.wavelengths[0]?.freq ?? preferred);
   const dates = available.filter((day) => day.wavelengths.some((band) => band.freq === freq));
   const span =
     from && through
@@ -69,7 +71,7 @@ export function observationSelection(
   return { dates, end, ends, freq, photos, selected, start };
 }
 
-export function parseCoverage(text: string): RegionCoverage {
+export function parseCoverage(text: string, freq?: string): RegionCoverage {
   if (text.length > 4 * 1024 * 1024) throw new Error("Coverage response is too large.");
   const [header, ...lines] = text.trim().split(/\r?\n/);
   if (header !== "t_min,em_min,em_max" || lines.length > COVERAGE_LIMIT)
@@ -81,13 +83,14 @@ export function parseCoverage(text: string): RegionCoverage {
     if (low <= 0 || high < low) throw new Error("Invalid spectral range.");
     const date = DateTime.formatIsoDateUtc(DateTime.makeUnsafe((Math.floor(day) - 40587) * 86400000));
     const bands = dates.get(date) ?? new Map<RegionInput["freq"], number>();
-    for (const freq of Object.keys(processing.wavelengths) as RegionInput["freq"][]) {
-      const [min, max] = processing.wavelengths[freq];
-      if (low <= max * 1e-6 && high >= min * 1e-6) bands.set(freq, (bands.get(freq) ?? 0) + 1);
+    for (const band of freq ? [freq] : WAVELENGTHS) {
+      const [min, max] = wavelengthLimits(band);
+      if (low <= max * 1e-6 && high >= min * 1e-6) bands.set(band, (bands.get(band) ?? 0) + 1);
     }
     if (bands.size) dates.set(date, bands);
   }
   return {
+    ...(freq ? { freq } : {}),
     dates: [...dates]
       .sort(([a], [b]) => b.localeCompare(a))
       .map(([date, bands]) => ({
@@ -130,14 +133,11 @@ export function estimateMinutes(photos: number) {
 }
 
 export function estimateText(photos: number) {
-  if (photos === 0) return "No matching indexed DR1/QR3 detector 1 records were found for these dates.";
+  if (photos === 0) return "No matching DR1/QR3 records were found for these dates and wavelength range.";
   const { low, high } = estimateMinutes(photos);
   const noun = photos === 1 ? "record" : "records";
-  return `About ${photos} indexed DR1/QR3 detector 1 ${noun} ${photos === 1 ? "matches" : "match"}; usable images may differ. Estimated time: ${low}–${high} minutes.`;
+  return `About ${photos} DR1/QR3 ${noun} ${photos === 1 ? "matches" : "match"}; usable images may differ. Estimated time: ${low}–${high} minutes.`;
 }
-
-
-/** Detector-1 footprints in all four DR1/QR3 collections that intersect the region's enclosing circle. */
 
 /** Turns the map view into a region request, or says why it cannot. */
 export function regionFromView(center: readonly [number, number], fovDeg: number) {

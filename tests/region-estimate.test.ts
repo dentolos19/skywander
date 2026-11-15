@@ -1,16 +1,28 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { Effect } from "effect";
+import { FetchHttpClient } from "effect/http";
 import "./container";
-import { execute, run } from "./database";
+import { execute, run as runDatabase } from "./database";
+const run: typeof runDatabase = (effect) =>
+  runDatabase(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch)));
+import { mockFetch } from "./http";
 
 const { estimateRegion } = await import("../src/lib/atlas/regions.server");
 const params = () => new URLSearchParams({ ra: "331", dec: "-56", size_deg: "0.3", coverage: "1" });
 const dialect = new PgDialect();
 const index = { complete: false, published: 1, partitions: 50, updated_at: "2026-11-15T00:00:00Z" };
 const sample = { t_min: 61279.25, em_min: 7.0e-7, em_max: 1.12e-6 };
-afterEach(() => execute.mockReset());
+const originalFetch = globalThis.fetch;
+beforeEach(() => {
+  globalThis.fetch = mockFetch(async () => new Response("unavailable", { status: 503 }));
+});
+afterEach(() => {
+  execute.mockReset();
+  globalThis.fetch = originalFetch;
+});
 
 function answer(status = index, observations: unknown[] = [sample]) {
   execute.mockImplementation(async (statement: SQL) => {
@@ -30,7 +42,7 @@ test("geometry is validated before any database work", async () => {
 test("availability reads indexed metadata and discloses incomplete coverage", async () => {
   answer();
   const result = await run(estimateRegion(params()));
-  expect(result).toMatchObject({ coverage: { index, dates: [{ date: "2026-08-27" }] } });
+  expect(result).toMatchObject({ coverage: { source: "index", index, dates: [{ date: "2026-08-27" }] } });
   const statements = execute.mock.calls.map(([statement]) => dialect.sqlToQuery(statement));
   expect(statements.some((s) => s.sql.includes("spherex_search"))).toBe(true);
   expect(statements.some((s) => s.sql.includes("advisory"))).toBe(false);
@@ -66,4 +78,109 @@ test("an exact cached request bypasses the observation index", async () => {
       ),
     ),
   ).toEqual({ cached: true, photos: null });
+});
+
+test("live availability succeeds without any index records", async () => {
+  globalThis.fetch = mockFetch(async () => new Response("t_min,em_min,em_max\n61279.25,0.0000007,0.00000112"));
+  const result = await run(estimateRegion(params()));
+  expect(result).toMatchObject({ coverage: { dates: [{ date: "2026-08-27" }] } });
+  expect(execute).not.toHaveBeenCalled();
+});
+test("valid live empty coverage does not use the index", async () => {
+  globalThis.fetch = mockFetch(async () => new Response("t_min,em_min,em_max\n"));
+  expect(await run(estimateRegion(params()))).toMatchObject({ coverage: { dates: [] } });
+  expect(execute).not.toHaveBeenCalled();
+});
+
+test("scoped availability validates custom ranges and queries matching detectors on either provider", async () => {
+  const input = params();
+  input.set("freq", "4.420-5.000um");
+  let adql = "";
+  globalThis.fetch = mockFetch(async (request) => {
+    adql = new URL(request instanceof Request ? request.url : String(request)).searchParams.get("QUERY") ?? "";
+    return new Response("t_min,em_min,em_max\n61279.25,0.00000442,0.000005");
+  });
+  expect(await run(estimateRegion(input))).toMatchObject({
+    coverage: {
+      freq: "4.420-5.000um",
+      dates: [{ date: "2026-08-27", wavelengths: [{ freq: "4.420-5.000um", photos: 1 }] }],
+    },
+  });
+  expect(adql).not.toContain("SPHEREx-D1");
+  expect(Number(adql.match(/\bem_min<=([\d.eE+-]+)/)?.[1])).toBeCloseTo(5e-6, 14);
+  globalThis.fetch = mockFetch(async () => new Response("unavailable", { status: 503 }));
+  answer(index, [{ ...sample, em_min: 4.42e-6, em_max: 5e-6 }]);
+  expect(await run(estimateRegion(input))).toMatchObject({
+    coverage: { freq: "4.420-5.000um", source: "index", dates: [{ date: "2026-08-27" }] },
+  });
+  const statements = execute.mock.calls.map(([statement]) => dialect.sqlToQuery(statement));
+  const search = statements.find((statement) => statement.sql.includes("spherex_search"));
+  expect(search?.sql).not.toContain("detector=1");
+  expect(search?.params).toContain(4.42);
+  expect(search?.params).toContain(5);
+  execute.mockReset();
+  input.set("freq", "5.000-0.750um");
+  await expect(run(estimateRegion(input))).rejects.toThrow("Enter valid region");
+  expect(execute).not.toHaveBeenCalled();
+});
+test("malformed live coverage falls back without accepting false emptiness", async () => {
+  globalThis.fetch = mockFetch(async () => new Response("<html>temporarily unavailable</html>"));
+  answer();
+  expect(await run(estimateRegion(params()))).toMatchObject({
+    coverage: { source: "index", index, dates: [{ date: "2026-08-27" }] },
+  });
+});
+test("live counts bypass the index and failed counts use it", async () => {
+  answer();
+  const input = new URLSearchParams({
+    ra: "331",
+    dec: "-56",
+    size_deg: "0.3",
+    start_date: "2026-07-01",
+    end_date: "2026-07-02",
+    freq: "0.910um",
+  });
+  globalThis.fetch = mockFetch(async () => new Response("n\n12"));
+  expect(await run(estimateRegion(input))).toMatchObject({ photos: 12 });
+  globalThis.fetch = mockFetch(async () => new Response("n\ninvalid"));
+  answer(index, [{ n: 4 }]);
+  expect(await run(estimateRegion(input))).toMatchObject({ photos: 4 });
+});
+
+test("live photo counts filter by the selected wavelength in meters", async () => {
+  for (const [freq, low, high] of [
+    ["0.910um", 0.9075e-6, 0.9125e-6],
+    ["0.931um", 0.9285e-6, 0.9335e-6],
+    ["4.420-5.000um", 4.42e-6, 5e-6],
+    ["0.800-1.050um", 0.8e-6, 1.05e-6],
+  ] as const) {
+    let adql = "";
+    globalThis.fetch = mockFetch(async (request) => {
+      const url = request instanceof Request ? request.url : String(request);
+      adql = new URL(url).searchParams.get("QUERY") ?? "";
+      return new Response("n\n12");
+    });
+    answer();
+    const result = await run(
+      estimateRegion(
+        new URLSearchParams({
+          ra: "331",
+          dec: "-56",
+          size_deg: "0.3",
+          start_date: "2026-07-01",
+          end_date: "2026-07-02",
+          freq,
+        }),
+      ),
+    );
+    expect(result).toMatchObject({ photos: 12 });
+    expect(adql).not.toContain("SPHEREx-D1");
+    const lower = adql.match(/\bem_max>=([\d.eE+-]+)/);
+    const upper = adql.match(/\bem_min<=([\d.eE+-]+)/);
+    expect(lower).not.toBeNull();
+    expect(upper).not.toBeNull();
+    expect(Number(lower?.[1])).toBeCloseTo(low, 14);
+    expect(Number(upper?.[1])).toBeCloseTo(high, 14);
+    expect(adql).toMatch(/\bt_min>=\d+(?:\.\d+)? AND t_min<\d+(?:\.\d+)?/);
+  }
 });

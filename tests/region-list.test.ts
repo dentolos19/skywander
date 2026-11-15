@@ -191,13 +191,13 @@ test("retry and refresh reject old or unverifiable processing checkpoints", asyn
     for (const value of [null, "old-version"]) {
       version = value;
       await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow(
-        "Choose Analysis → New Analysis → Run Analysis",
+        "Choose Analysis → Run Analysis",
       );
     }
     version = PROCESSING_VERSION;
     inventoryCompatible = false;
     await expect(run(requeueRegion(request, id, refresh))).rejects.toThrow(
-      "Choose Analysis → New Analysis → Run Analysis",
+      "Choose Analysis → Run Analysis",
     );
     inventoryCompatible = true;
   }

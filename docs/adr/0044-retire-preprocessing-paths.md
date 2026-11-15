@@ -21,7 +21,7 @@ Keeping unused compatibility routes and operator commands leaves two product pat
 
 ## Consequences
 
-The old groups, observations, manifest, individual-frame, weekly-map, and comparison-HiPS endpoints are retired. Their historical URLs no longer serve products through the app. Current on-demand request, generation, snapshot, metadata, and tile URLs remain supported. Operators use `just worker` or `just worker-once` for durable queued requests. Stored historical data remains available for a deliberate future migration, without an active compatibility API.
+The old groups, observations, manifest, individual-frame, weekly-map, and comparison-HiPS endpoints are retired. Their historical URLs no longer serve products through the app. Current on-demand request, generation, snapshot, metadata, and tile URLs remain supported. Operators use `just worker` for durable queued requests. Stored historical data remains available for a deliberate future migration, without an active compatibility API.
 
 ## References
 

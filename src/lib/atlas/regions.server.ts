@@ -29,7 +29,7 @@ const Resumable = Schema.Struct({
   inventory_compatible: Schema.Boolean,
 });
 const versionError =
-  "This request uses a different processing version. Choose Analysis → New Analysis → Run Analysis to create a new request.";
+  "This request uses a different processing version. Choose Analysis → Run Analysis to create a new request.";
 const Quota = Schema.Struct({
   now_ms: Schema.Finite,
   midnight_ms: Schema.Finite,
@@ -42,8 +42,9 @@ const headers = { "Cache-Control": "no-store" };
 
 export const startWorkers = Effect.fn("startWorkers")(function* () {
   const [pool] = yield* query(
-    sql`SELECT least(${WORKER_LIMIT},count(*))::int AS slots FROM atlas_region_requests
-    WHERE state IN ('queued','discovering','reading','processing','publishing')`,
+    sql`SELECT least(${WORKER_LIMIT},count(*))::int AS slots FROM (
+      SELECT state FROM atlas_region_requests UNION ALL SELECT state FROM atlas_product_requests
+    ) jobs WHERE state IN ('queued','discovering','reading','processing','publishing')`,
     Schema.Struct({ slots: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: WORKER_LIMIT })) }),
   );
   yield* Effect.tryPromise({
@@ -56,11 +57,15 @@ export const startWorkers = Effect.fn("startWorkers")(function* () {
   });
 });
 
-async function rows<S extends Schema.ConstraintDecoder<unknown>>(connection: Connection, statement: SQL, schema: S) {
+export async function rows<S extends Schema.ConstraintDecoder<unknown>>(
+  connection: Connection,
+  statement: SQL,
+  schema: S,
+) {
   return Schema.decodeUnknownSync(Schema.Array(schema))(Array.from(await connection.execute(statement)));
 }
 
-const transaction = Effect.fn("regionTransaction")(function* <T>(work: (connection: Connection) => Promise<T>) {
+export const transaction = Effect.fn("regionTransaction")(function* <T>(work: (connection: Connection) => Promise<T>) {
   const database = yield* Database;
   return yield* Effect.acquireUseRelease(
     database.connect,
@@ -92,7 +97,7 @@ const transaction = Effect.fn("regionTransaction")(function* <T>(work: (connecti
   );
 });
 
-async function digest(value: string) {
+export async function digest(value: string) {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
@@ -145,12 +150,19 @@ export async function enforceQuota(connection: Connection, client: string, wakeO
   ),'[]'::jsonb) WHERE EXISTS (
     SELECT 1 FROM jsonb_array_elements(r.attempt_history) entry WHERE (entry->>'at')::timestamptz < now()-interval '24 hours'
   )`);
+  await connection.execute(sql`UPDATE atlas_product_requests r SET attempt_history=coalesce((
+    SELECT jsonb_agg(entry) FROM jsonb_array_elements(r.attempt_history) entry
+    WHERE (entry->>'at')::timestamptz >= now()-interval '24 hours'
+  ),'[]'::jsonb) WHERE EXISTS (
+    SELECT 1 FROM jsonb_array_elements(r.attempt_history) entry WHERE (entry->>'at')::timestamptz < now()-interval '24 hours'
+  )`);
   const [quota] = await rows(
     connection,
     sql`WITH events AS MATERIALIZED (
       SELECT coalesce(entry->>'kind','attempt') AS kind,entry->>'client' AS client,
         (entry->>'at')::timestamptz AS happened_at
-      FROM atlas_region_requests r CROSS JOIN LATERAL jsonb_array_elements(r.attempt_history) entry
+      FROM (SELECT attempt_history FROM atlas_region_requests UNION ALL SELECT attempt_history FROM atlas_product_requests) r
+      CROSS JOIN LATERAL jsonb_array_elements(r.attempt_history) entry
       WHERE (entry->>'at')::timestamptz > now()-interval '24 hours'
     ) SELECT (extract(epoch FROM now())*1000)::float8 AS now_ms,
       (extract(epoch FROM ((date_trunc('day',now() AT TIME ZONE 'UTC')+interval '1 day') AT TIME ZONE 'UTC'))*1000)::float8 AS midnight_ms,
@@ -178,7 +190,7 @@ async function wakeExisting(connection: Connection, id: string, client: string) 
   return true;
 }
 
-async function body(request: Request) {
+export async function body(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin)
     throw new DataError({ message: "Region requests must come from this site.", status: 403 });
   if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json")
@@ -213,7 +225,7 @@ async function body(request: Request) {
   }
 }
 
-function origin(request: Request) {
+export function origin(request: Request) {
   return request.headers.get("origin") === new URL(request.url).origin;
 }
 
@@ -226,10 +238,13 @@ JOIN atlas_snapshots s ON g.snapshot_ids ? s.id::text
 WHERE g.id=r.published_generation_id AND g.request_id=r.id),'[]'::jsonb)`;
 
 const requestColumns = sql`r.id,r.region_id,r.parameters,r.state,r.counts,
-    CASE WHEN r.state='failed' AND (r.parameters->>'processing_version' IS DISTINCT FROM ${PROCESSING_VERSION} OR r.error=${versionError}) THEN ${versionError}
+    CASE WHEN r.state='failed' AND r.parameters->>'processing_version' IS DISTINCT FROM ${PROCESSING_VERSION} THEN ${versionError}
+         WHEN r.state='failed' AND r.error LIKE 'This request uses a different processing version.%' THEN 'The processing worker is updating. Retry shortly; if this continues, refresh the analysis.'
          WHEN r.state='failed' THEN 'Processing failed. Try again.'
          WHEN r.state='canceled' THEN 'Processing was canceled.'
          WHEN r.state='limited' THEN coalesce(r.error,'This request exceeded its processing limit. Select a smaller region or date range.')
+         WHEN r.state='empty' AND r.counts->'index_partial'='1'::jsonb AND coalesce((r.counts->>'discovered')::int,0)=0 THEN 'No observations were found in the incomplete index.'
+         WHEN r.state='empty' AND r.counts->'index_partial'='1'::jsonb THEN 'No usable pixels were found among indexed observations.'
          WHEN r.state='empty' AND coalesce((r.counts->>'discovered')::int,0)=0 THEN 'No observations were found for this region and period.'
          WHEN r.state='empty' THEN 'No usable pixels were found at this wavelength.' ELSE NULL END AS error,
     to_char(r.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
@@ -541,7 +556,12 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
     if (ready) return { cached: true as const, photos: null };
   }
   if (input.kind === "coverage") {
-    const coverage = yield* getRegionCoverage(input.value);
+    const freq = params.has("freq")
+      ? yield* Schema.decodeUnknownEffect(RegionInput.fields.freq)(params.get("freq")).pipe(
+          Effect.mapError(invalidRegion),
+        )
+      : undefined;
+    const coverage = yield* getRegionCoverage(input.value, freq);
     return { cached: false as const, photos: null, coverage };
   }
   const photos = yield* countRegionPhotos(input.value);

@@ -15,11 +15,13 @@ export const SpectrumPoint = Schema.Struct({
   flags_at_source: Schema.Array(Schema.String),
   detector: Schema.String,
   observed_at: Schema.String,
+  release: Schema.optional(Schema.Literals(["dr1", "qr3"])),
+  source_id: Schema.optional(Schema.String),
 });
 export type SpectrumPoint = typeof SpectrumPoint.Type;
 
 /** The measurement version the site accepts; keep equal to ENGINE in src-worker/spectrum.py. */
-export const SPECTRUM_ENGINE = 7;
+export const SPECTRUM_ENGINE = 9;
 
 export const SpectrumResult = Schema.Struct({
   engine: Schema.optional(Schema.Int),
@@ -117,11 +119,8 @@ export function spectrumEmptyMessage(result: SpectrumResult): string {
   }
   if (covering > 0 && edge > 0)
     return `${covering} exposures were found here, but the position lies at the edge of the detector in all of them, so no brightness could be measured. Try a wider date range or a slightly different spot.`;
-  return `No exposures cover this position for these dates. ${QR3_SPAN} Try a wider date range.`;
+  return "No exposures cover this position for these dates. Try a wider date range or another position.";
 }
-
-/** Span of the public QR3 collections, from an IRSA query of min(t_min) and max(t_max) on November 14, 2026. */
-export const QR3_SPAN = "The public QR3 data used for spectra spans about May 14 to October 5, 2026.";
 
 /** Plain-language error for a failed spectrum request: what happened, whose fault, and what to do next. */
 export function spectrumErrorMessage(status: number | "timeout" | "network", detail?: string): string {
@@ -161,5 +160,56 @@ export function plotPoints(points: readonly SpectrumPoint[], width: number, heig
       top: toY(mJy(point.flux_jy + point.error_jy)),
       bottom: toY(mJy(point.flux_jy - point.error_jy)),
     })),
+  };
+}
+
+/** Match nearby measured passbands on one detector; wavelengths are approximate WCS-WAVE values. */
+export function matchedPoints(points: readonly SpectrumPoint[], anchor: SpectrumPoint) {
+  return points.filter(
+    (point) =>
+      point.detector === anchor.detector &&
+      point.bandwidth_um > 0 &&
+      anchor.bandwidth_um > 0 &&
+      Math.abs(point.wavelength_um - anchor.wavelength_um) <= Math.min(point.bandwidth_um, anchor.bandwidth_um) / 2 &&
+      Number.isFinite(Date.parse(point.observed_at)),
+  );
+}
+
+/** Prefer a passband with observations on more distinct UTC dates. */
+export function bestBand(points: readonly SpectrumPoint[]) {
+  let best = 0;
+  let days = 0;
+  points.forEach((point, index) => {
+    const count = new Set(matchedPoints(points, point).map((match) => match.observed_at.slice(0, 10))).size;
+    if (count > days) {
+      best = index;
+      days = count;
+    }
+  });
+  return best;
+}
+
+/** Plot only measured points, ordered by their actual observation time. */
+export function plotTime(points: readonly SpectrumPoint[], width: number, height: number) {
+  const valid = points.filter((point) => Number.isFinite(Date.parse(point.observed_at)));
+  if (valid.length === 0) return { x: [0, 1] as const, y: [0, 1] as const, marks: [] };
+  const times = valid.map((point) => Date.parse(point.observed_at));
+  const x0 = Math.min(...times);
+  const x1 = Math.max(...times);
+  const y0 = Math.min(0, ...valid.map((point) => mJy(point.flux_jy - point.error_jy)));
+  const y1 = Math.max(...valid.map((point) => mJy(point.flux_jy + point.error_jy)));
+  const toY = (value: number) => height - ((value - y0) / (y1 - y0 || 1)) * height;
+  return {
+    x: [x0, x1] as const,
+    y: [y0, y1] as const,
+    marks: [...valid]
+      .sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))
+      .map((point) => ({
+        point,
+        cx: ((Date.parse(point.observed_at) - x0) / (x1 - x0 || 1)) * width,
+        cy: toY(mJy(point.flux_jy)),
+        top: toY(mJy(point.flux_jy + point.error_jy)),
+        bottom: toY(mJy(point.flux_jy - point.error_jy)),
+      })),
   };
 }

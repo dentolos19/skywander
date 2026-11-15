@@ -78,6 +78,13 @@ const MapSearchInput = Schema.Struct({
   region: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
   freq: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
   request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  product: Schema.optional(Uuid),
+  product_channel: Schema.optional(
+    Schema.Union([Schema.Int, Schema.FiniteFromString.check(Schema.isInt())]).check(
+      Schema.isBetween({ minimum: 0, maximum: 101 }),
+      Schema.makeFilter((value) => value !== 50 && value !== 51),
+    ),
+  ),
   snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
   candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
   compare: Schema.Literals(COMPARE_MODES).pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
@@ -101,6 +108,8 @@ export function parseMapSearch(input: Record<string, unknown>) {
     ...input,
     region: input.region === "" ? undefined : input.region,
     freq: input.freq === "" ? undefined : input.freq,
+    product: input.product === "" ? undefined : input.product,
+    product_channel: input.product_channel === "" ? undefined : input.product_channel,
     candidate: input.candidate === "" ? undefined : input.candidate,
     compare_snapshot: input.compare_snapshot === "" ? undefined : input.compare_snapshot,
     compare_fade: input.compare_fade === "" ? undefined : input.compare_fade,
@@ -108,6 +117,7 @@ export function parseMapSearch(input: Record<string, unknown>) {
   return {
     ...search,
     compare_snapshot: search.compare_snapshot?.toLowerCase(),
+    product: search.product?.toLowerCase(),
     ra: ((search.ra % 360) + 360) % 360,
     fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
   };

@@ -2,6 +2,7 @@
 
 Status: Accepted. Verified locally on November 14, 2026 with live archive data and browser interaction; not deployed. See the [loading record](../development.md#dr1-and-qr3-loading--november-14-2026).
 Date: 2026-11-14
+Partially Superseded: [0090](0090-fixed-wavelength-ranges.md) replaces the detector-1/two-preset restriction with selected-range availability across matching detectors.
 Partially Superseded: [0078](0078-available-observation-dates.md) replaces the manual browser date-entry fallback with required available-date choices. The metadata lookup decision below remains accepted.
 Supersedes: The form's count-only lookup under [0064](0064-pre-submit-photo-count-and-time-range.md). The existing estimate API mode remains supported.
 

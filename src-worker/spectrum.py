@@ -13,11 +13,12 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
-from discover import query_window
+from discover import discover
 from inspect_fits import cloud_location
 from scipy.ndimage import shift as subpixel_shift
 from wavelength import wavelength_at_position
@@ -72,7 +73,7 @@ MASKED = "masked"  # the source's light is mostly on saturated or masked pixels,
 EDGE = "edge"  # the position is off the detector or within HALF pixels of its edge, so no full window exists
 FAILED = "failed"  # the exposure could not be read
 # Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
-ENGINE = 7
+ENGINE = 9
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
@@ -205,6 +206,13 @@ def measure_point(hdul, row, ra, dec):
         float(header["OMEGA_MEDIAN"]) / ARCSEC2_PER_SR
     )  # pixel solid angle, header gives arcsec^2
     wavelength, bandwidth = wavelength_at_position(hdul, ra, dec)
+    if not (
+        np.isfinite(wavelength)
+        and np.isfinite(bandwidth)
+        and wavelength > 0
+        and bandwidth > 0
+    ):
+        raise ValueError("Invalid spectral wavelength or bandwidth")
     fit = fit_point_source(image, variance, flags, psf, (x - xi, y - yi))
     if fit is None:
         return MASKED
@@ -229,6 +237,8 @@ def measure_point(hdul, row, ra, dec):
         "flags_at_source": at_source,
         "detector": row["energy_bandpassname"],
         "observed_at": row["observed_at"],
+        "source_id": row["source_id"],
+        "release": row["release"],
     }
 
 
@@ -236,30 +246,59 @@ class SpectrumLimitError(ValueError):
     """The selected interval contains too many exposures for one spectrum."""
 
 
+def latest_exposures(products):
+    """Keep one processing revision per physical observation and detector."""
+    preferred = {}
+    for product in products:
+        identity = (product["observation_id"], product["detector"])
+        rank = (
+            tuple(product["revision"]),
+            "_retry-" in product["processing_version"],
+            product["source_id"],
+        )
+        if identity not in preferred or rank > preferred[identity][0]:
+            preferred[identity] = (rank, product)
+    return sorted(
+        (product for _, product in preferred.values()),
+        key=lambda product: (product["observed_at"], product["source_id"]),
+    )
+
+
 def spectrum(ra, dec, start, end, workers=6):
-    """Measurements sorted by wavelength for QR3 exposures covering (ra, dec) between the dates."""
+    """Measurements sorted by wavelength for DR1 and QR3 exposures at one position."""
     import s3fs
-    from astropy.time import Time
 
     region = {
+        "id": "spectrum",
         "ra": ra,
         "dec": dec,
         "size_deg": 0.01,
         "pixel_scale_arcsec": 6.2,
-        "collection": "spherex_qr3",
+        "collection": "spherex_dr1_qr3",
         "_request_limit": 5000,
+        "start": start,
+        "end": end,
     }
+    products = discover(region, {"id": "spectrum", "min_um": MIN_UM, "max_um": MAX_UM})
+    selected = latest_exposures(products)
+    if len(selected) > MAX_EXPOSURES:
+        raise SpectrumLimitError(
+            f"More than {MAX_EXPOSURES} exposures match. Choose a shorter date range."
+        )
     rows = []
-    for row in query_window(region, {"min_um": MIN_UM, "max_um": MAX_UM}, start, end):
-        observed_at = Time(float(row["t_min"]), format="mjd").to_datetime(timezone=UTC)
-        if not start <= observed_at < end:
-            continue
-        row["observed_at"] = observed_at.isoformat()
-        rows.append(row)
-        if len(rows) > MAX_EXPOSURES:
-            raise SpectrumLimitError(
-                f"More than {MAX_EXPOSURES} exposures match. Choose a shorter date range."
-            )
+    for product in selected:
+        metadata = product["source_metadata"]
+        uri = cloud_location(metadata.get("cloud_access"), product["source_url"])
+        if product["source_id"] != uri:
+            raise ValueError("Source identity does not match its public S3 location")
+        rows.append(
+            {
+                **metadata,
+                "observed_at": product["observed_at"].isoformat(),
+                "source_id": uri,
+                "release": urlparse(uri).path.lstrip("/").split("/", 1)[0],
+            }
+        )
     # The container's environment holds the private bucket's endpoint (AWS_ENDPOINT_URL_S3), so name
     # NASA's public AWS endpoint explicitly, as region processing does.
     client_kwargs = {"region_name": "us-east-1"}
@@ -292,7 +331,10 @@ def spectrum(ra, dec, start, end, workers=6):
         outcomes = list(pool.map(one, rows))
     return {
         "engine": ENGINE,
-        "index_complete": all(row.get("index_complete", True) for row in rows),
+        "index_complete": all(
+            product["source_metadata"].get("index_complete", True)
+            for product in products
+        ),
         **tally(outcomes),
         "first_error": errors[0] if errors else None,
     }

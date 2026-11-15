@@ -2,6 +2,7 @@
 
 Status: Accepted. Verified locally on November 14, 2026 with live archive data and browser interaction; not deployed. See the [loading record](../development.md#dr1-and-qr3-loading--november-14-2026).
 Date: 2026-11-14
+Partially Superseded: [0090](0090-fixed-wavelength-ranges.md) expands wavelength selection while preserving the release union and scientific quality rules.
 Supersedes: The QR3-only collection scope under [0035](0035-on-demand-spherex-regions.md). Processing and publication contracts remain.
 
 Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.

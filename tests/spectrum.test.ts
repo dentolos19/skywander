@@ -3,11 +3,14 @@ import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 
 import {
+  bestBand,
   contaminationSummary,
   describeFlags,
   isCacheableSpectrum,
+  matchedPoints,
   mJy,
   plotPoints,
+  plotTime,
   SPECTRUM_ENGINE,
   spectrumCounts,
   spectrumEmptyMessage,
@@ -123,7 +126,7 @@ describe("spectrum panel text", () => {
     );
     expect(spectrumEmptyMessage({ covering: 2, points: [], edge: 2 })).toContain("edge of the detector in all of them");
     expect(spectrumEmptyMessage({ covering: 0, points: [] })).toBe(
-      "No exposures cover this position for these dates. The public QR3 data used for spectra spans about May 14 to October 5, 2026. Try a wider date range.",
+      "No exposures cover this position for these dates. Try a wider date range or another position.",
     );
   });
 
@@ -165,6 +168,35 @@ describe("spectrum plot", () => {
 
   test("handles no points", () => {
     expect(plotPoints([], 320, 160).marks).toEqual([]);
+  });
+});
+
+describe("brightness over time", () => {
+  test("matches nearby passbands on the same detector and orders measured dates", () => {
+    const first = { ...point(1, 0.2, 0.05), observed_at: "2026-07-10T12:00:00Z", release: "dr1" as const };
+    const later = { ...point(1.004, 0.3, 0.04), observed_at: "2026-07-12T00:00:00Z", release: "qr3" as const };
+    const otherBand = { ...point(1.02, 0.4, 0.01), observed_at: "2026-07-13T00:00:00Z" };
+    const otherDetector = { ...later, detector: "SPHEREx-D2" };
+    const badDate = { ...later, observed_at: "invalid" };
+    const points = [otherBand, later, otherDetector, badDate, first];
+    expect(matchedPoints(points, first)).toEqual([later, first]);
+    expect(bestBand(points)).toBe(1);
+    const result = plotTime(matchedPoints(points, first), 320, 160);
+    expect(result.marks.map(({ point }) => point.observed_at)).toEqual([first.observed_at, later.observed_at]);
+    expect(result.marks[0]!.cx).toBe(0);
+    expect(result.marks[1]!.cx).toBe(320);
+    expect(result.marks[0]!.top).toBeLessThan(result.marks[0]!.cy);
+    expect(result.marks[0]!.bottom).toBeGreaterThan(result.marks[0]!.cy);
+    expect(result.y[1]).toBeCloseTo(mJy(0.34));
+  });
+
+  test("does not fabricate dates or include points without positive bandwidth", () => {
+    const one = point(1, 0.2, 0.02);
+    expect(matchedPoints([one, { ...one, bandwidth_um: 0 }], one)).toEqual([one]);
+    const result = plotTime([one], 320, 160);
+    expect(result.x[0]).toBe(result.x[1]);
+    expect(result.marks).toHaveLength(1);
+    expect(plotTime([{ ...one, observed_at: "bad date" }], 320, 160).marks).toEqual([]);
   });
 });
 

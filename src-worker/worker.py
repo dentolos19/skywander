@@ -33,7 +33,7 @@ from config import (
     DETECTION_VERSION,
     PIPELINE_VERSION,
     RANKER_DEFAULT,
-    WAVELENGTHS,
+    wavelength_limits,
 )
 from database import connect
 from psycopg.types.json import Jsonb
@@ -48,7 +48,7 @@ from region_budget import (
 
 logger = logging.getLogger("worker")
 ACTIVE = ("discovering", "reading", "processing", "publishing")
-VERSION_ERROR = "This request uses a different processing version. Choose Load Region to create a new request."
+VERSION_ERROR = "This request uses a different processing version. Choose Analysis → New Analysis → Run Analysis to create a new request."
 
 
 class ProcessingVersionMismatch(ValueError):
@@ -109,9 +109,9 @@ def region_config(parameters, request_id):
     if end < start or (end - start).days >= 31:
         raise ValueError("Region date range is outside the supported range")
     freq = parameters["freq"]
-    if freq not in WAVELENGTHS or parameters["collection"] != "spherex_dr1_qr3":
+    if parameters["collection"] != "spherex_dr1_qr3":
         raise ValueError("Unsupported SPHEREx collection or wavelength")
-    low, high = WAVELENGTHS[freq]
+    low, high = wavelength_limits(freq)
     return {
         "id": str(request_id),
         "request_id": str(request_id),
@@ -160,6 +160,18 @@ def validate_inventory(products):
         if identity in identities and identities[identity] != signature:
             raise ValueError("Conflicting FITS sources share an observation identity")
         identities[identity] = signature
+
+
+def inventory_counts(products):
+    return {
+        "discovered": len(products),
+        "index_partial": int(
+            any(
+                product["source_metadata"].get("index_complete") is False
+                for product in products
+            )
+        ),
+    }
 
 
 def prepare_inventory(connection, job, atlas, quota):
@@ -233,7 +245,7 @@ def prepare_inventory(connection, job, atlas, quota):
         "version": version,
         "processing_version": PIPELINE_VERSION,
     }
-    quota.stage("reading", {"discovered": len(products)}, inventory)
+    quota.stage("reading", inventory_counts(products), inventory)
     return products, fingerprint, version
 
 
@@ -352,6 +364,8 @@ def execute(request_id, token):
                 products, fingerprint, version = prepare_inventory(
                     connection, job, atlas, quota
                 )
+                if job["inventory"] is not None:
+                    quota.stage("reading", inventory_counts(products))
                 if not products:
                     quota.stage("publishing", {"discovered": 0, "processed": 0})
                     publish_generation(
@@ -617,9 +631,10 @@ def search_request(
     return 0
 
 
-def finish(connection, request_id, token, state, error):
+def finish(connection, request_id, token, state, error, *, product=False):
+    table = "atlas_product_requests" if product else "atlas_region_requests"
     connection.execute(
-        """UPDATE atlas_region_requests SET state=%s,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+        f"""UPDATE {table} SET state=%s,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
         WHERE id=%s AND lease_token=%s AND lease_expires_at>now()""",
         (state, error, request_id, token),
     )
@@ -628,33 +643,53 @@ def finish(connection, request_id, token, state, error):
 # shortcut: Drain older workers before new-version admission; use version-aware claims for rolling upgrades.
 def claim(connection):
     with connection.transaction():
-        connection.execute(
-            """UPDATE atlas_region_requests SET state='failed',error='The worker stopped repeatedly. Retry the request.',
-            lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-            WHERE state = ANY(%s) AND lease_expires_at<=now() AND attempts>=3""",
-            (list(ACTIVE),),
-        )
-        token = uuid4()
-        row = connection.execute(
-            """WITH next AS (
-              SELECT id FROM atlas_region_requests
-              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now()))
-              ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
-            ) UPDATE atlas_region_requests r SET state='discovering',lease_token=%s,
-              lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,
-              counts=counts-'detecting',updated_at=now()
-              FROM next WHERE r.id=next.id RETURNING r.id""",
-            (list(ACTIVE), token),
-        ).fetchone()
-    return (str(row["id"]), str(token)) if row else None
+        for table in ("atlas_region_requests", "atlas_product_requests"):
+            connection.execute(
+                f"""UPDATE {table} SET state='failed',error='The worker stopped repeatedly. Retry the request.',
+                lease_token=NULL,lease_expires_at=NULL,updated_at=now()
+                WHERE state = ANY(%s) AND lease_expires_at<=now() AND attempts>=3""",
+                (list(ACTIVE),),
+            )
+        queues = connection.execute(
+            """SELECT 'region' AS kind,min(created_at) AS oldest FROM atlas_region_requests
+              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now())) HAVING count(*)>0
+            UNION ALL SELECT 'product' AS kind,min(created_at) AS oldest FROM atlas_product_requests
+              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now())) HAVING count(*)>0
+            ORDER BY oldest,kind""",
+            (list(ACTIVE), list(ACTIVE)),
+        ).fetchall()
+        for queue in queues:
+            product = queue["kind"] == "product"
+            table = "atlas_product_requests" if product else "atlas_region_requests"
+            token = uuid4()
+            row = connection.execute(
+                f"""WITH next AS (
+                  SELECT id FROM {table}
+                  WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now()))
+                  ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
+                ) UPDATE {table} r SET state='discovering',lease_token=%s,
+                  lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,
+                  counts=counts-'detecting',updated_at=now()
+                  FROM next WHERE r.id=next.id RETURNING r.id""",
+                (list(ACTIVE), token),
+            ).fetchone()
+            if row:
+                return (
+                    (str(row["id"]), str(token), "product")
+                    if product
+                    else (str(row["id"]), str(token))
+                )
+    return None
 
 
 def run_one(connection, job):
-    request_id, token = job
+    request_id, token = job[:2]
+    product = len(job) == 3 and job[2] == "product"
+    table = "atlas_product_requests" if product else "atlas_region_requests"
     command = [
         sys.executable,
         str(Path(__file__).resolve()),
-        "--execute",
+        "--execute-product" if product else "--execute",
         request_id,
         token,
     ]
@@ -673,10 +708,11 @@ def run_one(connection, job):
                             token,
                             "limited",
                             str(WorkLimit("time")),
+                            product=product,
                         )
                         return
                     row = connection.execute(
-                        """UPDATE atlas_region_requests SET lease_expires_at=now()+interval '90 seconds',updated_at=now()
+                        f"""UPDATE {table} SET lease_expires_at=now()+interval '90 seconds',updated_at=now()
                         WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
                         (request_id, token),
                     ).fetchone()
@@ -709,6 +745,7 @@ def run_one(connection, job):
         token,
         "failed",
         "The processing worker stopped. Try again.",
+        product=product,
     )
 
 
@@ -722,13 +759,16 @@ def drain(once=False):
 
 def queue_health(connection):
     row = connection.execute(
-        """SELECT
+        """WITH jobs AS (
+          SELECT state,attempts,lease_expires_at FROM atlas_region_requests
+          UNION ALL SELECT state,attempts,lease_expires_at FROM atlas_product_requests
+        ) SELECT
           coalesce(bool_or((state='queued' AND attempts<3) OR
             (state = ANY(%s) AND lease_expires_at<=now())),false) AS outstanding,
           min(lease_expires_at) FILTER (
             WHERE state = ANY(%s) AND lease_expires_at>now()
           ) AS next_expiry
-        FROM atlas_region_requests""",
+        FROM jobs""",
         (list(ACTIVE), list(ACTIVE)),
     ).fetchone()
     return row["outstanding"], (
@@ -877,12 +917,22 @@ def main():
         metavar=("REQUEST_ID", "LEASE_TOKEN"),
         help=argparse.SUPPRESS,
     )
+    parser.add_argument(
+        "--execute-product",
+        nargs=2,
+        metavar=("REQUEST_ID", "LEASE_TOKEN"),
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     if args.detect:
         return search_request(*args.detect)
     if args.execute:
         return execute(*args.execute)
+    if args.execute_product:
+        from product_worker import execute_product
+
+        return execute_product(*args.execute_product)
     if args.serve:
         with Server() as server:
             server.serve_forever()

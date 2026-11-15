@@ -6,6 +6,7 @@ Use --loop for an ongoing refresh process. Each page is checkpointed in Postgres
 
 import argparse
 import io
+import json
 import logging
 import math
 import os
@@ -14,6 +15,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC
+from pathlib import Path
 
 import truststore
 
@@ -178,6 +180,43 @@ def list_partitions(client, connection):
             )
 
 
+def save_records(connection, prefix, scan, records):
+    names = (
+        "key",
+        "etag",
+        "bytes",
+        "detector",
+        "observed_at",
+        "em_min",
+        "em_max",
+        "x",
+        "y",
+        "z",
+        "radius",
+        "chord",
+    )
+    with connection.cursor() as cursor:
+        cursor.executemany(
+            """INSERT INTO spherex_observations(scan,partition,key,etag,bytes,detector,observed_at,em_min,em_max,x,y,z,radius,chord,metadata)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(scan,key) DO UPDATE SET
+            etag=excluded.etag,bytes=excluded.bytes,detector=excluded.detector,observed_at=excluded.observed_at,
+            em_min=excluded.em_min,em_max=excluded.em_max,x=excluded.x,y=excluded.y,z=excluded.z,
+            radius=excluded.radius,chord=excluded.chord,metadata=CASE
+            WHEN excluded.metadata->>'index_seeded'='true' AND NOT (spherex_observations.metadata ? 'index_seeded')
+            AND spherex_observations.etag=excluded.etag THEN excluded.metadata-'index_seeded'
+            ELSE excluded.metadata END""",
+            [
+                (
+                    scan,
+                    prefix,
+                    *(record[n] for n in names),
+                    Jsonb(record["metadata"]),
+                )
+                for record in records
+            ],
+        )
+
+
 def sync_page(client, connection, partition, workers=8):
     prefix = partition["prefix"]
     scan = partition["scanning"] or uuid.uuid4()
@@ -212,38 +251,20 @@ def sync_page(client, connection, partition, workers=8):
         records.extend(executor.map(lambda item: read_metadata(client, item), fresh))
     if not items and not partition["cursor"]:
         raise ValueError("Empty planning period is not a complete catalog")
+    # Enumeration confirms seeded hints still exist; absent hints are removed at completion.
+    records = [
+        {
+            **record,
+            "metadata": {
+                key: value
+                for key, value in record["metadata"].items()
+                if key != "index_seeded"
+            },
+        }
+        for record in records
+    ]
     with connection.transaction():
-        names = (
-            "key",
-            "etag",
-            "bytes",
-            "detector",
-            "observed_at",
-            "em_min",
-            "em_max",
-            "x",
-            "y",
-            "z",
-            "radius",
-            "chord",
-        )
-        with connection.cursor() as cursor:
-            cursor.executemany(
-                """INSERT INTO spherex_observations(scan,partition,key,etag,bytes,detector,observed_at,em_min,em_max,x,y,z,radius,chord,metadata)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(scan,key) DO UPDATE SET
-                etag=excluded.etag,bytes=excluded.bytes,detector=excluded.detector,observed_at=excluded.observed_at,
-                em_min=excluded.em_min,em_max=excluded.em_max,x=excluded.x,y=excluded.y,z=excluded.z,
-                radius=excluded.radius,chord=excluded.chord,metadata=excluded.metadata""",
-                [
-                    (
-                        scan,
-                        prefix,
-                        *(record[n] for n in names),
-                        Jsonb(record["metadata"]),
-                    )
-                    for record in records
-                ],
-            )
+        save_records(connection, prefix, scan, records)
         if page.get("IsTruncated"):
             connection.execute(
                 "UPDATE spherex_partitions SET cursor=%s,published_scan=coalesce(published_scan,scanning),updated_at=now(),error=NULL WHERE prefix=%s",
@@ -255,7 +276,7 @@ def sync_page(client, connection, partition, workers=8):
                 (scan, prefix),
             )
             connection.execute(
-                "DELETE FROM spherex_observations WHERE partition=%s AND scan<>%s",
+                "DELETE FROM spherex_observations WHERE partition=%s AND (scan<>%s OR metadata->>'index_seeded'='true')",
                 (prefix, scan),
             )
     LOG.info(
@@ -266,15 +287,86 @@ def sync_page(client, connection, partition, workers=8):
     )
 
 
+def seed_sources(client, connection, keys, workers=8):
+    """Publish verified source hints only into unfinished bootstrap scans."""
+    if (
+        not isinstance(keys, list)
+        or not 1 <= len(keys) <= 1000
+        or any(not isinstance(key, str) or not KEY.fullmatch(key) for key in keys)
+    ):
+        raise ValueError("Provide 1-1,000 verified DR1/QR3 Level 2 S3 keys")
+    keys = list(dict.fromkeys(keys))
+
+    def read(key):
+        head = client.head_object(Bucket=BUCKET, Key=key)
+        return read_metadata(
+            client, {"Key": key, "ETag": head["ETag"], "Size": head["ContentLength"]}
+        )
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        records = list(executor.map(read, keys))
+    grouped = {}
+    for record in records:
+        prefix = "/".join(record["key"].split("/")[:3]) + "/"
+        grouped.setdefault(prefix, []).append(record)
+    with connection.transaction():
+        for prefix, rows in grouped.items():
+            partition = connection.execute(
+                "SELECT * FROM spherex_partitions WHERE prefix=%s FOR UPDATE", (prefix,)
+            ).fetchone()
+            if not partition:
+                raise ValueError("Source planning period has not been listed")
+            if (
+                partition["published_scan"]
+                and partition["published_scan"] != partition["scanning"]
+            ):
+                raise ValueError(
+                    "Use a full refresh for an already published partition"
+                )
+            scan = partition["scanning"] or uuid.uuid4()
+            rows = [
+                {**row, "metadata": {**row["metadata"], "index_seeded": True}}
+                for row in rows
+            ]
+            save_records(connection, prefix, scan, rows)
+            # A selected subset is never a completed scan; normal enumeration keeps its cursor.
+            connection.execute(
+                "UPDATE spherex_partitions SET published_scan=%s,scanning=%s,updated_at=now(),error=NULL WHERE prefix=%s",
+                (scan, scan, prefix),
+            )
+    LOG.info(
+        "Indexed %s explicit source keys; catalog remains incomplete", len(records)
+    )
+
+
+def next_partition(connection, preferred=None):
+    return connection.execute(
+        """SELECT * FROM spherex_partitions
+        WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<now()-interval '1 day')
+        AND (error IS NULL OR updated_at IS NULL OR updated_at<now()-interval '5 minutes' OR prefix=%s)
+        ORDER BY (prefix=%s) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
+        (preferred or "", preferred or ""),
+    ).fetchone()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pages", type=int, default=10)
     parser.add_argument("--workers", type=int, default=8, choices=range(1, 17))
     parser.add_argument("--prefix", help="Prioritize a listed planning-period prefix")
     parser.add_argument("--loop", action="store_true")
+    parser.add_argument(
+        "--sources",
+        type=Path,
+        help="JSON array of public S3 source keys to bootstrap; never marks a partition complete",
+    )
     args = parser.parse_args()
     if args.pages < 1:
         parser.error("--pages must be positive")
+    if args.sources and (args.loop or args.prefix):
+        parser.error(
+            "--sources is a one-shot bootstrap; do not combine it with --loop or --prefix"
+        )
     logging.basicConfig(level=logging.INFO)
     client = public_s3()
     while True:
@@ -285,20 +377,23 @@ def main():
             ).fetchone()["acquired"]:
                 raise RuntimeError("Another observation indexer is running")
             list_partitions(client, connection)
+            if args.sources:
+                seed_sources(
+                    client,
+                    connection,
+                    json.loads(args.sources.read_text()),
+                    args.workers,
+                )
+                return
             for _ in range(args.pages):
-                partition = connection.execute(
-                    """SELECT * FROM spherex_partitions
-                    WHERE published_scan IS NULL OR scanning IS NOT NULL OR updated_at<now()-interval '1 day'
-                    ORDER BY (prefix=%s) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
-                    (args.prefix or "",),
-                ).fetchone()
+                partition = next_partition(connection, args.prefix)
                 if not partition:
                     break
                 try:
                     sync_page(client, connection, partition, args.workers)
                 except Exception as error:
                     connection.execute(
-                        "UPDATE spherex_partitions SET error=%s WHERE prefix=%s",
+                        "UPDATE spherex_partitions SET error=%s,updated_at=now() WHERE prefix=%s",
                         (str(error)[:500], partition["prefix"]),
                     )
                     if not args.loop:

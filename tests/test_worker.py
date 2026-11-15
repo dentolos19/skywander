@@ -257,6 +257,67 @@ class WorkerTest(unittest.TestCase):
             ledger, request_id, token, "failed", VERSION_ERROR
         )
 
+    def test_index_completeness_is_recorded_for_new_and_frozen_inventories(self):
+        from discover import json_value
+
+        for frozen in (False, True):
+            for complete, partial in ((False, 1), (True, 0), (None, 0)):
+                with self.subTest(frozen=frozen, complete=complete):
+                    product = observation()
+                    if complete is not None:
+                        product["source_metadata"]["index_complete"] = complete
+                    inventory = {
+                        "products": json_value([product]),
+                        "fingerprint": "saved",
+                        "version": "namespace",
+                        "processing_version": PIPELINE_VERSION,
+                    }
+                    connection, ledger, quota = MagicMock(), MagicMock(), MagicMock()
+                    connection.__enter__.return_value = connection
+                    ledger.__enter__.return_value = ledger
+                    connection.execute.return_value.fetchone.return_value = {
+                        "parameters": {},
+                        "region_id": uuid4(),
+                        "request_hash": "request",
+                        "inventory": inventory if frozen else None,
+                    }
+
+                    def stop_at_reading(state, *_args):
+                        if state == "reading":
+                            raise LeaseLost("stop after recording inventory")
+
+                    quota.stage.side_effect = stop_at_reading
+                    with (
+                        patch.dict(
+                            os.environ, {"DATABASE_URL": "postgresql://localhost/test"}
+                        ),
+                        patch("worker.connect", side_effect=[connection, ledger]),
+                        patch("worker.Budget", return_value=quota),
+                        patch(
+                            "worker.region_config", return_value={"wavelengths": [{}]}
+                        ),
+                        patch("worker.limit_work"),
+                        patch("database.keep_alive"),
+                        patch("worker.source_head", return_value='"revision"'),
+                        patch("discover.discover", return_value=[product]) as discover,
+                        patch("worker.logger.warning"),
+                    ):
+                        self.assertEqual(execute(str(uuid4()), str(uuid4())), 1)
+                    self.assertEqual(
+                        quota.stage.call_args.args[:2],
+                        ("reading", {"discovered": 1, "index_partial": partial}),
+                    )
+                    if frozen:
+                        discover.assert_not_called()
+                    else:
+                        discover.assert_called_once()
+                        self.assertEqual(
+                            quota.stage.call_args.args[2]["products"][0][
+                                "source_metadata"
+                            ],
+                            product["source_metadata"],
+                        )
+
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class WorkerIntegration(unittest.TestCase):
@@ -277,6 +338,9 @@ class WorkerIntegration(unittest.TestCase):
                 lease_expires_at timestamptz, attempts integer NOT NULL,
                 counts jsonb NOT NULL, inventory jsonb, error text,
                 created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
+            connection.execute(
+                "CREATE TEMP TABLE atlas_product_requests (LIKE atlas_region_requests)"
+            )
             connection.execute(
                 """INSERT INTO atlas_region_requests
                 (id,state,lease_token,lease_expires_at,attempts,counts,inventory,created_at,updated_at)
@@ -312,6 +376,9 @@ class WorkerIntegration(unittest.TestCase):
                     lease_expires_at timestamptz, attempts integer NOT NULL,
                     error text, counts jsonb NOT NULL DEFAULT '{}'::jsonb,
                     created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
+                control.execute(
+                    "CREATE TABLE atlas_product_requests (LIKE atlas_region_requests INCLUDING ALL)"
+                )
                 jobs = [uuid4() for _ in range(6)]
                 for job in jobs:
                     control.execute(

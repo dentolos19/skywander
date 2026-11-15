@@ -4,6 +4,8 @@ import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasAnalysisPanel } from "../src/components/atlas-analysis-panel";
+import { benchmarks } from "../src/lib/atlas/benchmarks";
+import { observationSelection } from "../src/lib/atlas/region-guide";
 
 const noop = () => {};
 const props: ComponentProps<typeof AtlasAnalysisPanel> = {
@@ -17,6 +19,7 @@ const props: ComponentProps<typeof AtlasAnalysisPanel> = {
   onOpenCached: noop,
   onFind: noop,
   onFindChange: noop,
+  onSelectTarget: noop,
   onSelectMap: noop,
   onSubmit: noop,
   onUseView: noop,
@@ -37,6 +40,28 @@ const props: ComponentProps<typeof AtlasAnalysisPanel> = {
   },
 };
 
+test("suggested fields provide editable settings for a two-date analysis", () => {
+  const markup = renderToStaticMarkup(createElement(AtlasAnalysisPanel, props));
+  expect(benchmarks).toHaveLength(5);
+  expect(markup).toContain("Coverage may be partial");
+  for (const target of benchmarks) {
+    expect(markup).toContain(target.name.replace("'", "&#x27;"));
+    const interval = Date.parse(target.end_date) - Date.parse(target.start_date);
+    expect(interval).toBeGreaterThan(0);
+    expect(interval).toBeLessThanOrEqual(30 * 86_400_000);
+    const coverage = {
+      dates: [target.end_date, target.start_date].map((date) => ({
+        date,
+        wavelengths: [{ freq: target.freq, photos: 1 }],
+      })),
+    };
+    const selected = observationSelection(coverage, target.freq, target.start_date, target.end_date);
+    expect(selected.start).toBe(target.start_date);
+    expect(selected.end).toBe(target.end_date);
+    expect(selected.photos).toBe(2);
+  }
+});
+
 test("failed and pending availability never claim that dates are absent", () => {
   for (const [coverageMessage, expected] of [
     ["The observation index is still building.", "Availability Unavailable"],
@@ -51,7 +76,7 @@ test("failed and pending availability never claim that dates are absent", () => 
   }
   const empty = renderToStaticMarkup(createElement(AtlasAnalysisPanel, { ...props, coverage: { dates: [] } }));
   expect(empty).toContain("No Dates Available");
-  expect(empty).toContain("No indexed DR1 or QR3 matches");
+  expect(empty).toContain("No DR1 or QR3 matches");
 });
 
 test("cached results remain distinct from unavailable live coverage", () => {
@@ -100,4 +125,19 @@ test("cached results remain distinct from unavailable live coverage", () => {
   expect(markup).toContain("2026-07-21");
   expect(markup).not.toContain("No Dates Available");
   expect(markup).toMatch(/<button[^>]*disabled[^>]*>Run Analysis/);
+});
+
+test("indexed fallback is disclosed even when its catalog is complete", () => {
+  const markup = renderToStaticMarkup(
+    createElement(AtlasAnalysisPanel, {
+      ...props,
+      coverage: {
+        source: "index",
+        dates: [],
+        index: { complete: true, published: 2, partitions: 2, updated_at: null },
+      },
+    }),
+  );
+  expect(markup).toContain("Live IRSA availability is unavailable. Showing indexed observations.");
+  expect(markup).not.toContain("more dates may become available");
 });

@@ -4,7 +4,7 @@ import { Pair, Timestamp } from "#/lib/manifest";
 
 import { Uuid } from "./selection";
 
-export const WAVELENGTHS = ["0.910um", "0.931um"];
+export { WAVELENGTHS } from "./wavelengths";
 export const Coverage = Schema.Struct({
   polygons: Schema.mutable(Schema.Array(Schema.mutable(Schema.Array(Pair)))),
   mask: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)),
