@@ -1,4 +1,5 @@
 import { Option, Schema } from "effect";
+import { LoaderCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -62,12 +63,14 @@ export function AtlasProducts({
   currentProduct,
   currentChannel,
   region,
+  onRunningChange,
   onView,
 }: {
   active: boolean;
   currentProduct?: string;
   currentChannel?: number;
   region: RegionParameters | null;
+  onRunningChange?: (running: boolean) => void;
   onView: (id: string, channel?: number) => void;
 }) {
   const initialDates = region ? { start: region.start_date, end: region.end_date } : undefined;
@@ -88,6 +91,31 @@ export function AtlasProducts({
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
 
+  const working = [selected, ...jobs].filter((item) => {
+    if (!item || item.parameters.kind === "candidates" || terminal.has(item.state)) return false;
+    if (item.id === selectedId) return true;
+    const input = item.parameters;
+    const source = input.kind === "rgb" ? jobs.find((cube) => cube.id === input.cube_id) : item;
+    const parameters = source?.parameters;
+    return (
+      region &&
+      parameters &&
+      (parameters.kind === "cube" || parameters.kind === "difference") &&
+      parameters.ra === region.ra &&
+      parameters.dec === region.dec &&
+      parameters.size_deg === (parameters.kind === "difference" ? Math.min(region.size_deg, 0.1) : region.size_deg)
+    );
+  });
+  const running = busy || working.length > 0;
+  const cubeRunning = working.some((item) => item?.parameters.kind === "cube");
+  const rgbRunning = working.some((item) => item?.parameters.kind === "rgb");
+  const differenceRunning = working.some((item) => item?.parameters.kind === "difference");
+
+  useEffect(() => {
+    onRunningChange?.(running);
+    return () => onRunningChange?.(false);
+  }, [running, onRunningChange]);
+
   useEffect(() => {
     if (currentProduct) setSelectedId(currentProduct);
   }, [currentProduct]);
@@ -97,7 +125,7 @@ export function AtlasProducts({
   }, [currentProduct, currentChannel]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active && !running) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
@@ -125,7 +153,7 @@ export function AtlasProducts({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [active, selectedId, revision]);
+  }, [active, selectedId, revision, running]);
 
   const action = async (input: unknown, suffix = "") => {
     setMessage("");
@@ -270,6 +298,7 @@ export function AtlasProducts({
                   variant="outline"
                   size="sm"
                   disabled={busy}
+                  aria-busy={busy || undefined}
                   onClick={() => void action({}, "cancel")}
                 >
                   Cancel
@@ -282,8 +311,12 @@ export function AtlasProducts({
                     variant="outline"
                     size="sm"
                     disabled={busy}
+                    aria-busy={busy || undefined}
                     onClick={() => void action({}, "retry")}
                   >
+                    {busy && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                    )}
                     Retry
                   </Button>
                   <Button
@@ -291,8 +324,12 @@ export function AtlasProducts({
                     variant="outline"
                     size="sm"
                     disabled={busy}
+                    aria-busy={busy || undefined}
                     onClick={() => void action({}, "refresh")}
                   >
+                    {busy && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                    )}
                     Start Again
                   </Button>
                   <p className="basis-full text-xs text-muted-foreground">
@@ -342,6 +379,9 @@ export function AtlasProducts({
                     View Channel
                   </Button>
                   <Button type="button" variant="outline" size="sm" onClick={() => setKind("rgb")}>
+                    {(busy || rgbRunning) && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    )}
                     Create Composite
                   </Button>
                   {productAsset(job.id, cube, "cube.fits") && (
@@ -462,7 +502,15 @@ export function AtlasProducts({
           {kind === "cube" && (
             <>
               <p className="text-xs text-muted-foreground">DR1 all-sky composite · 102 channels · 0.05°–1°.</p>
-              <Button type="button" disabled={busy || !region} onClick={() => void action({ kind: "cube", ...base })}>
+              <Button
+                type="button"
+                disabled={busy || !region}
+                aria-busy={busy || cubeRunning || undefined}
+                onClick={() => void action({ kind: "cube", ...base })}
+              >
+                {(busy || cubeRunning) && (
+                  <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                )}
                 Create Cube
               </Button>
             </>
@@ -495,6 +543,7 @@ export function AtlasProducts({
                   <Button
                     type="button"
                     disabled={busy || !region || !available.length}
+                    aria-busy={busy || rgbRunning || undefined}
                     onClick={() =>
                       void action({
                         kind: "rgb",
@@ -505,6 +554,9 @@ export function AtlasProducts({
                       })
                     }
                   >
+                    {(busy || rgbRunning) && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                    )}
                     Create Composite
                   </Button>
                 </>
@@ -557,6 +609,7 @@ export function AtlasProducts({
               <Button
                 type="button"
                 disabled={busy || !region}
+                aria-busy={busy || differenceRunning || undefined}
                 onClick={() =>
                   void action({
                     kind: "difference",
@@ -568,6 +621,9 @@ export function AtlasProducts({
                   })
                 }
               >
+                {(busy || differenceRunning) && (
+                  <LoaderCircleIcon aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+                )}
                 Run Subtraction
               </Button>
             </>

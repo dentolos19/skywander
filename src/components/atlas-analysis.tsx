@@ -1,4 +1,4 @@
-import { ChartNoAxesCombinedIcon } from "lucide-react";
+import { ChartNoAxesCombinedIcon, LoaderCircleIcon } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -45,6 +45,7 @@ export function AtlasAnalysis({
   onRegions,
   region,
   selecting,
+  running = {},
   tab,
   onTabChange,
   children,
@@ -55,11 +56,13 @@ export function AtlasAnalysis({
   onRegions: () => void;
   region: RegionParameters | null;
   selecting: boolean;
+  running?: Partial<Record<AnalysisTab, boolean>>;
   tab: AnalysisTab;
   onTabChange: (tab: AnalysisTab) => void;
   children: Record<AnalysisTab, ReactNode>;
 }) {
   const section = sections.find((item) => item.id === tab) ?? sections[0];
+  const busy = Object.values(running).some(Boolean);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
@@ -104,8 +107,19 @@ export function AtlasAnalysis({
       }}
     >
       <PopoverTrigger asChild>
-        <Button ref={trigger} variant="outline" disabled={!initialized} data-walkthrough="analysis">
-          <ChartNoAxesCombinedIcon /> Analysis
+        <Button
+          ref={trigger}
+          variant="outline"
+          disabled={!initialized}
+          data-walkthrough="analysis"
+          aria-busy={busy || undefined}
+        >
+          {busy ? (
+            <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          ) : (
+            <ChartNoAxesCombinedIcon />
+          )}{" "}
+          Analysis
         </Button>
       </PopoverTrigger>
       <SkyPanel
@@ -165,10 +179,18 @@ export function AtlasAnalysis({
                 key={section.id}
                 value={section.id}
                 data-walkthrough={`analysis-${section.id}`}
+                aria-busy={running[section.id] || undefined}
+                title={running[section.id] ? `${section.label} is running` : undefined}
                 onClick={() => walkthroughAction(section.action)}
-                className="rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1.5 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
-                {section.label}
+                {running[section.id] && (
+                  <LoaderCircleIcon
+                    aria-hidden="true"
+                    className="size-3 shrink-0 animate-spin motion-reduce:animate-none"
+                  />
+                )}
+                <span className="truncate">{section.label}</span>
               </Tabs.Trigger>
             ))}
           </Tabs.List>

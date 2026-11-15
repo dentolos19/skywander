@@ -1,6 +1,6 @@
 import { Schema } from "effect";
-import { AlertCircleIcon, ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { AlertCircleIcon, ChevronRightIcon, LoaderCircleIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { formatSpeed } from "#/components/atlas-candidate-popup";
 import { regionRequestError } from "#/components/atlas-regions";
@@ -46,6 +46,7 @@ export function AtlasCandidates({
   setShowInsufficient,
   onSelect,
   onRetry,
+  onRunningChange,
 }: {
   hasRegion: boolean;
   requestId?: string;
@@ -56,11 +57,17 @@ export function AtlasCandidates({
   setShowInsufficient: (value: boolean) => void;
   onSelect: (candidate: Candidate) => void;
   onRetry: () => void;
+  onRunningChange?: (running: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const job = data?.job;
   const active = Boolean(job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state));
+  useEffect(() => {
+    onRunningChange?.(busy || active);
+    return () => onRunningChange?.(false);
+  }, [busy, active, onRunningChange]);
+
   const action = async (suffix = "") => {
     if (!requestId || !data?.generation || (suffix && !job)) return;
     setBusy(true);
@@ -132,6 +139,10 @@ export function AtlasCandidates({
             </div>
             {active && (
               <p role="status" className="mt-2 text-xs text-muted-foreground capitalize">
+                <LoaderCircleIcon
+                  aria-hidden="true"
+                  className="mr-1 inline size-3 animate-spin motion-reduce:animate-none"
+                />
                 {job?.state}
                 {job?.counts.discovered !== undefined
                   ? ` · ${job.counts.processed ?? 0} of ${job.counts.discovered} exposures.`
@@ -144,23 +155,48 @@ export function AtlasCandidates({
                 <Button
                   size="sm"
                   disabled={busy || !data.generation}
+                  aria-busy={busy || undefined}
                   onClick={() => void action()}
                   data-walkthrough="candidate-run"
                 >
+                  {busy && (
+                    <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                  )}
                   Run Candidate Search
                 </Button>
               )}
               {active && (
-                <Button size="sm" variant="outline" disabled={busy} onClick={() => void action("cancel")}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-busy={busy || undefined}
+                  disabled={busy}
+                  onClick={() => void action("cancel")}
+                >
+                  {busy && (
+                    <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                  )}
                   Cancel Search
                 </Button>
               )}
               {job && ["failed", "limited", "canceled"].includes(job.state) && (
                 <>
-                  <Button size="sm" disabled={busy} onClick={() => void action("retry")}>
+                  <Button size="sm" aria-busy={busy || undefined} disabled={busy} onClick={() => void action("retry")}>
+                    {busy && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                    )}
                     Retry
                   </Button>
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void action("refresh")}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-busy={busy || undefined}
+                    disabled={busy}
+                    onClick={() => void action("refresh")}
+                  >
+                    {busy && (
+                      <LoaderCircleIcon aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+                    )}
                     Start Again
                   </Button>
                 </>

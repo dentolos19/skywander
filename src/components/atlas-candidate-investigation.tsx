@@ -152,8 +152,8 @@ export function AtlasCandidateInvestigation({
           <div className="space-y-2 p-4 text-sm" role="status">
             <p className="font-medium">No Exposure Images Yet</p>
             <p className="text-muted-foreground">
-              Exposure cutouts are unavailable for this generation. Use Regions → New Region → Load Region to request a
-              compatible version. Candidate evidence may still be unavailable if there are too few usable observations.
+              Exposure cutouts are unavailable for this candidate. Run Candidate Search for the selected region or try
+              another date range. Evidence requires usable observations.
             </p>
           </div>
         ) : (

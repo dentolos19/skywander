@@ -85,7 +85,7 @@ export const spherexSteps = [
     id: "spherex-open-analysis",
     title: "Open Analysis",
     description:
-      "Open Analysis for Compare Images, Brightness, Motion Candidates, and Spectral Imaging. The heading explains the active tab; the region summary shows its observation context.",
+      "Open Analysis for Compare Images, Brightness, Motion Candidates, and Spectral Imaging. The heading explains the active tab; the region summary shows its observation context. A spinner on a tab and Analysis means a tool is running, even with the panel closed.",
     target: '[data-walkthrough="analysis"]',
     action: "analysis-open",
   },
@@ -101,7 +101,7 @@ export const spherexSteps = [
     id: "spherex-exposures",
     title: "View Individual Exposures",
     description:
-      "Open Individual Exposures for separate observations. Add and Difference here compare display pixels, not calibrated measurements. Skip if exposure previews are unavailable.",
+      "Open Individual Exposures for separate observations. Add and Difference here compare display pixels, not calibrated measurements. Skip This Step continues when exposure images are unavailable, including after a data reset.",
     target: '[data-walkthrough="exposures"]',
     action: "exposures-open",
   },
@@ -125,7 +125,7 @@ export const spherexSteps = [
     id: "spherex-candidates",
     title: "Inspect Motion Candidates",
     description:
-      "Choose Motion Candidates for this region. Loading imagery does not search candidates. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no region is ready.",
+      "Choose Motion Candidates for this region. Its map markers appear while this tab is open; leaving restores the previous layer preference. Loading imagery does not search candidates. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no region is ready.",
     target: '[data-walkthrough="analysis-candidates"]',
     action: "candidates-open",
   },
@@ -133,7 +133,7 @@ export const spherexSteps = [
     id: "spherex-run-candidates",
     title: "Search When You Are Ready",
     description:
-      "Run Candidate Search explicitly starts background work for this generation. It needs at least three usable independent exposures. Watch progress here; Cancel Search stops shared work for everyone. Retry failures or reload an incompatible old region. Skip This Step continues without processing, including when results already exist.",
+      "Run Candidate Search explicitly starts background work for this generation. It needs at least three usable independent exposures. Watch progress here; Cancel Search stops shared work for everyone. Retry failures or load another date range if there are too few usable exposures. Skip This Step continues without processing, including when results already exist.",
     target: '[data-walkthrough="candidate-run"]',
     action: "candidate-submitted",
   },

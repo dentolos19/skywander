@@ -35,9 +35,11 @@ export const spectrumEndExclusive = (through: string) =>
 export function AtlasSpectrum({
   initialDates,
   position,
+  onRunningChange,
 }: {
   initialDates: { start: string; end: string };
   position: [number, number];
+  onRunningChange?: (running: boolean) => void;
 }) {
   const ids = useId();
   const [start, setStart] = useState(initialDates.start);
@@ -56,6 +58,11 @@ export function AtlasSpectrum({
     },
     [],
   );
+
+  useEffect(() => {
+    onRunningChange?.(state === "loading");
+    return () => onRunningChange?.(false);
+  }, [state, onRunningChange]);
 
   const clearResult = () => {
     run.current += 1;
@@ -154,7 +161,11 @@ export function AtlasSpectrum({
           </label>
         </div>
         <Button type="button" onClick={plot} disabled={state === "loading" || !start || !end || start > end}>
-          {state === "loading" ? <LoaderCircleIcon className="animate-spin" /> : <ChartSplineIcon />}
+          {state === "loading" ? (
+            <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+          ) : (
+            <ChartSplineIcon />
+          )}
           {state === "loading" ? "Measuring…" : "Plot Spectrum"}
         </Button>
         {state === "loading" && (

@@ -159,12 +159,16 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [regionsOpen, setRegionsOpen] = useState(false);
   const [regionsTab, setRegionsTab] = useState<"new" | "regions">(initial.request ? "regions" : "new");
   const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+  const [candidateRunning, setCandidateRunning] = useState(false);
+  const [spectralRunning, setSpectralRunning] = useState(false);
   const [share, setShare] = useState<{ url: string; copied: boolean } | null>(null);
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("view");
   const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
   const [showCandidates, setShowCandidates] = useState(Boolean(initial.candidate));
+  const candidatesVisible = showCandidates || (analysisOpen && analysisTab === "candidates");
   const [overlays, setOverlays] = useState({
     gaia: initial.overlays.includes("gaia"),
     wise: initial.overlays.includes("wise"),
@@ -785,7 +789,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     tracks.removeAll();
     for (const catalog of Object.values(candidateMarkers.current)) catalog.removeAll();
     const shown =
-      mode === "spherex" && showCandidates
+      mode === "spherex" && candidatesVisible
         ? candidateList.filter(
             (item) => showInsufficient || item.status !== "insufficient_evidence" || item.id === candidateId,
           )
@@ -814,7 +818,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     }
     // candidateList is derived from candidateData on every render.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [initialized, candidateData, candidateId, showCandidates, showInsufficient, mode]);
+  }, [initialized, candidateData, candidateId, candidatesVisible, showInsufficient, mode]);
 
   useEffect(() => {
     const place = () => {
@@ -832,7 +836,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     };
     // selectedCandidate is derived from candidateData and candidateId.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [initialized, candidateData, candidateId, showCandidates, mode]);
+  }, [initialized, candidateData, candidateId, candidatesVisible, mode]);
 
   useEffect(() => {
     const api = library.current;
@@ -2101,6 +2105,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             }}
             region={viewingRegion}
             selecting={selectingRegion}
+            running={{
+              spectrum: measuring,
+              candidates: candidateRunning,
+              products: spectralRunning,
+              view: Boolean(
+                (comparisonKey && !comparisonState) ||
+                (compare.mode !== "off" && ((lookupKey && !lookupState) || (!compareReady && !compareMessage))),
+              ),
+            }}
             tab={analysisTab}
             onTabChange={setAnalysisTab}
             onRegions={() => {
@@ -2150,6 +2163,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     key={requestId}
                     initialDates={{ start: viewingRegion.start_date, end: viewingRegion.end_date }}
                     position={[viewingRegion.ra, viewingRegion.dec]}
+                    onRunningChange={setMeasuring}
                   />
                 ) : (
                   <p className="pt-4 text-sm text-muted-foreground">Choose a region to measure its spectrum.</p>
@@ -2158,6 +2172,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 <AtlasCandidates
                   key={`${requestId}/${candidateData?.generation ?? "pending"}`}
                   requestId={requestId}
+                  onRunningChange={setCandidateRunning}
                   hasRegion={Boolean(candidateKey)}
                   data={candidateData}
                   error={candidateError}
@@ -2182,6 +2197,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   currentProduct={product?.id}
                   currentChannel={product?.channel}
                   region={viewingRegion}
+                  onRunningChange={setSpectralRunning}
                   onView={openProduct}
                 />
               ),
@@ -2202,7 +2218,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           }}
         />
       )}
-      {mode === "spherex" && showCandidates && selectedCandidate && candidatePoint && !investigating && (
+      {mode === "spherex" && candidatesVisible && selectedCandidate && candidatePoint && !investigating && (
         <AtlasCandidatePopup
           candidate={selectedCandidate}
           onInvestigate={() => {
@@ -2220,7 +2236,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         />
       )}
       {mode === "spherex" &&
-        showCandidates &&
+        candidatesVisible &&
         investigating &&
         selectedCandidate &&
         requestId &&
