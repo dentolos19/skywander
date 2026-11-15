@@ -115,11 +115,8 @@ export function SkyWalkthrough({
 function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; steps: readonly WalkthroughStep[] }) {
   const [index, setIndex] = useState(0);
   const [box, setBox] = useState<ReturnType<typeof walkthroughBox>>(null);
-  const [copyError, setCopyError] = useState("");
   const title = useRef<HTMLHeadingElement>(null);
   const step = steps[index];
-  const activeIndex = useRef(index);
-  activeIndex.current = index;
   useEffect(() => {
     try {
       rememberWalkthrough(window.localStorage);
@@ -136,25 +133,12 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
       if (!(event instanceof CustomEvent)) return;
       const next = walkthroughNext(steps, index, event.detail);
       if (next === index) return;
-      setCopyError("");
       if (next >= steps.length) onClose();
       else setIndex(next);
     };
     window.addEventListener("tekong:walkthrough", complete);
     return () => window.removeEventListener("tekong:walkthrough", complete);
   }, [index, steps, onClose]);
-  const copyView = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      if (activeIndex.current !== index) return;
-      setCopyError("");
-      const next = walkthroughNext(steps, index, step.action);
-      if (next >= steps.length) onClose();
-      else setIndex(next);
-    } catch {
-      setCopyError("The link could not be copied. Try again, or copy the browser address and skip this step.");
-    }
-  };
   useEffect(() => {
     let frame = 0;
     let previousTarget: Element | null = null;
@@ -247,20 +231,6 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
         <p className="mt-3 text-xs leading-5 text-muted-foreground">
           Complete the action to continue automatically. You can skip a step if data or a control is unavailable.
         </p>
-        {(step.action === "share" || step.action === "view-shared") && (
-          <Button
-            className="mt-3 min-h-10 w-full"
-            data-walkthrough={mode === "explore" ? "copy-view" : "share"}
-            onClick={() => void copyView()}
-          >
-            Copy View Link
-          </Button>
-        )}
-        {copyError && (
-          <p role="status" className="mt-2 text-xs">
-            {copyError}
-          </p>
-        )}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <Button variant="ghost" size="sm" onClick={onClose}>
             Skip Tour
@@ -273,7 +243,6 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
               disabled={index === 0}
               onClick={() => {
                 setIndex(index - 1);
-                setCopyError("");
                 title.current?.focus({ preventScroll: true });
               }}
             >
@@ -283,7 +252,6 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
               variant="outline"
               size="sm"
               onClick={() => {
-                setCopyError("");
                 if (index === steps.length - 1) onClose();
                 else setIndex(index + 1);
               }}

@@ -17,12 +17,7 @@ const region = { ra: 0, dec: 0, size_deg: 0.3, start_date: "2026-07-01", end_dat
 describe("region requests", () => {
   test("validates bounded inputs and normalizes equivalent sky coordinates", () => {
     expect(regionRequestKey(parse(region))).toBe(regionRequestKey(parse({ ...region, ra: 360, dec: -0 })));
-    expect(JSON.parse(regionRequestKey(parse(region))).collections).toEqual([
-      "spherex_dr1",
-      "spherex_dr1_deep",
-      "spherex_qr3",
-      "spherex_qr3_deep",
-    ]);
+    expect(JSON.parse(regionRequestKey(parse(region))).collections).toEqual(["spherex_dr1", "spherex_qr3"]);
     expect(() => parse({ ...region, end_date: "2026-08-01" })).toThrow();
     expect(() => parse({ ...region, end_date: "2026-02-31" })).toThrow();
     expect(() => parse({ ...region, size_deg: 1.01 })).toThrow();
@@ -43,7 +38,7 @@ describe("region requests", () => {
         freq: "0.910um",
         collection: "spherex_dr1_qr3",
         pixel_scale_arcsec: 6.2,
-        collections: ["spherex_dr1", "spherex_dr1_deep", "spherex_qr3", "spherex_qr3_deep"],
+        collections: ["spherex_dr1", "spherex_qr3"],
         processing_version: PROCESSING_VERSION,
       }),
     );

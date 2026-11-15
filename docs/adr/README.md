@@ -119,5 +119,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0090](0090-fixed-wavelength-ranges.md) | Narrow presets and wider/custom wavelength ranges, fixed across every date of a request-scoped timeline. |
 
 | [0091](0091-optional-mode-walkthroughs.md) | Optional mode tours, a browser-local first-visit invitation, and replayable guidance without automatic scientific actions. |
+| [0092](0092-region-analysis-controls.md) | Separate region loading and analysis, with compact shared panels and focused playback/exit/share controls. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

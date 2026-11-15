@@ -125,6 +125,7 @@ test("SPHEREx controls appear only in analysis mode", () => {
   expect(exploration).toContain("Search the Sky…");
   expect(exploration).not.toContain("Atlas Map");
   expect(exploration).toContain("Identify Object");
+  expect(exploration).not.toContain('data-walkthrough="tools"');
   expect(exploration).toContain("Library</button>");
   expect(exploration).not.toContain("Analysis</button>");
   expect(exploration).not.toContain("Regions</button>");
@@ -133,8 +134,10 @@ test("SPHEREx controls appear only in analysis mode", () => {
   const analysis = render("spherex");
   expect(analysis).not.toContain("Library</button>");
   expect(analysis).toContain("Analysis</button>");
-  expect(analysis).not.toContain("Regions</button>");
-  expect(analysis).toContain("Analysis panel contains Analysis, Spectral Tools, and Regions tabs");
+  expect(analysis).toContain("Regions</button>");
+  expect(analysis).toContain("Analysis contains View, Spectrum, Candidates, and Spectral Tools");
+  expect(analysis).not.toContain('data-walkthrough="tools"');
+  expect(analysis).not.toContain('data-walkthrough="view"');
   expect(analysis).toContain("Cached Regions");
   expect(analysis).not.toContain('aria-label="SPHEREx Region Controls"');
   expect(analysis).not.toContain("SPHEREx Timeline");

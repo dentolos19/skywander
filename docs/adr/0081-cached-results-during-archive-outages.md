@@ -28,4 +28,4 @@ Historical imagery remains accessible through the failed form without new quota 
 
 - [Region Guidance Specification](../specs.md#region-request-guidance).
 - [Cache Lookup](../../src/lib/atlas/regions.server.ts).
-- [Analysis Form](../../src/components/atlas-analysis-panel.tsx).
+- [Analysis Form](../../src/components/atlas-region-form.tsx).

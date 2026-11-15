@@ -14,7 +14,7 @@ import { walkthroughAction } from "#/lib/sky/walkthrough";
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 
-export function AtlasAnalysisPanel({
+export function AtlasRegionForm({
   busy,
   coverage,
   coverageMessage,
@@ -102,12 +102,12 @@ export function AtlasAnalysisPanel({
                 Sky Region
               </FieldLegend>
               <Field className="min-w-0 gap-1.5">
-                <FieldLabel htmlFor="analysis-find" className="text-xs">
+                <FieldLabel htmlFor="region-find" className="text-xs">
                   Coordinates Or Name
                 </FieldLabel>
                 <div className="flex gap-2">
                   <input
-                    id="analysis-find"
+                    id="region-find"
                     className={fieldClass}
                     type="text"
                     placeholder="08h55m10.8s -07d14m42s, or R Draconis"
@@ -143,7 +143,7 @@ export function AtlasAnalysisPanel({
                 className="w-full min-w-0"
                 role="group"
                 aria-label="Suggested Targets"
-                data-walkthrough="analysis-targets"
+                data-walkthrough="region-targets"
                 type="auto"
               >
                 <div className="flex w-max gap-2 pb-3">
@@ -167,8 +167,7 @@ export function AtlasAnalysisPanel({
                 <ScrollBar orientation="horizontal" />
               </ScrollArea>
               <p className="text-xs leading-5 text-muted-foreground">
-                Examples use reference coordinates for surrounding-field imagery. Coverage may be partial, and you can
-                edit the settings.
+                Coverage may be partial. Target positions are reference coordinates.
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="outline" className="h-10 w-full" onClick={onUseView}>
@@ -178,46 +177,47 @@ export function AtlasAnalysisPanel({
                   <CrosshairIcon data-icon="inline-start" /> Pick On Map
                 </Button>
               </div>
-              <p role={viewMessage ? "status" : undefined} className="text-xs leading-5 text-muted-foreground">
-                {viewMessage ||
-                  "Use the current view up to 1° wide, or select a center on the sky. Escape cancels map selection."}
-              </p>
-              <p id="analysis-radec-help" className="text-xs leading-5 text-muted-foreground">
+              {viewMessage && (
+                <p role="status" className="text-xs leading-5 text-muted-foreground">
+                  {viewMessage}
+                </p>
+              )}
+              <p id="region-radec-help" className="sr-only">
                 RA and Dec are the sky's longitude and latitude, in degrees. Type them, or use Pick On Map to select a
                 center on the sky.
               </p>
               <FieldGroup className="grid grid-cols-2 gap-3">
                 <Field className="min-w-0 gap-1.5">
-                  <FieldLabel htmlFor="analysis-ra" className="text-xs">
+                  <FieldLabel htmlFor="region-ra" className="text-xs">
                     RA (Degrees)
                   </FieldLabel>
                   <input
-                    id="analysis-ra"
+                    id="region-ra"
                     className={fieldClass}
                     type="number"
                     min="0"
                     max="360"
                     step="any"
                     value={fields.ra}
-                    aria-describedby="analysis-radec-help"
+                    aria-describedby="region-radec-help"
                     onChange={(event) => fields.setRa(event.target.value)}
                     onBlur={fields.preview}
                     required
                   />
                 </Field>
                 <Field className="min-w-0 gap-1.5">
-                  <FieldLabel htmlFor="analysis-dec" className="text-xs">
+                  <FieldLabel htmlFor="region-dec" className="text-xs">
                     Dec (Degrees)
                   </FieldLabel>
                   <input
-                    id="analysis-dec"
+                    id="region-dec"
                     className={fieldClass}
                     type="number"
                     min="-90"
                     max="90"
                     step="any"
                     value={fields.dec}
-                    aria-describedby="analysis-radec-help"
+                    aria-describedby="region-radec-help"
                     onChange={(event) => fields.setDec(event.target.value)}
                     onBlur={fields.preview}
                     required
@@ -225,26 +225,25 @@ export function AtlasAnalysisPanel({
                 </Field>
               </FieldGroup>
               <Field className="min-w-0 gap-1.5">
-                <FieldLabel htmlFor="analysis-width" className="text-xs">
+                <FieldLabel htmlFor="region-width" className="text-xs">
                   Region Width (Degrees)
                 </FieldLabel>
                 <input
-                  id="analysis-width"
+                  id="region-width"
                   className={fieldClass}
                   type="number"
                   min="0.05"
                   max="1"
                   step="0.01"
                   value={fields.width}
-                  aria-describedby="analysis-width-help"
+                  aria-describedby="region-width-help"
                   onChange={(event) => fields.setWidth(event.target.value)}
                   onBlur={fields.preview}
                   required
                 />
               </Field>
-              <p id="analysis-width-help" className="text-xs leading-5 text-muted-foreground">
-                Choose a width from 0.05° to 1°; 1° is about two full Moons across. The outline shows the requested
-                field; valid-pixel coverage may be smaller.
+              <p id="region-width-help" className="text-xs leading-5 text-muted-foreground">
+                0.05°–1°. The outline may include areas without usable pixels.
               </p>
             </FieldSet>
 
@@ -274,8 +273,7 @@ export function AtlasAnalysisPanel({
                 <div className="space-y-2 rounded-lg border bg-background/40 p-3">
                   <p className="text-sm font-medium">Cached Results</p>
                   <p className="text-xs leading-5 text-muted-foreground">
-                    These are previously prepared results for this exact field and wavelength. They are historical and
-                    do not describe all current archive observations.
+                    Saved results for this field and wavelength; they do not describe all current archive observations.
                   </p>
                   {cachedResults.regions.length === 0 ? (
                     <p className="text-xs">No cached results match this field and wavelength.</p>
@@ -317,8 +315,7 @@ export function AtlasAnalysisPanel({
               )}
               {coverage?.index && !coverage.index.complete && (
                 <p role="status" className="rounded-lg border bg-background/40 p-3 text-xs leading-5">
-                  The observation index is building or needs refresh. These dates cover currently indexed observations;
-                  more dates may become available.
+                  Partial observation index; more dates may become available.
                 </p>
               )}
               {coverage && dates.length === 0 && (
@@ -332,21 +329,17 @@ export function AtlasAnalysisPanel({
                 </p>
               )}
               {dates.length > 0 && (
-                <div className="rounded-lg border bg-background/40 p-3 text-xs leading-5">
-                  <p className="font-medium">Potential Coverage</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Wavelength varies across each detector image. Archive matches can include this region without having
-                    pixels in the selected range. Analysis checks wavelength coverage and pixel quality.
-                  </p>
-                </div>
+                <p className="text-xs text-muted-foreground">
+                  Candidate dates; usable pixels are checked during processing.
+                </p>
               )}
-              <div className="grid grid-cols-2 gap-3" data-walkthrough="analysis-dates">
+              <div className="grid grid-cols-2 gap-3" data-walkthrough="region-dates">
                 <Field className="min-w-0 gap-1.5">
-                  <FieldLabel htmlFor="analysis-start" className="text-xs">
+                  <FieldLabel htmlFor="region-start" className="text-xs">
                     From (UTC)
                   </FieldLabel>
                   <select
-                    id="analysis-start"
+                    id="region-start"
                     className={fieldClass}
                     value={selection.start}
                     disabled={!selection.dates.length}
@@ -366,11 +359,11 @@ export function AtlasAnalysisPanel({
                   </select>
                 </Field>
                 <Field className="min-w-0 gap-1.5">
-                  <FieldLabel htmlFor="analysis-end" className="text-xs">
+                  <FieldLabel htmlFor="region-end" className="text-xs">
                     Through (UTC)
                   </FieldLabel>
                   <select
-                    id="analysis-end"
+                    id="region-end"
                     className={fieldClass}
                     value={selection.end}
                     disabled={!selection.ends.length}
@@ -390,21 +383,19 @@ export function AtlasAnalysisPanel({
                 </Field>
               </div>
               <p className="text-xs leading-5 text-muted-foreground">
-                {selection.dates.length > 0
-                  ? `${selection.selected.length} of ${selection.dates.length} candidate dates selected for this range. `
-                  : ""}
-                Select one date or a range of up to 31 days. Only candidate dates are listed.
+                {selection.dates.length > 0 ? `${selection.selected.length} of ${selection.dates.length} dates · ` : ""}
+                Up to 31 days.
               </p>
             </FieldSet>
 
             <Field className="min-w-0 gap-1.5">
-              <FieldLabel htmlFor="analysis-wavelength" className="text-sm">
+              <FieldLabel htmlFor="region-wavelength" className="text-sm">
                 Wavelength Range
               </FieldLabel>
               <select
-                id="analysis-wavelength"
-                data-walkthrough="analysis-wavelength"
-                aria-describedby="analysis-wavelength-help"
+                id="region-wavelength"
+                data-walkthrough="region-wavelength"
+                aria-describedby="region-wavelength-help"
                 className={fieldClass}
                 value={customRange ? "custom" : fields.freq}
                 onChange={(event) => {
@@ -436,11 +427,11 @@ export function AtlasAnalysisPanel({
               {customRange && (
                 <div className="grid grid-cols-2 gap-3">
                   <Field className="min-w-0 gap-1.5">
-                    <FieldLabel htmlFor="analysis-wavelength-min" className="text-xs">
+                    <FieldLabel htmlFor="region-wavelength-min" className="text-xs">
                       From (µm)
                     </FieldLabel>
                     <input
-                      id="analysis-wavelength-min"
+                      id="region-wavelength-min"
                       type="number"
                       className={fieldClass}
                       min="0.75"
@@ -452,11 +443,11 @@ export function AtlasAnalysisPanel({
                     />
                   </Field>
                   <Field className="min-w-0 gap-1.5">
-                    <FieldLabel htmlFor="analysis-wavelength-max" className="text-xs">
+                    <FieldLabel htmlFor="region-wavelength-max" className="text-xs">
                       Through (µm)
                     </FieldLabel>
                     <input
-                      id="analysis-wavelength-max"
+                      id="region-wavelength-max"
                       type="number"
                       className={fieldClass}
                       min="0.751"
@@ -474,19 +465,19 @@ export function AtlasAnalysisPanel({
                   Enter a lower and upper wavelength from 0.750 to 5.000 µm, with the lower value first.
                 </p>
               )}
-              <p id="analysis-wavelength-help" className="text-xs leading-5 text-muted-foreground">
-                {!coverage && "Wavelength availability unknown until lookup completes. "}
-                Choose 0.750–5.000 µm, with the lower value below the upper value. Wider ranges can show fuller imagery
-                and may take longer to process. The same bounds apply to every timeline date. Broad ranges mix
-                wavelengths; actual pixel wavelengths can differ between dates, and masked or unobserved areas remain
-                empty.
+              <p id="region-wavelength-help" className="text-xs leading-5 text-muted-foreground">
+                {!coverage && "Wavelength availability unknown. "}Wider ranges fill more pixels but mix wavelengths.
               </p>
+              <details className="text-xs leading-5 text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">Coverage Notes</summary>
+                <p className="mt-2">
+                  Wavelength varies across each detector. Archive matches may have no usable pixels in this range. The
+                  same wavelength bounds apply to every date, but actual pixel wavelengths can differ. Masked and
+                  unobserved areas stay empty.
+                </p>
+              </details>
             </Field>
           </FieldGroup>
-          <p className="text-xs leading-5 text-muted-foreground">
-            Run Analysis asks the shared processor to download and prepare these observations. An uncached region
-            usually takes several minutes (see the estimate below); you can keep exploring while it runs.
-          </p>
         </div>
       </ScrollArea>
       <div className="shrink-0 space-y-2 border-t pt-3">
@@ -498,6 +489,7 @@ export function AtlasAnalysisPanel({
             {message}
           </p>
         )}
+        {!estimate && <p className="text-xs text-muted-foreground">New regions may take a few minutes.</p>}
         {estimate && (
           <p role="status" aria-live="polite" className="text-xs leading-5 text-muted-foreground">
             {estimate}
@@ -505,12 +497,12 @@ export function AtlasAnalysisPanel({
         )}
         <Button
           type="submit"
-          data-walkthrough="analysis-run"
+          data-walkthrough="region-run"
           className="h-10 w-full"
           disabled={busy || !coverage || selection.photos === 0}
           aria-busy={busy}
         >
-          {busy ? "Starting Analysis…" : "Run Analysis"}
+          {busy ? "Loading…" : "Load Region"}
         </Button>
       </div>
     </form>

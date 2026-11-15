@@ -449,11 +449,14 @@
     bottom: 74px;
   }
   .map-objects[data-timeline] {
-    bottom: 130px;
+    bottom: 204px;
   }
   .map-timeline {
     bottom: 74px;
-    max-width: calc(100vw - 160px);
+    max-width: calc(100vw - 32px);
+  }
+  .sky-viewer:has(.map-timeline) .sky-zoom {
+    bottom: 204px;
   }
 }
 @media (max-height: 640px) {

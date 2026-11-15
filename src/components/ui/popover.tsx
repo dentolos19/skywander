@@ -18,11 +18,13 @@ function PopoverContent({
   className,
   align = "center",
   sideOffset = 4,
+  forceMount,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal forceMount={forceMount}>
       <PopoverPrimitive.Content
+        forceMount={forceMount}
         data-slot="popover-content"
         align={align}
         sideOffset={sideOffset}

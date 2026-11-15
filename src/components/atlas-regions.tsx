@@ -1,12 +1,11 @@
 import { Effect, Option, Schema } from "effect";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { MapPinnedIcon } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import { AtlasAnalysisPanel } from "#/components/atlas-analysis-panel";
-import { AtlasProducts } from "#/components/atlas-products";
 import { AtlasRegionDetails } from "#/components/atlas-region-details";
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
+import { AtlasRegionForm } from "#/components/atlas-region-form";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
@@ -36,7 +35,7 @@ import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
 export const stages: Record<RegionRequest["state"], string> = {
-  queued: "Waiting For Processor To Start",
+  queued: "Queued",
   discovering: "Finding Observations",
   reading: "Reading Source Data",
   processing: "Processing Images",
@@ -102,9 +101,10 @@ export function AtlasRegions({
   onOpen,
   onDetached,
   onUpdate,
-  productId,
-  productChannel,
-  onViewProduct,
+  open,
+  onOpenChange: setOpen,
+  tab,
+  onTabChange: setTab,
 }: {
   initialized: boolean;
   requestId?: string;
@@ -123,16 +123,14 @@ export function AtlasRegions({
   onOpen: (value: RegionRequest | CachedRegion) => void;
   onDetached: (value: RegionRequest, previousRequest?: string) => void;
   onUpdate: (value: RegionRequest) => void;
-  productId?: string;
-  productChannel?: number;
-  onViewProduct: (id: string, channel?: number) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  tab: "new" | "regions";
+  onTabChange: (tab: "new" | "regions") => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState(requestId ? "regions" : "new");
   const [details, setDetails] = useState(Boolean(requestId));
   const newTab = useRef<HTMLButtonElement>(null);
   const regionsTab = useRef<HTMLButtonElement>(null);
-  const pickTab = useRef("new");
   const [ra, setRa] = useState("");
   const [dec, setDec] = useState("");
   const [width, setWidth] = useState(String(size));
@@ -187,9 +185,9 @@ export function AtlasRegions({
   useEffect(() => {
     if (selectionVersion) {
       setOpen(true);
-      setTab(pickTab.current);
+      setTab("new");
     }
-  }, [selectionVersion]);
+  }, [selectionVersion, setOpen, setTab]);
 
   useEffect(() => {
     const value = directory.processing.find((item) => item.id === requestId) ?? directory.lastChange;
@@ -434,7 +432,7 @@ export function AtlasRegions({
       });
     } catch {
       setMessage(
-        `${regionInputProblem({ ra, dec, width, start: selection.start, end: selection.end }) ?? "Check the region and dates."} Fix it, then press Run Analysis again.`,
+        `${regionInputProblem({ ra, dec, width, start: selection.start, end: selection.end }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
       );
       return;
     }
@@ -452,7 +450,7 @@ export function AtlasRegions({
       directory.note(result);
       onPreview([result.parameters.ra, result.parameters.dec], result.parameters.size_deg);
       onOpen(result);
-      walkthroughAction("analysis-submitted");
+      walkthroughAction("region-submitted");
       setRefreshIndex((value) => value + 1);
     } catch (error) {
       if (mounted.current)
@@ -485,7 +483,7 @@ export function AtlasRegions({
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
-          walkthroughAction(value ? "analysis-open" : "analysis-closed");
+          walkthroughAction(value ? "regions-open" : "regions-closed");
           if (!value) cancelFind();
           if (value) {
             setMessage("");
@@ -497,17 +495,18 @@ export function AtlasRegions({
           <Button
             variant="outline"
             disabled={!initialized}
-            aria-label={job ? `Analysis: ${stages[job.state]}` : "Analysis"}
-            data-walkthrough="analysis"
+            aria-label={job ? `Regions: ${stages[job.state]}` : "Regions"}
+            data-walkthrough="regions"
           >
-            <SlidersHorizontalIcon /> Analysis
+            <MapPinnedIcon /> Regions
           </Button>
         </PopoverTrigger>
         <SkyPanel
           className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
-          title="Analysis"
-          closeLabel="Close Analysis"
-          description="Analyze SPHEREx observations or explore shared region results."
+          title="Regions"
+          closeLabel="Close Regions"
+          closeTarget="regions-close"
+          description="Load a sky region or open a shared result."
           onCloseAutoFocus={(event) => {
             if (selecting) event.preventDefault();
           }}
@@ -515,43 +514,35 @@ export function AtlasRegions({
           <Tabs.Root
             value={tab}
             onValueChange={(value) => {
+              if (value !== "new" && value !== "regions") return;
               setTab(value);
-              walkthroughAction(
-                value === "new" ? "analysis-tab" : value === "regions" ? "regions-tab" : "products-tab",
-              );
+              if (value === "regions") setDetails(false);
+              walkthroughAction(value === "new" ? "region-new" : "regions-tab");
               setMessage("");
             }}
             className="flex min-h-0 flex-1 flex-col"
           >
-            <Tabs.List
-              aria-label="Analysis sections"
-              className="mt-3 grid shrink-0 grid-cols-3 rounded-lg bg-muted p-1"
-            >
+            <Tabs.List aria-label="Region sections" className="mt-3 grid shrink-0 grid-cols-2 rounded-lg bg-muted p-1">
               <Tabs.Trigger
                 ref={newTab}
                 value="new"
-                data-walkthrough="analysis-tab"
-                onClick={() => walkthroughAction("analysis-tab")}
+                data-walkthrough="regions-new"
+                onClick={() => walkthroughAction("region-new")}
                 className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
-                Analysis
-              </Tabs.Trigger>
-              <Tabs.Trigger
-                value="products"
-                data-walkthrough="analysis-products"
-                onClick={() => walkthroughAction("products-tab")}
-                className="rounded-md px-2 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
-              >
-                Spectral Tools
+                New Region
               </Tabs.Trigger>
               <Tabs.Trigger
                 ref={regionsTab}
                 value="regions"
-                data-walkthrough="analysis-regions"
-                onClick={() => walkthroughAction("regions-tab")}
+                data-walkthrough="regions-list"
+                onClick={() => {
+                  setDetails(false);
+                  walkthroughAction("regions-tab");
+                }}
                 className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
-                Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}
+                All Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}
               </Tabs.Trigger>
             </Tabs.List>
             <div className="mt-3 shrink-0 border-b" />
@@ -559,7 +550,7 @@ export function AtlasRegions({
               value="new"
               className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
             >
-              <AtlasAnalysisPanel
+              <AtlasRegionForm
                 busy={busy}
                 estimate={estimate}
                 coverage={coverage}
@@ -610,31 +601,10 @@ export function AtlasRegions({
                 onUseView={fillFromView}
                 onSelectMap={() => {
                   cancelFind();
-                  pickTab.current = "new";
                   setOpen(false);
                   onSelectMap();
                 }}
                 onSubmit={(event) => void submit(event)}
-                viewMessage={viewMessage}
-              />
-            </Tabs.Content>
-            <Tabs.Content
-              forceMount
-              value="products"
-              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
-            >
-              <AtlasProducts
-                active={open && tab === "products"}
-                currentProduct={productId}
-                currentChannel={productChannel}
-                fields={{ ra, dec, width, setRa, setDec, setWidth, preview }}
-                onUseView={fillFromView}
-                onSelectMap={() => {
-                  pickTab.current = "products";
-                  setOpen(false);
-                  onSelectMap();
-                }}
-                onView={onViewProduct}
                 viewMessage={viewMessage}
               />
             </Tabs.Content>

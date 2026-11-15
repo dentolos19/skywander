@@ -62,18 +62,14 @@ export function SkyLayers({
         className="h-[min(38rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
         title="Layers"
         closeLabel="Close Layers"
-        description={
-          mode === "spherex"
-            ? "Choose which labels and region outlines appear on the map."
-            : "Choose which labels appear on the map."
-        }
+        description="Labels, catalogs, and outlines."
       >
         <ScrollArea className="min-h-0 flex-1" type="always">
           <div className="flex flex-col gap-5 pt-4 pr-3 pb-2">
             <fieldset className="min-w-0" data-walkthrough="map-labels">
               <legend className="mb-1 text-sm font-semibold">Map Labels</legend>
               <p className="mb-3 text-xs leading-5 text-muted-foreground">
-                Colors match the labels on the sky. {labels.length} of {LABEL_KINDS.length} categories enabled.
+                {labels.length} of {LABEL_KINDS.length} enabled.
               </p>
               <div className="rounded-lg border border-border p-1">
                 <label className={rowClass}>
@@ -124,17 +120,6 @@ export function SkyLayers({
 
             <section aria-label="Catalog overlays">
               <h3 className="text-sm font-semibold">Other Telescopes</h3>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Real catalog sources around the view. Red crosses mark sources with quality or contamination flags; open
-                a marker to read them.
-              </p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Catalog positions use their reference epochs and may differ from SPHEREx observations, especially for
-                fast-moving sources.
-              </p>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                Catalog searches cover an area around the center; parts of wide or tall views may lie outside it.
-              </p>
               <div className="mt-2 rounded-lg border border-border p-1">
                 {OVERLAY_CATALOGS.map((id) => (
                   <div key={id}>
@@ -181,6 +166,13 @@ export function SkyLayers({
                   </div>
                 ))}
               </div>
+              <details className="mt-2 text-xs leading-5 text-muted-foreground">
+                <summary className="cursor-pointer">Catalog Notes</summary>
+                <p className="mt-2">
+                  Red crosses mark quality flags. Catalog positions use reference epochs and may differ from SPHEREx
+                  dates. Searches center on the view and may not cover its edges.
+                </p>
+              </details>
             </section>
 
             {mode === "spherex" && (
@@ -219,8 +211,7 @@ export function SkyLayers({
                     />
                   </label>
                   <p id={candidatesId} className="px-2 pb-2 text-xs leading-5 text-muted-foreground">
-                    Detections and fitted trajectories of potential moving sources in the selected region. None is a
-                    confirmed discovery.
+                    Possible changes in this region; not confirmed discoveries.
                   </p>
                 </div>
               </section>

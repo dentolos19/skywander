@@ -3,12 +3,12 @@ import { expect, test } from "bun:test";
 import { type ComponentProps, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { AtlasAnalysisPanel } from "../src/components/atlas-analysis-panel";
+import { AtlasRegionForm } from "../src/components/atlas-region-form";
 import { benchmarks } from "../src/lib/atlas/benchmarks";
 import { observationSelection } from "../src/lib/atlas/region-guide";
 
 const noop = () => {};
-const props: ComponentProps<typeof AtlasAnalysisPanel> = {
+const props: ComponentProps<typeof AtlasRegionForm> = {
   busy: false,
   estimate: "",
   finding: false,
@@ -41,7 +41,7 @@ const props: ComponentProps<typeof AtlasAnalysisPanel> = {
 };
 
 test("suggested fields provide editable settings for a two-date analysis", () => {
-  const markup = renderToStaticMarkup(createElement(AtlasAnalysisPanel, props));
+  const markup = renderToStaticMarkup(createElement(AtlasRegionForm, props));
   expect(benchmarks).toHaveLength(5);
   expect(markup).toContain("Coverage may be partial");
   for (const target of benchmarks) {
@@ -68,20 +68,20 @@ test("failed and pending availability never claim that dates are absent", () => 
     ["Finding indexed DR1 and QR3 dates and wavelengths…", "Checking Dates…"],
     ["", "Choose A Region"],
   ]) {
-    const markup = renderToStaticMarkup(createElement(AtlasAnalysisPanel, { ...props, coverageMessage }));
+    const markup = renderToStaticMarkup(createElement(AtlasRegionForm, { ...props, coverageMessage }));
     expect(markup).toContain(expected);
     expect(markup).toContain("availability unknown");
     expect(markup).not.toContain("No Dates Available");
     expect(markup).not.toContain("0 candidate dates");
   }
-  const empty = renderToStaticMarkup(createElement(AtlasAnalysisPanel, { ...props, coverage: { dates: [] } }));
+  const empty = renderToStaticMarkup(createElement(AtlasRegionForm, { ...props, coverage: { dates: [] } }));
   expect(empty).toContain("No Dates Available");
   expect(empty).toContain("No DR1 or QR3 matches");
 });
 
 test("cached results remain distinct from unavailable live coverage", () => {
   const markup = renderToStaticMarkup(
-    createElement(AtlasAnalysisPanel, {
+    createElement(AtlasRegionForm, {
       ...props,
       coverageMessage: "The observation index is still building.",
       cachedResults: {
@@ -124,12 +124,12 @@ test("cached results remain distinct from unavailable live coverage", () => {
   expect(markup).toContain("Open Cached Result");
   expect(markup).toContain("2026-07-21");
   expect(markup).not.toContain("No Dates Available");
-  expect(markup).toMatch(/<button[^>]*disabled[^>]*>Run Analysis/);
+  expect(markup).toMatch(/<button[^>]*disabled[^>]*>Load Region/);
 });
 
 test("indexed fallback is disclosed even when its catalog is complete", () => {
   const markup = renderToStaticMarkup(
-    createElement(AtlasAnalysisPanel, {
+    createElement(AtlasRegionForm, {
       ...props,
       coverage: {
         source: "index",

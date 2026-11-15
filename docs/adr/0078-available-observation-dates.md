@@ -7,6 +7,8 @@ Amended: [0081](0081-cached-results-during-archive-outages.md) adds an explicit 
 
 Amended: [0082](0082-s3-observation-index.md) supplies availability from the application-owned metadata index. The fixed-date submission gate and exact-cache recovery remain.
 
+UI Grouping Superseded: [0092](0092-region-analysis-controls.md) separates Regions, Analysis, and general Tools. The fixed-date and request-lifecycle decisions below remain in effect.
+
 ## Context
 
 Free-form dates make it easy to request an empty period and consume a public processing attempt. The requested Analysis workflow offers fixed observation choices and combines setup with shared region results. Archive metadata can supply these choices without reading FITS or starting a worker, but cannot guarantee usable pixels.

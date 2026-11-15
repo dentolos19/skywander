@@ -1,0 +1,168 @@
+import { ChartNoAxesCombinedIcon } from "lucide-react";
+import { Tabs } from "radix-ui";
+import { type ReactNode, useEffect, useRef } from "react";
+
+import { SkyPanel } from "#/components/sky-panel";
+import { Button } from "#/components/ui/button";
+import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import type { RegionParameters } from "#/lib/atlas/regions";
+import { wavelengthLabel } from "#/lib/atlas/wavelengths";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
+
+const sections = [
+  { id: "view", label: "View", action: "view-open" },
+  { id: "spectrum", label: "Spectrum", action: "spectrum-open" },
+  { id: "candidates", label: "Candidates", action: "candidates-open" },
+  { id: "products", label: "Spectral Tools", action: "products-tab" },
+] as const;
+export type AnalysisTab = (typeof sections)[number]["id"];
+const period = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+export function AtlasAnalysis({
+  initialized,
+  open,
+  onOpenChange,
+  onRegions,
+  region,
+  selecting,
+  tab,
+  onTabChange,
+  children,
+}: {
+  initialized: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRegions: () => void;
+  region: RegionParameters | null;
+  selecting: boolean;
+  tab: AnalysisTab;
+  onTabChange: (tab: AnalysisTab) => void;
+  children: Record<AnalysisTab, ReactNode>;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    // Retained content needs focus transitions without remounting its measurements.
+    if (open) panel.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    else if (
+      wasOpen.current &&
+      !selecting &&
+      (document.activeElement === document.body || panel.current?.contains(document.activeElement))
+    )
+      trigger.current?.focus();
+    wasOpen.current = open;
+  }, [open, selecting]);
+  useEffect(() => {
+    if (!open) return;
+    // Hidden Radix layers also observe outside events, so dismiss retained content only while visible.
+    const outside = (event: Event) => {
+      const target = event.target;
+      if (
+        !(target instanceof Node) ||
+        panel.current?.contains(target) ||
+        trigger.current?.contains(target) ||
+        (target instanceof Element && target.closest(".sky-tour"))
+      )
+        return;
+      onOpenChange(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open, onOpenChange]);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(value) => {
+        onOpenChange(value);
+        walkthroughAction(value ? "analysis-open" : "analysis-closed");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button ref={trigger} variant="outline" disabled={!initialized} data-walkthrough="analysis">
+          <ChartNoAxesCombinedIcon /> Analysis
+        </Button>
+      </PopoverTrigger>
+      <SkyPanel
+        title="Analysis"
+        closeLabel="Close Analysis"
+        closeTarget="analysis-close"
+        description="Explore SPHEREx observations."
+        forceMount
+        inert={!open}
+        ref={panel}
+        className="h-[min(44rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+        onCloseAutoFocus={(event) => {
+          if (selecting) event.preventDefault();
+        }}
+      >
+        <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
+          <div className="min-w-0 text-xs leading-5">
+            {region ? (
+              <>
+                <p className="font-medium tabular-nums">
+                  RA {region.ra.toFixed(3)}°, Dec {region.dec.toFixed(3)}° · {region.size_deg}°
+                </p>
+                <p className="text-muted-foreground" title={`${region.start_date} – ${region.end_date} UTC`}>
+                  {wavelengthLabel(region.freq)} ·{" "}
+                  {period.formatRange(
+                    new Date(`${region.start_date}T00:00:00Z`),
+                    new Date(`${region.end_date}T00:00:00Z`),
+                  )}
+                  <span className="sr-only"> UTC</span>
+                </p>
+              </>
+            ) : (
+              <p className="text-muted-foreground">Choose a region for date-based analysis.</p>
+            )}
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onRegions}>
+            {region ? "Change" : "Choose Region"}
+          </Button>
+        </div>
+        <Tabs.Root
+          value={tab}
+          onValueChange={(value) => {
+            const section = sections.find((item) => item.id === value);
+            if (!section) return;
+            onTabChange(section.id);
+            walkthroughAction(section.action);
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <Tabs.List
+            aria-label="Analysis tools"
+            className="mt-3 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-4"
+          >
+            {sections.map((section) => (
+              <Tabs.Trigger
+                key={section.id}
+                value={section.id}
+                data-walkthrough={`analysis-${section.id}`}
+                onClick={() => walkthroughAction(section.action)}
+                className="rounded-md px-2 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+              >
+                {section.label}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+          <div className="mt-3 shrink-0 border-b" />
+          {sections.map((section) => (
+            <Tabs.Content
+              forceMount
+              key={section.id}
+              value={section.id}
+              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
+            >
+              {children[section.id]}
+            </Tabs.Content>
+          ))}
+        </Tabs.Root>
+      </SkyPanel>
+    </Popover>
+  );
+}

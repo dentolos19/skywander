@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
@@ -16,15 +16,23 @@ export function SkyPanel({
   children,
   className,
   closeLabel,
+  closeTarget,
   description,
+  forceMount,
+  inert,
   onCloseAutoFocus,
+  ref,
   title,
 }: {
   children: ReactNode;
   className?: string;
   closeLabel?: string;
+  closeTarget?: string;
   description: string;
+  forceMount?: true;
+  inert?: boolean;
   onCloseAutoFocus?: ComponentProps<typeof PopoverContent>["onCloseAutoFocus"];
+  ref?: Ref<HTMLDivElement>;
   title: string;
 }) {
   return (
@@ -33,12 +41,23 @@ export function SkyPanel({
         <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-full w-0" />
       </PopoverAnchor>
       <PopoverContent
-        className={cn("dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-clip rounded-xl p-4 shadow-xl", className)}
+        ref={ref}
+        inert={inert}
+        forceMount={forceMount}
+        className={cn(
+          "dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-clip rounded-xl p-4 shadow-xl",
+          forceMount && "data-[state=closed]:hidden",
+          className,
+        )}
         align="start"
         side="top"
         collisionPadding={16}
         onInteractOutside={(event) => {
-          if (event.target instanceof Element && event.target.closest(".sky-tour")) event.preventDefault();
+          if (forceMount || (event.target instanceof Element && event.target.closest(".sky-tour")))
+            event.preventDefault();
+        }}
+        onEscapeKeyDown={(event) => {
+          if (inert) event.preventDefault();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         aria-label={title}
@@ -47,7 +66,7 @@ export function SkyPanel({
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
               <PopoverTitle className="text-base leading-6 font-semibold tracking-tight">{title}</PopoverTitle>
-              <PopoverDescription className="text-sm leading-5">{description}</PopoverDescription>
+              <PopoverDescription className="sr-only">{description}</PopoverDescription>
             </div>
             <PopoverClose asChild>
               <Button
@@ -55,7 +74,7 @@ export function SkyPanel({
                 size="icon"
                 className="shrink-0"
                 aria-label={closeLabel ?? `Close ${title}`}
-                data-walkthrough={title === "Analysis" ? "analysis-close" : undefined}
+                data-walkthrough={closeTarget}
               >
                 <XIcon />
               </Button>

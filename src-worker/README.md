@@ -52,7 +52,7 @@ On November 9, 2026, a fresh local container received the configured development
 4. Construct cumulative daily snapshots with each pixel's latest valid source through the cutoff. Retain observation timestamps, wavelength/bandwidth ranges, quality warnings, source evidence, and per-pixel observation time in the aligned FITS. WCS-WAVE is suitable for visualization; this is not a motion detection or a science-grade photometry product.
 5. Create one sparse HiPS layer per snapshot at orders 3–6, with content-addressed PNG objects. Upload required assets before committing the immutable snapshot rows, then fence and commit the completed request generation. Catalog and tile routes expose only snapshots in committed on-demand generations. Date comparison loads two snapshot layers in the browser. See [ADR 0069](../docs/adr/0069-retire-remaining-preprocessing-adapters.md).
 
-Python and TypeScript share the scientific identity in `src-worker/processing-version.json`. Version 8 added DR1, version 9 changed exposure previews, version 10 introduced the S3 metadata index and canonical S3 source IDs, and version 11 uses live-first discovery with indexed fallback. Jobs and frozen inventories record the version; incompatible retry/refresh work is rejected. Analysis → Run Analysis creates a compatible request; historical generations remain readable. Drain older workers before version-11 admission, including the spectrum engine change to 8. Mixed-version queue routing is not supported. Apply the additive index migration first. See [ADR 0050](../docs/adr/0050-versioned-region-jobs.md), [ADR 0082](../docs/adr/0082-s3-observation-index.md), and [ADR 0083](../docs/adr/0083-live-irsa-with-index-fallback.md).
+Python and TypeScript share the scientific identity in `src-worker/processing-version.json`. Version 8 added DR1, version 9 changed exposure previews, version 10 introduced the S3 metadata index and canonical S3 source IDs, and version 11 uses live-first discovery with indexed fallback. Jobs and frozen inventories record the version; incompatible retry/refresh work is rejected. Regions → New Region → Load Region creates a compatible request; historical generations remain readable. Drain older workers before version-11 admission, including the spectrum engine change to 8. Mixed-version queue routing is not supported. Apply the additive index migration first. See [ADR 0050](../docs/adr/0050-versioned-region-jobs.md), [ADR 0082](../docs/adr/0082-s3-observation-index.md), and [ADR 0083](../docs/adr/0083-live-irsa-with-index-fallback.md).
 
 ## Branch Deployments
 
@@ -211,15 +211,13 @@ A retry or lease claim/reclaim drops the transient `counts.detecting` marker wit
 
 Availability and counts query live IRSA first, with the Neon observation index as fallback, before starting a processing worker. Missing, incomplete-empty, stale-empty, or failed lookups leave dates unknown; the UI offers Retry Availability or cached Regions. Positive partial results carry an index-building notice and can omit other observations. Per-pixel calibration and quality checks still happen on demand. The new source provider does not weaken masks or rewrite historical imagery.
 
-
 ## Live Discovery With Index Fallback
 
 The current implementation tries live IRSA first for observation dates, counts, region discovery, and DR1/QR3 spectra. Live failures, timeouts, and malformed replies fall back to published Neon metadata for the whole query; successful empty replies remain empty, and worker inventory overflow is not hidden by fallback. The Analysis form identifies indexed fallback and preserves incomplete-index warnings. Image bytes still come directly from S3 on demand, and index maintenance remains independent. New runs use processing version 11; spectra use engine 9 / cache v11. Historical cached generations remain readable. These changes are local and have not been deployed by this task.
 
-
 ## Refreshing The Development Container
 
-After changing Python worker code or `src-worker/processing-version.json`, restart `bun run dev` so Cloudflare rebuilds its development Container image. Frontend hot reload alone can leave an older Python image running. A compatible request rejected by an older worker now reports that the processing worker is updating, rather than a generic failure. Restart the development app and retry that request; requests recorded under a genuinely older scientific version still require Analysis → Run Analysis. Retain the database and storage volumes when restarting.
+After changing Python worker code or `src-worker/processing-version.json`, restart `bun run dev` so Cloudflare rebuilds its development Container image. Frontend hot reload alone can leave an older Python image running. A compatible request rejected by an older worker now reports that the processing worker is updating, rather than a generic failure. Restart the development app and retry that request; requests recorded under a genuinely older scientific version still require Regions → New Region → Load Region. Retain the database and storage volumes when restarting.
 
 ## Navigator Exploration Tools — November 15, 2026
 

@@ -8,6 +8,7 @@ import {
   MapIcon,
   MenuIcon,
   OrbitIcon,
+  Share2Icon,
   XIcon,
 } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -33,11 +34,13 @@ export function SkyMenu({
   walkthroughActive = false,
   projection,
   onProjectionChange,
+  onShare,
 }: {
   mode?: "explore" | "spherex";
   onModeChange?: (mode: "explore" | "spherex") => void;
   onWalkthrough?: (mode: "explore" | "spherex") => void;
   walkthroughActive?: boolean;
+  onShare?: () => void;
   projection?: "AIT" | "SIN";
   onProjectionChange?: (projection: "AIT" | "SIN") => void;
 }) {
@@ -101,6 +104,11 @@ export function SkyMenu({
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
             </>
+          )}
+          {onShare && (
+            <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onSelect={onShare}>
+              <Share2Icon /> Copy View Link
+            </DropdownMenuItem>
           )}
           {onWalkthrough && (
             <>
@@ -195,8 +203,8 @@ export function SkyMenu({
                     </ol>
                     <p className="mt-3">
                       Use Free Exploration to browse the reference sky. Switch to SPHEREx Analysis to view the SPHEREx
-                      Atlas and use Analysis to choose a sky region, dates, and wavelength. Open Regions to load cached
-                      imagery, then select a date on its timeline. Layers can highlight cached region footprints.
+                      Atlas. Load or open a field in Regions, then compare it in Analysis. The timeline has playback,
+                      Escape, and Share. Layers highlights cached footprints.
                     </p>
                   </section>
                 </div>

@@ -29,7 +29,7 @@ const Resumable = Schema.Struct({
   inventory_compatible: Schema.Boolean,
 });
 const versionError =
-  "This request uses a different processing version. Choose Analysis → Run Analysis to create a new request.";
+  "This request uses a different processing version. Choose Regions → New Region → Load Region to create a new request.";
 const Quota = Schema.Struct({
   now_ms: Schema.Finite,
   midnight_ms: Schema.Finite,

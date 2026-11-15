@@ -5,11 +5,11 @@ import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import {
   CubeResult,
-  discoveryLabel,
   DifferenceResult,
+  discoveryLabel,
   EmptyDifferenceResult,
-  ProductInput,
   productAsset,
+  ProductInput,
   type ProductRequest,
   ProductRequest as ProductRequestSchema,
   RgbResult,
@@ -58,6 +58,8 @@ export function AtlasProducts({
   currentProduct,
   currentChannel,
   fields,
+  initialDates,
+  onUseRegion,
   onUseView,
   onSelectMap,
   onView,
@@ -66,6 +68,8 @@ export function AtlasProducts({
   active: boolean;
   currentProduct?: string;
   currentChannel?: number;
+  initialDates?: { start: string; end: string };
+  onUseRegion?: () => void;
   fields: {
     ra: string;
     dec: string;
@@ -87,10 +91,10 @@ export function AtlasProducts({
   const [channel, setChannel] = useState(0);
   const [colors, setColors] = useState<{ red?: number; green?: number; blue?: number }>({});
   const [differenceChannel, setDifferenceChannel] = useState("1");
-  const [aStart, setAStart] = useState("");
-  const [aEnd, setAEnd] = useState("");
-  const [bStart, setBStart] = useState("");
-  const [bEnd, setBEnd] = useState("");
+  const [aStart, setAStart] = useState(initialDates?.start ?? "");
+  const [aEnd, setAEnd] = useState(initialDates?.start ?? "");
+  const [bStart, setBStart] = useState(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
+  const [bEnd, setBEnd] = useState(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
   const [message, setMessage] = useState("");
   const [directoryMessage, setDirectoryMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -211,11 +215,8 @@ export function AtlasProducts({
   return (
     <ScrollArea className="min-h-0 flex-1" type="always">
       <div className="flex flex-col gap-5 pt-4 pr-3 pb-5">
-        <p className="text-sm text-muted-foreground">
-          Create shared scientific products on demand. Jobs continue when this panel is closed.
-        </p>
-        <details className="rounded-lg border p-3" open>
-          <summary className="cursor-pointer text-sm font-semibold">Recent Product Jobs ({jobs.length})</summary>
+        <details className="rounded-lg border p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Shared Products ({jobs.length})</summary>
           <p className="mt-2 text-xs text-muted-foreground">
             Jobs are shared. Canceling stops processing for everyone.
           </p>
@@ -470,10 +471,23 @@ export function AtlasProducts({
           </select>
           {kind !== "rgb" && (
             <>
-              <p className="text-xs text-muted-foreground">
-                Uses the same sky region as the Analysis tab. Select a position or use the current view.
-              </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {onUseRegion && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      onUseRegion();
+                      setAStart(initialDates?.start ?? "");
+                      setAEnd(initialDates?.start ?? "");
+                      setBStart(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
+                      setBEnd(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
+                    }}
+                  >
+                    Use Selected Region
+                  </Button>
+                )}
                 <Button type="button" variant="outline" size="sm" onClick={onUseView}>
                   Use Current View
                 </Button>
@@ -523,9 +537,7 @@ export function AtlasProducts({
           )}
           {kind === "cube" && (
             <>
-              <p className="text-xs text-muted-foreground">
-                Build a common-grid cube from NASA DR1 all-sky tiles. Width: 0.05°–1°.
-              </p>
+              <p className="text-xs text-muted-foreground">DR1 all-sky composite · 102 channels · 0.05°–1°.</p>
               <Button type="button" disabled={busy} onClick={() => void action({ kind: "cube", ...base })}>
                 Create Cube
               </Button>
@@ -534,14 +546,11 @@ export function AtlasProducts({
           {kind === "rgb" && (
             <>
               {!cube || !job ? (
-                <p className="text-sm text-muted-foreground">
-                  Select a ready cube in Recent Product Jobs to choose its three channels.
-                </p>
+                <p className="text-sm text-muted-foreground">Choose a ready cube from Shared Products first.</p>
               ) : (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Choose three available channels from the selected cube. Pixels without coverage in all three remain
-                    transparent.
+                    Choose three channels. Only their shared coverage is shown.
                   </p>
                   {(["red", "green", "blue"] as const).map((name) => (
                     <label key={name} className="text-xs font-medium capitalize">
@@ -581,9 +590,13 @@ export function AtlasProducts({
           {kind === "difference" && (
             <>
               <p className="text-xs text-muted-foreground">
-                Compare one selected exposure from each of two non-overlapping periods. The local field must be
-                0.05°–0.1° wide for alignment and quality checks; each period is at most 31 days.
+                Compare one checked exposure per period · 0.05°–0.1° · up to 31 days per period.
               </p>
+              {numeric(fields.width) > 0.1 && (
+                <Button type="button" variant="outline" size="sm" onClick={() => fields.setWidth("0.1")}>
+                  Use 0.1° Cutout
+                </Button>
+              )}
               <label className="text-xs font-medium">
                 Channel Number (1–102)
                 <input

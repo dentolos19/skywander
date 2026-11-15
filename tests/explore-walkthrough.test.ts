@@ -30,6 +30,8 @@ test("exploration actions open tools before requiring their controls", () => {
     expect(actions.indexOf(before)).toBeGreaterThanOrEqual(0);
     expect(actions.indexOf(after)).toBeGreaterThan(actions.indexOf(before));
   }
+  expect(exploreSteps.find(({ action }) => action === "projection-change")?.target).toBe('[data-walkthrough="menu"]');
+  expect(exploreSteps.find(({ action }) => action === "share")?.target).toBe('[data-walkthrough="menu"]');
   expect(actions[0]).toBe("reset");
   expect(actions.at(-1)).toBe("switch-spherex");
 });

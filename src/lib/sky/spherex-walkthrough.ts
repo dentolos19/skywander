@@ -2,147 +2,152 @@ import type { WalkthroughStep } from "./walkthrough";
 
 export const spherexSteps = [
   {
-    id: "spherex-open-analysis",
-    title: "Open Analysis",
+    id: "spherex-open-regions",
+    title: "Open Regions",
     description:
-      "Open Analysis in the bottom-left toolbar. It brings together observation requests, shared regions, and spectral tools. This walkthrough never starts processing for you.",
-    target: '[data-walkthrough="analysis"]',
-    action: "analysis-open",
+      "Open Regions to load observations or browse shared results. This walkthrough never starts processing for you.",
+    target: '[data-walkthrough="regions"]',
+    action: "regions-open",
   },
   {
     id: "spherex-regions",
     title: "Open Shared Regions",
     description:
-      "Select the Regions tab. It lists processing, cached, and unsuccessful requests. Open entries show their settings, progress, and results. Requests are shared: canceling one stops processing for everyone.",
-    target: '[data-walkthrough="analysis-regions"]',
+      "Choose All Regions for active, cached, and unsuccessful requests. Any visitor can cancel shared work; canceling one stops processing for everyone.",
+    target: '[data-walkthrough="regions-list"]',
     action: "regions-tab",
   },
   {
     id: "spherex-cached",
     title: "Choose a Cached Region",
     description:
-      "Select one Cached region to open its existing imagery without starting a job. This takes the quick path to the viewing tools. If nothing is cached, or you prefer to request a new field, use Skip This Step to continue with the Analysis form.",
+      "Open a Cached region without starting a job. If nothing is cached, use Skip This Step to choose a new field.",
     target: '[data-walkthrough="cached-region"]',
     action: "cached-region-open",
-    next: "spherex-close-analysis",
+    next: "spherex-close-regions",
   },
   {
-    id: "spherex-analysis-tab",
-    title: "Open the Analysis Form",
-    description:
-      "Select the Analysis tab. You will choose a sky field and observations before deciding whether to run a job. Opening the form does not start processing.",
-    target: '[data-walkthrough="analysis-tab"]',
-    action: "analysis-tab",
+    id: "spherex-region-new",
+    title: "Choose a New Region",
+    description: "Select New Region. Opening this form does not start processing.",
+    target: '[data-walkthrough="regions-new"]',
+    action: "region-new",
   },
   {
     id: "spherex-target",
-    title: "Choose a Suggested Target",
+    title: "Choose a Target",
     description:
-      "Choose one of the five suggested targets to fill a starting region. You can also resolve a name or coordinates, use the current view, or pick a point on the map. These are surrounding fields, not guaranteed detections of the named objects. Region widths run from 0.05° to 1°.",
-    target: '[data-walkthrough="analysis-targets"]',
+      "Choose a suggested target, resolve a name, or pick on the map. Escape a focused region first to navigate beyond its border. These are reference positions for surrounding fields, not guaranteed detections.",
+    target: '[data-walkthrough="region-targets"]',
     action: "region-selected",
   },
   {
     id: "spherex-wavelength",
-    title: "Choose a Wavelength Range",
-    description:
-      "Choose a Wavelength Range from the list. Broader ranges can fill more of the field but mix infrared colors and may take longer to process. The app checks possible observation dates for your selected field and range.",
-    target: '[data-walkthrough="analysis-wavelength"]',
+    title: "Choose Wavelengths",
+    description: "Choose a wavelength range. Wider ranges can fill more pixels but mix wavelengths.",
+    target: '[data-walkthrough="region-wavelength"]',
     action: "wavelength-selected",
   },
   {
     id: "spherex-dates",
-    title: "Choose an Available Date",
+    title: "Choose Available Dates",
     description:
-      "Select an available From or Through date, keeping the interval within 31 days. Listed dates are possible coverage, not guaranteed usable pixels. If only one date is offered, keep it and use Skip This Step. If dates cannot be checked, try Retry Availability or open a cached region instead.",
-    target: '[data-walkthrough="analysis-dates"]',
+      "Select From or Through within 31 days. Dates indicate possible coverage, not usable pixels. If only one date is offered, skip this step. Use Retry Availability or a cached region if lookup fails.",
+    target: '[data-walkthrough="region-dates"]',
     action: "dates-selected",
   },
   {
     id: "spherex-run",
-    title: "Run Only When You Want To",
+    title: "Load When You Are Ready",
     description:
-      "Press Run Analysis only if you want to submit these settings. A matching result is reused; new work can take several minutes and continues in the background. Skip This Step continues the walkthrough without starting work. If the button is unavailable, change the observations or use a cached region.",
-    target: '[data-walkthrough="analysis-run"]',
-    action: "analysis-submitted",
+      "Press Load Region only if you want to submit these settings. New work continues in the background. Skip This Step continues without starting work. If loading is unavailable, try other observations or a cached result.",
+    target: '[data-walkthrough="region-run"]',
+    action: "region-submitted",
   },
   {
-    id: "spherex-close-analysis",
+    id: "spherex-close-regions",
     title: "Return to the Sky",
     description:
-      "Close Analysis using its close button. A running job continues after the panel closes; reopen Regions later to follow its progress. If no imagery is ready yet, you can skip the upcoming viewing tools while it processes.",
-    target: '[data-walkthrough="analysis-close"]',
-    action: "analysis-closed",
+      "Close Regions. Reopen it to follow progress; background work continues. If no imagery is ready, skip the viewing steps.",
+    target: '[data-walkthrough="regions-close"]',
+    action: "regions-closed",
   },
   {
     id: "spherex-timeline",
-    title: "Select a Timeline Date",
+    title: "Choose a Timeline Date",
     description:
-      "Select an available date dot on the timeline. Each pixel keeps its newest usable observation up to that date, so these views are not independent photographs. Uncovered pixels show the reference sky. If there is no published imagery yet, use Skip This Step while the job finishes.",
+      "Select a date dot or step with the playback controls. Each pixel keeps its newest usable observation through that date; these are not independent photographs. If there is no published imagery yet, skip this step.",
     target: '[data-walkthrough="timeline"]',
     action: "timeline-selected",
   },
   {
-    id: "spherex-view",
-    title: "Open View Tools",
+    id: "spherex-open-analysis",
+    title: "Open Analysis",
     description:
-      "Open View to find blink, fade, and two-color comparisons for compatible dates. Different wavelengths or missing overlap can imitate changes. The control appears when region imagery is ready; skip this step if it is unavailable.",
-    target: '[data-walkthrough="view"]',
+      "Open Analysis for View, Spectrum, Candidates, and Spectral Tools. The region summary shows which observations these tools use.",
+    target: '[data-walkthrough="analysis"]',
+    action: "analysis-open",
+  },
+  {
+    id: "spherex-view",
+    title: "Compare Dates",
+    description:
+      "Choose View for blink, fade, two-color comparisons, and image adjustments. Coverage and wavelength differences can imitate changes. Skip if region imagery is unavailable.",
+    target: '[data-walkthrough="analysis-view"]',
     action: "view-open",
   },
   {
     id: "spherex-exposures",
-    title: "Open Individual Exposures",
+    title: "View Individual Exposures",
     description:
-      "Choose View Individual Exposures. These are individual observation previews, unlike the cumulative timeline. Their Add and Difference controls compare display pixels, not calibrated brightness measurements. Some generations have no exposure previews; you can skip this tool when unavailable.",
+      "Open Individual Exposures for separate observations. Add and Difference here compare display pixels, not calibrated measurements. Skip if exposure previews are unavailable.",
     target: '[data-walkthrough="exposures"]',
     action: "exposures-open",
   },
   {
     id: "spherex-spectrum",
-    title: "Open Spectrum",
+    title: "Measure a Spectrum",
     description:
-      "Open Spectrum. You can later choose a sky position and dates, then explicitly press Plot Spectrum to request measurements. Opening the panel does not request them. Brightness Over Time groups similar wavelengths; missing or flagged measurements are not a guaranteed simultaneous 102-channel spectrum or proof of variability.",
-    target: '[data-walkthrough="spectrum"]',
+      "Close the exposure viewer, then choose Spectrum. It starts at the selected region center and dates. Plot Spectrum explicitly requests exploratory measurements; opening the tab does not. Available bands and dates vary. Skip if no region is selected.",
+    target: '[data-walkthrough="analysis-spectrum"]',
     action: "spectrum-open",
-  },
-  {
-    id: "spherex-reopen-analysis",
-    title: "Return to Analysis",
-    description:
-      "Open Analysis again to find the spectral product tools. You can explore these controls without submitting another job.",
-    target: '[data-walkthrough="analysis"]',
-    action: "analysis-open",
   },
   {
     id: "spherex-products",
     title: "Open Spectral Tools",
     description:
-      "Select Spectral Tools. It offers on-demand DR1 cubes with 102 channel slots, including two blank channels, and RGB from a ready cube. The cube combines many dates. Calibrated Exposure Difference checks one exposure per period in a 0.05°–0.1° field; unsuitable pairs are rejected. Inspect masks, uncertainty, and warnings before interpreting a change. Each job requires your explicit request.",
+      "Choose Spectral Tools for on-demand DR1 cubes, RGB, and calibrated exposure differences. Cubes mix dates and include two blank channels. Differences need a 0.05°–0.1° field; unsuitable pairs are rejected. Each job needs your explicit request.",
     target: '[data-walkthrough="analysis-products"]',
     action: "products-tab",
   },
   {
     id: "spherex-candidates",
-    title: "Open Candidates",
+    title: "Inspect Candidates",
     description:
-      "Open Candidates to inspect possible changes and their evidence. A candidate is not a confirmed detection. Searching can continue after imagery appears, and an empty or unfinished search does not prove that nothing changed. Skip this step if no ready region makes the control available.",
-    target: '[data-walkthrough="candidates"]',
+      "Choose Candidates for possible changes in this region. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no results are ready.",
+    target: '[data-walkthrough="analysis-candidates"]',
     action: "candidates-open",
+  },
+  {
+    id: "spherex-close-tools",
+    title: "Return to the Timeline",
+    description: "Close Analysis to reach the timeline's playback, Escape, and Share controls.",
+    target: '[data-walkthrough="analysis-close"]',
+    action: "analysis-closed",
   },
   {
     id: "spherex-share",
     title: "Copy Your View Link",
     description:
-      "Press Copy View Link to copy the current sky position and loaded result. Links do not save open panels or unfinished form entries. You can also copy the page address from your browser later.",
+      "Choose Share to the right of playback. Links do not save open panels, unfinished settings, or spectrum results. If copying fails, select the displayed link or skip this step.",
     target: '[data-walkthrough="share"]',
     action: "view-shared",
   },
   {
     id: "spherex-exit",
-    title: "Leave the Focused View",
+    title: "Leave the Region",
     description:
-      "Click Escape or Close on the viewing label to leave the current region or spectral product. Panning stays within the outlined region. Leaving a focused region lets you zoom out to the wide sky again; it does not cancel background jobs. If there is no viewing label, use Skip This Step to finish.",
+      "Choose Escape to the left of playback to leave the region or spectral product. Panning stays within the outlined region. Region exit restores wide-sky navigation and does not cancel background jobs. Skip if no region or product is selected.",
     target: '[data-walkthrough="region-exit"]',
     action: "region-exit",
   },

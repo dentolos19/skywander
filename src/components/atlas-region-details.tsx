@@ -117,22 +117,19 @@ export function AtlasRegionDetails({
               )}
               {detecting && (
                 <p className="text-xs leading-5 text-muted-foreground">
-                  Image processing is complete. Checking individual exposures for possible moving sources before
-                  publishing.
+                  Images prepared. Checking exposures for possible changes.
                 </p>
               )}
               {slow && (
                 <p className="text-xs leading-5 text-muted-foreground">
-                  This request was created longer ago than the estimated processing time. Recent updates have been
-                  received.
+                  Taking longer than estimated; updates are still arriving.
                 </p>
               )}
               {stalled && <p className="text-xs leading-5">No recent updates. Retry to resume processing.</p>}
               {job.error && <p className="text-xs leading-5">{job.error}</p>}
               {job.counts.index_partial === 1 && (
                 <p className="text-xs leading-5 text-muted-foreground">
-                  The current or latest analysis used an incomplete observation index. More observations may become
-                  available as indexing progresses; refresh the analysis to search again.
+                  Partial observation index. Refresh after indexing progresses to find more observations.
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
@@ -173,7 +170,7 @@ export function AtlasRegionDetails({
                   </Button>
                 ) : (
                   <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onRefresh}>
-                    Refresh Analysis
+                    Refresh
                   </Button>
                 )}
               </div>
@@ -197,12 +194,6 @@ export function AtlasRegionDetails({
                   </dd>
                 </div>
               </dl>
-              {dates > 0 && (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Imagery is open in the atlas. Use the timeline to select a published date. Uncovered areas show the
-                  reference sky.
-                </p>
-              )}
               {active && dates > 0 && (
                 <p className="text-xs leading-5 text-muted-foreground">
                   Showing the last published imagery while this analysis runs.
@@ -216,7 +207,7 @@ export function AtlasRegionDetails({
                     {run.framesUsed} of {run.framesAvailable} exposures used · {candidates.candidates.length} candidates
                   </p>
                   <p className="mt-2 text-muted-foreground">
-                    Possible moving sources need review in Candidates. None is a confirmed discovery.
+                    Review possible changes in Analysis → Candidates. None is confirmed.
                   </p>
                 </div>
               )}
