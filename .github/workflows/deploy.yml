@@ -1,8 +1,9 @@
 name: Cloudflare Deployment
-run-name: Cloudflare Deployment (${{ github.ref_name }})
+run-name: Cloudflare Deployment
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +15,6 @@ env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
     name: Deploy Worker
     environment:
       name: Production
