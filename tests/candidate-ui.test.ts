@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasCandidatePopup } from "../src/components/atlas-candidate-popup";
 import { CandidatePosition } from "../src/components/atlas-candidates";
-import type { Candidate } from "../src/lib/atlas/candidates";
+import { type Candidate, CANDIDATE_VERSION, type RegionCandidates } from "../src/lib/atlas/candidates";
 
 const candidate: Candidate = {
   id: "0123456789abcdef",
@@ -119,9 +119,7 @@ test("candidate evidence stays clear of phone navigation and playback controls",
 
 test("candidate processing is an explicit action with shared cancellation and recovery", async () => {
   const { AtlasCandidates } = await import("../src/components/atlas-candidates");
-  const render = (
-    job: { id: string; state: "processing" | "failed"; counts: Record<string, number>; error: string | null } | null,
-  ) =>
+  const render = (job: RegionCandidates["job"]) =>
     renderToStaticMarkup(
       createElement(AtlasCandidates, {
         hasRegion: true,
@@ -138,6 +136,7 @@ test("candidate processing is an explicit action with shared cancellation and re
   const job = {
     id: "00000000-0000-4000-8000-000000000003",
     state: "processing" as const,
+    version: CANDIDATE_VERSION,
     counts: { discovered: 5, processed: 2 },
     error: null,
   };
@@ -145,4 +144,9 @@ test("candidate processing is an explicit action with shared cancellation and re
   expect(render(job)).toContain("stops it for everyone");
   expect(render(job)).not.toContain("Run Candidate Search");
   expect(render({ ...job, state: "failed" })).toContain("Start Again");
+  const previous = render({ ...job, state: "ready", version: "2" });
+  expect(previous).toContain("newer detector");
+  expect(previous).toContain("Run Candidate Search");
+  expect(previous).not.toContain("Start Again");
+  expect(render({ ...job, state: "ready" })).not.toContain("Run Candidate Search");
 });

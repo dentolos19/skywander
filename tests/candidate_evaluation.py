@@ -1,4 +1,4 @@
-"""Evaluate detection against known objects and injected fake movers. None of this trains a model."""
+"""Evaluate known and injected movers without training a supervised detector."""
 
 from dataclasses import replace
 from typing import Any
@@ -16,7 +16,6 @@ SNR_LEVELS = (3.0, 5.0, 8.0, 12.0, 20.0, 30.0)
 RATE_LEVELS_ARCSEC_HR = (0.5, 2.0, 10.0, 50.0, 200.0)
 TRIALS_PER_BIN = 5
 TOP_K = 10
-INJECTION_MATCH_SIGMA = 2.0
 MIN_OBSERVABLE_FRAMES = 3
 EDGE_MARGIN = 12
 
@@ -49,21 +48,18 @@ def _context_for(frames: list[FrameData], region: dict):
     )
 
 
-def known_recovery(
-    linked: Linked, frames: list[FrameData], region: dict
-) -> dict[str, Any]:
+def known_recovery(outcome: dict[str, Any], frames: list[FrameData]) -> dict[str, Any]:
     objects = covered_objects(frames)
-    context = _context_for(frames, region)
     matched: dict[str, dict[str, Any]] = {}
-    for track in linked.tracks:
-        if track.stationary:
+    for candidate in outcome["candidates"]:
+        if candidate["status"] != "known_object_match":
             continue
-        match = known_object_match(linked, track, context)
-        if match["name"] and match["matched"] >= LINK_MIN_DETECTIONS:
+        match = candidate["evidence"]["known_match"]
+        if match["check"] == "matched" and match["name"]:
             best = matched.get(match["name"])
-            if best is None or match["matched"] > best["frames"]:
+            if best is None or match["matched_exposures"] > best["frames"]:
                 matched[match["name"]] = {
-                    "frames": match["matched"],
+                    "frames": match["matched_exposures"],
                     "median_offset_arcsec": match["median_offset_arcsec"],
                 }
     rows: list[dict[str, Any]] = [
@@ -98,17 +94,29 @@ def ranker_comparison(
 ) -> dict[str, Any]:
     """Recall and artifacts in the top k, plus how much the rankers agree."""
     from anomaly_detection import track_features
-    from candidate_validation import common_motion, decide, evaluate_rules
+    from candidate_validation import (
+        common_motion,
+        decide,
+        evaluate_rules,
+        stationary_counterparts,
+    )
 
     context = _context_for(frames, region)
     features = track_features(linked)
     moving = [i for i, t in enumerate(linked.tracks) if not t.stationary]
     shared = common_motion(linked, moving)
+    counterparts = stationary_counterparts(linked, moving)
     known, artifact = set(), set()
     for i in moving:
         match = known_object_match(linked, linked.tracks[i], context)
         rules = evaluate_rules(
-            linked, linked.tracks[i], features[i], context, i in shared, match
+            linked,
+            linked.tracks[i],
+            features[i],
+            context,
+            i in shared,
+            match,
+            counterparts.get(i, 0),
         )
         status = decide(rules)
         if status == "known_object_match":
@@ -194,13 +202,15 @@ def make_fakes(
     rng: np.random.Generator,
     scale: float,
     avoid: np.ndarray,
+    snr_levels=SNR_LEVELS,
+    rate_levels=RATE_LEVELS_ARCSEC_HR,
 ) -> list[dict[str, Any]]:
     """One fake per (SNR, rate) cell, placed away from real sources and visible in >=3 frames."""
     times = frame_times_hr(frames)
     height, width = frames[0].image.shape
     fakes = []
-    for snr in SNR_LEVELS:
-        for rate in RATE_LEVELS_ARCSEC_HR:
+    for snr in snr_levels:
+        for rate in rate_levels:
             for _ in range(60):
                 centre = rng.uniform(
                     EDGE_MARGIN, [width - EDGE_MARGIN, height - EDGE_MARGIN]
@@ -237,22 +247,47 @@ def make_fakes(
     return fakes
 
 
-def recovered(linked: Linked, fake: dict[str, Any]) -> bool:
-    """A track matches the fake when at least three detections fall within 2 sigma of its true positions."""
+def recovered(outcome: dict[str, Any], fake: dict[str, Any]) -> bool:
+    """Require a review-eligible track, fixed position tolerance, and the injected velocity."""
+    linked, frames = outcome["linked"], outcome["context"].frames
+    positions = fake["positions"]
+    indices = [i for i, point in enumerate(positions) if point is not None]
+    times = linked.times_hr
+    if len(indices) < LINK_MIN_DETECTIONS or np.ptp(times[indices]) <= 0:
+        return False
     scale = linked.pixel_scale_arcsec
-    for track in linked.tracks:
-        if track.stationary:
+    coordinates = np.array(
+        [
+            [positions[i][0] + frames[i].shift[1], positions[i][1] + frames[i].shift[0]]
+            for i in indices
+        ]
+    )
+    velocity = np.array(
+        [
+            np.polyfit(times[indices], -coordinates[:, 0] * scale, 1)[0],
+            np.polyfit(times[indices], coordinates[:, 1] * scale, 1)[0],
+        ]
+    )
+    by_id = {frame.id: i for i, frame in enumerate(frames)}
+    for candidate in outcome["candidates"]:
+        if candidate["status"] not in ("eligible_for_review", "known_object_match"):
             continue
         hits = set()
-        for member in track.members:
-            d = linked.detections[member]
-            position = fake["positions"][d.frame]
-            if position is None:
-                continue
-            distance = np.hypot(d.x - position[0], d.y - position[1])
-            if distance <= INJECTION_MATCH_SIGMA * d.sigma_arcsec / scale:
-                hits.add(d.frame)
-        if len(hits) >= LINK_MIN_DETECTIONS:
+        for d in candidate["evidence"]["detections"]:
+            index = by_id[d["observation_id"]]
+            point = positions[index]
+            if (
+                point is not None
+                and np.hypot(d["x"] - point[0], d["y"] - point[1]) <= 0.5
+            ):
+                hits.add(round(float(times[index]), 6))
+        fit = candidate["evidence"]["fit"]
+        error = np.linalg.norm(
+            np.array([fit["vx_arcsec_hr"], fit["vy_arcsec_hr"]]) - velocity
+        )
+        if len(hits) >= LINK_MIN_DETECTIONS and error <= max(
+            0.25 * np.linalg.norm(velocity), scale * 0.5 / np.ptp(times[indices])
+        ):
             return True
     return False
 
@@ -276,12 +311,11 @@ def completeness(
         fakes = make_fakes(frames, results, rng, scale, avoid)
         injected = inject_fakes(frames, results, fakes)
         outcome = detect(injected, region, "injection", detections=None)
-        linked: Linked = outcome["linked"]
         for fake in fakes:
             key = f"snr={fake['snr']:g}|rate={fake['rate']:g}"
             tally = counts.setdefault(key, [0, 0])
             tally[1] += 1
-            tally[0] += int(recovered(linked, fake))
+            tally[0] += int(recovered(outcome, fake))
     del associate
     table = {
         k: {"recovered": v[0], "total": v[1], "completeness": v[0] / v[1]}
@@ -318,9 +352,9 @@ def evaluate(
     moving = [t for t in linked.tracks if not t.stationary]
     report: dict[str, Any] = {
         "summary": base["summary"],
-        "known_objects": known_recovery(linked, frames, region),
+        "known_objects": known_recovery(base, frames),
         "rankers": ranker_comparison(linked, base["scores"], frames, region),
-        "false_tracks": {
+        "unconfirmed_tracks": {
             "moving_tracks": len(moving),
             "top_candidates": [
                 {
@@ -343,7 +377,7 @@ def evaluate(
         variant = detect(
             frames, region, grid_id, ranker, detections=detections, **options
         )
-        variant_known = known_recovery(variant["linked"], frames, region)
+        variant_known = known_recovery(variant, frames)
         ablations[name] = {
             "moving_tracks": variant["summary"]["moving_tracks"],
             "known_recovered": sum(o["recovered"] for o in variant_known["objects"]),

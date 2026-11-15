@@ -13,7 +13,7 @@ from config import (
     ARTIFACT_EDGE_PIXELS,
     ARTIFACT_FLAG_FRACTION,
     COMMON_MOTION_MIN_TRACKS,
-    COMMON_MOTION_TOLERANCE_ARCSEC_HR,
+    DETECTION_MIN_SIGMA_PIXELS,
     DETECTION_VALID_APERTURE_MIN,
     DETECTION_VERSION,
     KNOWN_MATCH_FLOOR_ARCSEC,
@@ -21,12 +21,15 @@ from config import (
     LINK_CHI2_DOF_MAX,
     LINK_GATE_SIGMA,
     LINK_MIN_DETECTIONS,
+    MOTION_FALSE_ALARM,
     MOTION_MIN_SIGNIFICANCE,
     PRIORITY_HIGH_CHI2_DOF,
     PRIORITY_HIGH_DETECTIONS,
     PRIORITY_HIGH_SIGNIFICANCE,
     PRIORITY_HIGH_TOP_FRACTION,
+    STATIONARY_RADIUS_SIGMA,
 )
+from scipy.spatial import KDTree
 from source_detection import Detection, FrameData
 from track_association import (
     Linked,
@@ -103,6 +106,12 @@ def common_motion(linked: Linked, indices: list[int]) -> set[int]:
         for i in indices
         if linked.tracks[i].fit["motion_significance"] >= MOTION_MIN_SIGNIFICANCE
     ]
+    baseline = float(np.ptp(linked.times_hr)) if len(linked.times_hr) else 0
+    floor = (
+        DETECTION_MIN_SIGMA_PIXELS * linked.pixel_scale_arcsec / baseline
+        if baseline > 0
+        else 0.0
+    )
     flagged: set[int] = set()
     for i in usable:
         fit_i = linked.tracks[i].fit
@@ -114,7 +123,7 @@ def common_motion(linked: Linked, indices: list[int]) -> set[int]:
                 fit_i["vy"] - linked.tracks[j].fit["vy"],
             )
             <= max(
-                COMMON_MOTION_TOLERANCE_ARCSEC_HR,
+                floor,
                 LINK_GATE_SIGMA
                 * np.hypot(fit_i["sigma_v"], linked.tracks[j].fit["sigma_v"]),
             )
@@ -182,6 +191,88 @@ def _band_overlap(a: Detection, b: Detection) -> bool:
     )
 
 
+def spectral_motion(linked: Linked, members: list[Detection], context: Context) -> dict:
+    """Fit shared velocity with a separate positional intercept for each detector band."""
+    bands = []
+    for d in members:
+        detector = context.frames[d.frame].detector
+        if detector is None:
+            if not np.isfinite(d.wavelength_um):
+                return {
+                    "groups": 0,
+                    "significance": 0.0,
+                    "chi2_dof": None,
+                    "constrained": False,
+                }
+            detector = (
+                int(np.searchsorted([1.1, 1.63, 2.42, 3.83, 4.42], d.wavelength_um)) + 1
+            )
+        bands.append(detector)
+    groups = np.asarray(bands)
+    times = linked.times_hr[[d.frame for d in members]]
+    positions = np.array([[d.east, d.north] for d in members])
+    weights = 1 / np.array([d.sigma_arcsec for d in members]) ** 2
+    centered = positions.copy()
+    delta = times.copy()
+    for group in np.unique(groups):
+        selected = groups == group
+        delta[selected] -= np.average(times[selected], weights=weights[selected])
+        centered[selected] -= np.average(
+            positions[selected], axis=0, weights=weights[selected]
+        )
+    spread = float(np.sum(weights * delta**2))
+    count = len(np.unique(groups))
+    dof = 2 * len(members) - 2 * count - 2
+    if spread <= 0 or dof < 2:
+        return {
+            "groups": count,
+            "significance": 0.0,
+            "chi2_dof": None,
+            "constrained": False,
+        }
+    velocity = np.sum((weights * delta)[:, None] * centered, axis=0) / spread
+    residuals = centered - delta[:, None] * velocity
+    chi2 = float(np.sum(weights[:, None] * residuals**2) / dof)
+    return {
+        "groups": count,
+        "significance": float(np.linalg.norm(velocity) * np.sqrt(spread)),
+        "chi2_dof": chi2,
+        "constrained": True,
+    }
+
+
+def stationary_counterparts(linked: Linked, indices: list[int]) -> dict[int, int]:
+    """Count track positions also occupied when the fitted mover should be elsewhere."""
+    if not linked.detections:
+        return {}
+    points = np.array([[d.east, d.north] for d in linked.detections])
+    tree = KDTree(points)
+    largest_sigma = max(d.sigma_arcsec for d in linked.detections)
+    counts = {}
+    for index in indices:
+        track = linked.tracks[index]
+        repeated = 0
+        for member in track.members:
+            d = linked.detections[member]
+            radius = STATIONARY_RADIUS_SIGMA * np.hypot(d.sigma_arcsec, largest_sigma)
+            for neighbour in tree.query_ball_point(points[member], radius):
+                other = linked.detections[neighbour]
+                delta = abs(linked.times_hr[other.frame] - linked.times_hr[d.frame])
+                uncertainty = np.hypot(d.sigma_arcsec, other.sigma_arcsec)
+                if (
+                    delta > 0
+                    and _band_overlap(d, other)
+                    and np.linalg.norm(points[member] - points[neighbour])
+                    <= STATIONARY_RADIUS_SIGMA * uncertainty
+                    and track.fit["speed"] * delta
+                    > max(2 * linked.pixel_scale_arcsec, LINK_GATE_SIGMA * uncertainty)
+                ):
+                    repeated += 1
+                    break
+        counts[index] = repeated
+    return counts
+
+
 def evaluate_rules(
     linked: Linked,
     track: Track,
@@ -189,6 +280,7 @@ def evaluate_rules(
     context: Context,
     common: bool,
     match: dict[str, Any],
+    counterparts: int = 0,
 ) -> list[dict[str, Any]]:
     members = [linked.detections[i] for i in track.members]
     members.sort(key=lambda d: linked.times_hr[d.frame])
@@ -205,10 +297,16 @@ def evaluate_rules(
         artifact_reasons.append("compactness differs from that frame's stars")
     if edge < ARTIFACT_EDGE_PIXELS:
         artifact_reasons.append("detections lie at a frame edge")
+    spectral = spectral_motion(linked, members, context)
     pairs = list(itertools.pairwise(members))
     overlap = float(np.mean([_band_overlap(a, b) for a, b in pairs])) if pairs else 0.0
     registration = float(
         max(linked.registration_sigma_arcsec[d.frame] for d in members)
+    )
+    trials = max(linked.seeds, 1)
+    # shortcut: This radial Gaussian screen omits adaptive selection and systematics; calibrate with labeled survey controls.
+    threshold = max(
+        MOTION_MIN_SIGNIFICANCE, float(np.sqrt(2 * np.log(trials / MOTION_FALSE_ALARM)))
     )
     rules = [
         _rule(
@@ -234,10 +332,22 @@ def evaluate_rules(
             n,
         ),
         _rule(
+            "centroid_quality",
+            all(d.centroid_valid for d in members),
+            max((d.fit_chi2 for d in members if d.fit_chi2 is not None), default=None),
+            "Pixel-integrated Gaussian centroid fits must converge without boundary solutions and have acceptable residuals; this is not calibrated ePSF astrometry.",
+        ),
+        _rule(
             "motion_significance",
             significance >= MOTION_MIN_SIGNIFICANCE,
             round(significance, 1),
             "Fitted speed over its uncertainty, including registration error.",
+        ),
+        _rule(
+            "search_significance",
+            significance >= threshold,
+            round(threshold, 2),
+            f"Requires {threshold:.2f} sigma after a nominal {trials}-seed noise screen. This is not a calibrated false-discovery probability.",
         ),
         _rule(
             "motion_consistency",
@@ -259,6 +369,12 @@ def evaluate_rules(
             else "",
         ),
         _rule(
+            "stationary_counterparts",
+            counterparts < max(2, int(np.ceil(n / 2))),
+            counterparts,
+            "Track positions also detected at other times, in overlapping bands, while the fitted mover is more than two pixels away. Repeated stationary counterparts suggest a chain of different stars.",
+        ),
+        _rule(
             "known_object_match",
             match["check"] == "matched",
             match["median_offset_arcsec"],
@@ -271,10 +387,16 @@ def evaluate_rules(
         ),
         _rule(
             "wavelength_compatibility",
-            True,
-            round(overlap, 2),
-            "Soft check: movers land on different wavelengths, so SNR changes are not comparable between bands that do not overlap.",
-            hard=False,
+            spectral["constrained"]
+            and spectral["significance"] >= MOTION_MIN_SIGNIFICANCE
+            and spectral["chi2_dof"] <= LINK_CHI2_DOF_MAX,
+            round(spectral["significance"], 2),
+            f"Motion after allowing independent position offsets for {spectral['groups']} detector bands. "
+            + (
+                "No independent motion constraint; wavelength and time may be confounded."
+                if not spectral["constrained"]
+                else f"Residual chi2/dof {spectral['chi2_dof']:.2f}; adjacent-band overlap {overlap:.0%}."
+            ),
         ),
     ]
     return rules
@@ -290,11 +412,16 @@ def decide(rules: list[dict[str, Any]]) -> str:
             "detection_count",
             "motion_significance",
             "motion_consistency",
+            "centroid_quality",
+            "search_significance",
+            "wavelength_compatibility",
         )
     ):
         return "insufficient_evidence"
     if not (
-        by_name["artifact_screening"]["passed"] and by_name["common_motion"]["passed"]
+        by_name["artifact_screening"]["passed"]
+        and by_name["common_motion"]["passed"]
+        and by_name["stationary_counterparts"]["passed"]
     ):
         return "artifact_suspect"
     if by_name["known_object_match"]["passed"]:
@@ -345,10 +472,13 @@ def build_candidate(
     explanation: list[str],
     context: Context,
     common: bool,
+    counterparts: int = 0,
 ) -> dict[str, Any]:
     track = linked.tracks[index]
     match = known_object_match(linked, track, context)
-    rules = evaluate_rules(linked, track, features, context, common, match)
+    rules = evaluate_rules(
+        linked, track, features, context, common, match, counterparts
+    )
     status = decide(rules)
     top_rank = float(ranks[context.ranker][index])
     reference_hr = (context.reference_epoch - context.start).total_seconds() / 3600
@@ -370,6 +500,13 @@ def build_candidate(
                 "x": round(d.x, 2),
                 "y": round(d.y, 2),
                 "sigma_arcsec": round(d.sigma_arcsec, 3),
+                "centroid_model": "integrated_gaussian"
+                if d.fit_chi2 is not None
+                else "moments",
+                "centroid_fit_chi2": round(d.fit_chi2, 3)
+                if d.fit_chi2 is not None
+                else None,
+                "centroid_valid": d.centroid_valid,
                 "snr": round(d.snr, 2),
                 "wavelength_um": None
                 if not np.isfinite(d.wavelength_um)
@@ -500,9 +637,18 @@ def build_candidates(
         raise ValueError(f"Unknown ranker {context.ranker}")
     moving = [i for i, t in enumerate(linked.tracks) if not t.stationary]
     shared = _common_indices(linked, moving)
+    counterparts = stationary_counterparts(linked, moving)
     candidates = [
         build_candidate(
-            linked, i, rows[i], scores, ranks, explanations[i], context, i in shared
+            linked,
+            i,
+            rows[i],
+            scores,
+            ranks,
+            explanations[i],
+            context,
+            i in shared,
+            counterparts.get(i, 0),
         )
         for i in moving
     ]

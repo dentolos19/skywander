@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from uuid import UUID
 
+from config import DETECTION_VERSION
 from database import connect, finite_json, keep_alive
 from inspect_fits import MAX_FITS_BYTES
 from psycopg.types.json import Jsonb
@@ -90,7 +91,10 @@ def execute_product(request_id, token):
             ).fetchone()
             if not job:
                 raise LeaseLost("Request lease expired")
-            if job["version"] != VERSION:
+            expected_version = (
+                DETECTION_VERSION if job["kind"] == "candidates" else VERSION
+            )
+            if job["version"] != expected_version:
                 raise ValueError("Unsupported product version")
             params = {**job["parameters"], "_inventory": job["inventory"]}
             with limit_work(quota), keep_alive(connection):

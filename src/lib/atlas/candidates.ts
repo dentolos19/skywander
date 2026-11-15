@@ -2,12 +2,15 @@ import { Schema } from "effect";
 
 import { Timestamp } from "#/lib/manifest";
 
+import processing from "../../../src-worker/processing-version.json";
 import { RegionState } from "./regions";
 import { Uuid } from "./selection";
 
+export const CANDIDATE_VERSION = processing.candidate_version;
+
 // A candidate is a possible moving source that needs investigation, never a confirmed discovery.
 export const CANDIDATE_NOTICE =
-  "Automated candidates are possible moving sources that need investigation. None is a confirmed discovery.";
+  "Automated candidates are possible moving sources that need investigation. None is a confirmed discovery. Scores rank review priority; they are not probabilities.";
 
 export const CANDIDATE_STATUSES = [
   "eligible_for_review",
@@ -53,6 +56,9 @@ const Detection = Schema.Struct({
   ra: Schema.Finite,
   dec: Schema.Finite,
   sigma_arcsec: Schema.Finite,
+  centroid_model: Schema.optionalKey(Schema.Literals(["integrated_gaussian", "moments"])),
+  centroid_fit_chi2: Schema.optionalKey(Schema.NullOr(Schema.Finite)),
+  centroid_valid: Schema.optionalKey(Schema.Boolean),
   snr: Schema.Finite,
   wavelength_um: Schema.NullOr(Schema.Finite),
   flags: Schema.mutable(Schema.Array(Schema.String)),
@@ -160,6 +166,7 @@ export type CandidateRun = typeof CandidateRun.Type;
 
 export const CandidateJob = Schema.Struct({
   id: Uuid,
+  version: Schema.optionalKey(Schema.String),
   state: RegionState,
   counts: Schema.Record(Schema.String, Schema.Finite),
   error: Schema.NullOr(Schema.String),

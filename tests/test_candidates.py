@@ -237,18 +237,18 @@ class LinkingTests(unittest.TestCase):
     def test_single_frame_artifact_is_not_a_track(self):
         frames = scene(mover_amplitude=0.0)
         frames[4].image[60, 60] += 400  # a cosmic-ray-like spike in one frame
-        linked = detect(frames, REGION, "grid", ranker="robust")["linked"]
-        spike = [
-            i
-            for i, detection in enumerate(linked.detections)
-            if detection.frame == 4 and np.hypot(detection.x - 60, detection.y - 60) < 2
+        result = detect(frames, REGION, "grid", ranker="robust")
+        raw = [
+            d
+            for d in result["results"][4].detections
+            if np.hypot(d.x - 60, d.y - 60) < 2
         ]
-        self.assertTrue(spike)
+        self.assertTrue(raw)
+        self.assertTrue(all(not d.centroid_valid for d in raw))
         self.assertFalse(
             any(
-                set(spike) & set(track.members)
-                for track in linked.tracks
-                if not track.stationary
+                d.frame == 4 and np.hypot(d.x - 60, d.y - 60) < 2
+                for d in result["linked"].detections
             )
         )
 
@@ -440,6 +440,8 @@ class RulesAndRankingTests(unittest.TestCase):
                 "motion_significance",
                 "motion_consistency",
                 "centroid_quality",
+                "search_significance",
+                "stationary_counterparts",
                 "wavelength_compatibility",
                 "artifact_screening",
                 "common_motion",
@@ -450,6 +452,9 @@ class RulesAndRankingTests(unittest.TestCase):
         self.assertEqual(decide(rules(known_object_match=False)), "eligible_for_review")
         self.assertEqual(decide(rules()), "known_object_match")
         self.assertEqual(decide(rules(artifact_screening=False)), "artifact_suspect")
+        self.assertEqual(
+            decide(rules(stationary_counterparts=False)), "artifact_suspect"
+        )
         self.assertEqual(
             decide(rules(artifact_screening=False, motion_consistency=False)),
             "insufficient_evidence",

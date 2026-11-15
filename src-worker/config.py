@@ -25,7 +25,7 @@ def wavelength_limits(freq):
 
 
 # Candidate detection (ADR 0054). All thresholds are starting values to tune on real frames.
-DETECTION_VERSION = "2.2.2"
+DETECTION_VERSION = PROCESSING["candidate_version"]
 DETECTION_MAX_FRAMES = 150  # bounds memory and linking time in one container
 DETECTION_TIME_LIMIT = 600  # seconds for extraction and linking inside one attempt
 DETECTION_TIME_RESERVE = 120  # seconds kept for publishing the generation
@@ -53,12 +53,14 @@ LINK_MIN_DETECTIONS = 3
 LINK_CHI2_DOF_MAX = 3.0
 LINK_SEED_LIMIT = 200_000  # stop allocating pairs, then cluster this bounded sample
 MOTION_MIN_SIGNIFICANCE = 3.0
+MOTION_FALSE_ALARM = (
+    0.01  # nominal Gaussian-noise screen; not a calibrated discovery probability
+)
 KNOWN_MATCH_FRACTION = 2 / 3
 KNOWN_MATCH_FLOOR_ARCSEC = (
     6.2  # JPL position uncertainty is not published; use one pixel
 )
 COMMON_MOTION_MIN_TRACKS = 5
-COMMON_MOTION_TOLERANCE_ARCSEC_HR = 1.0
 ARTIFACT_FLAG_FRACTION = 0.5
 ARTIFACT_EDGE_PIXELS = 3.0
 ARTIFACT_COMPACTNESS_RANGE = (0.5, 2.0)

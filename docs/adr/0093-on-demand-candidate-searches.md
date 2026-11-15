@@ -3,6 +3,8 @@
 Status: Accepted. Implemented locally; not deployed.
 Partially Superseded: Historical-data adapters by [0095](0095-retire-historical-data-adapters.md), November 15, 2026. The original decision below is retained as history.
 
+Candidate products are versioned independently of image products under [0100](0100-uncertainty-aware-motion-candidates.md).
+
 Date: 2026-11-15
 Supersedes: The inline detection lifecycle in [0057](0057-isolated-candidate-work.md). Its bounded processing, quality checks, and historical evidence remain.
 

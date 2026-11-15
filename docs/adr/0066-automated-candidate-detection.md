@@ -1,6 +1,8 @@
 # 0066: Automated candidate detection for moving-object regions
 
 Status: Accepted. The moving-object-region scope and entry point are superseded by [0054](0054-request-scoped-candidate-detection.md); the four stages, statuses, and labelling policy remain.
+Extraction, measurement screening, and the soft wavelength check are superseded by [0100](0100-uncertainty-aware-motion-candidates.md). The original decision is retained below.
+
 Date: 2026-11-10
 Supersedes: The detection policy of [0001](0001-no-automated-detection-for-october.md). Known-object predictions from [0022](0022-moving-object-regions.md) stay reference information.
 

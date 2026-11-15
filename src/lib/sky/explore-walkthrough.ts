@@ -93,7 +93,7 @@ export const exploreSteps = [
     id: "explore-spherex",
     title: "Continue With SPHEREx",
     description:
-      "Choose SPHEREx to finish this tour in SPHEREx Analysis. Its walkthrough explains region loading and separate, explicitly requested candidate searches. Free Exploration does not start processing jobs, and reference sky coverage does not mean SPHEREx imagery is available everywhere.",
+      "Choose SPHEREx to finish this tour in SPHEREx Analysis. Its walkthrough explains region loading and separate, explicitly requested candidate searches with position and wavelength checks. Candidates remain unconfirmed; scores are not probabilities. Free Exploration does not start processing jobs, and reference sky coverage does not mean SPHEREx imagery is available everywhere. The next tour offers skips when inputs are unavailable.",
     target: '[data-walkthrough="spherex-mode"]',
     action: "switch-spherex",
   },

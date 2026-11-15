@@ -2,6 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+
+import { CANDIDATE_VERSION } from "../src/lib/atlas/candidates";
 import { PROCESSING_VERSION } from "../src/lib/atlas/regions";
 
 import "./container";
@@ -125,7 +127,8 @@ test("only declared assets from a ready product resolve to its private prefix", 
 test("completed product IDs are immutable and cannot be retried", async () => {
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
-    if (text.includes("SELECT id,state,attempts")) return [{ id, state: "ready", attempts: 1, version: "2" }];
+    if (text.includes("SELECT id,state,attempts"))
+      return [{ id, state: "ready", attempts: 1, version: "2", kind: "cube" }];
     return [];
   });
   await expect(run(retryProduct(submit({}), id))).rejects.toMatchObject({ status: 409 });
@@ -141,7 +144,7 @@ test("starting again resets only terminal work while keeping the rolling attempt
   let resets = 0;
   execute.mockImplementation(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
-    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts: 3, version: "2" }];
+    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts: 3, version: "2", kind: "cube" }];
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
       expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts END");
@@ -162,6 +165,32 @@ test("starting again resets only terminal work while keeping the rolling attempt
     await expect(run(retryProduct(submit({}), id, true))).rejects.toMatchObject({ status: 409 });
     state = "ready";
     await expect(run(retryProduct(submit({}), id, true))).rejects.toMatchObject({ status: 409 });
+  } finally {
+    if (originalDev === undefined) delete process.env.DEV;
+    else process.env.DEV = originalDev;
+  }
+});
+
+test("candidate retries use their detector version independently of image products", async () => {
+  const originalDev = process.env.DEV;
+  process.env.DEV = "true";
+  try {
+    for (const version of ["2", CANDIDATE_VERSION]) {
+      let queued = false;
+      execute.mockImplementation(async (statement: SQL) => {
+        const query = dialect.sqlToQuery(statement);
+        if (query.sql.includes("SELECT id,state,attempts"))
+          return [{ id, state: "failed", attempts: 1, kind: "candidates", version }];
+        if (query.sql.includes("SET state='queued'")) queued = true;
+        if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+        if (query.sql.includes("FROM atlas_product_requests WHERE id="))
+          return [{ ...product, state: "queued", result: null, assets: [] }];
+        return [];
+      });
+      if (version === CANDIDATE_VERSION) expect((await run(retryProduct(submit({}), id))).status).toBe(202);
+      else await expect(run(retryProduct(submit({}), id))).rejects.toMatchObject({ status: 409 });
+      expect(queued).toBe(version === CANDIDATE_VERSION);
+    }
   } finally {
     if (originalDev === undefined) delete process.env.DEV;
     else process.env.DEV = originalDev;
@@ -242,6 +271,7 @@ test("candidate admission freezes the selected generation and returns only a pub
     if (query.sql.includes("SELECT g.inventory")) return [{ inventory, version: PROCESSING_VERSION }];
     if (query.sql.includes("INSERT INTO atlas_product_requests")) {
       expect(query.params).toContain(JSON.stringify(inventory));
+      expect(query.params).toContain(CANDIDATE_VERSION);
       return [{ id }];
     }
     if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];

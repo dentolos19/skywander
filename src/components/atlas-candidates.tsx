@@ -11,6 +11,7 @@ import { candidateAnchor } from "#/lib/atlas/candidate-layout";
 import {
   type Candidate,
   CANDIDATE_NOTICE,
+  CANDIDATE_VERSION,
   candidateLabel,
   knownLabel,
   type RegionCandidates,
@@ -63,6 +64,7 @@ export function AtlasCandidates({
   const [message, setMessage] = useState("");
   const job = data?.job;
   const active = Boolean(job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state));
+  const outdated = Boolean(job && !active && job.version !== CANDIDATE_VERSION);
   useEffect(() => {
     onRunningChange?.(busy || active);
     return () => onRunningChange?.(false);
@@ -150,8 +152,11 @@ export function AtlasCandidates({
               </p>
             )}
             {job?.error && <p className="mt-2 text-xs text-muted-foreground">{job.error}</p>}
+            {outdated && (
+              <p className="mt-2 text-xs text-muted-foreground">A newer detector is available for this region.</p>
+            )}
             <div className="mt-3 flex flex-wrap gap-2">
-              {!job && (
+              {(!job || outdated) && (
                 <Button
                   size="sm"
                   disabled={busy || !data.generation}
@@ -179,7 +184,7 @@ export function AtlasCandidates({
                   Cancel Search
                 </Button>
               )}
-              {job && ["failed", "limited", "canceled"].includes(job.state) && (
+              {job && !outdated && ["failed", "limited", "canceled"].includes(job.state) && (
                 <>
                   <Button size="sm" aria-busy={busy || undefined} disabled={busy} onClick={() => void action("retry")}>
                     {busy && (

@@ -4,12 +4,14 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import { query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
+import { CANDIDATE_VERSION } from "./candidates";
 import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
 import { PROCESSING_VERSION } from "./regions";
 import { body, digest, enforceQuota, origin, rows, startWorkers, transaction } from "./regions.server";
 import { Uuid } from "./selection";
 
 const VERSION = "2";
+const versionFor = (kind: typeof ProductInput.Type.kind) => (kind === "candidates" ? CANDIDATE_VERSION : VERSION);
 const headers = { "Cache-Control": "no-store" };
 const active = ["queued", "discovering", "reading", "processing", "publishing"];
 const assetName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:png|fits|json)$/;
@@ -21,7 +23,11 @@ const Row = Schema.Struct({
 });
 const Id = Schema.Struct({ id: Uuid });
 const Existing = Schema.Struct({ id: Uuid, state: Schema.String, attempts: Schema.Int });
-const Recoverable = Schema.Struct({ ...Existing.fields, version: Schema.String });
+const Recoverable = Schema.Struct({
+  ...Existing.fields,
+  version: Schema.String,
+  kind: Schema.Literals(["candidates", "cube", "rgb", "difference"]),
+});
 const Parent = Schema.Struct({ id: Uuid, result: Result, assets: Schema.Array(Schema.String) });
 const Channel = Schema.Struct({ index: Schema.Int, available: Schema.Boolean });
 const Cube = Schema.Struct({ kind: Schema.Literal("cube"), channels: Schema.Array(Channel) });
@@ -131,7 +137,7 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
   const [hash, client] = yield* Effect.tryPromise({
     try: () =>
       Promise.all([
-        digest(JSON.stringify({ version: VERSION, ...parameters })),
+        digest(JSON.stringify({ version: versionFor(parameters.kind), ...parameters })),
         digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
       ]),
     catch: () => new DataError({ message: "Products are temporarily unavailable.", status: 503 }),
@@ -201,7 +207,7 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       connection,
       sql`INSERT INTO atlas_product_requests
       (id,request_hash,kind,version,parameters,inventory,attempt_history)
-      VALUES (${crypto.randomUUID()}::uuid,${hash},${parameters.kind},${VERSION},${JSON.stringify(parameters)}::jsonb,${JSON.stringify(inventory)}::jsonb,
+      VALUES (${crypto.randomUUID()}::uuid,${hash},${parameters.kind},${versionFor(parameters.kind)},${JSON.stringify(parameters)}::jsonb,${JSON.stringify(inventory)}::jsonb,
         jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text))) RETURNING id`,
       Id,
     );
@@ -226,11 +232,11 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
   const wake = yield* transaction(async (connection) => {
     const [current] = await rows(
       connection,
-      sql`SELECT id,state,attempts,version FROM atlas_product_requests WHERE id=${id}::uuid`,
+      sql`SELECT id,state,attempts,version,kind FROM atlas_product_requests WHERE id=${id}::uuid`,
       Recoverable,
     );
     if (!current) throw new DataError({ message: "This product is not available.", status: 404 });
-    if (current.version !== VERSION)
+    if (current.version !== versionFor(current.kind))
       throw new DataError({ message: "This product uses an incompatible version.", status: 409 });
     if (current.state === "ready") throw new DataError({ message: "Completed products are immutable.", status: 409 });
     if (active.includes(current.state)) {

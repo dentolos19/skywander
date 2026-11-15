@@ -13,6 +13,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
+from config import DETECTION_VERSION
 from database import connect
 from product_worker import VERSION, execute_product, output_files
 from psycopg import sql
@@ -21,6 +22,39 @@ from worker import claim, finish, queue_health
 
 
 class ProductFilesTest(unittest.TestCase):
+    def test_candidate_version_is_independent_of_image_products(self):
+        self.assertNotEqual(DETECTION_VERSION, VERSION)
+        for candidate_version, accepted in (
+            (DETECTION_VERSION, True),
+            (VERSION, False),
+        ):
+            with self.subTest(version=candidate_version):
+                connection, ledger, quota = MagicMock(), MagicMock(), MagicMock()
+                connection.__enter__.return_value = connection
+                ledger.__enter__.return_value = ledger
+                connection.execute.return_value.fetchone.return_value = {
+                    "kind": "candidates",
+                    "version": candidate_version,
+                    "parameters": {"kind": "candidates"},
+                    "inventory": {},
+                }
+                with (
+                    patch.dict(
+                        os.environ, {"DATABASE_URL": "postgresql://localhost/test"}
+                    ),
+                    patch("product_worker.connect", side_effect=[connection, ledger]),
+                    patch("product_worker.Budget", return_value=quota),
+                    patch("product_worker.keep_alive"),
+                    patch("product_worker.storage_client"),
+                    patch("candidate_worker.run_candidates") as run,
+                    patch("product_worker.LOG.exception"),
+                ):
+                    self.assertEqual(
+                        execute_product(str(uuid4()), str(uuid4())),
+                        0 if accepted else 1,
+                    )
+                self.assertEqual(run.called, accepted)
+
     def test_assets_cannot_escape_the_product_directory(self):
         with tempfile.TemporaryDirectory(dir=Path.cwd() / ".tmp") as temporary:
             directory = Path(temporary)

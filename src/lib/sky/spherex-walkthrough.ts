@@ -69,7 +69,7 @@ export const spherexSteps = [
     id: "spherex-close-regions",
     title: "Return to the Sky",
     description:
-      "Close Regions. Reopen it to follow progress; background work continues. If no imagery is ready, skip the viewing steps.",
+      "Close Regions. Reopen it for the summary, imagery, and candidate details; background work continues. Card icons cancel active work or retry failed work. Canceling affects everyone. If no imagery is ready, skip the viewing steps.",
     target: '[data-walkthrough="regions-close"]',
     action: "regions-closed",
   },
@@ -125,7 +125,7 @@ export const spherexSteps = [
     id: "spherex-candidates",
     title: "Inspect Motion Candidates",
     description:
-      "Choose Motion Candidates for this region. Its map markers appear while this tab is open; leaving restores the previous layer preference. Loading imagery does not search candidates. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no region is ready.",
+      "Choose Motion Candidates for this region. Its markers appear while this tab is open. Loading imagery does not start a search. Searches screen poor position fits, wavelength effects, and chains of stationary stars. A candidate is not a confirmed detection. Scores rank leads, not discovery probabilities. Incomplete or empty results do not prove nothing changed. Skip if no region is ready.",
     target: '[data-walkthrough="analysis-candidates"]',
     action: "candidates-open",
   },
@@ -133,7 +133,7 @@ export const spherexSteps = [
     id: "spherex-run-candidates",
     title: "Search When You Are Ready",
     description:
-      "Run Candidate Search starts work for this generation and needs three usable independent exposures. Linking, known-object checks, and inspection images have separate time allowances. A failed catalog check leaves a candidate unverified. Inspect Exposure Cutouts is available only when images were published. Cancel affects everyone. Skip continues without processing, including when results already exist.",
+      "Run Candidate Search needs three usable independent times and motion supported within detector bands. A newer detector offers an explicit search while keeping previous evidence. Linking, catalog checks, and cutout images have separate time allowances. Failed catalog checks leave candidates unverified. Inspect Exposure Cutouts requires published images. Cancel affects everyone. Skip continues without processing when inputs or evidence are unavailable, or results already exist.",
     target: '[data-walkthrough="candidate-run"]',
     action: "candidate-submitted",
   },

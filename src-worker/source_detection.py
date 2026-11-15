@@ -17,6 +17,8 @@ from config import (
 )
 from scipy import ndimage
 from scipy.interpolate import RegularGridInterpolator
+from scipy.optimize import least_squares
+from scipy.special import erf
 from skimage.feature import peak_local_max
 
 MAD_TO_SIGMA = 1.4826
@@ -48,6 +50,8 @@ class FrameData:
     header_cards: list[list[Any]] = field(default_factory=list)
     # False until a known-object lookup has answered for this exposure.
     known_checked: bool = True
+    variance: np.ndarray | None = None
+    detector: int | None = None
 
 
 @dataclass
@@ -65,6 +69,8 @@ class Detection:
     wavelength_um: float
     bandwidth_um: float
     sigma_pixels: float
+    centroid_valid: bool = True
+    fit_chi2: float | None = None
     # Filled by Stage B once positions are on the tangent plane.
     ra: float = np.nan
     dec: float = np.nan
@@ -171,6 +177,65 @@ def _centroid(
     return cx, cy, total, spread
 
 
+def fit_centroid(
+    image, noise, x, y, initial
+) -> tuple[float, float, float, float] | None:
+    """Fit a pixel-integrated circular Gaussian plus local background; errors are approximate."""
+    # shortcut: The circular model omits the spatially varying native ePSF; upgrade when native-PSF reprojection is calibrated.
+    values, x0, y0 = _window(image, x, y, APERTURE_RADIUS)
+    errors, *_ = _window(noise, x, y, APERTURE_RADIUS)
+    valid = np.isfinite(values) & np.isfinite(errors) & (errors > 0)
+    if valid.sum() < 15:
+        return None
+    yy, xx = np.indices(values.shape)
+    xx, yy = xx[valid] + x0, yy[valid] + y0
+    values, errors = values[valid], errors[valid]
+    cx, cy, flux, spread = initial
+    if not np.isfinite(initial).all():
+        return None
+    sigma = np.clip(np.sqrt(max(spread / 2 - 1 / 12, 0.04)), 0.25, 2.0)
+
+    def residual(parameters):
+        amplitude, cx, cy, sigma, background = parameters
+        width = np.sqrt(2) * sigma
+        px = (erf((xx + 0.5 - cx) / width) - erf((xx - 0.5 - cx) / width)) / 2
+        py = (erf((yy + 0.5 - cy) / width) - erf((yy - 0.5 - cy) / width)) / 2
+        return (amplitude * px * py + background - values) / errors
+
+    try:
+        result = least_squares(
+            residual,
+            [
+                max(flux, 1e-12),
+                np.clip(cx, x - 1.4, x + 1.4),
+                np.clip(cy, y - 1.4, y + 1.4),
+                sigma,
+                0,
+            ],
+            bounds=(
+                [0, x - 1.5, y - 1.5, 0.2, -np.inf],
+                [np.inf, x + 1.5, y + 1.5, 2.5, np.inf],
+            ),
+            max_nfev=50,
+            x_scale="jac",
+        )
+        if (
+            not result.success
+            or np.any(result.active_mask)
+            or np.linalg.matrix_rank(result.jac) < 5
+        ):
+            return None
+        covariance = np.linalg.inv(result.jac.T @ result.jac)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+        # One ill-conditioned source must not abort an otherwise usable search.
+        return None
+    chi2 = float(np.sum(result.fun**2) / (len(values) - 5))
+    uncertainty = float(np.sqrt(max(covariance[1, 1], covariance[2, 2]) * max(1, chi2)))
+    if not np.isfinite([*result.x, chi2, uncertainty]).all() or uncertainty <= 0:
+        return None
+    return float(result.x[1]), float(result.x[2]), uncertainty, chi2
+
+
 def extract_stamp(
     subtracted: np.ndarray, cx: float, cy: float, radius: int = STAMP_RADIUS
 ) -> np.ndarray | None:
@@ -199,7 +264,14 @@ def detect_frame(
 ) -> FrameResult:
     image = frame.image.astype(np.float64)
     valid = np.isfinite(image)
+    if frame.variance is not None:
+        if frame.variance.shape != image.shape:
+            raise ValueError("Image and variance shapes must match")
+        valid &= np.isfinite(frame.variance) & (frame.variance > 0)
+        image = np.where(valid, image, np.nan)
     background, noise = background_noise(image)
+    if frame.variance is not None:
+        noise = np.maximum(noise, np.sqrt(np.where(valid, frame.variance, np.nan)))
     subtracted = np.where(valid, image - background, np.nan)
     snr_map = subtracted / noise
     filled = np.nan_to_num(snr_map, nan=0.0)
@@ -210,7 +282,7 @@ def detect_frame(
         filled, min_distance=2, threshold_abs=snr_peak, exclude_border=False
     )
     labels, _ = ndimage.label(filled >= snr_region)
-    candidates = []
+    candidates: list[dict[str, Any]] = []
     for y, x in peaks:
         if not valid[y, x] or labels[y, x] == 0:
             continue
@@ -218,9 +290,11 @@ def detect_frame(
         valid_fraction = float(window_valid.mean())
         if valid_fraction < DETECTION_VALID_APERTURE_MIN:
             continue
-        cx, cy, flux, spread = _centroid(
-            np.nan_to_num(subtracted, nan=0.0), valid, int(x), int(y)
-        )
+        initial = _centroid(np.nan_to_num(subtracted, nan=0.0), valid, int(x), int(y))
+        cx, cy, flux, spread = initial
+        fitted = fit_centroid(subtracted, noise, int(x), int(y), initial)
+        if fitted is not None:
+            cx, cy = fitted[:2]
         if flux <= 0:
             continue
         peak = float(subtracted[y, x])
@@ -245,6 +319,7 @@ def detect_frame(
             )
         candidates.append(
             {
+                "fit": fitted,
                 "x": cx,
                 "y": cy,
                 "snr": float(filled[y, x]),
@@ -297,6 +372,11 @@ def detect_frame(
         sigma_pixels = max(
             DETECTION_MIN_SIGMA_PIXELS, fwhm / (FWHM_PER_SIGMA * item["snr"])
         )
+        fitted = item["fit"]
+        if fitted is not None:
+            sigma_pixels = max(sigma_pixels, fitted[2])
+        else:
+            sigma_pixels = max(sigma_pixels, 0.5)
         if item["flag_fraction"] > 0:
             # Saturated or nonlinear cores bias the centroid.
             sigma_pixels *= DETECTION_SATURATED_SIGMA_FACTOR
@@ -317,6 +397,8 @@ def detect_frame(
                 wavelength_um=item["wavelength"],
                 bandwidth_um=item["bandwidth"],
                 sigma_pixels=sigma_pixels,
+                centroid_valid=fitted is not None and fitted[3] <= 5 and fitted[2] < 1,
+                fit_chi2=fitted[3] if fitted is not None else None,
             )
         )
     return FrameResult(detections, fwhm, stamp, background, noise, snr_map)

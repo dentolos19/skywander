@@ -45,6 +45,13 @@ def prepare_frame(
         retained_flags=arrays["flagged"].astype(bool),
         header_cards=source["headers"]["IMAGE"],
         known_checked=False,
+        detector=product["detector"],
+        variance=np.divide(
+            1,
+            arrays["weight"],
+            out=np.full(arrays["weight"].shape, np.nan),
+            where=arrays["weight"] > 0,
+        ),
     )
 
 

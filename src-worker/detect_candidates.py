@@ -104,6 +104,10 @@ def detect(
             **summary(linked),
             "fwhm_pixels": [round(r.fwhm_pixels, 2) for r in results],
             "candidates": len(candidates),
+            "centroids_total": sum(len(r.detections) for r in results),
+            "centroids_rejected": sum(
+                not d.centroid_valid for r in results for d in r.detections
+            ),
         },
     }
 

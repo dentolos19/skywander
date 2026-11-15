@@ -115,7 +115,7 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
     );
   const snapshot = snapshotId || null;
   const [generation] = yield* query(
-    sql`SELECT g.id, (SELECT jsonb_build_object('id',p.id,'state',p.state,'counts',p.counts,
+    sql`SELECT g.id, (SELECT jsonb_build_object('id',p.id,'version',p.version,'state',p.state,'counts',p.counts,
         'error',CASE WHEN p.state='failed' THEN 'Candidate processing failed. Try again.' ELSE p.error END)
         FROM atlas_product_requests p WHERE p.kind='candidates'
           AND p.parameters->>'request_id'=r.id::text AND p.parameters->>'generation_id'=g.id::text

@@ -134,6 +134,7 @@ def project(
     detections: list[Detection] = []
     scale = abs(frames[0].wcs.wcs.cdelt[0]) * 3600
     for index, (frame, items) in enumerate(zip(frames, per_frame, strict=True)):
+        items = [d for d in items if d.centroid_valid]
         if not items:
             continue
         x = np.array([d.x for d in items]) + frame.shift[1]
