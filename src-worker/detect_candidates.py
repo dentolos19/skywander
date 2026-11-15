@@ -232,6 +232,9 @@ def detect_region(
         candidates: list[dict] | None = None,
         extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        sequence = run["summary"].get("exposures")
+        if sequence and sequence.get("available"):
+            sequence["frames_examined"] = run["summary"]["exposure_frames_examined"]
         run["status"] = status
         run["summary"] = {
             **run["summary"],
@@ -245,7 +248,12 @@ def detect_region(
     try:
         rows = detection_sources(version, products)
         available = len(rows)
-        run["summary"] = {"frames_available": available, "frames_used": 0}
+        run["summary"] = {
+            "frames_available": available,
+            "frames_used": 0,
+            "exposure_frames_examined": 0,
+            "exposure_frames_usable": 0,
+        }
         used = rows[:DETECTION_MAX_FRAMES]
         run["frame_hash"] = frame_hash([str(row["id"]) for row in used], RANKER_DEFAULT)
         deadline = (
@@ -259,15 +267,30 @@ def detect_region(
         rejected = 0
         cache = Path(".tmp/atlas-cache")
 
-        def save_exposures():
-            if storage is None or not frames or time.monotonic() >= deadline:
+        last_saved_count = 0
+
+        def save_exposures(preview):
+            nonlocal last_saved_count
+            if storage is None or not preview or time.monotonic() >= deadline:
                 return
             from region_exposures import write_exposures
 
             try:
-                run["summary"]["exposures"] = write_exposures(
-                    frames, atlas, version, run["id"], storage, directory
+                sequence = write_exposures(
+                    sorted(preview, key=lambda frame: (frame.observed_at, frame.id)),
+                    atlas,
+                    version,
+                    run["id"],
+                    storage,
+                    directory,
                 )
+                if sequence["available"]:
+                    sequence.update(
+                        frames_available=available,
+                        frames_examined=run["summary"]["exposure_frames_examined"],
+                    )
+                    last_saved_count = len(preview)
+                run["summary"]["exposures"] = sequence
                 if checkpoint:
                     checkpoint(
                         finish(
@@ -282,6 +305,68 @@ def detect_region(
                 logger.warning(
                     "Region exposure images unavailable: %s", type(error).__name__
                 )
+
+        # Prepare playback independently of extraction, so a slow candidate search cannot
+        # leave a sequence containing only the first few minutes of the inventory.
+        prepared: dict[str, FrameData] = {}
+        preview_rejected: set[str] = set()
+        if storage is not None:
+            from region_exposures import exposure_sources
+
+            preview: list[FrameData] = []
+            for row in exposure_sources(rows):
+                if quota is not None:
+                    quota.check()
+                if time.monotonic() >= deadline:
+                    return finish(
+                        "skipped",
+                        "time_limit",
+                        "Detection stopped at its time limit while preparing exposure images. No candidates were produced.",
+                    )
+                run["summary"]["exposure_frames_examined"] += 1
+                try:
+                    frame = prepare_frame(row, atlas, version, directory, cache)
+                except Rejected:
+                    preview_rejected.add(row["id"])
+                    continue
+                except (LeaseLost, WorkLimit):
+                    raise
+                except Exception as error:  # noqa: BLE001 - playback is optional
+                    logger.warning(
+                        "Exposure preparation failed: %s", type(error).__name__
+                    )
+                    continue
+                prepared[row["id"]] = frame
+                if not np.isfinite(frame.image).any():
+                    continue
+                preview.append(frame)
+                run["summary"]["exposure_frames_usable"] = len(preview)
+                if len(preview) in (2, 4, 8):
+                    save_exposures(preview)
+            sequence = run["summary"].get("exposures")
+            if len(preview) != last_saved_count:
+                save_exposures(preview)
+            elif (
+                checkpoint
+                and isinstance(sequence, dict)
+                and sequence.get("available")
+                and sequence["frames_examined"]
+                != run["summary"]["exposure_frames_examined"]
+            ):
+                # Update evidence without replacing the unchanged sprite.
+                checkpoint(
+                    finish(
+                        "skipped",
+                        "interrupted",
+                        "Exposure images are ready; candidate search did not finish.",
+                    )
+                )
+            # Retain only frames the original candidate search will use.
+            candidate_ids = {row["id"] for row in used}
+            prepared = {
+                key: frame for key, frame in prepared.items() if key in candidate_ids
+            }
+            preview.clear()
 
         def extract(frame):
             if available >= LINK_MIN_DETECTIONS:
@@ -299,22 +384,24 @@ def detect_region(
                     "time_limit",
                     f"Detection stopped at its time limit after reading {len(frames)} of {len(used)} exposures. No candidates were produced.",
                 )
+            if row["id"] in preview_rejected:
+                rejected += 1
+                continue
             try:
-                frame = prepare_frame(row, atlas, version, directory, cache)
+                frame = prepared.pop(row["id"], None)
+                if frame is None:
+                    frame = prepare_frame(row, atlas, version, directory, cache)
             except Rejected:
                 rejected += 1
                 continue
             frames.append(frame)
             if len(frames) == 2:
-                save_exposures()
                 extract(frames[0])
                 extract(frames[1])
             elif len(frames) > 2:
                 extract(frame)
         run["frame_count"] = len(frames)
         run["summary"].update(frames_used=len(frames), frames_rejected=rejected)
-        if len(frames) != 2 or "exposures" not in run["summary"]:
-            save_exposures()
         if len(frames) < LINK_MIN_DETECTIONS:
             return finish(
                 "skipped",

@@ -6,12 +6,38 @@ import numpy as np
 from PIL import Image
 from publish import asset_prefix, upload_file
 
+MAX_EXPOSURE_FRAMES = 12
+
+
+def exposure_sources(rows):
+    """Prioritize the ends and then the largest time gaps in a sorted inventory."""
+    if len(rows) <= 1:
+        return rows[:]
+    offsets = [
+        (row["observed_at"] - rows[0]["observed_at"]).total_seconds() for row in rows
+    ]
+    selected = [0, len(rows) - 1]
+    remaining = set(range(1, len(rows) - 1))
+    while remaining and len(selected) < MAX_EXPOSURE_FRAMES:
+        index = max(
+            remaining,
+            key=lambda item: (
+                min(abs(offsets[item] - offsets[chosen]) for chosen in selected),
+                -item,
+            ),
+        )
+        selected.append(index)
+        remaining.remove(index)
+    return [rows[index] for index in selected]
+
 
 def write_exposures(frames, atlas, version, run_id, storage, directory: Path):
     if not frames:
         return {"available": False}
-    # shortcut: sample at most 12 exposures; add paged sequences for longer observations.
-    indices = np.linspace(0, len(frames) - 1, min(12, len(frames)), dtype=int)
+    # Keep the rendering bound even when called with a larger prepared sequence.
+    indices = np.linspace(
+        0, len(frames) - 1, min(MAX_EXPOSURE_FRAMES, len(frames)), dtype=int
+    )
     selected = [frames[index] for index in indices]
     shape = selected[0].image.shape
     if len(shape) != 2 or any(frame.image.shape != shape for frame in selected):

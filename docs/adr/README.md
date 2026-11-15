@@ -105,5 +105,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0076](0076-dr1-and-qr3-image-discovery.md) | Version-8 union of compatible DR1 and QR3 spectral images with preserved historical reads. |
 | [0077](0077-coverage-aware-region-selection.md) | Bounded metadata availability for dates and supported wavelengths before submitting a region. |
 | [0078](0078-available-observation-dates.md) | Fixed available-date choices required for new browser analyses, with a unified request/detail workflow. |
+| [0079](0079-baseline-spanning-exposure-previews.md) | Version-9 exposure previews sample the frozen time baseline before optional candidate search. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

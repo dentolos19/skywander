@@ -2,6 +2,7 @@
 
 Status: Accepted. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-13
+Preparation amendment, 2026-11-15: [0079](0079-baseline-spanning-exposure-previews.md) replaces sequential preview preparation with a bounded baseline-spanning pass under scientific version 9. Original rationale below remains historical.
 Supersedes: The candidate-only access limitation of [0058](0058-candidate-exposure-cutouts.md). Candidate investigation and its registration corrections remain separate.
 
 ## Context

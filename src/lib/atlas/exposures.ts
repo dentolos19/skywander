@@ -20,7 +20,19 @@ export const ExposureSequence = Schema.Union([
     width: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 640 })),
     height: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 640 })),
     frames_total: Schema.Int.check(Schema.isGreaterThan(0)),
+    frames_available: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+    frames_examined: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
     frames: Schema.mutable(Schema.Array(Exposure).check(Schema.isMinLength(1), Schema.isMaxLength(12))),
-  }).check(Schema.makeFilter((value) => value.frames_total >= value.frames.length)),
+  }).check(
+    Schema.makeFilter(
+      (value) =>
+        value.frames_total >= value.frames.length &&
+        (value.frames_available === undefined || value.frames_available >= value.frames_total) &&
+        (value.frames_examined === undefined || value.frames_examined >= value.frames_total) &&
+        (value.frames_available === undefined ||
+          value.frames_examined === undefined ||
+          value.frames_available >= value.frames_examined),
+    ),
+  ),
 ]);
 export type ExposureSequence = typeof ExposureSequence.Type;

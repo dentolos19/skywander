@@ -20,6 +20,43 @@ const date = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
+export function ExposureSummary({
+  available,
+  examined,
+  frames,
+  total,
+}: {
+  available?: number;
+  examined?: number;
+  frames: Extract<ExposureSequence, { available: true }>["frames"];
+  total: number;
+}) {
+  const times = frames.map((frame) => Date.parse(frame.t));
+  const first = Math.min(...times);
+  const last = Math.max(...times);
+
+  return (
+    <div className="space-y-1 text-xs leading-5 text-muted-foreground">
+      <p>
+        Showing {frames.length} of {total} prepared {total === 1 ? "exposure" : "exposures"}.
+        {frames.length < total ? " The shown frames are sampled." : ""}
+      </p>
+      <p>
+        {available === undefined
+          ? `The total observation count for this request was not recorded${examined === undefined ? "; these may be a subset" : `; at least ${examined} were attempted`}.`
+          : examined === undefined
+            ? `${available} observations were in this request; the number attempted was not recorded.`
+            : `Saved progress records attempts for at least ${examined} of ${available} observations in this request.`}
+        {available !== undefined && frames.length < available ? " Playback shows a subset of these observations." : ""}
+      </p>
+      <p>
+        Shown time span (UTC): {date.format(new Date(first))}
+        {first !== last ? ` – ${date.format(new Date(last))}` : ""}.
+      </p>
+    </div>
+  );
+}
+
 export function AtlasExposures({
   requestId,
   snapshot,
@@ -143,7 +180,9 @@ function ExposurePanel({
       <header className="flex shrink-0 items-start justify-between gap-3 border-b p-4">
         <div>
           <h2 className="text-lg font-semibold">Region Exposures</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Compare individual observations of this region.</p>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+            Compare individual observations at their recorded times. The date timeline shows cumulative images.
+          </p>
         </div>
         <Button ref={close} variant="ghost" size="icon-sm" aria-label="Close Exposures" onClick={onClose}>
           <XIcon />
@@ -240,6 +279,12 @@ function ExposurePanel({
                   Reduced motion is enabled. Use the arrows to step through exposures.
                 </p>
               )}
+              <ExposureSummary
+                available={sequence.frames_available}
+                examined={sequence.frames_examined}
+                frames={frames}
+                total={sequence.frames_total}
+              />
             </div>
             <div className="flex flex-col gap-3 p-4 text-sm">
               <figure>
@@ -333,12 +378,7 @@ function ExposurePanel({
                   <p>Exact observation time: {exposureTime(frame.t)}.</p>
                   <p>{((1 - frame.coverage) * 100).toFixed(0)}% of pixels are missing or masked.</p>
                   <p>
-                    Showing {frames.length} of {sequence.frames_total} prepared exposures.
-                    {frames.length < sequence.frames_total
-                      ? " The sequence is sampled; some exposures are omitted."
-                      : ""}{" "}
-                    At most the first 150 observations are examined; unusable observations are omitted. The prepared set
-                    may be incomplete if processing reached a limit.
+                    Some observations cannot be prepared, and processing limits can leave the sequence incomplete.
                   </p>
                   <p>Exposures share a sky grid and brightness stretch. Checkerboard areas have no usable data.</p>
                   <p>

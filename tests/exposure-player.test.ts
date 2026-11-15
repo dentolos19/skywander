@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasCandidateInvestigation } from "../src/components/atlas-candidate-investigation";
-import { AtlasExposures } from "../src/components/atlas-exposures";
+import { AtlasExposures, ExposureSummary } from "../src/components/atlas-exposures";
 import type { Candidate } from "../src/lib/atlas/candidates";
 import { ExposureSequence } from "../src/lib/atlas/exposures";
 
@@ -22,6 +22,11 @@ const decode = Schema.decodeUnknownSync(ExposureSequence);
 
 test("accepts bounded exposure metadata and unavailable generations", () => {
   expect(decode(ready)).toEqual(ready);
+  expect(decode({ ...ready, frames_available: 69, frames_examined: 12 })).toEqual({
+    ...ready,
+    frames_available: 69,
+    frames_examined: 12,
+  });
   expect(decode({ available: false, generation })).toEqual({ available: false, generation });
   expect(decode({ ...ready, frames: [{ ...frame, wavelength_min_um: null, wavelength_max_um: null }] }).available).toBe(
     true,
@@ -35,6 +40,7 @@ test("rejects malformed or unbounded exposure sequences", () => {
   expect(() => decode({ ...ready, frames: Array(13).fill(frame), frames_total: 13 })).toThrow();
   expect(() => decode({ ...ready, frames: [{ ...frame, t: "not a date" }] })).toThrow();
   expect(() => decode({ ...ready, frames: [{ ...frame, coverage: 1.5 }] })).toThrow();
+  expect(() => decode({ ...ready, frames_available: 1, frames_examined: 2 })).toThrow();
 });
 
 test("exposure panel opens in a loading state without requiring a candidate", () => {
@@ -45,6 +51,29 @@ test("exposure panel opens in a loading state without requiring a candidate", ()
   expect(markup).toContain("Loading exposure details");
   expect(markup).toContain('data-slot="skeleton"');
   expect(markup).not.toContain("candidate");
+});
+
+test("exposure summary distinguishes sampled frames and shows their actual time span", () => {
+  const later = { ...frame, observation_id: "observation-2", t: "2026-08-06T12:00:00Z" };
+  const markup = renderToStaticMarkup(
+    createElement(ExposureSummary, { frames: [later, frame], total: 12, available: 69, examined: 12 }),
+  );
+  const text = markup.replace(/<[^>]*>/g, "");
+
+  expect(text).toContain("Showing 2 of 12 prepared exposures. The shown frames are sampled.");
+  expect(text).toContain("Saved progress records attempts for at least 12 of 69 observations in this request.");
+  expect(text).toContain("Playback shows a subset of these observations.");
+  expect(text).toContain("Shown time span (UTC): Aug 5, 2026");
+  expect(text.indexOf("Aug 5, 2026")).toBeLessThan(text.indexOf("Aug 6, 2026"));
+});
+
+test("older exposure summaries do not claim the number of request observations", () => {
+  const markup = renderToStaticMarkup(createElement(ExposureSummary, { frames: [frame], total: 1 }));
+  const text = markup.replace(/<[^>]*>/g, "");
+
+  expect(text).toContain("Showing 1 of 1 prepared exposure.");
+  expect(text).toContain("The total observation count for this request was not recorded; these may be a subset.");
+  expect(text).not.toContain("sampled");
 });
 
 test("candidate investigation highlights missing coverage and explains its images", () => {
