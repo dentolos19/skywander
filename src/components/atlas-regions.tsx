@@ -503,10 +503,15 @@ export function AtlasRegions({
         </PopoverTrigger>
         <SkyPanel
           className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
-          title="Regions"
+          title={tab === "new" ? "New Region" : "All Regions"}
           closeLabel="Close Regions"
           closeTarget="regions-close"
-          description="Load a sky region or open a shared result."
+          description={
+            tab === "new"
+              ? "Choose a sky region and observations to load."
+              : "Open shared results and follow processing."
+          }
+          showDescription
           onCloseAutoFocus={(event) => {
             if (selecting) event.preventDefault();
           }}

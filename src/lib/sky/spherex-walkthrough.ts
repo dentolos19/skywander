@@ -5,7 +5,7 @@ export const spherexSteps = [
     id: "spherex-open-regions",
     title: "Open Regions",
     description:
-      "Open Regions to load observations or browse shared results. This walkthrough never starts processing for you.",
+      "Open Regions to load observations or browse shared results. Its heading and subtitle follow the active tab. This walkthrough never starts processing for you.",
     target: '[data-walkthrough="regions"]',
     action: "regions-open",
   },
@@ -84,7 +84,7 @@ export const spherexSteps = [
     id: "spherex-open-analysis",
     title: "Open Analysis",
     description:
-      "Open Analysis for View, Spectrum, Candidates, and Spectral Tools. The region summary shows which observations these tools use.",
+      "Open Analysis for View, Spectrum, Candidates, and Spectral Tools. The heading explains the active tab; the region summary shows its observation context.",
     target: '[data-walkthrough="analysis"]',
     action: "analysis-open",
   },

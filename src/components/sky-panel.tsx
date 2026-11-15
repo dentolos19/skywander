@@ -22,6 +22,7 @@ export function SkyPanel({
   inert,
   onCloseAutoFocus,
   ref,
+  showDescription = false,
   title,
 }: {
   children: ReactNode;
@@ -33,6 +34,7 @@ export function SkyPanel({
   inert?: boolean;
   onCloseAutoFocus?: ComponentProps<typeof PopoverContent>["onCloseAutoFocus"];
   ref?: Ref<HTMLDivElement>;
+  showDescription?: boolean;
   title: string;
 }) {
   return (
@@ -66,7 +68,9 @@ export function SkyPanel({
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
               <PopoverTitle className="text-base leading-6 font-semibold tracking-tight">{title}</PopoverTitle>
-              <PopoverDescription className="sr-only">{description}</PopoverDescription>
+              <PopoverDescription className={showDescription ? "text-sm leading-5" : "sr-only"}>
+                {description}
+              </PopoverDescription>
             </div>
             <PopoverClose asChild>
               <Button

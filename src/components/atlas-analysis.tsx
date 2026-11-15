@@ -10,10 +10,25 @@ import { wavelengthLabel } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const sections = [
-  { id: "view", label: "View", action: "view-open" },
-  { id: "spectrum", label: "Spectrum", action: "spectrum-open" },
-  { id: "candidates", label: "Candidates", action: "candidates-open" },
-  { id: "products", label: "Spectral Tools", action: "products-tab" },
+  { id: "view", label: "View", description: "Compare observation dates and adjust images.", action: "view-open" },
+  {
+    id: "spectrum",
+    label: "Spectrum",
+    description: "Measure brightness across wavelengths and time.",
+    action: "spectrum-open",
+  },
+  {
+    id: "candidates",
+    label: "Candidates",
+    description: "Inspect possible moving sources and their evidence.",
+    action: "candidates-open",
+  },
+  {
+    id: "products",
+    label: "Spectral Tools",
+    description: "Explore 102-band cubes, RGB composites, and image differences.",
+    action: "products-tab",
+  },
 ] as const;
 export type AnalysisTab = (typeof sections)[number]["id"];
 const period = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -39,6 +54,7 @@ export function AtlasAnalysis({
   onTabChange: (tab: AnalysisTab) => void;
   children: Record<AnalysisTab, ReactNode>;
 }) {
+  const section = sections.find((item) => item.id === tab) ?? sections[0];
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(false);
@@ -88,10 +104,11 @@ export function AtlasAnalysis({
         </Button>
       </PopoverTrigger>
       <SkyPanel
-        title="Analysis"
+        title={section.label}
         closeLabel="Close Analysis"
         closeTarget="analysis-close"
-        description="Explore SPHEREx observations."
+        description={section.description}
+        showDescription
         forceMount
         inert={!open}
         ref={panel}
