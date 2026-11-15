@@ -2,6 +2,7 @@ import { Effect } from "effect";
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { ExposureComparison } from "#/components/atlas-exposure-comparison";
 import { Button } from "#/components/ui/button";
 import { Label } from "#/components/ui/label";
 import { ScrollArea } from "#/components/ui/scroll-area";
@@ -98,6 +99,7 @@ function ExposurePanel({
   const [imageFailed, setImageFailed] = useState(false);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [reduced, setReduced] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   const url = `/api/sky/region-requests/${encodeURIComponent(requestId)}/exposures`;
@@ -217,178 +219,212 @@ function ExposurePanel({
           <div className="space-y-2 p-4 text-sm" role="status">
             <p className="font-medium">No Exposure Images Yet</p>
             <p className="text-muted-foreground">
-              Exposure images are unavailable for this generation. Use Analysis → New Analysis → Run Analysis to request
+              Exposure images are unavailable for this generation. Use Analysis → Run Analysis to request
               a compatible version. Images can still be unavailable when there are too few usable observations.
             </p>
           </div>
         )}
         {sequence?.available && frame && (
           <>
-            <div className="flex flex-col gap-3 border-b p-4">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="region-exposure">Exposure Date (UTC)</Label>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {index + 1} / {frames.length}
-                </span>
-              </div>
-              <select
-                id="region-exposure"
-                value={index}
-                onChange={(event) => select(Number(event.target.value))}
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {frames.map((item, position) => (
-                  <option key={item.observation_id} value={position}>
-                    {date.format(new Date(item.t))}
-                    {item.coverage === 0 ? " · No Coverage" : ""}
-                  </option>
-                ))}
-              </select>
-              <div className="flex items-center gap-2">
+            {frames.length > 1 && (
+              <div className="grid grid-cols-2 gap-2 border-b p-4" role="group" aria-label="Exposure view">
                 <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Previous Exposure"
-                  disabled={index === 0}
-                  onClick={() => select(index - 1)}
+                  type="button"
+                  variant={comparing ? "outline" : "default"}
+                  aria-pressed={!comparing}
+                  onClick={() => setComparing(false)}
                 >
-                  <ChevronLeftIcon />
+                  Playback
                 </Button>
                 <Button
-                  variant="outline"
-                  className="flex-1"
-                  disabled={!imageLoaded || imageFailed || reduced || frames.length < 2}
-                  aria-pressed={playing}
-                  onClick={() => setPlaying((value) => !value)}
-                >
-                  {playing ? <PauseIcon /> : <PlayIcon />}
-                  {playing ? "Pause Playback" : "Play Exposures"}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Next Exposure"
-                  disabled={index === frames.length - 1}
-                  onClick={() => select(index + 1)}
-                >
-                  <ChevronRightIcon />
-                </Button>
-              </div>
-              {reduced && (
-                <p className="text-xs text-muted-foreground">
-                  Reduced motion is enabled. Use the arrows to step through exposures.
-                </p>
-              )}
-              <ExposureSummary
-                available={sequence.frames_available}
-                examined={sequence.frames_examined}
-                frames={frames}
-                total={sequence.frames_total}
-              />
-            </div>
-            <div className="flex flex-col gap-3 p-4 text-sm">
-              <figure>
-                <div
-                  className="relative mx-auto w-[min(100%,45svh)] overflow-hidden rounded-md border"
-                  style={{
-                    aspectRatio: `${sequence.width} / ${sequence.height}`,
-                    backgroundImage: "conic-gradient(#253246 25%,#101927 0 50%,#253246 0 75%,#101927 0)",
-                    backgroundSize: "16px 16px",
+                  type="button"
+                  variant={comparing ? "default" : "outline"}
+                  aria-pressed={comparing}
+                  onClick={() => {
+                    setPlaying(false);
+                    setImageLoaded(false);
+                    setImageFailed(false);
+                    setComparing(true);
                   }}
                 >
-                  <img
-                    key={imageAttempt}
-                    src={`${url}/image?${new URLSearchParams({ generation: sequence.generation })}`}
-                    alt="Aligned SPHEREx sky image for the selected exposure."
-                    className="absolute top-0 left-0 h-full max-w-none"
-                    style={{
-                      width: `${frames.length * 100}%`,
-                      transform: `translateX(-${(index * 100) / frames.length}%)`,
-                      imageRendering: "pixelated",
-                      visibility: imageLoaded ? "visible" : "hidden",
-                    }}
-                    onLoad={() => {
-                      setImageLoaded(true);
-                      setImageFailed(false);
-                    }}
-                    onError={() => {
-                      setImageLoaded(false);
-                      setImageFailed(true);
-                      setPlaying(false);
-                    }}
-                  />
-                  {!imageLoaded && !imageFailed && (
-                    <div className="absolute inset-0" role="status">
-                      <Skeleton className="h-full w-full rounded-none" />
-                      <span className="sr-only">Loading exposure images…</span>
-                    </div>
-                  )}
-                  {imageFailed && (
-                    <div
-                      className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-4 text-center"
-                      role="alert"
+                  Compare Two
+                </Button>
+              </div>
+            )}
+            {comparing ? (
+              <ExposureComparison
+                sequence={sequence}
+                src={`${url}/image?${new URLSearchParams({ generation: sequence.generation })}`}
+              />
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 border-b p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="region-exposure">Exposure Date (UTC)</Label>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {index + 1} / {frames.length}
+                    </span>
+                  </div>
+                  <select
+                    id="region-exposure"
+                    value={index}
+                    onChange={(event) => select(Number(event.target.value))}
+                    className="h-9 w-full rounded-md border bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {frames.map((item, position) => (
+                      <option key={item.observation_id} value={position}>
+                        {date.format(new Date(item.t))}
+                        {item.coverage === 0 ? " · No Coverage" : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Previous Exposure"
+                      disabled={index === 0}
+                      onClick={() => select(index - 1)}
                     >
-                      <p>Exposure images could not be loaded.</p>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setImageFailed(false);
-                          setImageAttempt((value) => value + 1);
-                        }}
-                      >
-                        Retry Images
-                      </Button>
-                    </div>
+                      <ChevronLeftIcon />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      disabled={!imageLoaded || imageFailed || reduced || frames.length < 2}
+                      aria-pressed={playing}
+                      onClick={() => setPlaying((value) => !value)}
+                    >
+                      {playing ? <PauseIcon /> : <PlayIcon />}
+                      {playing ? "Pause Playback" : "Play Exposures"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Next Exposure"
+                      disabled={index === frames.length - 1}
+                      onClick={() => select(index + 1)}
+                    >
+                      <ChevronRightIcon />
+                    </Button>
+                  </div>
+                  {reduced && (
+                    <p className="text-xs text-muted-foreground">
+                      Reduced motion is enabled. Use the arrows to step through exposures.
+                    </p>
                   )}
+                  <ExposureSummary
+                    available={sequence.frames_available}
+                    examined={sequence.frames_examined}
+                    frames={frames}
+                    total={sequence.frames_total}
+                  />
                 </div>
-                <figcaption className="mt-2 text-xs text-muted-foreground" aria-live={playing ? "off" : "polite"}>
-                  <time dateTime={frame.t} title={exposureTime(frame.t)}>
-                    {date.format(new Date(frame.t))} UTC
-                  </time>
-                  .
-                </figcaption>
-              </figure>
-              <dl className="grid grid-cols-2 gap-3 border-t pt-3">
-                <div>
-                  <dt className="text-xs text-muted-foreground">Usable Coverage</dt>
-                  <dd className="mt-1 font-medium tabular-nums">{(frame.coverage * 100).toFixed(0)}%</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Wavelength Range</dt>
-                  <dd className="mt-1 font-medium tabular-nums">
-                    {frame.wavelength_min_um === null || frame.wavelength_max_um === null
-                      ? "Unavailable"
-                      : `${frame.wavelength_min_um.toFixed(3)}–${frame.wavelength_max_um.toFixed(3)} µm`}
-                  </dd>
-                </div>
-              </dl>
-              {frame.coverage === 0 && (
-                <p className="text-xs text-amber-300" role="status">
-                  This exposure has no usable pixels.
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground">
-                Brightness differences can reflect wavelength as well as change.
-              </p>
-              <details className="border-t pt-3 text-xs text-muted-foreground">
-                <summary className="cursor-pointer rounded-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  About These Images
-                </summary>
-                <div className="mt-2 space-y-2 leading-5">
-                  <p>Exact observation time: {exposureTime(frame.t)}.</p>
-                  <p>{((1 - frame.coverage) * 100).toFixed(0)}% of pixels are missing or masked.</p>
-                  <p>
-                    Some observations cannot be prepared, and processing limits can leave the sequence incomplete.
+                <div className="flex flex-col gap-3 p-4 text-sm">
+                  <figure>
+                    <div
+                      className="relative mx-auto w-[min(100%,45svh)] overflow-hidden rounded-md border"
+                      style={{
+                        aspectRatio: `${sequence.width} / ${sequence.height}`,
+                        backgroundImage: "conic-gradient(#253246 25%,#101927 0 50%,#253246 0 75%,#101927 0)",
+                        backgroundSize: "16px 16px",
+                      }}
+                    >
+                      <img
+                        key={imageAttempt}
+                        src={`${url}/image?${new URLSearchParams({ generation: sequence.generation })}`}
+                        alt="Aligned SPHEREx sky image for the selected exposure."
+                        className="absolute top-0 left-0 h-full max-w-none"
+                        style={{
+                          width: `${frames.length * 100}%`,
+                          transform: `translateX(-${(index * 100) / frames.length}%)`,
+                          imageRendering: "pixelated",
+                          visibility: imageLoaded ? "visible" : "hidden",
+                        }}
+                        onLoad={() => {
+                          setImageLoaded(true);
+                          setImageFailed(false);
+                        }}
+                        onError={() => {
+                          setImageLoaded(false);
+                          setImageFailed(true);
+                          setPlaying(false);
+                        }}
+                      />
+                      {!imageLoaded && !imageFailed && (
+                        <div className="absolute inset-0" role="status">
+                          <Skeleton className="h-full w-full rounded-none" />
+                          <span className="sr-only">Loading exposure images…</span>
+                        </div>
+                      )}
+                      {imageFailed && (
+                        <div
+                          className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background p-4 text-center"
+                          role="alert"
+                        >
+                          <p>Exposure images could not be loaded.</p>
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              setImageFailed(false);
+                              setImageAttempt((value) => value + 1);
+                            }}
+                          >
+                            Retry Images
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                    <figcaption className="mt-2 text-xs text-muted-foreground" aria-live={playing ? "off" : "polite"}>
+                      <time dateTime={frame.t} title={exposureTime(frame.t)}>
+                        {date.format(new Date(frame.t))} UTC
+                      </time>
+                      .
+                    </figcaption>
+                  </figure>
+                  <dl className="grid grid-cols-2 gap-3 border-t pt-3">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Usable Coverage</dt>
+                      <dd className="mt-1 font-medium tabular-nums">{(frame.coverage * 100).toFixed(0)}%</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">Wavelength Range</dt>
+                      <dd className="mt-1 font-medium tabular-nums">
+                        {frame.wavelength_min_um === null || frame.wavelength_max_um === null
+                          ? "Unavailable"
+                          : `${frame.wavelength_min_um.toFixed(3)}–${frame.wavelength_max_um.toFixed(3)} µm`}
+                      </dd>
+                    </div>
+                  </dl>
+                  {frame.coverage === 0 && (
+                    <p className="text-xs text-amber-300" role="status">
+                      This exposure has no usable pixels.
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Brightness differences can reflect wavelength as well as change.
                   </p>
-                  <p>Exposures share a sky grid and brightness stretch. Checkerboard areas have no usable data.</p>
-                  <p>
-                    The wavelength range describes central wavelengths across the usable overlap. Wavelength varies
-                    across pixels and exposures, so brightness differences may be spectral. These images are for visual
-                    comparison, not calibrated photometry.
-                  </p>
+                  <details className="border-t pt-3 text-xs text-muted-foreground">
+                    <summary className="cursor-pointer rounded-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      About These Images
+                    </summary>
+                    <div className="mt-2 space-y-2 leading-5">
+                      <p>Exact observation time: {exposureTime(frame.t)}.</p>
+                      <p>{((1 - frame.coverage) * 100).toFixed(0)}% of pixels are missing or masked.</p>
+                      <p>
+                        Some observations cannot be prepared, and processing limits can leave the sequence incomplete.
+                      </p>
+                      <p>Exposures share a sky grid and brightness stretch. Checkerboard areas have no usable data.</p>
+                      <p>
+                        The wavelength range describes central wavelengths across the usable overlap. Wavelength varies
+                        across pixels and exposures, so brightness differences may be spectral. These images are for
+                        visual comparison, not calibrated photometry.
+                      </p>
+                    </div>
+                  </details>
                 </div>
-              </details>
-            </div>
+              </>
+            )}
           </>
         )}
       </ScrollArea>

@@ -4,6 +4,7 @@ import {
   ChevronDownIcon,
   CircleIcon,
   ContrastIcon,
+  CopyIcon,
   ImagesIcon,
   Repeat2Icon,
   SlidersHorizontalIcon,
@@ -78,6 +79,7 @@ export function AtlasDisplay({
 }) {
   const ids = useId();
   const [open, setOpen] = useState(false);
+  const [share, setShare] = useState<{ url: string; copied: boolean } | null>(null);
   const others = dates.filter((item) => item.id !== current?.id);
   const other = others.find((item) => item.id === compare.snapshot);
   const localDates = others.filter((item) => !item.request_id);
@@ -91,11 +93,30 @@ export function AtlasDisplay({
       const nearest = dates[index - 1] ?? dates[index + 1];
       return { ...value, mode, snapshot: nearest?.id };
     });
+  const copyView = async () => {
+    const url = window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setShare({ url, copied: true });
+    } catch {
+      setShare({ url, copied: false });
+    }
+  };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        setShare(null);
+      }}
+    >
       <PopoverTrigger asChild>
-        <Button variant="outline" aria-label={compare.mode === "off" ? "View" : `View: ${modeLabels[compare.mode]}`}>
+        <Button
+          variant="outline"
+          aria-label={compare.mode === "off" ? "View" : `View: ${modeLabels[compare.mode]}`}
+
+        >
           <ContrastIcon /> View
         </Button>
       </PopoverTrigger>
@@ -110,6 +131,7 @@ export function AtlasDisplay({
               type="button"
               variant="outline"
               className="h-auto min-h-14 w-full justify-start gap-3 px-3 py-2.5 text-left"
+
               onClick={() => {
                 setOpen(false);
                 onExposures();
@@ -119,11 +141,38 @@ export function AtlasDisplay({
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="font-medium">View Individual Exposures</span>
                 <span className="text-xs leading-4 font-normal whitespace-normal text-muted-foreground">
-                  Play the dated observations on a shared sky grid.
+                  Play individual observations; timeline dates combine the latest valid pixels.
                 </span>
               </span>
               <ArrowRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             </Button>
+            <section aria-label="Share View" className="space-y-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void copyView()}>
+                <CopyIcon aria-hidden="true" /> Copy View Link
+              </Button>
+              <p role="status" className="text-xs leading-5 text-muted-foreground">
+                {share
+                  ? share.copied
+                    ? "View link copied."
+                    : "Copy failed. Select the link below to copy it manually."
+                  : ""}
+              </p>
+              {share && !share.copied && (
+                <Field className="min-w-0 gap-1.5">
+                  <FieldLabel htmlFor={`${ids}-view-link`} className="text-xs">
+                    View Link
+                  </FieldLabel>
+                  <input
+                    id={`${ids}-view-link`}
+                    className={fieldClass}
+                    type="text"
+                    value={share.url}
+                    readOnly
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                </Field>
+              )}
+            </section>
             <section className="flex flex-col gap-3" aria-labelledby={`${ids}-compare`}>
               <h3 id={`${ids}-compare`} className="text-sm font-medium">
                 Compare Dates
@@ -288,6 +337,18 @@ export function AtlasDisplay({
                   )}
                 </>
               )}
+            </section>
+
+            <section aria-label="Explore Further" className="space-y-2 rounded-lg border bg-muted/20 p-3">
+              <h3 className="text-sm font-medium">Explore Further</h3>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Spectrum measures available observations at a chosen sky position. The resulting points may not cover
+                all 102 bands.
+              </p>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Turn on Gaia or WISE in Layers → Other Telescopes. Their positions use catalog reference epochs and may
+                differ from SPHEREx dates.
+              </p>
             </section>
 
             <details className="group border-t pt-4">

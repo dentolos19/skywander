@@ -67,6 +67,7 @@ import {
   layerStyles,
 } from "#/lib/atlas/display";
 import { chooseSnapshot, MapCatalog, MapSnapshot, timelineIndex, WAVELENGTHS } from "#/lib/atlas/map";
+import { productImage, ProductRequest } from "#/lib/atlas/products";
 import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
 import { getJson, preload } from "#/lib/client";
 import { DataError } from "#/lib/errors";
@@ -111,6 +112,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     freq: initial.freq || WAVELENGTHS[0],
     region: initial.region,
     request: initial.request,
+    product: initial.product,
+    product_channel: initial.product_channel,
     snapshot: initial.snapshot,
     candidate: initial.candidate,
     mode: initial.mode,
@@ -130,6 +133,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [catalogRequest, setCatalogRequest] = useState<string>();
   const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
   const [requestId, setRequestId] = useState(initial.request || undefined);
+  const [product, setProduct] = useState(
+    initial.product ? { id: initial.product, channel: initial.product_channel } : null,
+  );
+  const [productInfo, setProductInfo] = useState<ReturnType<typeof productImage> | null>(null);
+  const [productMessage, setProductMessage] = useState("");
+  const [productAttempt, setProductAttempt] = useState(0);
+  const lastProduct = useRef("");
   const viewing = useRef<RegionRequest["parameters"] | null>(null);
   const [viewingRegion, setViewingRegion] = useState<RegionRequest["parameters"] | null>(null);
   const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
@@ -139,6 +149,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [selectingRegion, setSelectingRegion] = useState(false);
   const [selectionVersion, setSelectionVersion] = useState(0);
   const selecting = useRef(false);
+  const spectrumSelecting = useRef(false);
+  const [selectingSpectrum, setSelectingSpectrum] = useState(false);
+  const [spectrumPosition, setSpectrumPosition] = useState<[number, number]>();
+  const [spectrumOpen, setSpectrumOpen] = useState(false);
   const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
@@ -189,6 +203,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
   const [guide, setGuide] = useState(true);
+
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; position: [number, number] } | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const compareLayers = useRef<Survey[]>([]);
@@ -225,6 +240,33 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     }
   }, []);
 
+  const stopSelection = useCallback(() => {
+    selecting.current = false;
+    spectrumSelecting.current = false;
+    setSelectingRegion(false);
+    setSelectingSpectrum(false);
+  }, []);
+
+  const finishSelection = useCallback(
+    (ra: number, dec: number) => {
+      if (!Number.isFinite(ra) || !Number.isFinite(dec)) return;
+      const center: [number, number] = [((ra % 360) + 360) % 360, dec];
+      const spectrum = spectrumSelecting.current;
+      stopSelection();
+      if (spectrum) {
+        setSpectrumPosition(center);
+        setSpectrumOpen(true);
+      } else {
+        setRegionCenter(center);
+        const view = map.current;
+        if (view && !inView(view, ...center, regionSizeRef.current))
+          fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, regionSizeRef.current * 2) });
+        setSelectionVersion((value) => value + 1);
+      }
+    },
+    [fly, stopSelection],
+  );
+
   const selectCandidate = useCallback((id?: string) => {
     setInvestigating(false);
     if (id) setShowExposures(false);
@@ -241,6 +283,31 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     view.stopAnimation();
     view.setFoVRange(0.01, maximum);
     if (view.getFov()[0] > maximum) view.setFoV(maximum);
+  };
+
+  const openProduct = (id: string, channel?: number) => {
+    viewing.current = null;
+    map.current?.setFoVRange(0.01, PROJECTION_FOV[choices.current.projection]);
+    choices.current.product = id;
+    choices.current.product_channel = channel;
+    choices.current.mode = "spherex";
+    setProduct({ id, channel });
+    setMode("spherex");
+    setRegionCenter(null);
+    updateUrl();
+  };
+  const closeProduct = (restore = true) => {
+    choices.current.product = undefined;
+    choices.current.product_channel = undefined;
+    setProduct(null);
+    setProductInfo(null);
+    setProductMessage("");
+    lastProduct.current = "";
+    if (restore && viewingRegion) {
+      focusRegion(viewingRegion);
+      fly({ ra: viewingRegion.ra, dec: viewingRegion.dec, fov: Math.max(0.1, viewingRegion.size_deg * 2) });
+    }
+    updateUrl();
   };
 
   const clearObject = () => {
@@ -522,14 +589,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         );
         view.on("click", ({ ra, dec, isDragging }) => {
           if (selecting.current && !isDragging) {
-            if (Number.isFinite(ra) && Number.isFinite(dec)) {
-              selecting.current = false;
-              setSelectingRegion(false);
-              setRegionCenter([((ra % 360) + 360) % 360, dec]);
-              if (!inView(view, ra, dec, regionSizeRef.current))
-                fly({ ra, dec, fov: Math.max(0.1, regionSizeRef.current * 2) });
-              setSelectionVersion((value) => value + 1);
-            }
+            finishSelection(ra, dec);
             return;
           }
           if (!identifying.current || isDragging) return;
@@ -648,7 +708,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       element?.replaceChildren();
     };
     // Aladin owns one persistent camera for the lifetime of this component.
-  }, [lookupObject, lookupPosition, selectCandidate, fly]);
+  }, [lookupObject, lookupPosition, selectCandidate, fly, finishSelection]);
 
   const candidateKey = mode === "spherex" && requestId && snapshotId ? `${requestId}/${snapshotId}` : "";
   const candidateData = candidates && candidates.key === candidateKey ? candidates.data : null;
@@ -746,7 +806,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     imageOutline.current.removeAll();
     cachedMarkers.current?.removeAll();
     if (mode !== "spherex") return;
-    if (ready && snapshot && snapshot.id === snapshotId && requestId === catalogRequest) {
+    if (!product && ready && snapshot && snapshot.id === snapshotId && requestId === catalogRequest) {
       imageOutline.current.addFootprints(snapshot.coverage.polygons.filter((points) => points.length >= 3).map(line));
     }
     if (regionCenter) regionOutline.current.addFootprints([line(regionFootprint(...regionCenter, regionSize))]);
@@ -777,6 +837,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     snapshotId,
     requestId,
     catalogRequest,
+    product,
   ]);
 
   useEffect(() => {
@@ -885,7 +946,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         choices.current = { ...choices.current, freq: data.freq, snapshot: data.id };
         setFreq(data.freq);
         setSnapshot(data);
-        image.setOpacity(1);
+        image.setOpacity(choices.current.product ? 0 : 1);
         setReady(true);
         updateUrl();
       }).pipe(
@@ -912,8 +973,94 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   }, [snapshotId, initialized, attempt, mode, requestId, catalogRequest, catalog]);
 
   useEffect(() => {
-    layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready ? 1 : 0));
-  }, [ready, mode, requestId]);
+    layers.current.forEach((layer) => layer.setOpacity(mode === "spherex" && requestId && ready && !product ? 1 : 0));
+  }, [ready, mode, requestId, product]);
+
+  const selectedProductId = product?.id;
+  const selectedProductChannel = product?.channel;
+  useEffect(() => {
+    if (!initialized || mode !== "spherex" || !selectedProductId) return;
+    const api = library.current;
+    const view = map.current;
+    if (!api || !view) return;
+    let disposed = false;
+    const name = `product-${selectedProductId}-${crypto.randomUUID()}`;
+    // oxlint-disable-next-line react/set-state-in-effect -- The selected external image is being replaced.
+    setProductInfo(null);
+    setProductMessage("Loading spectral product…");
+    const cancel = Effect.runCallback(
+      Effect.gen(function* () {
+        const job = yield* getJson(
+          ProductRequest,
+          `/api/sky/products/${selectedProductId}`,
+          "This spectral product is unavailable.",
+        );
+        const image = productImage(job, selectedProductChannel);
+        if (!image)
+          return yield* Effect.fail(
+            new DataError({ message: "This product or channel has no available image.", status: 404 }),
+          );
+        yield* preload(image.url);
+        if (disposed) return;
+        const survey = yield* Effect.callback<Survey, DataError>((resume, signal) => {
+          const layer = api.image(new URL(image.url, window.location.origin).href, {
+            name: "SPHEREx Spectral Product",
+            imgFormat: "png",
+            wcs: image.wcs,
+            successCallback: (_ra: number, _dec: number, _fov: number, result?: Survey) => {
+              if (disposed || signal.aborted) window.setTimeout(() => view.removeImageLayer(name), 0);
+              resume(Effect.succeed(result ?? layer));
+            },
+            errorCallback: () =>
+              resume(Effect.fail(new DataError({ message: "The product image could not be loaded.", status: 503 }))),
+          });
+          view.setOverlayImageLayer(layer, name);
+          return Effect.sync(() => view.removeImageLayer(name));
+        }).pipe(
+          Effect.timeout("15 seconds"),
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) ? Effect.sync(() => view.removeImageLayer(name)) : Effect.void,
+          ),
+        );
+        if (disposed) {
+          view.removeImageLayer(name);
+          return;
+        }
+        survey.setOpacity(1);
+        setProductInfo(image);
+        setProductMessage("");
+        if (image.selected && selectedProductChannel === undefined) {
+          choices.current.product_channel = image.selected.index;
+          updateUrl();
+        }
+        if (lastProduct.current !== selectedProductId) {
+          lastProduct.current = selectedProductId;
+          viewing.current = null;
+          view.setFoVRange(0.01, PROJECTION_FOV[choices.current.projection]);
+          const { ra, dec, size_deg } = image.result.region;
+          fly({ ra, dec, fov: Math.max(0.1, size_deg * 2) });
+        }
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterruptsOnly(cause)
+            ? Effect.void
+            : Effect.sync(() => {
+                if (!disposed) {
+                  const error = Cause.squash(cause);
+                  setProductMessage(
+                    error instanceof DataError ? error.message : "The product image could not be loaded.",
+                  );
+                }
+              }),
+        ),
+      ),
+    );
+    return () => {
+      disposed = true;
+      cancel();
+      view.removeImageLayer(name);
+    };
+  }, [initialized, mode, selectedProductId, selectedProductChannel, productAttempt, fly]);
 
   useEffect(() => {
     if (!initialized) return;
@@ -1086,7 +1233,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   }, [compare.mode, compareReady, ready, mode, reducedMotion]);
 
   useEffect(() => {
-    const visible = mode === "spherex" && Boolean(requestId) && ready;
+    const visible = mode === "spherex" && Boolean(requestId) && ready && !product;
     const comparing = visible && compareReady ? compare : DEFAULT_COMPARE;
     const styles = layerStyles(display, comparing, blinkOn);
     const [low, high] = displayCuts(display);
@@ -1101,7 +1248,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       layer.setBlendingConfig(styles.b.additive);
       layer.setOpacity(visible ? styles.b.opacity : 0);
     }
-  }, [display, compare, compareReady, blinkOn, ready, mode, requestId, snapshot]);
+  }, [display, compare, compareReady, blinkOn, ready, mode, requestId, snapshot, product]);
 
   const applyProjection = (value: MapSearch["projection"], fov: number) => {
     const maximum = maxFov(value, viewing.current?.size_deg);
@@ -1122,9 +1269,16 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     const restore = () => {
+
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
       const reloadCatalog = search.request === choices.current.request && search.snapshot !== choices.current.snapshot;
+      if (search.request !== choices.current.request) {
+        stopSelection();
+        setSpectrumOpen(false);
+        setSpectrumPosition(undefined);
+      }
       if (search.mode === "explore" || search.request !== choices.current.request) focusRegion(null);
+      else if (choices.current.product && !search.product && viewingRegion) focusRegion(viewingRegion);
       if (search.request !== choices.current.request || search.snapshot !== choices.current.snapshot) {
         setReady(false);
         setSnapshot(null);
@@ -1134,6 +1288,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         freq: search.freq || WAVELENGTHS[0],
         region: search.region,
         request: search.request,
+        product: search.product,
+        product_channel: search.product_channel,
         snapshot: search.snapshot,
         candidate: search.candidate,
         mode: search.mode,
@@ -1148,8 +1304,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       setOverlays({ gaia: search.overlays.includes("gaia"), wise: search.overlays.includes("wise") });
       setCompare({ mode: search.compare, snapshot: search.compare_snapshot, fade: search.compare_fade });
       if (search.mode === "explore") {
-        selecting.current = false;
-        setSelectingRegion(false);
+        stopSelection();
+        setSpectrumOpen(false);
         setSelectionVersion(0);
         setRegionCenter(null);
         setShowCached(false);
@@ -1159,6 +1315,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       map.current?.gotoRaDec(search.ra, search.dec);
       applyProjection(search.projection, search.fov);
       setFreq(search.freq || WAVELENGTHS[0]);
+      if (search.product) {
+        viewing.current = null;
+        map.current?.setFoVRange(0.01, PROJECTION_FOV[search.projection]);
+      }
+      setProduct(search.product ? { id: search.product, channel: search.product_channel } : null);
       setRequestId(search.request || undefined);
       setSnapshotId(search.snapshot);
       setCandidateId(search.candidate);
@@ -1169,10 +1330,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   });
 
   const switchMode = (value: MapSearch["mode"]) => {
+
     if (value === "explore") {
+      if (choices.current.product) closeProduct(false);
       focusRegion(null);
-      selecting.current = false;
-      setSelectingRegion(false);
+      stopSelection();
+      setSpectrumOpen(false);
       setSelectionVersion(0);
       setRegionCenter(null);
       setShowCached(false);
@@ -1198,6 +1361,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     [fly],
   );
   const openRegion = (value: RegionRequest | CachedRegion, activate = true) => {
+    if (choices.current.product && activate) closeProduct(false);
     const id = "request_id" in value ? value.request_id : value.id;
     const region = "region_id" in value ? value.region_id : value.id;
     const newest = [...value.snapshots].sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at))[0];
@@ -1205,6 +1369,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     if (!sameRequest) {
       selectCandidate(undefined);
       setCompare(DEFAULT_COMPARE);
+      setSpectrumPosition(undefined);
+      setSpectrumOpen(false);
     }
     choices.current = {
       ...choices.current,
@@ -1222,7 +1388,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       generation: "published_generation_id" in value ? value.published_generation_id : undefined,
     };
     setRequestId(id);
-    if (choices.current.mode === "spherex") focusRegion(value.parameters);
+    if (choices.current.mode === "spherex" && !choices.current.product) focusRegion(value.parameters);
     if (activate) setMode("spherex");
     setFreq(value.parameters.freq);
     setSnapshotId(newest?.id);
@@ -1243,7 +1409,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   };
   const updateRegion = (value: RegionRequest) => {
     if (value.id !== choices.current.request) return;
-    if (choices.current.mode === "spherex" && !viewing.current) focusRegion(value.parameters);
+    if (choices.current.mode === "spherex" && !viewing.current) {
+      if (choices.current.product) setViewingRegion(value.parameters);
+      else focusRegion(value.parameters);
+    }
     const previous = regionGeneration.current;
     const changed =
       previous.request === value.id &&
@@ -1259,11 +1428,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     }
   };
   const leaveRegion = () => {
+    if (choices.current.product) closeProduct(false);
     focusRegion(null);
     clearObject();
     selectCandidate(undefined);
-    selecting.current = false;
-    setSelectingRegion(false);
+    stopSelection();
+    setSpectrumPosition(undefined);
+    setSpectrumOpen(false);
     choices.current = {
       ...choices.current,
       request: undefined,
@@ -1312,24 +1483,27 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         selectCandidate(undefined);
         return;
       }
+      if (product && !selecting.current && !identifying.current) {
+        closeProduct();
+        return;
+      }
       if (!selecting.current && !identifying.current && !object && viewing.current) {
         leaveRegion();
         return;
       }
-      selecting.current = false;
-      setSelectingRegion(false);
+      const cancelSpectrum = spectrumSelecting.current;
+      stopSelection();
+      if (cancelSpectrum) {
+        setSpectrumOpen(true);
+        return;
+      }
       clearObject();
       selectCandidate(undefined);
       return;
     }
     if (selecting.current && event.key === "Enter") {
       event.preventDefault();
-      selecting.current = false;
-      setSelectingRegion(false);
-      setRegionCenter(view.getRaDec());
-      if (!inView(view, ...view.getRaDec(), regionSize))
-        fly({ ra: view.getRaDec()[0], dec: view.getRaDec()[1], fov: Math.max(0.1, regionSize * 2) });
-      setSelectionVersion((value) => value + 1);
+      finishSelection(...view.getRaDec());
       return;
     }
     if (identifying.current && event.key === "Enter") {
@@ -1407,9 +1581,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       <div
         ref={container}
         className="absolute inset-0"
-        data-identifying={pointer || selectingRegion || undefined}
+        data-identifying={pointer || selectingRegion || selectingSpectrum || undefined}
         role="region"
         aria-label="Sky Viewer"
+
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
@@ -1449,8 +1624,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               <DropdownMenuItem
                 className="min-h-9 gap-2 px-2"
                 onSelect={() => {
-                  selecting.current = false;
-                  setSelectingRegion(false);
+                  stopSelection();
                   lookupPosition(...contextMenu.position);
                 }}
               >
@@ -1496,6 +1670,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         <form
           role="search"
           aria-label="Object Search"
+
           aria-busy={objectBusy}
           className="sky-search relative w-full min-w-0"
           onSubmit={(event) => {
@@ -1611,6 +1786,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 variant="ghost"
                 aria-label="SPHEREx Analysis"
                 aria-pressed={mode === "spherex"}
+
                 onClick={() => switchMode("spherex")}
               >
                 <TelescopeIcon aria-hidden="true" /> SPHEREx
@@ -1624,16 +1800,18 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     variant="outline"
                     size="icon"
                     aria-label="Identify Object"
+
                     aria-pressed={pointer}
                     className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
                     disabled={!initialized || objectBusy}
                     onClick={() => {
-                      selecting.current = false;
-                      setSelectingRegion(false);
+                      stopSelection();
                       identifying.current = !pointer;
                       setPointer(!pointer);
                       setObjectMessage("");
-                      if (!pointer) container.current?.focus({ preventScroll: true });
+                      if (!pointer) {
+                        container.current?.focus({ preventScroll: true });
+                      }
                     }}
                   >
                     <CrosshairIcon />
@@ -1704,18 +1882,57 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           )}
         </aside>
       )}
-      {selectingRegion && (
+      {(selectingRegion || selectingSpectrum) && (
         <div className="sky-selection" role="status">
           <CrosshairIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
           <p>
-            <strong className="block text-sm">Choose a Region Center</strong>
+            <strong className="block text-sm">
+              {selectingSpectrum ? "Choose a Spectrum Position" : "Choose a Region Center"}
+            </strong>
             <span className="text-xs text-muted-foreground">
               Click the sky, or focus the map and press Enter. Escape cancels.
             </span>
           </p>
         </div>
       )}
-      {mode === "spherex" && viewingRegion && (
+      {mode === "spherex" && product && (
+        <section aria-label="Viewing Spectral Product" className="sky-region-focus">
+          <div className="text-xs leading-5" role="status">
+            <p className="font-medium">
+              {productInfo?.result.kind === "cube"
+                ? `DR1 Channel ${productInfo.selected?.number ?? ""}`
+                : productInfo?.result.kind === "rgb"
+                  ? "False-Color Composite"
+                  : productInfo?.result.kind === "difference"
+                    ? "Calibrated Exposure Difference"
+                    : "Spectral Product"}
+            </p>
+            <p className="text-muted-foreground tabular-nums">
+              {productMessage ||
+                (productInfo
+                  ? `RA ${productInfo.result.region.ra.toFixed(3)}°, Dec ${productInfo.result.region.dec.toFixed(3)}° · ${productInfo.result.region.size_deg}°`
+                  : "Loading…")}
+            </p>
+            {productMessage && !productMessage.startsWith("Loading") && (
+              <Button variant="outline" size="sm" onClick={() => setProductAttempt((value) => value + 1)}>
+                Retry Image
+              </Button>
+            )}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              closeProduct();
+            }}
+            aria-keyshortcuts="Escape"
+
+          >
+            <LogOutIcon /> Close
+          </Button>
+        </section>
+      )}
+      {mode === "spherex" && viewingRegion && !product && (
         <section aria-label="Viewing SPHEREx Region" className="sky-region-focus">
           <div className="text-xs leading-5" role="status">
             <p className="font-medium">Viewing SPHEREx Region</p>
@@ -1723,7 +1940,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               RA {viewingRegion.ra.toFixed(3)}°, Dec {viewingRegion.dec.toFixed(3)}° · {viewingRegion.size_deg}°
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={leaveRegion} aria-keyshortcuts="Escape">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={leaveRegion}
+            aria-keyshortcuts="Escape"
+
+          >
             <LogOutIcon /> Escape
           </Button>
         </section>
@@ -1777,6 +2000,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             candidates={candidateData}
             candidateError={candidateError}
             directory={regionDirectory}
+            productId={product?.id}
+            productChannel={product?.channel}
+            onViewProduct={openProduct}
             onPreview={previewRegion}
             getView={() => {
               const view = map.current;
@@ -1789,13 +2015,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             }
             onSelectMap={() => {
               clearObject();
+              stopSelection();
               selecting.current = true;
               setSelectingRegion(true);
               container.current?.focus({ preventScroll: true });
             }}
             onCancelSelect={() => {
-              selecting.current = false;
-              setSelectingRegion(false);
+              stopSelection();
               container.current?.focus({ preventScroll: true });
             }}
             onOpen={openRegion}
@@ -1805,7 +2031,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             onUpdate={updateRegion}
           />
         )}
-        {mode === "spherex" && requestId && ready && (
+        {mode === "spherex" && !product && requestId && timeline.length > 0 && (
           <AtlasDisplay
             compare={compare}
             current={timeline[index]}
@@ -1828,10 +2054,30 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             setDisplay={setDisplay}
           />
         )}
-        {mode === "spherex" && requestId && ready && (
+        {mode === "spherex" && requestId && viewingRegion && (
           <AtlasSpectrum
-            key={`${requestId}/${viewingRegion?.start_date ?? ""}/${viewingRegion?.end_date ?? ""}`}
-            initialDates={viewingRegion ? { start: viewingRegion.start_date, end: viewingRegion.end_date } : undefined}
+            key={requestId}
+            initialDates={{ start: viewingRegion.start_date, end: viewingRegion.end_date }}
+            open={spectrumOpen}
+            onOpenChange={(open) => {
+              if (open && spectrumSelecting.current) stopSelection();
+              setSpectrumOpen(open);
+            }}
+            position={spectrumPosition}
+            onPosition={setSpectrumPosition}
+            selectedObject={object ? { name: object.name, position: [object.ra, object.dec] } : undefined}
+            selecting={selectingSpectrum}
+            onSelectMap={() => {
+              stopSelection();
+              identifying.current = false;
+              setPointer(false);
+              selectCandidate(undefined);
+              selecting.current = true;
+              spectrumSelecting.current = true;
+              setSelectingSpectrum(true);
+              setSpectrumOpen(false);
+              requestAnimationFrame(() => container.current?.focus({ preventScroll: true }));
+            }}
             getView={() => {
               const view = map.current;
               return view ? { center: view.getRaDec(), fov: view.getFov()[0] } : null;
@@ -1913,7 +2159,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 variant="outline"
                 size="icon"
                 aria-label="Reset view"
-                onClick={() =>
+
+                onClick={() => {
                   fly(
                     viewingRegion
                       ? {
@@ -1922,8 +2169,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                           fov: maxFov(choices.current.projection, viewingRegion.size_deg),
                         }
                       : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
-                  )
-                }
+                  );
+                }}
               >
                 <RotateCcwIcon />
               </Button>
@@ -1942,6 +2189,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       </TooltipProvider>
       <section
         className="map-objects"
+
         data-analysis={mode === "spherex" || undefined}
         data-timeline={(mode === "spherex" && timeline.length > 0) || undefined}
         hidden={!pointer && !objectMessage && !object && !objectBusy}
@@ -2036,7 +2284,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           )}
         </div>
       )}
-      {mode === "spherex" && timeline.length > 0 && (
+      {mode === "spherex" && !product && timeline.length > 0 && (
         <AtlasTimeline
           key={`${requestId}/${dateIds}`}
           dates={timeline.map((row) => row.cutoff_at)}
@@ -2061,7 +2309,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Right-click
         for sky position actions, or use Shift+F10 with the map focused.
         {mode === "spherex" &&
-          " Analysis contains New Analysis and Regions tabs for running an analysis, following progress, and opening cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
+          " The Analysis panel contains Analysis, Spectral Tools, and Regions tabs for requesting observations, creating spectral products, following progress, and opening cached results. The Cached Regions layer highlights published fields. Region views limit zooming out; use Escape to leave the region and restore full-atlas zoom."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object checks nearby bundled objects
         first, then looks up other positions through SIMBAD. Escape cancels identification and closes object details.
         Click or tap a visible label to open its details without moving the camera. Layers controls star, galaxy,

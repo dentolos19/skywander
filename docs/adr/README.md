@@ -111,6 +111,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0082](0082-s3-observation-index.md) | Public S3 header metadata indexed in Neon, with resumable maintenance and on-demand image processing. |
 | [0083](0083-live-irsa-with-index-fallback.md) | Live IRSA discovery with published Neon fallback, preserving index completeness and on-demand image processing. |
 | [0084](0084-explicit-observation-source-bootstrap.md) | Bounded explicit S3 source-key hints for an incomplete observation index. |
+| [0085](0085-visual-exposure-arithmetic.md) | Qualitative normalized addition and signed difference of individual exposure display pixels in the browser. |
 | [0086](0086-position-spectra-and-time-exploration.md) | Bounded DR1/QR3 position spectra and wavelength-matched time exploration with measurement provenance. |
 | [0087](0087-on-demand-scientific-product-jobs.md) | Additive immutable scientific product jobs sharing the five-container pool, public quotas, and private publication. |
 | [0088](0088-official-spectral-cube-visualization.md) | On-demand official DR1 102-channel cutouts and false-color RGB composites with coverage and source provenance. |

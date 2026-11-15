@@ -1,15 +1,17 @@
+import { Schema } from "effect";
 import { CrosshairIcon, ScanIcon, SearchIcon } from "lucide-react";
 import { type FormEventHandler, useState } from "react";
 
 import { Button } from "#/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "#/components/ui/field";
 import { ScrollArea, ScrollBar } from "#/components/ui/scroll-area";
+import { type Benchmark, benchmarks } from "#/lib/atlas/benchmarks";
 import { observationSelection, type RegionCoverage } from "#/lib/atlas/region-guide";
 import type { CachedRegion, CachedRegionResults, RegionInput } from "#/lib/atlas/regions";
+import { Wavelength, wavelengthLabel, wavelengthLimits, WAVELENGTHS } from "#/lib/atlas/wavelengths";
 
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
-const targets = ["Barnard's Star", "Epsilon Indi B", "WISE 0855", "RW Aurigae", "R Draconis"];
 
 export function AtlasAnalysisPanel({
   busy,
@@ -26,6 +28,7 @@ export function AtlasAnalysisPanel({
   onOpenCached,
   onFind,
   onFindChange,
+  onSelectTarget,
   onSelectMap,
   onSubmit,
   onUseView,
@@ -59,12 +62,24 @@ export function AtlasAnalysisPanel({
   onOpenCached: (value: CachedRegion) => void;
   onFind: (text: string) => void;
   onFindChange: () => void;
+  onSelectTarget: (target: Benchmark) => void;
   onSelectMap: () => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
   onUseView: () => void;
   viewMessage: string;
 }) {
   const [findText, setFindText] = useState("");
+  const [custom, setCustom] = useState(false);
+  const [draftRange, setDraftRange] = useState<{ freq: string; low: string; high: string } | null>(null);
+  const customRange = (custom && fields.freq.includes("-")) || !WAVELENGTHS.includes(fields.freq);
+  const validWavelength = Schema.is(Wavelength)(fields.freq);
+  const bounds = fields.freq.replace("um", "").split("-");
+  const range = draftRange?.freq === fields.freq ? draftRange : { low: bounds[0], high: bounds[1] ?? "" };
+  const changeRange = (low: string, high: string) => {
+    const freq = `${low === "" ? "" : Number(low).toFixed(3)}-${high === "" ? "" : Number(high).toFixed(3)}um`;
+    setDraftRange({ freq, low, high });
+    fields.setFreq(freq);
+  };
   const selection = observationSelection(coverage ?? null, fields.freq, fields.start, fields.end);
   const dates = coverage?.dates ?? [];
   const cacheSearchAvailable = Boolean(coverageMessage && !coverageMessage.startsWith("Finding"));
@@ -123,27 +138,37 @@ export function AtlasAnalysisPanel({
                   </p>
                 )}
               </Field>
-              <ScrollArea className="w-full min-w-0" role="group" aria-label="Suggested Targets" type="auto">
+              <ScrollArea
+                className="w-full min-w-0"
+                role="group"
+                aria-label="Suggested Targets"
+
+                type="auto"
+              >
                 <div className="flex w-max gap-2 pb-3">
-                  {targets.map((target) => (
+                  {benchmarks.map((target) => (
                     <Button
-                      key={target}
+                      key={target.name}
                       type="button"
                       variant="outline"
                       size="sm"
                       className="h-10 shrink-0 px-2.5 text-xs sm:h-8"
                       disabled={finding}
                       onClick={() => {
-                        setFindText(target);
-                        onFind(target);
+                        setFindText(target.name);
+                        onSelectTarget(target);
                       }}
                     >
-                      {target}
+                      {target.name}
                     </Button>
                   ))}
                 </div>
                 <ScrollBar orientation="horizontal" />
               </ScrollArea>
+              <p className="text-xs leading-5 text-muted-foreground">
+                Examples use reference coordinates for surrounding-field imagery. Coverage may be partial, and you can
+                edit the settings.
+              </p>
               <div className="grid grid-cols-2 gap-2">
                 <Button type="button" variant="outline" className="h-10 w-full" onClick={onUseView}>
                   <ScanIcon data-icon="inline-start" /> Use Current View
@@ -284,6 +309,11 @@ export function AtlasAnalysisPanel({
                   )}
                 </div>
               )}
+              {coverage?.source === "index" && (
+                <p role="status" className="text-xs leading-5 text-muted-foreground">
+                  Live IRSA availability is unavailable. Showing indexed observations.
+                </p>
+              )}
               {coverage?.index && !coverage.index.complete && (
                 <p role="status" className="rounded-lg border bg-background/40 p-3 text-xs leading-5">
                   The observation index is building or needs refresh. These dates cover currently indexed observations;
@@ -292,7 +322,7 @@ export function AtlasAnalysisPanel({
               )}
               {coverage && dates.length === 0 && (
                 <p role="status" className="text-xs leading-5">
-                  No indexed DR1 or QR3 matches for the supported wavelengths. Try another sky region.
+                  No DR1 or QR3 matches for this wavelength range. Try another range or sky region.
                 </p>
               )}
               {!coverage && !coverageMessage && (
@@ -305,7 +335,7 @@ export function AtlasAnalysisPanel({
                   <p className="font-medium">Potential Coverage</p>
                   <p className="mt-1 text-muted-foreground">
                     Wavelength varies across each detector image. Archive matches can include this region without having
-                    pixels at the selected preset. Analysis checks wavelength coverage and pixel quality.
+                    pixels in the selected range. Analysis checks wavelength coverage and pixel quality.
                   </p>
                 </div>
               )}
@@ -343,7 +373,9 @@ export function AtlasAnalysisPanel({
                     value={selection.end}
                     disabled={!selection.ends.length}
                     required
-                    onChange={(event) => fields.setEnd(event.target.value)}
+                    onChange={(event) => {
+                      fields.setEnd(event.target.value);
+                    }}
                   >
                     {!selection.ends.length && <option value="">{datePlaceholder}</option>}
                     {selection.ends.map((day) => (
@@ -356,37 +388,94 @@ export function AtlasAnalysisPanel({
               </div>
               <p className="text-xs leading-5 text-muted-foreground">
                 {selection.dates.length > 0
-                  ? `${selection.selected.length} of ${selection.dates.length} candidate dates selected for this preset. `
+                  ? `${selection.selected.length} of ${selection.dates.length} candidate dates selected for this range. `
                   : ""}
-                Select one date or a range of up to 31 days. Only indexed candidate dates are listed.
+                Select one date or a range of up to 31 days. Only candidate dates are listed.
               </p>
             </FieldSet>
 
             <Field className="min-w-0 gap-1.5">
               <FieldLabel htmlFor="analysis-wavelength" className="text-sm">
-                Wavelength Preset
+                Wavelength Range
               </FieldLabel>
               <select
                 id="analysis-wavelength"
+
                 aria-describedby="analysis-wavelength-help"
                 className={fieldClass}
-                value={selection.freq}
-                disabled={!dates.length && !cacheSearchAvailable}
-                onChange={(event) => fields.setFreq(event.target.value as RegionInput["freq"])}
+                value={customRange ? "custom" : fields.freq}
+                onChange={(event) => {
+                  setDraftRange(null);
+                  setCustom(event.target.value === "custom");
+                  if (event.target.value === "custom") {
+                    const range = wavelengthLimits(fields.freq);
+                    fields.setFreq(`${range[0].toFixed(3)}-${range[1].toFixed(3)}um`);
+                  } else fields.setFreq(event.target.value);
+                }}
               >
-                {(["0.910um", "0.931um"] as const).map((freq) => {
-                  const count = dates.filter((day) => day.wavelengths.some((band) => band.freq === freq)).length;
-                  return (
-                    <option key={freq} value={freq} disabled={coverage ? !count : !cacheSearchAvailable}>
-                      {freq.replace("um", " µm")} · {coverage ? `${count} candidate dates` : "availability unknown"}
+                <optgroup label="Wider Ranges">
+                  {WAVELENGTHS.filter((freq) => freq.includes("-")).map((freq) => (
+                    <option key={freq} value={freq}>
+                      {wavelengthLabel(freq)}
                     </option>
-                  );
-                })}
+                  ))}
+                </optgroup>
+                <optgroup label="Narrow Presets">
+                  {WAVELENGTHS.filter((freq) => !freq.includes("-")).map((freq) => (
+                    <option key={freq} value={freq}>
+                      {wavelengthLabel(freq)}
+                    </option>
+                  ))}
+                </optgroup>
+                <option value="custom">Custom Range…</option>
               </select>
+              {customRange && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Field className="min-w-0 gap-1.5">
+                    <FieldLabel htmlFor="analysis-wavelength-min" className="text-xs">
+                      From (µm)
+                    </FieldLabel>
+                    <input
+                      id="analysis-wavelength-min"
+                      type="number"
+                      className={fieldClass}
+                      min="0.75"
+                      max="4.999"
+                      step="0.001"
+                      required
+                      value={range.low}
+                      onChange={(event) => changeRange(event.target.value, range.high)}
+                    />
+                  </Field>
+                  <Field className="min-w-0 gap-1.5">
+                    <FieldLabel htmlFor="analysis-wavelength-max" className="text-xs">
+                      Through (µm)
+                    </FieldLabel>
+                    <input
+                      id="analysis-wavelength-max"
+                      type="number"
+                      className={fieldClass}
+                      min="0.751"
+                      max="5"
+                      step="0.001"
+                      required
+                      value={range.high}
+                      onChange={(event) => changeRange(range.low, event.target.value)}
+                    />
+                  </Field>
+                </div>
+              )}
+              {!validWavelength && (
+                <p role="alert" className="text-xs text-destructive">
+                  Enter a lower and upper wavelength from 0.750 to 5.000 µm, with the lower value first.
+                </p>
+              )}
               <p id="analysis-wavelength-help" className="text-xs leading-5 text-muted-foreground">
-                SPHEREx sees infrared light, and the color each pixel records depends on where it falls on the detector.
-                Pick one color so every date is compared like for like. Both options are near-infrared, just past the
-                red light our eyes can see.
+                {!coverage && "Wavelength availability unknown until lookup completes. "}
+                Choose 0.750–5.000 µm, with the lower value below the upper value. Wider ranges can show fuller imagery
+                and may take longer to process. The same bounds apply to every timeline date. Broad ranges mix
+                wavelengths; actual pixel wavelengths can differ between dates, and masked or unobserved areas remain
+                empty.
               </p>
             </Field>
           </FieldGroup>
@@ -412,6 +501,7 @@ export function AtlasAnalysisPanel({
         )}
         <Button
           type="submit"
+
           className="h-10 w-full"
           disabled={busy || !coverage || selection.photos === 0}
           aria-busy={busy}

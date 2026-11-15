@@ -98,7 +98,7 @@ test("SPHEREx controls appear only in analysis mode", () => {
   expect(analysis).not.toContain("Library</button>");
   expect(analysis).toContain("Analysis</button>");
   expect(analysis).not.toContain("Regions</button>");
-  expect(analysis).toContain("Analysis contains New Analysis and Regions tabs");
+  expect(analysis).toContain("Analysis panel contains Analysis, Spectral Tools, and Regions tabs");
   expect(analysis).toContain("Cached Regions");
   expect(analysis).not.toContain('aria-label="SPHEREx Region Controls"');
   expect(analysis).not.toContain("SPHEREx Timeline");

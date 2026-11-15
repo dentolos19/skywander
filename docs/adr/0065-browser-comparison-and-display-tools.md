@@ -3,6 +3,8 @@
 Status: Accepted. Verified locally on November 10, 2026 and included in the November 13 [production deployment](../deployment.md#integrated-exploration-rollout--november-13-2026).
 Date: 2026-11-10
 Comparison amendment, 2026-11-15: [0080](0080-compatible-cross-request-comparison.md) extends visual comparison to server-validated compatible snapshots from other requests. Original implementation details below remain historical.
+Exposure arithmetic amendment, 2026-11-15: [0085](0085-visual-exposure-arithmetic.md) adds qualitative browser arithmetic for individual exposure previews; calibrated subtraction remains outside this display contract.
+Scientific-product amendment, 2026-11-15: [0088](0088-official-spectral-cube-visualization.md) and [0089](0089-calibrated-epoch-subtraction.md) introduce separate on-demand cube/RGB and calibrated exposure-pair products; the original browser display controls retain their qualitative contract.
 Supersedes: None. Extends the request-scoped timeline in [ADR 0039](0039-on-demand-only-viewer.md).
 
 ## Context
