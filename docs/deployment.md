@@ -107,3 +107,27 @@ The user requested removal of workers.dev domains. Cloudflare's Worker subdomain
 The additive `20261115030947_observation_index` migration was applied to the existing Space Tekong Neon `main` database after an isolated branch check. It adds observation metadata tables, native PostgreSQL indexes, and search/status functions without dropping or modifying committed analysis products. Production now contains an initial 1,000-record DR1/QR3 metadata seed, with `complete:false`; full-archive backfill remains incomplete. The temporary `index-validation-20261115` branch was deleted after explicit user approval.
 
 The application and Container image have not been uploaded, and the new cron has not been activated by this task. At cutover, retain the additive tables, drain incompatible older image/spectrum instances, then deploy the matching version-10 application/worker and engine-7 spectrum together. The configured production cron resumes bounded metadata batches under the same five-instance cap. Native previews and development have no cron and need an explicit indexer invocation. Cached historical generations remain readable; no bucket cleanup is required. See [ADR 0082](adr/0082-s3-observation-index.md) and [index operations](../src-worker/README.md#observation-metadata-index).
+
+
+## Production Reliability Rollout — November 15, 2026
+
+The reset-state production corrections were deployed directly from an isolated source artifact based on revision `c249c03a2bc34523ffbd375a8f1a9f2e63dadcae`, plus reviewed working changes. No Git commit or push was made. The initial release used detector 2.2.2 while the concurrent candidate study finished; the user then explicitly authorized coordination and inclusion of its finalized detector 3.0.0. The final runtime source matches that handoff while preserving the index, display, subtraction, and independent catalog/cutout deadlines.
+
+The final deployed Worker is `f4980f35-337e-408b-b048-73174cc3dfd0`. Container application `a03092d7-9251-4ac4-95ca-6718a9fdb39c` reached version 25 at 100%, with version 24 at 0%, using image `sha256:7b073bac1490bdc72fd1d938502cf379f0cc8c9473716909919feb33022a0385`. All six listed instances were inactive and assigned the new image before admission reopened. The maximum remained five instances, and the normal one-minute metadata cron was restored. Region processing is version 13, image products version 2, and candidate products/detector version 3.0.0. No additional schema migration was required; the deployment recipe checked the existing migration ledger.
+
+Both transitions held admission advisory lock `620372028` and drained metadata work before holding lock `620372030`. Temporary active-version checks prevented stale submissions while the matching app and image rolled out. The final candidate guard distinguished candidate version 3.0.0 from image-product version 2. Admission reopened only after the image reached 100% and older instances were inactive. Both temporary constraints were removed. At 14:40 UTC, the audit found zero temporary guards, no active region/product jobs, and ten processing admissions in the rolling day. No application rows, attempt histories, or private objects were reset or removed.
+
+Before the final detector upload, fresh version-13 processing completed for these requests. The final upload retained the same region processing implementation and immutable results.
+
+| Target | Request | Sources / Timeline Dates |
+| --- | --- | --- |
+| Barnard's Star | `d70fe7b7-f8b4-4693-9b70-fc94237f1cd1` | 4 / 2. |
+| Epsilon Indi B | `20d4d616-b5da-4d8f-b256-b337748179ee` | 15 / 3. |
+| WISE 0855 | `d8886742-1235-43e8-9efa-8ddb8f30f021` | 4 / 2. |
+| RW Aurigae | `72b6308c-5410-4404-be79-9b582ac72b43` | 4 / 2. |
+
+All five availability endpoints returned HTTP 200 after the final upload, using the incomplete metadata index. The browser exercised the four fresh timelines and exposure viewers, and the existing version-12 R Draconis request `d7db27bf-7388-43f7-91b8-d8acaad5baad`. Brightness outcomes and local scientific checks are recorded in [development](development.md#production-retest-outcomes--november-15-2026). Gaia/AllWISE rendered with flags and sample-limit notices. Existing candidate evidence remained readable, unavailable cutout inspection was disabled with an explanation, completed cube channels and RGB rendered, and the prior empty difference retained its exclusion guidance. These read checks do not establish fresh candidate or subtraction publication.
+
+The user explicitly retained the ten-attempt rolling-day and three-attempt connection/hour limits and deferred the remaining production jobs. Fresh R Draconis, detector-3 candidate/cutout publication, and difference-2 queue/asset verification remain deferred. Local curated-pair subtraction and small real-image detector experiments are separate evidence, not production or full-sky validation. See [ADRs 0096–0099](adr/README.md), [ADR 0100](adr/0100-uncertainty-aware-motion-candidates.md), and [the detector research](research/motion-candidate-accuracy.md).
+
+Deployment logs, exact runtime source receipts, jobs, API outcomes, screenshots, and a self-contained HTML report are under `.tmp/production-fixes/`. These are temporary local artifacts. Canonical documentation was updated after rollout. A later Git-based deployment must include these working changes to retain the deployed corrections.

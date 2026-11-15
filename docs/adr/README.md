@@ -122,5 +122,12 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0093](0093-on-demand-candidate-searches.md)            | Explicit generation-bound candidate jobs, frozen source inventories, and broader availability-driven region defaults.                                                                                    |
 | [0094](0094-production-only-deployments.md) | Production-only deployment and removal of hosted previews. |
 | [0095](0095-retire-historical-data-adapters.md) | Fresh data and retirement of historical storage/candidate adapters. |
+| [0100](0100-uncertainty-aware-motion-candidates.md) | Variance-aware positions, chromatic and search-size screens, reproducible accuracy controls, and independent candidate versions. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.
+
+
+- [0096](0096-prioritize-example-observation-metadata.md): Verify missing example metadata before full-archive scanning.
+- [0097](0097-mask-calibrated-psf-zones.md): Mask unsupported PSF zones in calibrated subtraction.
+- [0098](0098-gaia-partner-failover.md): Fixed Gaia DR3 partner failover.
+- [0099](0099-inventory-wide-display-ranges.md): Shared preview bounds across each frozen inventory.

@@ -301,6 +301,12 @@ Apply the candidate-job migration before admitting this release. `worker.run_pre
 
 New Region defaults to 0.5° and 0.750–5.000 µm. Suggestions preserve their reference centers and wider fields where needed, then select dates from current availability. Prefer at least three archive matches across multiple dates within 31 days; actual usable exposures may be fewer. Explicit date selections remain unchanged. Broad coverage improves the chance of imagery but mixes wavelengths and does not promise moving objects.
 
+### Motion Accuracy Controls — November 15, 2026
+
+The local detector is 3.0.0, independently versioned from image products (2). It fits variance-aware, pixel-integrated positions, rejects unreliable fits, checks within-band motion, and screens repeated stationary-star counterparts. After deployment, an older completed search offers Run Candidate Search for the new detector; this explicit job reuses a compatible generation's inventory and preserves earlier evidence. A detector upgrade does not rebuild its images. Generations already incompatible with the region processor still require reloading, as the API explains. Drain incompatible workers and deploy the matching app/image together. This task did not deploy or change production data.
+
+[The research record](research/motion-candidate-accuracy.md) contains primary sources, paired frozen-real-image injection results, null controls, and their limits. To repeat it, place a checksummed native-FITS manifest under `.tmp`, freeze cases once with `uv run --locked python tests/benchmark_candidates.py --prepare .tmp/manifest.json .tmp/cases.json`, and run both detector versions on that same archive. The script reads local files only. Keep the baseline code, inputs, and generated JSON/HTML reports under `.tmp`; do not commit raw images. Existing [candidate evaluation helpers](../tests/candidate_evaluation.py) count only accepted, truth-matched recoveries. No candidate search, catalog lookup, or background job starts while reading the report or running the offline benchmark.
+
 ### Inspecting and Blinking Exposures
 
 Select a candidate, then choose Inspect Exposure Cutouts. The investigation keeps the title and close control visible and provides a UTC exposure selector, Previous/Next, and Start/Pause Blink. Blink is paused initially; manual selection stops it. The whole image sequence loads before blinking, so changing frames does not trigger a network request. On short screens, controls and imagery share the scrollable body while the close control stays visible.
@@ -599,3 +605,37 @@ A fresh 1° RW Aurigae field at 0.750–5.000 µm, September 8–9, 2026, publis
 ## Production Reset — November 15, 2026
 
 Deployment is production-only. The database and private `main` bucket start with no previous application data after the coordinated reset. Old region and product URLs are unavailable. The local Compose database and S3Mock volumes were also recreated and the schema reapplied during this reset. Local services can be reset with `docker compose down --volumes` followed by `just setup`; this intentionally removes all local database and S3Mock data. Both tours remain usable with empty catalogs and provide Load Region and Skip This Step paths. Metadata maintenance can rebuild the public observation index after resuming production; image jobs remain explicit.
+
+
+## Production Reliability Corrections — November 15, 2026
+
+Reliability corrections deployed to production on November 15, 2026; see the [rollout record](deployment.md#production-reliability-rollout--november-15-2026). Four fresh region jobs completed; the user kept quotas unchanged and deferred the remaining production jobs. The reset-state production test found three blocked targets, absent inspection images on all 57 Epsilon Indi B candidates, an unavailable Gaia endpoint, an empty subtraction, and clipped broadband display. See [the implementation contract](specs.md#production-reliability-corrections--november-15-2026).
+
+Start normal metadata maintenance with `just index` before choosing the five examples in a fresh local catalog. It verifies example headers before the full scan, without processing images or implying complete coverage. In SPHEREx mode, use Regions → New Region, choose a target, review wavelength/date availability, and Load Region. Results and all background jobs are shared. No processing starts from opening a tab.
+
+Compare Images now defaults to Asinh at 100% contrast; dates within each new generation share a display range covering its inventory. Broadband observations can have very different backgrounds and are not interchangeable passbands. Use brightness's similar-wavelength time view for exploratory measurements, with source flags and incomplete-index warnings. Brightness uses the selected region center; panning does not repoint it, and its inclusive interval is limited to 125 UTC days.
+
+Candidate inspection is enabled only if exposure images were published. An incomplete search or failed association check remains unverified. Calibrated subtraction lists specific rejection reasons; select another band or date interval instead of repeatedly requesting identical unsuitable inputs. It now keeps pixels within the center's PSF calibration zone while masking other zones.
+
+A previously validated nearby R Draconis comparison field is RA `248.1349592889171`, Dec `66.69728119480814`, width `0.05°`, UI channel `11` (API index `10`), UTC July 8 versus July 9, 2026. Its exact source identities are `2026W28_1A_0671_2` and `2026W28_2A_0106_2`. This is a surrounding reference field, not a claim of a detected change in R Draconis. Its new-version production outcome must be checked separately.
+
+Menu and Getting Started retain both guided walkthrough triggers. The SPHEREx tour now explains startup metadata, proper position/date selection, independent candidate phases, unavailable cutouts, and subtraction rejection recovery. Both tours also explain bounded reference catalogs and unconfirmed candidate scores.
+
+Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. Both mode walkthroughs explain this sampling and service-unavailable behavior.
+
+
+### Production Retest Outcomes — November 15, 2026
+
+| Target | Fresh Region | Browser And Brightness Outcome |
+| --- | --- | --- |
+| Barnard's Star | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 8/8 usable brightness measurements, including one contamination warning. |
+| Epsilon Indi B | Version 13; 15 sources, 3 dates. | All timeline dates and 11 prepared exposure previews rendered; 11/20 usable brightness measurements, with 9 detector-edge exclusions. |
+| WISE 0855 | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 6/6 usable brightness measurements. |
+| RW Aurigae | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 0/4 brightness measurements because of masked/saturated pixels. |
+| R Draconis | Fresh processing deferred; existing version 12 checked. | Both timeline dates and 7 exposure previews rendered; 0/34 brightness measurements, with 24 masked/saturated and 10 detector-edge exclusions. |
+
+All five availability endpoints returned HTTP 200 through the incomplete metadata index. These are field/measurement outcomes, not demonstrated motion or variability of the named targets. The Epsilon broadband view retained star detail without the previously reported large clipped diagonal band. Gaia returned 600 sources through the partner fallback in 9.38 seconds; the browser also showed 600 Gaia and 600 AllWISE entries with quality flags and truncation guidance.
+
+The production SPHEREx walkthrough advanced through date selection, analysis tabs, exposure opening, sharing, and exit. Its skip path continued after a shared-quota rejection. The exact difference-2 local diagnostic used the two verified NASA sources listed above, matched 4 registration stars, and retained 63.26% overlap. Discovery was deliberately restricted to those sources, so this is not a production discovery or queue test.
+
+The combined isolated-source checks passed 68 focused web/UI tests, 71 candidate tests with one environment skip, and 6 product-worker tests with two database skips; TypeScript/Python types and targeted lint passed. Earlier reliability checks exercised real local Postgres/S3Mock publication. The user explicitly kept the 10-attempt rolling-day and 3-attempt connection/hour quotas and deferred fresh R Draconis, candidate-evidence, and calibrated-subtraction production jobs. Existing cube/RGB and empty-difference APIs remain readable. Receipts and the current HTML report are under `.tmp/production-fixes/`; detector controls are in [the research record](research/motion-candidate-accuracy.md).
