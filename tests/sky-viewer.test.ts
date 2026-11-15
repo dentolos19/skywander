@@ -135,7 +135,7 @@ test("SPHEREx controls appear only in analysis mode", () => {
   expect(analysis).not.toContain("Library</button>");
   expect(analysis).toContain("Analysis</button>");
   expect(analysis).toContain("Regions</button>");
-  expect(analysis).toContain("Analysis contains View, Spectrum, Candidates, and Spectral Tools");
+  expect(analysis).toContain("Analysis contains Compare Images, Brightness, Motion Candidates, and Spectral Imaging");
   expect(analysis).not.toContain('data-walkthrough="tools"');
   expect(analysis).not.toContain('data-walkthrough="view"');
   expect(analysis).toContain("Cached Regions");

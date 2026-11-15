@@ -4,6 +4,8 @@ Status: Accepted. Implemented locally; not deployed.
 Date: 2026-11-15
 Supersedes: The single-panel grouping in [0078](0078-available-observation-dates.md). Its availability and request contracts remain.
 
+Presentation Amendment (2026-11-15): The [current specification](../specs.md#sky-viewer) moves the timeline to a vertical left-side rail and Escape/Share to the viewing card. The panel boundaries and scientific contracts below remain.
+
 ## Context
 
 The toolbar accumulated region loading, date comparisons, spectra, and candidates as separate buttons, while spectral products lived inside region setup. General sky controls were split between Menu, the header, and SPHEREx View. Visitors need simpler groups and less repeated explanatory text, with analysis tools starting from the selected field.

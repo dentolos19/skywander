@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { ChartSplineIcon, CrosshairIcon, LoaderCircleIcon } from "lucide-react";
+import { ChartSplineIcon, LoaderCircleIcon } from "lucide-react";
 import { Tabs } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -33,21 +33,11 @@ export const spectrumEndExclusive = (through: string) =>
   new Date(Date.parse(`${through}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 export function AtlasSpectrum({
-  getView,
   initialDates,
-  onPosition,
-  onSelectMap,
   position,
-  regionPosition,
-  selectedObject,
 }: {
-  getView: () => { center: [number, number]; fov: number } | null;
   initialDates: { start: string; end: string };
-  onPosition: (position: [number, number]) => void;
-  onSelectMap: () => void;
-  position?: [number, number];
-  regionPosition: [number, number];
-  selectedObject?: { name: string; position: [number, number] };
+  position: [number, number];
 }) {
   const ids = useId();
   const [start, setStart] = useState(initialDates.start);
@@ -76,13 +66,7 @@ export function AtlasSpectrum({
     setState("idle");
   };
 
-  const choose = (next: [number, number]) => {
-    clearResult();
-    onPosition(next);
-  };
-
   const plot = async () => {
-    if (!position) return;
     const [ra, dec] = position;
     request.current?.abort();
     const controller = new AbortController();
@@ -134,60 +118,10 @@ export function AtlasSpectrum({
           Exploratory measurements · available bands and dates vary.
         </p>
         <div className="space-y-2">
-          <p className="text-sm font-medium">Sky Position</p>
+          <p className="text-sm font-medium">Selected Region Center</p>
           <p className="text-xs text-muted-foreground tabular-nums" role="status">
-            {position
-              ? `RA ${position[0].toFixed(4)}°, Dec ${position[1].toFixed(4)}°`
-              : "Choose a position to measure."}
+            RA {position[0].toFixed(4)}°, Dec {position[1].toFixed(4)}°
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={state === "loading"}
-              onClick={() => choose(regionPosition)}
-            >
-              Region Center
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={state === "loading"}
-              onClick={() => {
-                const view = getView();
-                if (view) choose(view.center);
-              }}
-            >
-              Map Center
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={state === "loading"}
-              onClick={() => {
-                clearResult();
-                onSelectMap();
-              }}
-            >
-              <CrosshairIcon /> Pick On Map
-            </Button>
-          </div>
-          {selectedObject && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full"
-                disabled={state === "loading"}
-                onClick={() => choose(selectedObject.position)}
-              >
-                Use {selectedObject.name}
-              </Button>
-              <p className="text-xs leading-5 text-muted-foreground">
-                Object coordinates are reference positions and may change by the observation date.
-              </p>
-            </>
-          )}
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="flex flex-col gap-1 text-xs text-muted-foreground" htmlFor={`${ids}-start`}>
@@ -219,11 +153,7 @@ export function AtlasSpectrum({
             />
           </label>
         </div>
-        <Button
-          type="button"
-          onClick={plot}
-          disabled={state === "loading" || !position || !start || !end || start > end}
-        >
+        <Button type="button" onClick={plot} disabled={state === "loading" || !start || !end || start > end}>
           {state === "loading" ? <LoaderCircleIcon className="animate-spin" /> : <ChartSplineIcon />}
           {state === "loading" ? "Measuring…" : "Plot Spectrum"}
         </Button>

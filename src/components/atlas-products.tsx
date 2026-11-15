@@ -14,6 +14,7 @@ import {
   ProductRequest as ProductRequestSchema,
   RgbResult,
 } from "#/lib/atlas/products";
+import type { RegionParameters } from "#/lib/atlas/regions";
 
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
@@ -60,33 +61,16 @@ export function AtlasProducts({
   active,
   currentProduct,
   currentChannel,
-  fields,
-  initialDates,
-  onUseRegion,
-  onUseView,
-  onSelectMap,
+  region,
   onView,
-  viewMessage,
 }: {
   active: boolean;
   currentProduct?: string;
   currentChannel?: number;
-  initialDates?: { start: string; end: string };
-  onUseRegion?: () => void;
-  fields: {
-    ra: string;
-    dec: string;
-    width: string;
-    setRa: (value: string) => void;
-    setDec: (value: string) => void;
-    setWidth: (value: string) => void;
-    preview: () => void;
-  };
-  onUseView: () => void;
-  onSelectMap: () => void;
+  region: RegionParameters | null;
   onView: (id: string, channel?: number) => void;
-  viewMessage: string;
 }) {
+  const initialDates = region ? { start: region.start_date, end: region.end_date } : undefined;
   const [jobs, setJobs] = useState<readonly ProductRequest[]>([]);
   const [selectedId, setSelectedId] = useState(currentProduct);
   const [selected, setSelected] = useState<ProductRequest | null>(null);
@@ -194,7 +178,7 @@ export function AtlasProducts({
   const color = (name: "red" | "green" | "blue") =>
     available.some((item) => item.index === colors[name]) ? colors[name] : defaults[name];
   const numeric = (value: string) => (value.trim() ? Number(value) : Number.NaN);
-  const base = { ra: numeric(fields.ra), dec: numeric(fields.dec), size_deg: numeric(fields.width) };
+  const base = region ? { ra: region.ra, dec: region.dec, size_deg: region.size_deg } : null;
   const selectJob = (value: ProductRequest) => {
     setSelectedId(value.id);
     setSelected(value);
@@ -472,76 +456,13 @@ export function AtlasProducts({
             <option value="rgb">False-Color Composite</option>
             <option value="difference">Calibrated Exposure Difference</option>
           </select>
-          {kind !== "rgb" && (
-            <>
-              <div className="flex flex-wrap gap-2">
-                {onUseRegion && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      onUseRegion();
-                      setAStart(initialDates?.start ?? "");
-                      setAEnd(initialDates?.start ?? "");
-                      setBStart(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
-                      setBEnd(initialDates && initialDates.end !== initialDates.start ? initialDates.end : "");
-                    }}
-                  >
-                    Use Selected Region
-                  </Button>
-                )}
-                <Button type="button" variant="outline" size="sm" onClick={onUseView}>
-                  Use Current View
-                </Button>
-                <Button type="button" variant="outline" size="sm" onClick={onSelectMap}>
-                  Pick On Map
-                </Button>
-              </div>
-              {viewMessage && <p className="text-xs text-muted-foreground">{viewMessage}</p>}
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs font-medium">
-                  RA (Degrees)
-                  <input
-                    className={`${fieldClass} mt-1`}
-                    type="number"
-                    step="any"
-                    value={fields.ra}
-                    onChange={(event) => fields.setRa(event.target.value)}
-                    onBlur={fields.preview}
-                  />
-                </label>
-                <label className="text-xs font-medium">
-                  Dec (Degrees)
-                  <input
-                    className={`${fieldClass} mt-1`}
-                    type="number"
-                    step="any"
-                    value={fields.dec}
-                    onChange={(event) => fields.setDec(event.target.value)}
-                    onBlur={fields.preview}
-                  />
-                </label>
-              </div>
-              <label className="text-xs font-medium">
-                Region Width (Degrees)
-                <input
-                  className={`${fieldClass} mt-1`}
-                  type="number"
-                  min="0.05"
-                  max={kind === "difference" ? "0.1" : "1"}
-                  step="0.01"
-                  value={fields.width}
-                  onChange={(event) => fields.setWidth(event.target.value)}
-                  onBlur={fields.preview}
-                />
-              </label>
-            </>
+          {!region && (
+            <p className="text-sm text-muted-foreground">Choose a region in Regions before creating a product.</p>
           )}
           {kind === "cube" && (
             <>
               <p className="text-xs text-muted-foreground">DR1 all-sky composite · 102 channels · 0.05°–1°.</p>
-              <Button type="button" disabled={busy} onClick={() => void action({ kind: "cube", ...base })}>
+              <Button type="button" disabled={busy || !region} onClick={() => void action({ kind: "cube", ...base })}>
                 Create Cube
               </Button>
             </>
@@ -573,7 +494,7 @@ export function AtlasProducts({
                   ))}
                   <Button
                     type="button"
-                    disabled={busy || !available.length}
+                    disabled={busy || !region || !available.length}
                     onClick={() =>
                       void action({
                         kind: "rgb",
@@ -595,10 +516,8 @@ export function AtlasProducts({
               <p className="text-xs text-muted-foreground">
                 Compare one checked exposure per period · 0.05°–0.1° · up to 31 days per period.
               </p>
-              {numeric(fields.width) > 0.1 && (
-                <Button type="button" variant="outline" size="sm" onClick={() => fields.setWidth("0.1")}>
-                  Use 0.1° Cutout
-                </Button>
+              {region && region.size_deg > 0.1 && (
+                <p className="text-xs text-muted-foreground">Uses a centered 0.1° cutout of the selected region.</p>
               )}
               <label className="text-xs font-medium">
                 Channel Number (1–102)
@@ -637,11 +556,12 @@ export function AtlasProducts({
               </div>
               <Button
                 type="button"
-                disabled={busy}
+                disabled={busy || !region}
                 onClick={() =>
                   void action({
                     kind: "difference",
                     ...base,
+                    size_deg: region ? Math.min(0.1, region.size_deg) : undefined,
                     channel: numeric(differenceChannel) - 1,
                     epoch_a: { start_date: aStart, end_date: aEnd },
                     epoch_b: { start_date: bStart, end_date: bEnd },

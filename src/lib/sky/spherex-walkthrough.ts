@@ -44,7 +44,8 @@ export const spherexSteps = [
   {
     id: "spherex-wavelength",
     title: "Choose Wavelengths",
-    description: "Choose a wavelength range. Wider ranges can fill more pixels but mix wavelengths.",
+    description:
+      "The broad wavelength default can fill more pixels and supply more exposures for candidate searches, but mixes wavelengths. You can choose a narrower range.",
     target: '[data-walkthrough="region-wavelength"]',
     action: "wavelength-selected",
   },
@@ -52,7 +53,7 @@ export const spherexSteps = [
     id: "spherex-dates",
     title: "Choose Available Dates",
     description:
-      "Select From or Through within 31 days. Dates indicate possible coverage, not usable pixels. If only one date is offered, skip this step. Use Retry Availability or a cached region if lookup fails.",
+      "Select From or Through within 31 days. Defaults favor three archive matches across multiple dates for candidate searches; usable independent exposures may be fewer. If only one date is offered, skip this step. Use Retry Availability or a cached region if lookup fails.",
     target: '[data-walkthrough="region-dates"]',
     action: "dates-selected",
   },
@@ -76,7 +77,7 @@ export const spherexSteps = [
     id: "spherex-timeline",
     title: "Choose a Timeline Date",
     description:
-      "Select a date dot or step with the playback controls. Each pixel keeps its newest usable observation through that date; these are not independent photographs. If there is no published imagery yet, skip this step.",
+      "Choose a day number in the vertical timeline at the left, or use its up and down arrows. Hover or focus a number for the full UTC date. The highlighted number is currently selected. Each pixel keeps its newest usable observation through that date; these are not independent photographs. If there is no published imagery yet, skip this step.",
     target: '[data-walkthrough="timeline"]',
     action: "timeline-selected",
   },
@@ -84,7 +85,7 @@ export const spherexSteps = [
     id: "spherex-open-analysis",
     title: "Open Analysis",
     description:
-      "Open Analysis for View, Spectrum, Candidates, and Spectral Tools. The heading explains the active tab; the region summary shows its observation context.",
+      "Open Analysis for Compare Images, Brightness, Motion Candidates, and Spectral Imaging. The heading explains the active tab; the region summary shows its observation context.",
     target: '[data-walkthrough="analysis"]',
     action: "analysis-open",
   },
@@ -92,7 +93,7 @@ export const spherexSteps = [
     id: "spherex-view",
     title: "Compare Dates",
     description:
-      "Choose View for blink, fade, two-color comparisons, and image adjustments. Coverage and wavelength differences can imitate changes. Skip if region imagery is unavailable.",
+      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Coverage and wavelength differences can imitate changes. Skip if region imagery is unavailable.",
     target: '[data-walkthrough="analysis-view"]',
     action: "view-open",
   },
@@ -106,32 +107,40 @@ export const spherexSteps = [
   },
   {
     id: "spherex-spectrum",
-    title: "Measure a Spectrum",
+    title: "Measure Brightness",
     description:
-      "Close the exposure viewer, then choose Spectrum. It starts at the selected region center and dates. Plot Spectrum explicitly requests exploratory measurements; opening the tab does not. Available bands and dates vary. Skip if no region is selected.",
+      "Close the exposure viewer, then choose Brightness. It uses the selected region center and initializes its dates from that region. Change regions through the panel summary and Regions. Plot Spectrum explicitly requests exploratory measurements; opening the tab does not. Available bands and dates vary. Skip if no region is selected.",
     target: '[data-walkthrough="analysis-spectrum"]',
     action: "spectrum-open",
   },
   {
     id: "spherex-products",
-    title: "Open Spectral Tools",
+    title: "Open Spectral Imaging",
     description:
-      "Choose Spectral Tools for on-demand DR1 cubes, RGB, and calibrated exposure differences. Cubes mix dates and include two blank channels. Differences need a 0.05°–0.1° field; unsuitable pairs are rejected. Each job needs your explicit request.",
+      "Choose Spectral Imaging for on-demand DR1 cubes, RGB, and calibrated exposure differences. Cubes mix dates and include two blank channels. Differences use a centered cutout capped at 0.1°; unsuitable pairs are rejected. Geometry comes from the selected region; change it through Regions. Each job needs your explicit request.",
     target: '[data-walkthrough="analysis-products"]',
     action: "products-tab",
   },
   {
     id: "spherex-candidates",
-    title: "Inspect Candidates",
+    title: "Inspect Motion Candidates",
     description:
-      "Choose Candidates for possible changes in this region. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no results are ready.",
+      "Choose Motion Candidates for this region. Loading imagery does not search candidates. A candidate is not a confirmed detection. Incomplete or empty searches do not prove nothing changed. Skip if no region is ready.",
     target: '[data-walkthrough="analysis-candidates"]',
     action: "candidates-open",
   },
   {
+    id: "spherex-run-candidates",
+    title: "Search When You Are Ready",
+    description:
+      "Run Candidate Search explicitly starts background work for this generation. It needs at least three usable independent exposures. Watch progress here; Cancel Search stops shared work for everyone. Retry failures or reload an incompatible old region. Skip This Step continues without processing, including when results already exist.",
+    target: '[data-walkthrough="candidate-run"]',
+    action: "candidate-submitted",
+  },
+  {
     id: "spherex-close-tools",
     title: "Return to the Timeline",
-    description: "Close Analysis to reach the timeline's playback, Escape, and Share controls.",
+    description: "Close Analysis to reach the vertical timeline and viewing-region card.",
     target: '[data-walkthrough="analysis-close"]',
     action: "analysis-closed",
   },
@@ -139,7 +148,7 @@ export const spherexSteps = [
     id: "spherex-share",
     title: "Copy Your View Link",
     description:
-      "Choose Share to the right of playback. Links do not save open panels, unfinished settings, or spectrum results. If copying fails, select the displayed link or skip this step.",
+      "Choose Share on the viewing-region or spectral-product card. Links do not save open panels, unfinished settings, or spectrum results. If copying fails, select the displayed link or skip this step.",
     target: '[data-walkthrough="share"]',
     action: "view-shared",
   },
@@ -147,7 +156,7 @@ export const spherexSteps = [
     id: "spherex-exit",
     title: "Leave the Region",
     description:
-      "Choose Escape to the left of playback to leave the region or spectral product. Panning stays within the outlined region. Region exit restores wide-sky navigation and does not cancel background jobs. Skip if no region or product is selected.",
+      "Choose Escape on the viewing-region or spectral-product card to leave the region or spectral product. Panning stays within the outlined region. Region exit restores wide-sky navigation and does not cancel background jobs. Skip if no region or product is selected.",
     target: '[data-walkthrough="region-exit"]',
     action: "region-exit",
   },

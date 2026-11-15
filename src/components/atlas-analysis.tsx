@@ -10,22 +10,27 @@ import { wavelengthLabel } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const sections = [
-  { id: "view", label: "View", description: "Compare observation dates and adjust images.", action: "view-open" },
+  {
+    id: "view",
+    label: "Compare Images",
+    description: "Compare observation dates and adjust images.",
+    action: "view-open",
+  },
   {
     id: "spectrum",
-    label: "Spectrum",
+    label: "Brightness",
     description: "Measure brightness across wavelengths and time.",
     action: "spectrum-open",
   },
   {
     id: "candidates",
-    label: "Candidates",
+    label: "Motion Candidates",
     description: "Inspect possible moving sources and their evidence.",
     action: "candidates-open",
   },
   {
     id: "products",
-    label: "Spectral Tools",
+    label: "Spectral Imaging",
     description: "Explore 102-band cubes, RGB composites, and image differences.",
     action: "products-tab",
   },
@@ -161,7 +166,7 @@ export function AtlasAnalysis({
                 value={section.id}
                 data-walkthrough={`analysis-${section.id}`}
                 onClick={() => walkthroughAction(section.action)}
-                className="rounded-md px-2 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 {section.label}
               </Tabs.Trigger>

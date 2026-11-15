@@ -44,7 +44,7 @@ test("unavailable tools and scientific limitations have honest alternatives", ()
   const text = spherexSteps.map(({ description }) => description).join(" ");
   expect(text).not.toContain("New Analysis");
   expect(text).toContain("never starts processing for you");
-  expect(text).toContain("selected region center and dates");
+  expect(text).toContain("uses the selected region center");
   expect(spherexSteps.find(({ id }) => id === "spherex-view")?.target).toBe('[data-walkthrough="analysis-view"]');
   expect(text).toContain("If nothing is cached");
   expect(text).toContain("Retry Availability");

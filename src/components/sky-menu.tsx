@@ -203,27 +203,14 @@ export function SkyMenu({
                     </ol>
                     <p className="mt-3">
                       Use Free Exploration to browse the reference sky. Switch to SPHEREx Analysis to view the SPHEREx
-                      Atlas. Load or open a field in Regions, then compare it in Analysis. The timeline has playback,
-                      Escape, and Share. Layers highlights cached footprints.
+                      Atlas. Load or open a field in Regions, then compare it in Analysis. Choose timeline dates using
+                      the day numbers; hover or focus for the full dates. Escape and Share are on the viewing-region
+                      card. Layers highlights cached footprints.
                     </p>
                   </section>
                 </div>
                 <div className="flex min-w-0 flex-col gap-4">
-                  <section aria-labelledby="about-imagery">
-                    <h3 id="about-imagery" className="font-semibold">
-                      Understanding The Images
-                    </h3>
-                    <p className="mt-2">
-                      DSS2 Color provides the static reference background wherever SPHEREx imagery is unavailable.
-                      SPHEREx coverage depends on the usable observations in the selected region and wavelength.
-                    </p>
-                    <p className="mt-3 text-muted-foreground">
-                      These temporal composites are visualizations. They do not automatically detect motion or confirm
-                      new astronomical objects. Each pixel shows its newest valid observation available through the
-                      selected date; different pixels can come from different observation times.
-                    </p>
-                  </section>
-                  <section className="sky-about-credits min-w-0 border-t pt-4" aria-labelledby="about-credits">
+                  <section className="sky-about-credits min-w-0" aria-labelledby="about-credits">
                     <h3 id="about-credits" className="font-semibold">
                       Data And Credits
                     </h3>

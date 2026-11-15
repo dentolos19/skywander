@@ -533,7 +533,7 @@ export function AtlasRegions({
                 value="new"
                 data-walkthrough="regions-new"
                 onClick={() => walkthroughAction("region-new")}
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 New Region
               </Tabs.Trigger>
@@ -545,7 +545,7 @@ export function AtlasRegions({
                   setDetails(false);
                   walkthroughAction("regions-tab");
                 }}
-                className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 All Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}
               </Tabs.Trigger>

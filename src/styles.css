@@ -191,9 +191,10 @@
 .map-timeline {
   position: absolute;
   z-index: 10;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(50% + 48px);
+  left: 16px;
+  max-height: calc(100% - 256px);
+  transform: translateY(-50%);
   white-space: nowrap;
 }
 .sky-about-overlay {
@@ -244,26 +245,12 @@
     gap: 20px;
   }
 }
-@media (max-width: 1600px) {
-  .map-timeline {
-    bottom: 64px;
-    left: 16px;
-    transform: none;
-  }
-  .map-objects[data-timeline] {
-    max-height: calc(100svh - 240px);
-  }
-}
 @media (max-width: 640px) {
   .map-objects,
   .map-objects[data-analysis] {
     top: auto;
     bottom: 64px;
     max-height: min(62svh, calc(100svh - 168px));
-  }
-  .map-objects[data-timeline] {
-    bottom: 112px;
-    max-height: min(62svh, calc(100svh - 216px));
   }
 }
 
@@ -347,6 +334,11 @@
   border-radius: 12px;
   background: var(--background);
 }
+.sky-region-focus {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
 /* Catalog overlay notice: top centre, below the region banner when one is shown. */
 .sky-overlay-notice {
   position: absolute;
@@ -448,15 +440,9 @@
   .map-objects[data-analysis] {
     bottom: 74px;
   }
-  .map-objects[data-timeline] {
-    bottom: 204px;
-  }
   .map-timeline {
-    bottom: 74px;
-    max-width: calc(100vw - 32px);
-  }
-  .sky-viewer:has(.map-timeline) .sky-zoom {
-    bottom: 204px;
+    top: calc(50% + 92px);
+    max-height: calc(100% - 360px);
   }
 }
 @media (max-height: 640px) {
