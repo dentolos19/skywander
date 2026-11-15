@@ -349,6 +349,39 @@ def next_partition(connection, preferred=None):
     ).fetchone()
 
 
+def bootstrap_sources(client, connection, workers=8):
+    """Verify the example fields before a full archive scan, without preparing images."""
+    hints = json.loads(Path(__file__).with_name("benchmark-sources.json").read_text())
+    keys = []
+    for hint in hints:
+        for detector in range(1, 7):
+            parts = hint.split("/")
+            parts[4] = str(detector)
+            parts[5] = re.sub(r"D[1-6]_spx_", f"D{detector}_spx_", parts[5])
+            keys.append("/".join(parts))
+    known = {
+        row["key"]
+        for row in connection.execute(
+            """SELECT o.key FROM spherex_observations o JOIN spherex_partitions p
+            ON p.prefix=o.partition AND p.published_scan=o.scan WHERE o.key=ANY(%s)""",
+            (keys,),
+        )
+    }
+    unfinished = {
+        row["prefix"]
+        for row in connection.execute(
+            "SELECT prefix FROM spherex_partitions WHERE published_scan IS NULL OR scanning=published_scan"
+        )
+    }
+    missing = [
+        key
+        for key in keys
+        if key not in known and "/".join(key.split("/")[:3]) + "/" in unfinished
+    ]
+    if missing:
+        seed_sources(client, connection, missing, workers)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pages", type=int, default=10)
@@ -385,6 +418,10 @@ def main():
                     args.workers,
                 )
                 return
+            try:
+                bootstrap_sources(client, connection, args.workers)
+            except Exception:
+                LOG.exception("Example metadata bootstrap deferred; continuing the archive scan")
             for _ in range(args.pages):
                 partition = next_partition(connection, args.prefix)
                 if not partition:

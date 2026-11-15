@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import numpy as np
@@ -30,6 +30,49 @@ class SnapshotTest(unittest.TestCase):
     directory: Path
     setUp = test_atlas.AtlasTest.setUp
     tearDown = test_atlas.AtlasTest.tearDown
+
+    def test_every_date_uses_the_full_inventory_display_range(self):
+        atlas = atlas_config()["atlas"]
+        rows = [
+            {
+                "id": str(uuid4()),
+                "source_id": str(i),
+                "observed_at": atlas["start"] + timedelta(days=i),
+                "metadata": {
+                    "revision": [1],
+                    "groups": {
+                        atlas["wavelengths"][0]["id"]: {
+                            "status": "accepted",
+                            "key": str(i),
+                            "display_range": bounds,
+                        }
+                    },
+                },
+            }
+            for i, bounds in enumerate(([0, 10], [100, 200]))
+        ]
+        connection = MagicMock()
+        connection.execute.side_effect = [
+            MagicMock(fetchall=lambda: rows),
+            MagicMock(fetchall=list),
+            MagicMock(fetchall=lambda: [{"n": 2}]),
+        ]
+        counts = {"snapshots": 0}
+        with (
+            patch("snapshots.download_reference"),
+            patch(
+                "snapshots.read_arrays",
+                side_effect=[copy.deepcopy(self.part), copy.deepcopy(self.part)],
+            ),
+            patch("snapshots.publish_snapshot") as publish,
+        ):
+            build_snapshots(
+                connection, None, atlas, "version", [], self.directory, counts
+            )
+        self.assertEqual(publish.call_count, 2)
+        self.assertTrue(
+            all(call.args[-1] == [0, 200] for call in publish.call_args_list)
+        )
 
     def test_latest_valid_pixels_preserve_holes_and_exact_times(self):
         old = copy.deepcopy(self.part)

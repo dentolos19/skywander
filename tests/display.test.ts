@@ -6,12 +6,12 @@ const gray = (value: number, [low, high]: [number, number]) =>
   Math.min(255, Math.max(0, ((value - low) / (high - low)) * 255));
 
 describe("display adjustments", () => {
-  test("default contrast matches the reviewed 400% sky-pivot prototype", () => {
+  test("default display retains the full published range", () => {
     const cuts = displayCuts(DEFAULT_DISPLAY);
-    expect(cuts).toEqual([9, 72.75]);
-    // Prototype mapping: output = 12 + (input - 12) x 4.
+    expect(cuts).toEqual([0, 255]);
+    expect(DEFAULT_DISPLAY.stretch).toBe("asinh");
     for (const input of [0, 8, 12, 20, 40, 72]) {
-      expect(gray(input, cuts)).toBeCloseTo(Math.min(255, Math.max(0, SKY_LEVEL + (input - SKY_LEVEL) * 4)), 5);
+      expect(gray(input, cuts)).toBeCloseTo(input, 5);
     }
   });
 

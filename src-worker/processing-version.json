@@ -1,5 +1,5 @@
 {
-  "version": "12",
+  "version": "13",
   "collections": ["spherex_dr1", "spherex_qr3"],
   "wavelengths": {
     "0.910um": [0.9075, 0.9125],

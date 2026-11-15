@@ -63,6 +63,7 @@ export const getComparisons = Effect.fn("getComparisons")(function* (
       AND jsonb_typeof(b.metadata->'wavelength_limits_um'->1)='number'
       AND b.metadata->'wavelength_limits_um'->2 IS NULL
       AND s.metadata->'wavelength_limits_um'=b.metadata->'wavelength_limits_um'
+      AND s.metadata->'brightness_scale'=b.metadata->'brightness_scale'
     ORDER BY s.cutoff_at DESC,s.id,r.id LIMIT ${requested ? 1 : LIMIT + 1}`;
   const rows = yield* query(comparisonQuery(null), ComparisonSnapshot);
   let requested: ComparisonCatalog["requested"] = null;

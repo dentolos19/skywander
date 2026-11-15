@@ -820,7 +820,10 @@ class RegionDetectionTests(unittest.TestCase):
             "detector": 1,
             "revision": [1],
         }
-        arrays = {"count": np.ones((2, 2))}
+        arrays = {
+            "count": np.ones((2, 2)),
+            "image": np.arange(4, dtype=float).reshape(2, 2),
+        }
         connection = MagicMock()
         with (
             patch.object(atlas_run, "fetch_cached_fits", return_value=False),

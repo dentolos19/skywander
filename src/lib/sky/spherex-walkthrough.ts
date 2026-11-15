@@ -53,7 +53,7 @@ export const spherexSteps = [
     id: "spherex-dates",
     title: "Choose Available Dates",
     description:
-      "Select From or Through within 31 days. Defaults favor three archive matches across multiple dates for candidate searches; usable independent exposures may be fewer. If only one date is offered, skip this step. Use Retry Availability or a cached region if lookup fails.",
+      "Select From or Through within 31 days. Defaults favor multiple archive matches across dates; usable exposures may be fewer. The example fields get verified metadata first while the full index builds. This is partial coverage, not a detection. If only one date is available, skip this step. If dates are unavailable, use Retry Availability after a minute or skip this step.",
     target: '[data-walkthrough="region-dates"]',
     action: "dates-selected",
   },
@@ -93,7 +93,7 @@ export const spherexSteps = [
     id: "spherex-view",
     title: "Compare Dates",
     description:
-      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Coverage and wavelength differences can imitate changes. Skip if region imagery is unavailable.",
+      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Dates in one result share a display range covering its exposures; the default stretch preserves bright detail. Coverage and wavelength differences can still imitate changes. Skip if imagery is unavailable.",
     target: '[data-walkthrough="analysis-view"]',
     action: "view-open",
   },

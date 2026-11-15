@@ -13,12 +13,44 @@ import truststore
 
 truststore.inject_into_ssl()
 from astropy.io import fits
-from observation_index import next_partition, read_metadata, seed_sources, sync_page
+from observation_index import (
+    bootstrap_sources,
+    next_partition,
+    read_metadata,
+    seed_sources,
+    sync_page,
+)
 
 KEY = "qr3/level2/2026W20_2A/l2b-v27-2026-267/1/level2_2026W20_2A_0001_1D1_spx_l2b-v27-2026-267.fits"
 
 
 class HeaderTests(unittest.TestCase):
+    def test_startup_verifies_all_detectors_for_unindexed_examples_only(self):
+        connection = MagicMock()
+        prefix = "/".join(KEY.split("/")[:3]) + "/"
+        connection.execute.side_effect = [[{"key": KEY}], [{"prefix": prefix}]]
+        with (
+            patch("observation_index.Path.read_text", return_value='["' + KEY + '"]'),
+            patch("observation_index.seed_sources") as seed,
+        ):
+            bootstrap_sources(MagicMock(), connection)
+        keys = seed.call_args.args[2]
+        self.assertEqual(len(keys), 5)
+        self.assertNotIn(KEY, keys)
+        self.assertTrue(
+            all(
+                f"/{i}/" in keys[i - 2] and f"D{i}_spx" in keys[i - 2]
+                for i in range(2, 7)
+            )
+        )
+        connection.execute.side_effect = [[], []]
+        with (
+            patch("observation_index.Path.read_text", return_value='["' + KEY + '"]'),
+            patch("observation_index.seed_sources") as seed,
+        ):
+            bootstrap_sources(MagicMock(), connection)
+        seed.assert_not_called()
+
     def client(self):
         primary = fits.Header({"SIMPLE": True, "BITPIX": 8, "NAXIS": 0, "EXTEND": True})
         image = fits.Header(

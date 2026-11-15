@@ -26,7 +26,7 @@ export const COMPARE_COLORMAPS = {
 export const SKY_LEVEL = 12;
 
 export type DisplaySettings = { contrast: number; stretch: Stretch; noise: number; invert: boolean };
-export const DEFAULT_DISPLAY: DisplaySettings = { contrast: 400, stretch: "linear", noise: 0, invert: false };
+export const DEFAULT_DISPLAY: DisplaySettings = { contrast: 100, stretch: "asinh", noise: 0, invert: false };
 export const CONTRAST_RANGE = { min: 100, max: 800, step: 25 } as const;
 export const NOISE_RANGE = { min: 0, max: 40, step: 1 } as const;
 

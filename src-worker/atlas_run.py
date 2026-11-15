@@ -3,6 +3,7 @@
 import json
 import logging
 
+import numpy as np
 from align import Rejected
 from atlas import fragment, prepare_source, revision_id, write_arrays
 from cache import fetch_cached_fits
@@ -51,6 +52,9 @@ def assess(
                     "status": "accepted",
                     "key": key,
                     "valid_pixels": int(arrays["count"].sum()),
+                    "display_range": np.percentile(
+                        arrays["image"][np.isfinite(arrays["image"])], [1, 99]
+                    ).tolist(),
                 }
             except Rejected as error:
                 groups[wave["id"]] = {"status": "rejected", "reason": str(error)}

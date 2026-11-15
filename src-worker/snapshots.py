@@ -95,6 +95,18 @@ def build_snapshots(
         sources = sorted(
             preferred.values(), key=lambda row: (row["observed_at"], row["source_id"])
         )
+        ranges = [
+            row["metadata"]["groups"][wave["id"]].get("display_range")
+            for row in sources
+        ]
+        scale = None
+        if ranges and all(value is not None for value in ranges):
+            scale = [
+                min(value[0] for value in ranges),
+                max(value[1] for value in ranges),
+            ]
+            if scale[1] <= scale[0]:
+                scale[1] = scale[0] + 1
         plans = []
         for day in dates:
             inputs = [row for row in sources if row["observed_at"].date() <= day]
@@ -152,6 +164,7 @@ def build_snapshots(
                 result,
                 wcs,
                 directory,
+                scale,
             )
             counts["snapshots"] += 1
             logger.info(
@@ -176,6 +189,7 @@ def publish_snapshot(
     arrays: dict,
     wcs: WCS,
     directory: Path,
+    scale: list[float] | None = None,
 ) -> None:
     mask = np.isfinite(arrays["image"]) & (arrays["weight"] > 0)
     if atlas.get("request_id"):
@@ -191,7 +205,7 @@ def publish_snapshot(
             "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
             (wave["id"], version, atlas.get("parent_id", atlas["id"])),
         ).fetchone()
-    scale = (
+    scale = scale or (
         baseline["metadata"]["brightness_scale"]
         if baseline
         else brightness_scale([arrays["image"][mask]])

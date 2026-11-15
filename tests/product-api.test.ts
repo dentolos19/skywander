@@ -3,6 +3,8 @@ import { afterEach, expect, test } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
+import { PROCESSING_VERSION } from "../src/lib/atlas/regions";
+
 import "./container";
 import { execute, run } from "./database";
 
@@ -238,7 +240,7 @@ test("candidate admission freezes the selected generation and returns only a pub
   const parameters = { kind: "candidates", request_id: id, generation_id: lease };
   execute.mockImplementation(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
-    if (query.sql.includes("SELECT g.inventory")) return [{ inventory, version: "12" }];
+    if (query.sql.includes("SELECT g.inventory")) return [{ inventory, version: PROCESSING_VERSION }];
     if (query.sql.includes("INSERT INTO atlas_product_requests")) {
       expect(query.params).toContain(JSON.stringify(inventory));
       return [{ id }];
