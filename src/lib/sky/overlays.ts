@@ -143,6 +143,11 @@ export const WiseSource = Schema.Struct({
 });
 export type WiseSource = typeof WiseSource.Type;
 
+export const overlayFailure = (catalog: OverlayCatalog) =>
+  catalog === "gaia"
+    ? "The Gaia catalog and its partner mirror are unavailable or returned unreadable data. Wait a minute, then toggle Gaia off and on in Layers. A smaller view may help. Sky imagery remains available."
+    : "The NASA AllWISE catalog is unavailable or returned unreadable data. Wait a minute, then toggle AllWISE off and on in Layers. A smaller view may help. Sky imagery remains available.";
+
 export const OverlayResult = Schema.Union([
   Schema.Struct({
     catalog: Schema.Literal("gaia"),

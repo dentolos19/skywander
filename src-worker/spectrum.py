@@ -324,7 +324,9 @@ def spectrum(ra, dec, start, end, workers=6):
             logging.getLogger(__name__).warning(
                 "Spectrum read failed for %s: %r", row.get("obs_id"), error
             )
-            errors.append(f"{type(error).__name__}: {error}"[:160])
+            errors.append(
+                "An archive exposure could not be read. Wait a minute and try again."
+            )
             return FAILED
 
     with ThreadPoolExecutor(workers) as pool:
@@ -377,13 +379,11 @@ def handle(query):
     except SpectrumLimitError as error:
         return 400, {"error": str(error)}
     except Exception as error:  # noqa: BLE001 - contain archive and measurement failures at the HTTP boundary
-        root = error
-        while (cause := root.__cause__ or root.__context__) is not None:
-            root = cause
+        logging.getLogger(__name__).warning(
+            "Spectrum request failed (%s)", type(error).__name__
+        )
         return 502, {
-            "error": f"Could not read SPHEREx exposures ({type(root).__name__}: {root})"[
-                :240
-            ]
+            "error": "SPHEREx archive exposures could not be read. Wait a minute and try again, or choose fewer dates. If this continues, report the selected region and time."
         }
     finally:
         SLOTS.release()

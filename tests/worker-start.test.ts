@@ -20,7 +20,7 @@ test("queue admission wakes one slot per outstanding request and none for a drai
   } as never;
   execute.mockResolvedValueOnce([{ slots: 2 }]);
   await run(startWorkers());
-  expect(names).toEqual(["atlas-regions", "atlas-regions-1"]);
+  expect(names).toEqual(["region-0", "region-1"]);
   execute.mockResolvedValueOnce([{ slots: 0 }]);
   await run(startWorkers());
   expect(names).toHaveLength(2);

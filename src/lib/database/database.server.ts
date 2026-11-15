@@ -8,7 +8,7 @@ import { DataError } from "#/lib/errors";
 
 export function getDatabase() {
   const databaseUrl = Schema.decodeUnknownSync(Schema.NonEmptyString)(env.DATABASE_URL);
-  return drizzle({ client: postgres(databaseUrl, { prepare: false, max: 1 }) });
+  return drizzle({ client: postgres(databaseUrl, { connect_timeout: 10, max: 1, prepare: false }) });
 }
 
 type QueryConnection = {
@@ -27,7 +27,12 @@ export class Database extends Context.Service<
     Database.of({
       connect: Effect.try({
         try: getDatabase,
-        catch: () => new DataError({ message: "Observation database is not configured.", status: 503 }),
+        catch: () =>
+          new DataError({
+            message:
+              "The observation database is not configured. Report this to the site maintainer; changing the selected region will not resolve it.",
+            status: 503,
+          }),
       }),
     }),
   );
@@ -42,17 +47,35 @@ export const query = Effect.fn("query")(function* <S extends Schema.ConstraintDe
   const rows = yield* Effect.acquireUseRelease(
     database.connect,
     (connection) =>
-      Effect.tryPromise({
-        try: () => connection.execute(statement),
-        catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
-      }).pipe(Effect.map((rows) => Array.from(rows))),
+      Effect.tryPromise(() => connection.execute(statement)).pipe(
+        Effect.timeout("15 seconds"),
+        Effect.mapError(
+          () =>
+            new DataError({
+              message:
+                "The observation database did not respond. Wait a minute and retry availability or Regions. Coverage is unknown while the catalog is unreachable.",
+              status: 503,
+              retry_after_seconds: 60,
+            }),
+        ),
+        Effect.map((rows) => Array.from(rows)),
+      ),
     (connection) =>
-      Effect.tryPromise({
-        try: () => connection.$client.end({ timeout: 5 }),
-        catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
-      }),
+      Effect.tryPromise(() => connection.$client.end({ timeout: 5 })).pipe(
+        Effect.catch(() =>
+          Effect.logWarning("Observation database connection cleanup failed; the query outcome was retained."),
+        ),
+      ),
   );
   return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(
-    Effect.mapError(() => new DataError({ message: "The observation catalog is invalid.", status: 502 })),
+    Effect.mapError(
+      () =>
+        new DataError({
+          message:
+            "The observation catalog is invalid or incomplete. Retry in a minute; if this continues, report the selected region and time to the site maintainer.",
+          status: 502,
+          retry_after_seconds: 60,
+        }),
+    ),
   );
 });

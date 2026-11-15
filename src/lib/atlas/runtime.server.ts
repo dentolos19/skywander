@@ -30,7 +30,12 @@ export function runResponse(effect: Effect.Effect<Response, DataError, Database 
           : Effect.logError("Atlas catalog request failed.").pipe(
               Effect.as(
                 atlasErrorResponse(
-                  new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+                  new DataError({
+                    message:
+                      "The observation catalog is temporarily unavailable. Wait a minute and retry. Previously loaded imagery can still be viewed; an unavailable catalog does not mean there are no observations.",
+                    status: 503,
+                    retry_after_seconds: 60,
+                  }),
                 ),
               ),
             ),

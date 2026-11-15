@@ -1,1 +1,1 @@
-export const WORKER_LIMIT = 5;
+export const WORKER_LIMIT = 8;

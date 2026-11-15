@@ -11,8 +11,8 @@ export default defineConfig(({ mode, isPreview }) => {
     name: `${workerName}-worker`,
     image: { dockerfile: "./src-worker/Dockerfile", buildContext: "." },
     instanceType: "basic",
-    // shortcut: Keep in sync with WORKER_LIMIT until cf dev can share the runtime module.
-    maxInstances: 5,
+    // Eight region slots leave capacity for indexing and spectra.
+    maxInstances: 10,
   });
   return {
     worker: {

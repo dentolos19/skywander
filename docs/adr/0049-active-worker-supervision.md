@@ -2,6 +2,7 @@
 
 Status: Accepted. Implemented locally; production rollout pending.
 Date: 2026-11-09
+Partially Superseded: [0102](0102-bounded-container-recovery.md) replaces the three-failure cutoff for recognized capacity and runtime-restart failures with a bounded backoff window. Other failure limits and healthy supervision remain.
 Supersedes: The fixed supervision horizon described with [0038](0038-cloudflare-region-worker.md) and [0046](0046-bounded-worker-pool.md). Their execution, queue, and publication boundaries remain.
 
 ## Context

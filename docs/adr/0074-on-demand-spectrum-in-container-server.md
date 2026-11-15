@@ -7,6 +7,8 @@ Supersedes: None
 
 Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.
 
+Capacity and naming amendment (2026-11-15, source only; rollout pending): [0101](0101-eight-region-slots-in-ten-container-pool.md) replaces the capacity and naming portions below with eight `region-0` through `region-7` slots and a ten-container application limit, including separate `index` and `spectrum` instances. Original counts and names below remain historical; queue and scientific contracts remain.
+
 ## Context
 
 The challenge suggests, as optional "extra kudos", that the tool generate spectra on the fly. A SPHEREx exposure shows each position at only one wavelength, so the spectrum of one position needs that position measured in every exposure that covers it, from several detectors and dates. The viewer's region pipeline processes a bounded region per request through a Postgres queue, with daily snapshots, a 10 builds/day quota and an 8 GiB input budget. A spectrum has a different shape: one point, up to about 120 exposures, a small cutout from each, answered in one to three minutes without producing durable assets.

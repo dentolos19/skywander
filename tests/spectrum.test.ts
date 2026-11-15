@@ -97,6 +97,20 @@ describe("spectrum reply", () => {
     expect(JSON.stringify(failure(readSpectrumReply({ status: 200, body: "not json" })))).toContain("502");
     expect(JSON.stringify(failure(readSpectrumReply({ status: 500, body: "" })))).toContain("could not be read");
   });
+
+  test("keeps outages retryable and hides raw server errors and HTML", () => {
+    for (const [status, body] of [
+      [503, "<html>private proxy address</html>"],
+      [502, JSON.stringify({ error: "private database password" })],
+    ] as const) {
+      const result = JSON.stringify(failure(readSpectrumReply({ status, body })));
+      expect(result).toContain(String(status));
+      expect(result).toContain("retry_after_seconds");
+      expect(result).toContain("minute");
+      expect(result).not.toContain("private");
+      expect(result).not.toContain("<html>");
+    }
+  });
 });
 
 describe("spectrum panel text", () => {
@@ -134,7 +148,10 @@ describe("spectrum panel text", () => {
     expect(spectrumErrorMessage(429)).toContain("busy");
     expect(spectrumErrorMessage(429)).toContain("Nothing is wrong with your choice");
     expect(spectrumErrorMessage(429)).toContain("press Plot again");
-    expect(spectrumErrorMessage(503)).toContain("being updated");
+    expect(spectrumErrorMessage(503)).toContain("temporarily unavailable");
+    expect(spectrumErrorMessage(503, "All processing containers are busy. Wait a minute.")).toBe(
+      "All processing containers are busy. Wait a minute.",
+    );
     expect(spectrumErrorMessage(400, "The date range must be 1 to 125 days long, with the end after the start.")).toBe(
       "The date range must be 1 to 125 days long, with the end after the start. Change the dates or choose another region with Change, then press Plot again.",
     );

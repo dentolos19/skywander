@@ -23,7 +23,14 @@ export class AtlasStorage extends Context.Service<
     AtlasStorage.of({
       read: Effect.fn("AtlasStorage.read")(function* (key: string) {
         const config = yield* Schema.decodeUnknownEffect(StorageConfig)(env).pipe(
-          Effect.mapError(() => new DataError({ message: "Observation storage is not configured.", status: 503 })),
+          Effect.mapError(
+            () =>
+              new DataError({
+                message:
+                  "Saved imagery storage is not configured. Report this to the site maintainer; reprocessing the region will not resolve it.",
+                status: 503,
+              }),
+          ),
         );
         const client = new AwsClient({
           accessKeyId: config.AWS_ACCESS_KEY_ID,
@@ -41,7 +48,13 @@ export class AtlasStorage extends Context.Service<
                 signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
                 redirect: "manual",
               }),
-            catch: () => new DataError({ message: "Observations are temporarily unavailable.", status: 503 }),
+            catch: () =>
+              new DataError({
+                message:
+                  "Saved imagery storage could not be reached. Wait a minute and reopen the region; no reprocessing is needed.",
+                status: 503,
+                retry_after_seconds: 60,
+              }),
           });
           if (response.status === 404)
             return yield* new DataError({
@@ -49,7 +62,12 @@ export class AtlasStorage extends Context.Service<
               status: 404,
             });
           if (!response.ok)
-            return yield* new DataError({ message: "Observation storage could not be read.", status: 503 });
+            return yield* new DataError({
+              message:
+                "Saved imagery storage did not answer successfully. Wait a minute and reopen the region. If this continues, report the region and time to the site maintainer.",
+              status: 503,
+              retry_after_seconds: 60,
+            });
           const headers = new Headers(response.headers);
           if (headers.get("Content-Type")?.startsWith("image/")) {
             headers.set("Cache-Control", "public, max-age=31536000, immutable");

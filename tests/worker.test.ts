@@ -238,7 +238,7 @@ test("a failed worker health response is consumed before retry", async () => {
   expect(fake.schedules).toHaveLength(2);
 });
 
-test("the pool wakes at most five stable slots and tolerates partial failures", async () => {
+test("the pool wakes at most eight stable slots and tolerates partial failures", async () => {
   const woken: string[] = [];
   const failed = new Set<string>();
   runtime.WORKER = {
@@ -255,24 +255,42 @@ test("the pool wakes at most five stable slots and tolerates partial failures", 
   await wakeWorker(Number.NaN);
   expect(woken).toEqual([]);
 
-  failed.add("atlas-regions");
+  failed.add("region-0");
   await wakeWorker(1);
-  expect(woken).toEqual(["atlas-regions", "atlas-regions-1"]);
+  expect(woken).toEqual(["region-0", "region-1"]);
   woken.length = 0;
   failed.clear();
 
-  failed.add("atlas-regions-1");
+  failed.add("region-1");
   await wakeWorker(2);
-  expect(woken).toEqual(["atlas-regions", "atlas-regions-1", "atlas-regions-2"]);
+  expect(woken).toEqual(["region-0", "region-1", "region-2"]);
   woken.length = 0;
 
-  await wakeWorker(9);
-  expect(woken).toEqual(["atlas-regions", "atlas-regions-1", "atlas-regions-2", "atlas-regions-3", "atlas-regions-4"]);
+  await wakeWorker(99);
+  expect(woken).toEqual([
+    "region-0",
+    "region-1",
+    "region-2",
+    "region-3",
+    "region-4",
+    "region-5",
+    "region-6",
+    "region-7",
+  ]);
   woken.length = 0;
-  for (const name of ["atlas-regions", "atlas-regions-1", "atlas-regions-2", "atlas-regions-3", "atlas-regions-4"])
+  for (const name of ["region-0", "region-1", "region-2", "region-3", "region-4", "region-5", "region-6", "region-7"])
     failed.add(name);
   await expect(wakeWorker(2)).rejects.toThrow("Could not wake any worker.");
-  expect(woken).toEqual(["atlas-regions", "atlas-regions-1", "atlas-regions-2", "atlas-regions-3", "atlas-regions-4"]);
+  expect(woken).toEqual([
+    "region-0",
+    "region-1",
+    "region-2",
+    "region-3",
+    "region-4",
+    "region-5",
+    "region-6",
+    "region-7",
+  ]);
 });
 
 test("index supervision coalesces cron calls and releases its container slot", async () => {
@@ -290,14 +308,17 @@ test("index supervision coalesces cron calls and releases its container slot", a
         },
       },
     } as never,
-    {AWS_ENDPOINT_URL_S3:"http://localhost:9090",DATABASE_URL:"postgresql://test:test@localhost:5433/main"} as never,
+    {
+      AWS_ENDPOINT_URL_S3: "http://localhost:9090",
+      DATABASE_URL: "postgresql://test:test@localhost:5433/main",
+    } as never,
   );
   const fake = worker as unknown as FakeContainer;
   await worker.index();
   await worker.index();
   expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(1);
   const watch = fake.schedules[0] as unknown as { token: string; deadline: number };
-  expect(values.get("index-watch")).toBe(watch.token);
+  expect(values.get("index-watch")).toEqual(watch);
   await worker.watchIndex(watch);
   expect(fake.stops).toBe(0);
   fake.health.busy = false;
@@ -307,4 +328,130 @@ test("index supervision coalesces cron calls and releases its container slot", a
   await worker.index();
   await worker.watchIndex(watch);
   expect(fake.stops).toBe(1);
+});
+
+test("capacity deferral backs off beyond three attempts and recovers without new slots", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+      },
+    } as never,
+    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  fake.startError = new Error("Maximum number of running container instances exceeded.");
+  await worker.wake();
+  for (let i = 0; i < 4; i++) await worker.watch(fake.schedules[i]);
+  expect(fake.delays).toEqual([1, 30, 60, 120, 240]);
+  expect(fake.schedules[4].deferredUntil).toBe(fake.schedules[1].deferredUntil);
+  fake.startError = undefined;
+  await worker.watch(fake.schedules[4]);
+  expect(fake.requests).toEqual(["http://localhost/health", "http://localhost/wake"]);
+  expect(fake.schedules[5].failures).toBe(0);
+  expect(fake.schedules[5].deferredUntil).toBeUndefined();
+  fake.startError = new Error("Maximum number of running container instances exceeded.");
+  await worker.watch({ ...fake.schedules[5], failures: 6, deferredUntil: Date.now() - 1 });
+  expect(fake.schedules).toHaveLength(6);
+});
+
+test("index startup is coalesced, pre-arms recovery, and never blocks Durable Object events", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      blockConcurrencyWhile: () => {
+        throw new Error("Slow lifecycle IO must not use a concurrency block");
+      },
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+        delete: async (key: string) => {
+          values.delete(key);
+        },
+      },
+    } as never,
+    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  fake.onStart = async () => {
+    expect(values.has("index-watch")).toBe(true);
+    expect(fake.schedules).toHaveLength(1);
+  };
+  await Promise.all([worker.index(), worker.index(), worker.index()]);
+  expect(fake.requests).toEqual(["http://localhost/index"]);
+  fake.healthStatus = 503;
+  const watch = fake.schedules[0] as unknown as { token: string; deadline: number };
+  await worker.watchIndex(watch);
+  expect(fake.stops).toBe(0);
+  fake.healthStatus = 200;
+  fake.health.busy = false;
+  await worker.watchIndex(watch);
+  expect(fake.stops).toBe(1);
+  expect(values.has("index-watch")).toBe(false);
+  fake.startError = new Error("Maximum number of running container instances exceeded.");
+  fake.onStart = undefined;
+  await worker.index();
+  expect(values.has("index-watch")).toBe(false);
+  fake.startError = undefined;
+  await worker.index();
+  expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(2);
+  values.set("index-watch", "interrupted-legacy-claim");
+  await worker.index();
+  expect(values.get("index-watch")).toMatchObject({ deadline: expect.any(Number) });
+  expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(3);
+});
+
+test("a busy processor remains supervised during a queue health outage", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+      },
+    } as never,
+    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  await worker.wake();
+  fake.healthStatus = 503;
+  fake.health.busy = true;
+  for (let i = 0; i < 4; i++) await worker.watch(fake.schedules[i]);
+  expect(fake.schedules).toHaveLength(5);
+  expect(fake.stops).toBe(0);
+});
+
+test("failed wake scheduling retains the previous recovery watch", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+        delete: async (key: string) => {
+          values.delete(key);
+        },
+      },
+    } as never,
+    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  await worker.wake();
+  const token = values.get("region-watch");
+  fake.schedule = async () => {
+    throw new Error("schedule unavailable");
+  };
+  await expect(worker.wake()).rejects.toThrow("schedule unavailable");
+  expect(values.get("region-watch")).toBe(token);
+  expect(fake.schedules).toHaveLength(1);
 });

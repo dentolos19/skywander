@@ -182,6 +182,8 @@ describe("overlay upstream responses", () => {
       const malformed = await run();
       expect(malformed.status).toBe(502);
       expect(malformed.headers.get("Cache-Control")).toBe("no-store");
+      expect(malformed.headers.get("Retry-After")).toBe("60");
+      expect(((await malformed.json()) as { error: string }).error).toContain("partner mirror");
       expect(put).not.toHaveBeenCalled();
       fetch.mockResolvedValueOnce(new Response(new Uint8Array(4 * 1024 * 1024 + 1)));
       fetch.mockResolvedValueOnce(new Response(new Uint8Array(4 * 1024 * 1024 + 1)));

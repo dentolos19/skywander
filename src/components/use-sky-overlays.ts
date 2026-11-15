@@ -10,6 +10,7 @@ import {
   OVERLAY_CATALOGS,
   OVERLAY_MAX_FOV_DEG,
   type OverlayCatalog,
+  overlayFailure,
   overlayRadius,
   OverlayResult,
   OVERLAYS,
@@ -133,11 +134,7 @@ export function useSkyOverlays({
         set(catalog, { state: "ok", shown: result.sources.length, flagged, truncated: result.truncated, fov });
       };
       cancels.current[catalog] = Effect.runCallback(
-        getJson(
-          OverlayResult,
-          `/api/sky/overlay?${params}`,
-          `${OVERLAYS[catalog].source} is not answering right now.`,
-        ).pipe(
+        getJson(OverlayResult, `/api/sky/overlay?${params}`, overlayFailure(catalog), "30 seconds").pipe(
           Effect.tap((result) => Effect.sync(() => draw(result))),
           Effect.catch((error) => Effect.sync(() => set(catalog, { state: "error", message: error.message }))),
         ),

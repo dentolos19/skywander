@@ -123,6 +123,9 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0094](0094-production-only-deployments.md) | Production-only deployment and removal of hosted previews. |
 | [0095](0095-retire-historical-data-adapters.md) | Fresh data and retirement of historical storage/candidate adapters. |
 | [0100](0100-uncertainty-aware-motion-candidates.md) | Variance-aware positions, chromatic and search-size screens, reproducible accuracy controls, and independent candidate versions. |
+| [0101](0101-eight-region-slots-in-ten-container-pool.md) | Eight reusable region/product slots within ten running containers, leaving room for indexing and spectra. |
+| [0102](0102-bounded-container-recovery.md) | Bounded capacity recovery and expiring index supervision without slow application concurrency blocks. |
+| [0103](0103-preserve-database-query-outcomes.md) | Bounded catalog queries and preserved outcomes when connection cleanup fails. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.
 

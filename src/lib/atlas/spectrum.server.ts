@@ -50,23 +50,36 @@ export const readSpectrumReply = Effect.fnUntraced(function* (reply: { status: n
   );
   if (reply.status === 200) {
     const result = yield* Schema.decodeUnknownEffect(SpectrumResult)(body).pipe(
-      Effect.mapError(() => new DataError({ message: "The spectrum reply was not understood.", status: 502 })),
+      Effect.mapError(
+        () =>
+          new DataError({
+            message:
+              "The spectrum service returned an incomplete or unreadable reply. Try again in a minute; if it repeats, report the time and selected dates.",
+            status: 502,
+            retry_after_seconds: 60,
+          }),
+      ),
     );
     // A container still running an older image must not answer: its numbers may be wrong or differently shaped.
     if (result.engine !== SPECTRUM_ENGINE) {
       return yield* new DataError({
         message: "The spectrum service is updating. Try again in a few minutes.",
         status: 503,
+        retry_after_seconds: 60,
       });
     }
     return result;
   }
   const message = Schema.decodeUnknownOption(ErrorBody)(body);
+  const clientError = reply.status >= 400 && reply.status < 500;
   return yield* new DataError({
     message:
-      message._tag === "Some"
+      clientError && message._tag === "Some"
         ? message.value.error
-        : `The spectrum could not be read right now (service answered ${reply.status}${reply.body ? `: ${reply.body.replace(/\s+/g, " ").slice(0, 100)}` : ""}).`,
-    status: reply.status === 429 ? 429 : reply.status >= 400 && reply.status < 500 ? 400 : 502,
+        : reply.status === 503
+          ? "The spectrum service is temporarily unavailable or restarting. Wait a minute, then press Plot again."
+          : "The spectrum could not be read from the archive right now. Wait a minute and try again, or select fewer dates. If this continues, report the time and selected region.",
+    status: reply.status === 429 ? 429 : clientError ? 400 : reply.status === 503 ? 503 : 502,
+    ...(!clientError || reply.status === 429 ? { retry_after_seconds: 60 } : {}),
   });
 });

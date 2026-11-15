@@ -51,8 +51,10 @@ export const startWorkers = Effect.fn("startWorkers")(function* () {
     try: () => wakeWorker(pool.slots),
     catch: () =>
       new DataError({
-        message: "The region was queued, but the processor could not be started. Try again.",
+        message:
+          "Your request is saved in the queue, but its processor could not be reached. Wait a minute, then retry from Regions to resume it. Do not create a duplicate request. If this continues, report the region and time.",
         status: 503,
+        retry_after_seconds: 60,
       }),
   });
 });
@@ -86,13 +88,24 @@ export const transaction = Effect.fn("regionTransaction")(function* <T>(work: (c
         catch: (error) => {
           if (error instanceof DataError) return error;
           console.error("Region request transaction failed.", error instanceof Error ? error.name : "Unknown error");
-          return new DataError({ message: "Region requests are temporarily unavailable.", status: 503 });
+          return new DataError({
+            message:
+              "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
+            status: 503,
+            retry_after_seconds: 60,
+          });
         },
       }),
     (connection) =>
       Effect.tryPromise({
         try: () => connection.$client.end({ timeout: 5 }),
-        catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+        catch: () =>
+          new DataError({
+            message:
+              "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
+            status: 503,
+            retry_after_seconds: 60,
+          }),
       }),
   );
 });
@@ -383,7 +396,13 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
         digest(regionRequestKey(input)),
         digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
       ]),
-    catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+    catch: () =>
+      new DataError({
+        message:
+          "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
+        status: 503,
+        retry_after_seconds: 60,
+      }),
   });
   const result = yield* transaction(async (connection) => {
     const [existing] = await rows(
@@ -426,7 +445,13 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
     try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
-    catch: () => new DataError({ message: "Region requests are temporarily unavailable.", status: 503 }),
+    catch: () =>
+      new DataError({
+        message:
+          "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
+        status: 503,
+        retry_after_seconds: 60,
+      }),
   });
   const wake = yield* transaction(async (connection) => {
     const [current] = await rows(

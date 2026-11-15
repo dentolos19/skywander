@@ -61,7 +61,7 @@ export const spherexSteps = [
     id: "spherex-run",
     title: "Load When You Are Ready",
     description:
-      "Press Load Region only if you want to submit these settings. New work continues in the background. Skip This Step continues without starting work. If loading is unavailable, try other observations or a cached result.",
+      "Press Load Region only if you want to submit these settings. New work continues in the background. Busy containers retry with increasing delays for up to 15 minutes; keep the saved request in Regions instead of creating duplicates. If it remains queued, wait and retry it there. Skip This Step continues without starting work. If loading is unavailable, try other observations or a cached result.",
     target: '[data-walkthrough="region-run"]',
     action: "region-submitted",
   },
@@ -93,7 +93,7 @@ export const spherexSteps = [
     id: "spherex-view",
     title: "Compare Dates",
     description:
-      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Dates share a display range covering the result's exposures. Coverage and wavelength differences can imitate changes. Layers offers bounded Gaia/WISE reference catalogs; zoom in for more sources. Gaia can use a partner mirror. Skip if imagery is unavailable.",
+      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Dates share a display range covering the result's exposures. Coverage and wavelength differences can imitate changes. Layers offers bounded Gaia/WISE reference catalogs; zoom in for more sources. Gaia can use a partner mirror. If a catalog fails, wait a minute, then toggle it off and on in Layers; imagery remains usable. Skip if imagery is unavailable.",
     target: '[data-walkthrough="analysis-view"]',
     action: "view-open",
   },
@@ -109,7 +109,7 @@ export const spherexSteps = [
     id: "spherex-spectrum",
     title: "Measure Brightness",
     description:
-      "Close the exposure viewer, then choose Brightness. It uses the selected region center; panning does not change the position. Change selects another region. Choose 1–125 UTC days and press Plot Spectrum to request measurements. Available bands and dates vary; use Brightness Over Time to compare similar wavelengths. Skip if no region is selected.",
+      "Close the exposure viewer, then choose Brightness. It uses the selected region center; panning does not change the position. Change selects another region. Choose 1–125 UTC days and press Plot Spectrum to request measurements. If busy or restarting, wait a minute and press Plot again; if it times out, try fewer dates. Available bands and dates vary; use Brightness Over Time to compare similar wavelengths. Skip if no region is selected.",
     target: '[data-walkthrough="analysis-spectrum"]',
     action: "spectrum-open",
   },

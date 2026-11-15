@@ -1,8 +1,9 @@
-import { afterAll, afterEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 import { Cause, Effect, Exit, Fiber, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { TestClock } from "effect/testing";
 
 import { database, end, execute, run } from "./database";
 import { mockFetch } from "./http";
@@ -17,10 +18,13 @@ const Page = Schema.Struct({ observations: Schema.Array(Schema.String), nextCurs
 const originalBitmap = globalThis.createImageBitmap;
 afterAll(() => atlasRuntime.dispose());
 
-afterEach(() => {
+beforeEach(() => {
   execute.mockReset();
   end.mockReset();
   end.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
   globalThis.createImageBitmap = originalBitmap;
 });
 
@@ -40,7 +44,9 @@ test("effects are lazy and interrupted database queries close their connection",
 
 test("a failed region catalog query closes its connection", async () => {
   execute.mockRejectedValueOnce(new Error("private connection details"));
-  await expect(run(getMapCatalog("00000000-0000-5000-8000-000000000001"))).rejects.toThrow("temporarily unavailable");
+  await expect(run(getMapCatalog("00000000-0000-5000-8000-000000000001"))).rejects.toThrow(
+    "observation database did not respond",
+  );
   expect(end).toHaveBeenCalledTimes(1);
 });
 
@@ -54,11 +60,70 @@ test("malformed database rows fail validation after the connection closes", asyn
   expect(end).toHaveBeenCalledTimes(1);
 });
 
-test("connection cleanup failures still fail the request", async () => {
-  execute.mockResolvedValueOnce([]);
+test("connection cleanup failures preserve a successful validated query", async () => {
+  execute.mockResolvedValueOnce([{ id: "published-region" }]);
   end.mockRejectedValueOnce(new Error("private connection details"));
-  await expect(run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String })))).rejects.toThrow(
-    "temporarily unavailable",
+  expect(await run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String })))).toEqual([
+    { id: "published-region" },
+  ]);
+  expect(end).toHaveBeenCalledTimes(1);
+});
+
+test("connection cleanup failures preserve the original query error", async () => {
+  execute.mockRejectedValueOnce(new Error("private query failure"));
+  end.mockRejectedValueOnce(new Error("private cleanup failure"));
+  const error = await run(query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String }))).catch(
+    (error) => error,
+  );
+  expect(error).toBeInstanceOf(DataError);
+  expect(error.message).toContain("database did not respond");
+  expect(error.message).not.toContain("private");
+});
+
+test("a stalled catalog query times out and closes its connection", async () => {
+  execute.mockImplementationOnce(() => new Promise(() => {}));
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(
+        query(sql`SELECT id FROM atlas_regions`, Schema.Struct({ id: Schema.String })).pipe(Effect.provide(database)),
+      );
+      yield* TestClock.adjust("16 seconds");
+      const exit = yield* Fiber.await(fiber);
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect(JSON.stringify(exit)).toContain("database did not respond");
+      expect(end).toHaveBeenCalledTimes(1);
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+});
+
+test("the overlay client allows its 25-second failover while other reads keep their shorter deadline", async () => {
+  let finish!: (response: Response) => void;
+  const extended = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const ordinary = yield* Effect.forkChild(
+        getJson(Page, "https://example.test/ordinary", "Retry.").pipe(
+          Effect.provideService(
+            FetchHttpClient.Fetch,
+            mockFetch(() => new Promise(() => {})),
+          ),
+        ),
+      );
+      const overlay = yield* Effect.forkChild(
+        getJson(Page, "https://example.test/overlay", "Retry.", "30 seconds").pipe(
+          Effect.provideService(
+            FetchHttpClient.Fetch,
+            mockFetch(() => extended),
+          ),
+        ),
+      );
+      yield* TestClock.adjust("26 seconds");
+      expect(Exit.isFailure(yield* Fiber.await(ordinary))).toBe(true);
+      finish(Response.json({ observations: [], nextCursor: null }));
+      expect(yield* Fiber.join(overlay)).toEqual({ observations: [], nextCursor: null });
+    }).pipe(Effect.provide(TestClock.layer())),
   );
 });
 

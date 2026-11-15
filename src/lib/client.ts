@@ -4,11 +4,16 @@ import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 import { DataError } from "./errors";
 
 export const getJson = Effect.fn("getJson")(
-  <S extends Schema.ConstraintDecoder<unknown>>(schema: S, url: string, message: string) =>
+  <S extends Schema.ConstraintDecoder<unknown>>(
+    schema: S,
+    url: string,
+    message: string,
+    timeout: `${number} seconds` = "15 seconds",
+  ) =>
     HttpClient.get(url).pipe(
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),
-      Effect.timeout("15 seconds"),
+      Effect.timeout(timeout),
       Effect.mapError(() => new DataError({ message, status: 503 })),
       Effect.provide(FetchHttpClient.layer),
     ),

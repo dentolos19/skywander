@@ -132,7 +132,10 @@ export function spectrumErrorMessage(status: number | "timeout" | "network", det
   if (status === 429)
     return "The spectrum service is busy with other requests (it runs at most two at once). Nothing is wrong with your choice. Wait about a minute and press Plot again.";
   if (status === 503)
-    return "The spectrum service is being updated. Nothing is wrong with your choice. Try again in a few minutes.";
+    return (
+      detail ??
+      "The spectrum service is busy, restarting, or temporarily unavailable. Wait a minute and press Plot again."
+    );
   return `The spectrum could not be read right now${detail ? ` (${detail})` : ""}. This is not caused by your choice. Try again in a minute; if it keeps failing, choose a shorter date range.`;
 }
 

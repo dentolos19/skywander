@@ -224,6 +224,19 @@ def archive_row(
 
 
 class DiscoveryTest(unittest.TestCase):
+    def test_archive_failure_is_actionable_and_does_not_expose_exception_details(self):
+        from spectrum import handle
+
+        with patch(
+            "spectrum.spectrum", side_effect=OSError("private storage credentials")
+        ):
+            status, body = handle(
+                {"ra": "1", "dec": "1", "start": "2026-07-01", "end": "2026-08-01"}
+            )
+        self.assertEqual(status, 502)
+        self.assertIn("Wait a minute", body["error"])
+        self.assertNotIn("private", body["error"])
+
     def test_over_limit_returns_actionable_error_without_reading_fits(self):
         from spectrum import MAX_EXPOSURES, handle
 

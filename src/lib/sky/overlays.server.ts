@@ -9,6 +9,7 @@ import {
   type GaiaSource,
   MAX_OVERLAY_SOURCES,
   type OverlayCatalog,
+  overlayFailure,
   OverlayQuery,
   OverlayResult,
   WISE_COLUMNS,
@@ -129,56 +130,59 @@ const validateResult = (result: unknown) =>
     Effect.mapError(invalidResponse),
   );
 
-export const fetchOverlay = Effect.fn("fetchOverlay")(function* (query: {
-  catalog: OverlayCatalog;
-  ra: number;
-  dec: number;
-  radius: number;
-}) {
-  if (query.catalog === "gaia") {
-    const params = new URLSearchParams({
-      REQUEST: "doQuery",
-      LANG: "ADQL",
-      FORMAT: "csv",
-      QUERY: gaiaQuery(query.ra, query.dec, query.radius),
+export const fetchOverlay = Effect.fn("fetchOverlay")(
+  function* (query: { catalog: OverlayCatalog; ra: number; dec: number; radius: number }) {
+    if (query.catalog === "gaia") {
+      const params = new URLSearchParams({
+        REQUEST: "doQuery",
+        LANG: "ADQL",
+        FORMAT: "csv",
+        QUERY: gaiaQuery(query.ra, query.dec, query.radius),
+      });
+      const mirrorParams = new URLSearchParams(params);
+      // The partner's global magnitude sort can scan the full catalog before applying the cone.
+      mirrorParams.set("QUERY", params.get("QUERY")!.replace(" ORDER BY phot_g_mean_mag", ""));
+      const read = (url: string, timeout: `${number} seconds`, search = params) =>
+        fetchText(`${url}?${search}`, timeout).pipe(
+          Effect.flatMap((text) =>
+            Effect.try({
+              try: () => {
+                const rows = parseCsv(text);
+                const sources = rows.map(toGaia).sort((a, b) => (a.g ?? Infinity) - (b.g ?? Infinity));
+                return {
+                  catalog: "gaia",
+                  truncated: rows.length > MAX_OVERLAY_SOURCES,
+                  sources: sources.slice(0, MAX_OVERLAY_SOURCES),
+                };
+              },
+              catch: invalidResponse,
+            }),
+          ),
+          Effect.flatMap(validateResult),
+        );
+      return yield* read(GAIA_TAP, "8 seconds").pipe(Effect.catch(() => read(GAIA_MIRROR, "17 seconds", mirrorParams)));
+    }
+    const text = yield* fetchText(`${WISE_GATOR}?${new URLSearchParams(wiseCone(query.ra, query.dec, query.radius))}`);
+    const result = yield* Effect.try({
+      try: () => {
+        const sources = parseIpacTable(text)
+          .map(toWise)
+          .filter((source) => source.w1 !== null)
+          .sort((a, b) => (a.w1 ?? 99) - (b.w1 ?? 99));
+        return {
+          catalog: "wise",
+          truncated: sources.length > MAX_OVERLAY_SOURCES,
+          sources: sources.slice(0, MAX_OVERLAY_SOURCES),
+        };
+      },
+      catch: invalidResponse,
     });
-    const mirrorParams = new URLSearchParams(params);
-    // The partner's global magnitude sort can scan the full catalog before applying the cone.
-    mirrorParams.set("QUERY", params.get("QUERY")!.replace(" ORDER BY phot_g_mean_mag", ""));
-    const read = (url: string, timeout: `${number} seconds`, search = params) =>
-      fetchText(`${url}?${search}`, timeout).pipe(
-        Effect.flatMap((text) =>
-          Effect.try({
-            try: () => {
-              const rows = parseCsv(text);
-              const sources = rows.map(toGaia).sort((a, b) => (a.g ?? Infinity) - (b.g ?? Infinity));
-              return {
-                catalog: "gaia",
-                truncated: rows.length > MAX_OVERLAY_SOURCES,
-                sources: sources.slice(0, MAX_OVERLAY_SOURCES),
-              };
-            },
-            catch: invalidResponse,
-          }),
-        ),
-        Effect.flatMap(validateResult),
-      );
-    return yield* read(GAIA_TAP, "8 seconds").pipe(Effect.catch(() => read(GAIA_MIRROR, "17 seconds", mirrorParams)));
-  }
-  const text = yield* fetchText(`${WISE_GATOR}?${new URLSearchParams(wiseCone(query.ra, query.dec, query.radius))}`);
-  const result = yield* Effect.try({
-    try: () => {
-      const sources = parseIpacTable(text)
-        .map(toWise)
-        .filter((source) => source.w1 !== null)
-        .sort((a, b) => (a.w1 ?? 99) - (b.w1 ?? 99));
-      return {
-        catalog: "wise",
-        truncated: sources.length > MAX_OVERLAY_SOURCES,
-        sources: sources.slice(0, MAX_OVERLAY_SOURCES),
-      };
-    },
-    catch: invalidResponse,
-  });
-  return yield* validateResult(result);
-});
+    return yield* validateResult(result);
+  },
+  (effect, query) =>
+    effect.pipe(
+      Effect.mapError(
+        () => new DataError({ message: overlayFailure(query.catalog), status: 502, retry_after_seconds: 60 }),
+      ),
+    ),
+);

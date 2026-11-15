@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
+import { containerFailure } from "#/lib/atlas/container-errors";
 import { atlasErrorResponse } from "#/lib/atlas/runtime.server";
 import { isCacheableSpectrum } from "#/lib/atlas/spectrum";
 import { localSpectrumUrl, normalizeSpectrumQuery, readSpectrumReply } from "#/lib/atlas/spectrum.server";
@@ -22,11 +23,7 @@ const run = (query: string) =>
       }
       return await spectrumWorker().spectrum(query);
     },
-    catch: (error) =>
-      new DataError({
-        message: `The spectrum could not be read right now (${String(error instanceof Error ? error.message : error).slice(0, 120)}).`,
-        status: 502,
-      }),
+    catch: (error) => new DataError(containerFailure(error)),
   });
 
 const spectrum = (request: Request) =>
