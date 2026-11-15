@@ -1,6 +1,8 @@
 # 0061: Use Native Worker Previews
 
 Status: Accepted. Production and the native `feature/region-explorer` Preview deployed successfully on November 13, 2026. See the [rollout record](../deployment.md#native-preview-rollout-november-13-2026).
+Superseded: Preview lifecycle and routing by [0094](0094-production-only-deployments.md), November 15, 2026. The original decision below is retained as history.
+
 Date: 2026-11-13
 Supersedes: Separate Cloudflare Workers and per-branch domain attachment in [0059](0059-isolated-branch-deployments.md). Neon branching and data isolation remain accepted. Preview secret-file transport in [0060](0060-allowlist-deployment-secrets.md) is replaced by encrypted Preview upload bindings; its five-setting allowlist remains.
 

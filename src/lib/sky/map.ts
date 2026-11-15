@@ -74,13 +74,11 @@ const cameraNumber = (lower: number, upper: number, fallback: number) =>
     Schema.withDecodingDefault(Effect.succeed(fallback)),
   );
 const labelKinds = Schema.mutable(Schema.Array(Schema.Literals(LABEL_KINDS)));
-const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals([...LABEL_KINDS, "objects", "other"]))]).pipe(
+const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals(LABEL_KINDS))]).pipe(
   Schema.decodeTo(labelKinds, {
     decode: SchemaGetter.transformEffect((value, options) =>
       SchemaParser.decodeUnknownEffect(labelKinds)(
-        (Predicate.isString(value) ? (value === "" ? [] : value.split(",")) : value).flatMap((kind) =>
-          kind === "objects" ? ["galaxies", ...OTHER_LABEL_KINDS] : kind === "other" ? [...OTHER_LABEL_KINDS] : [kind],
-        ),
+        Predicate.isString(value) ? (value === "" ? [] : value.split(",")) : value,
         options,
       ).pipe(Effect.map((selected) => LABEL_KINDS.filter((kind) => selected.includes(kind)))),
     ),

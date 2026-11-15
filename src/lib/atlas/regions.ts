@@ -42,9 +42,9 @@ export type RegionInput = typeof RegionInput.Type;
 
 export const RegionParameters = Schema.Struct({
   ...RegionInput.fields,
-  collection: Schema.Literals(["spherex_qr3", "spherex_dr1_qr3"]),
+  collection: Schema.Literal("spherex_dr1_qr3"),
   pixel_scale_arcsec: Schema.Literal(6.2),
-  processing_version: Schema.optionalKey(Schema.String),
+  processing_version: Schema.String,
 });
 export type RegionParameters = typeof RegionParameters.Type;
 

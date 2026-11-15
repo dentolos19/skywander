@@ -1,5 +1,14 @@
 # Production Cutover — November 10–11, 2026
 
+## Production-Only Cleanup And Reset — November 15, 2026
+
+At 20:19–20:22 Singapore time, all eleven production application tables in Neon project `cold-cloud-98100371`, branch `production` (`br-dawn-smoke-azdsk9ux`), database `main`, were truncated. Schema, migration history, and app credentials were retained. All 408 visible objects in private bucket `main` were removed (103 product objects and 305 regional objects). The reset boundary contained zero application rows and zero visible bucket objects. Metadata maintenance was temporarily unscheduled and the production Container cap set to zero; every listed instance was inactive. The normal deployment restores the five-instance cap and cron, so public observation metadata can subsequently return. Region imagery still requires an explicit request.
+
+Removed all five native Cloudflare previews, their orphaned Container applications and 31 unused preview registry image tags, all five Neon `preview/` branches and branch-scoped data, preview Durable Object namespaces, and the `tekong.dennise.dev` parent domain. Only the production `tekong.dennise.me` domain and `tekong-worker` application remain for Tekong. Removed the GitHub Preview environment, its 35 deployment records, the repository `NEON_API_KEY` secret, and the four Neon provisioning variables. Production secrets were retained. Local Compose database and S3Mock volumes were recreated and migrations reapplied.
+
+The cleanup source is governed by [ADR 0094](adr/0094-production-only-deployments.md) and [ADR 0095](adr/0095-retire-historical-data-adapters.md). At the time of this operational record, its code deployment is pending the next `main` push. The preceding production revision was `92b9ea2`, deployed successfully in [run 43711753626](https://github.com/dentolos19/tekong/actions/runs/43711753626). The records below describe earlier states and do not imply retained preview services or retained pre-reset data.
+
+
 The on-demand release at commit `104f97038f2e38679e2a15046a27b41d3ab69e1b` was deployed by [GitHub Actions run 42849719668](https://github.com/dentolos19/tekong/actions/runs/42849719668). Cloudflare Worker version `d826bf81-1a98-4542-9f12-2a6cd6a08b5f` was deployed at 15:59:04 UTC on November 10, 2026. The run completed successfully.
 
 Deployment occurred at 23:59 on November 10 in Asia/Singapore; data cleanup and the first completed request followed on November 11.

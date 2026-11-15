@@ -5,17 +5,8 @@ import { bindings, defineConfig, defineContainer, exports, triggers } from "cf/c
 import * as entrypoint from "./src/server.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ mode, isPreview }) => {
-  if (mode === "preview" && !isPreview) {
-    throw new Error("Use cf previews deploy for preview builds.");
-  }
+  if (isPreview || mode === "preview") throw new Error("Preview deployments are disabled.");
   const workerName = "tekong";
-  const secret = (name: string) => {
-    if (!isPreview) return bindings.secret();
-    const text = process.env[name];
-    if (!text) throw new Error(`Missing preview secret: ${name}`);
-    // shortcut: cf previews deploy lacks --secrets-file; use encrypted upload metadata until supported.
-    return { type: "unsafe:secret_text" as const, text };
-  };
   const worker = defineContainer({
     name: `${workerName}-worker`,
     image: { dockerfile: "./src-worker/Dockerfile", buildContext: "." },
@@ -40,32 +31,24 @@ export default defineConfig(({ mode, isPreview }) => {
           enabled: true,
         },
       },
-      domains: isPreview
-        ? []
-        : [
-            { hostname: "tekong.dennise.me", production: true, previews: false },
-            { hostname: `${workerName}.dennise.dev`, production: false, previews: true },
-          ],
+      domains: [{ hostname: "tekong.dennise.me", production: true, previews: false }],
       workersDev: false,
       previewUrls: false,
-      triggers: isPreview || mode === "development" ? [] : [triggers.scheduled({ schedule: "* * * * *" })],
+      triggers: mode === "development" ? [] : [triggers.scheduled({ schedule: "* * * * *" })],
       exports: {
         Worker: exports.durableObject({ storage: "sqlite", container: worker }),
       },
       env: {
         ATLAS_DEV_CA_PEM:
-          !isPreview && mode === "development" && existsSync(new URL("./.tmp/gateway-local-ca.crt", import.meta.url))
+          mode === "development" && existsSync(new URL("./.tmp/gateway-local-ca.crt", import.meta.url))
             ? bindings.text(readFileSync(new URL("./.tmp/gateway-local-ca.crt", import.meta.url), "utf8"))
             : undefined,
-        AWS_ACCESS_KEY_ID: secret("AWS_ACCESS_KEY_ID"),
-        AWS_ENDPOINT_URL_S3: secret("AWS_ENDPOINT_URL_S3"),
-        AWS_REGION: secret("AWS_REGION"),
-        AWS_SECRET_ACCESS_KEY: secret("AWS_SECRET_ACCESS_KEY"),
-        DATABASE_URL: secret("DATABASE_URL"),
-        // A local class binding gives each Preview its own Container namespace.
-        WORKER: isPreview
-          ? { type: "unsafe:durable_object_namespace", class_name: "Worker" }
-          : bindings.durableObject({ worker: workerName, exportName: "Worker" }),
+        AWS_ACCESS_KEY_ID: bindings.secret(),
+        AWS_ENDPOINT_URL_S3: bindings.secret(),
+        AWS_REGION: bindings.secret(),
+        AWS_SECRET_ACCESS_KEY: bindings.secret(),
+        DATABASE_URL: bindings.secret(),
+        WORKER: bindings.durableObject({ worker: workerName, exportName: "Worker" }),
       },
     },
     containers: [worker],

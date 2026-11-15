@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasExample, cachedExample } from "../src/components/atlas-example";
-import type { CachedRegion } from "../src/lib/atlas/regions";
+import { type CachedRegion, PROCESSING_VERSION } from "../src/lib/atlas/regions";
 
 function snapshot(id: string, day: string, freq = "0.910um", coverage = 0.5) {
   return { id, cutoff_at: `${day}T00:00:00Z`, freq, coverage };
@@ -24,6 +24,7 @@ function field(id: string, snapshots: CachedRegion["snapshots"]): CachedRegion {
       freq: "0.910um",
       collection: "spherex_dr1_qr3",
       pixel_scale_arcsec: 6.2,
+      processing_version: PROCESSING_VERSION,
     },
     state: "ready",
     created_at: "2026-08-01T00:00:00Z",

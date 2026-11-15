@@ -88,12 +88,10 @@ afterEach(() => {
 
 test("cutout images require the exact request, committed generation and candidate with a run-owned key", async () => {
   const key = `regions/${region}/${version}/candidates/${runId}/${row.id}.png`;
+  execute.mockResolvedValueOnce([{ run: runId, region, version, key: `${version}/candidates/${runId}/${row.id}.png` }]);
+  await expect(run(getCandidateCutouts(request, generation, row.id))).rejects.toThrow("evidence address is invalid");
   execute.mockResolvedValueOnce([{ run: runId, region, version, key }]);
   expect(await run(getCandidateCutouts(request, generation, row.id))).toBe(key);
-  execute.mockResolvedValueOnce([{ run: runId, region, version, key: `${version}/candidates/${runId}/${row.id}.png` }]);
-  expect(await run(getCandidateCutouts(request, generation, row.id))).toBe(
-    `${version}/candidates/${runId}/${row.id}.png`,
-  );
   await expect(run(getCandidateCutouts("../other", generation, row.id))).rejects.toThrow(
     "Invalid candidate investigation address",
   );

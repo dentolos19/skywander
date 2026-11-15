@@ -120,5 +120,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0091](0091-optional-mode-walkthroughs.md)              | Optional mode tours, a browser-local first-visit invitation, and replayable guidance without automatic scientific actions.                                                                               |
 | [0092](0092-region-analysis-controls.md)                | Separate region loading and analysis, with compact shared panels and focused playback/exit/share controls.                                                                                               |
 | [0093](0093-on-demand-candidate-searches.md)            | Explicit generation-bound candidate jobs, frozen source inventories, and broader availability-driven region defaults.                                                                                    |
+| [0094](0094-production-only-deployments.md) | Production-only deployment and removal of hosted previews. |
+| [0095](0095-retire-historical-data-adapters.md) | Fresh data and retirement of historical storage/candidate adapters. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

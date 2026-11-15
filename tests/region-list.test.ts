@@ -18,7 +18,7 @@ const parameters = {
   start_date: "2026-07-01",
   end_date: "2026-07-02",
   freq: "0.910um",
-  collection: "spherex_qr3",
+  collection: "spherex_dr1_qr3",
   pixel_scale_arcsec: 6.2,
   processing_version: PROCESSING_VERSION,
 };

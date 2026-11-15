@@ -42,7 +42,7 @@ test.skipIf(!testUrl)(
       start_date: "2026-07-20",
       end_date: "2026-07-21",
       freq: "0.910um",
-      collection: "spherex_qr3",
+      collection: "spherex_dr1_qr3",
       processing_version: "5",
       pixel_scale_arcsec: 6.2,
       private_key: "do-not-return",

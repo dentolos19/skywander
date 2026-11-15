@@ -99,7 +99,7 @@ test("cached results remain distinct from unavailable live coverage", () => {
               start_date: "2026-07-20",
               end_date: "2026-07-21",
               freq: "0.910um",
-              collection: "spherex_qr3",
+              collection: "spherex_dr1_qr3",
               pixel_scale_arcsec: 6.2,
               processing_version: "5",
             },

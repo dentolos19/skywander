@@ -59,13 +59,13 @@ export const getCandidateCutouts = Effect.fn("getCandidateCutouts")(function* (
       FROM atlas_region_generations g
       JOIN atlas_region_requests q ON q.id=g.request_id
       JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=g.request_id
-      LEFT JOIN atlas_product_requests p ON p.id=r.product_id
+      JOIN atlas_product_requests p ON p.id=r.product_id
       JOIN atlas_candidates c ON c.run_id=r.id
       JOIN atlas_snapshots s ON g.snapshot_ids ? s.id::text
       WHERE g.id=${generation}::uuid AND g.request_id=${requestId}::uuid AND jsonb_array_length(g.snapshot_ids)>0
         AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->>'available'='true'
-        AND (r.product_id IS NULL OR p.state='ready')
-      ORDER BY (r.product_id IS NOT NULL) DESC,r.created_at DESC,r.id DESC LIMIT 1`,
+        AND p.state='ready'
+      ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
     Schema.Struct({
       run: Uuid,
       region: Uuid,
@@ -76,7 +76,7 @@ export const getCandidateCutouts = Effect.fn("getCandidateCutouts")(function* (
   if (!row?.key)
     return yield* new DataError({ message: "Exposure cutouts are unavailable for this candidate.", status: 404 });
   const suffix = `${row.version}/candidates/${row.run}/${candidateId}.png`;
-  if (row.key !== suffix && row.key !== `regions/${row.region}/${suffix}`)
+  if (row.key !== `regions/${row.region}/${suffix}`)
     return yield* new DataError({ message: "The candidate evidence address is invalid.", status: 502 });
   return row.key;
 });
@@ -131,11 +131,10 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
   const [run] = yield* query(
     sql`SELECT r.id, r.generation_id AS generation, r.status, r.algorithm_version AS "algorithmVersion", r.ranker,
       r.frame_count AS "frameCount", ${stamp("r.created_at")} AS "createdAt", r.summary
-      FROM atlas_candidate_runs r LEFT JOIN atlas_product_requests p ON p.id=r.product_id
+      FROM atlas_candidate_runs r JOIN atlas_product_requests p ON p.id=r.product_id
       WHERE r.generation_id=${generation.id}::uuid AND r.request_id=${requestId}::uuid
-        AND (r.product_id IS NULL OR p.state='ready') AND r.summary->>'purpose' IS DISTINCT FROM 'previews'
-        AND r.summary->>'reason' IS DISTINCT FROM 'on_demand'
-      ORDER BY (r.product_id IS NOT NULL) DESC,r.created_at DESC,r.id DESC LIMIT 1`,
+        AND p.state='ready'
+      ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
     RunRow,
   );
   const context = { generation: generation.id, job: generation.job ?? null };

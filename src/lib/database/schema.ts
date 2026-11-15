@@ -182,7 +182,7 @@ export const atlasProductRequest = pgTable(
   ],
 );
 
-// Legacy preview runs and separately requested candidate searches share the same evidence contract.
+// Exposure-only runs and separately requested candidate searches share the same evidence contract.
 export const atlasCandidateRun = pgTable(
   "atlas_candidate_runs",
   {

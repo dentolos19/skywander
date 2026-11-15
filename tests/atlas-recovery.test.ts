@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { AtlasRegionDetails } from "../src/components/atlas-region-details";
 import { AtlasRegionDirectory } from "../src/components/atlas-region-directory";
-import type { RegionRequest } from "../src/lib/atlas/regions";
+import { PROCESSING_VERSION, type RegionRequest } from "../src/lib/atlas/regions";
 
 function render(
   state: RegionRequest["state"],
@@ -29,8 +29,9 @@ function render(
       start_date: "2026-07-23",
       end_date: "2026-07-23",
       freq: "0.910um",
-      collection: "spherex_qr3",
+      collection: "spherex_dr1_qr3",
       pixel_scale_arcsec: 6.2,
+      processing_version: PROCESSING_VERSION,
     },
     state,
     counts: { discovered: photos, processed, detecting, ...(indexPartial ? { index_partial: indexPartial } : {}) },

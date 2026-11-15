@@ -4,7 +4,6 @@ set dotenv-override
 
 environment := ""
 dotenv_file := if environment == "" { ".env" } else { ".env." + environment }
-mode := if environment == "preview" { "preview" } else { "production" }
 
 setup mode="": install
     just environment={{ quote(environment) }} compose
@@ -43,6 +42,7 @@ migrate: compose
 deploy: install
     #!/usr/bin/env bash
     set -euo pipefail
+    if [[ {{ quote(environment) }} != "" && {{ quote(environment) }} != production ]]; then echo "Only production deployments are supported" >&2; exit 1; fi
     umask 077
     secrets=(
         AWS_ACCESS_KEY_ID
@@ -53,19 +53,13 @@ deploy: install
     )
     test -f {{ quote(dotenv_file) }}
     for secret in "${secrets[@]}"; do if [[ -z "${!secret:-}" ]] || ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${secret}[[:space:]]*=" {{ quote(dotenv_file) }}; then echo "Missing secret value: $secret" >&2; exit 1; fi; done
-    if [[ {{ quote(mode) }} == preview ]]; then
-        if [[ ! "${CF_PREVIEW_NAME:-}" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then echo "Set a valid CF_PREVIEW_NAME before deploying a preview" >&2; exit 1; fi
-        CI=true just environment={{ quote(environment) }} migrate
-        bun x --no-install cf previews deploy "$CF_PREVIEW_NAME"
-        exit
-    fi
     just environment={{ quote(environment) }} build
     CI=true just environment={{ quote(environment) }} migrate
     mkdir -p .tmp
     secrets_file=$(mktemp .tmp/worker-secrets.XXXXXX)
     trap 'rm -f "$secrets_file"' EXIT
     python3 -c 'import json, os, sys; print("\n".join(f"{key}={json.dumps(os.environ[key])}" for key in sys.argv[1:]))' "${secrets[@]}" > "$secrets_file"
-    bun run deploy --prebuilt --mode {{ quote(mode) }} --secrets-file "$secrets_file"
+    bun run deploy --prebuilt --mode production --secrets-file "$secrets_file"
 
 worker: compose
     uv run --locked python src-worker/worker.py

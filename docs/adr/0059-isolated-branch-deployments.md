@@ -1,6 +1,8 @@
 # 0059: Isolate Branch Deployments In Cloudflare And Neon
 
 Status: Accepted for Neon branch isolation. Separate Cloudflare Workers and per-branch domain attachment are superseded by [0061](0061-native-worker-previews.md). Hosted preview rollout is pending.
+Superseded: Preview lifecycle and routing by [0094](0094-production-only-deployments.md), November 15, 2026. The original decision below is retained as history.
+
 Date: 2026-11-13
 Supersedes: Shared Production targeting for non-main manual deployments in [0021](0021-branch-workflow-concurrency.md) and the fixed Worker identity for all deployment modes in [0026](0026-cloudflare-cli.md).
 

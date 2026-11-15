@@ -1,6 +1,8 @@
 # 0069: Retire Remaining Preprocessing Adapters
 
 Status: Accepted. Implemented locally on November 13, 2026; not deployed.
+Partially Superseded: Historical-data adapters by [0095](0095-retire-historical-data-adapters.md), November 15, 2026. The original decision below is retained as history.
+
 Date: 2026-11-13
 Supersedes: Aggregate snapshot rendering in [0034](0034-bounded-atlas-cells.md). Completes the source-code retirement in [0044](0044-retire-preprocessing-paths.md).
 

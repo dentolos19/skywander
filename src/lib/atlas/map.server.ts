@@ -96,8 +96,8 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
   );
   if (!row) return yield* new DataError({ message: "This atlas snapshot is not available.", status: 404 });
   if (
-    !/^(?:regions\/[a-f0-9-]{36}\/)?[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
-    (row.object_prefix.startsWith("regions/") && !row.object_prefix.startsWith(`regions/${row.region_id}/`)) ||
+    !/^regions\/[a-f0-9-]{36}\/[a-f0-9]{24}\/snapshots\/[a-f0-9-]{36}$/.test(row.object_prefix) ||
+    !row.object_prefix.startsWith(`regions/${row.region_id}/`) ||
     !row.object_prefix.endsWith(`/snapshots/${row.id}`)
   )
     return yield* new DataError({ message: "Invalid map assets.", status: 503 });

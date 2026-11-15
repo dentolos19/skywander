@@ -1,6 +1,8 @@
 # 0063: Group Private Assets By Region
 
 Status: Accepted. Rollout is recorded in the development guide.
+Partially Superseded: Historical-data adapters by [0095](0095-retire-historical-data-adapters.md), November 15, 2026. The original decision below is retained as history.
+
 Date: 2026-11-13
 Supersedes: Version-root placement from [0017](0017-root-atlas-keys.md), retained by [0052](0052-private-main-bucket.md). The private `main` bucket and strict access remain.
 
@@ -26,7 +28,7 @@ Region assets are easier to locate. Tile reuse remains scoped to one region/vers
 
 - [Storage Contract](../specs.md#atlas-storage-buckets).
 - [Worker Paths And Migration](../../src-worker/README.md#atlas-products).
-- [Migration Implementation](../../src-worker/migrate_storage.py).
+- [Retirement Of The Migration Utility](0095-retire-historical-data-adapters.md).
 
 ## Candidate Evidence Integration — November 13, 2026
 

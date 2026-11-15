@@ -168,3 +168,7 @@ Local optional walkthroughs support the public-facing goal by guiding visitors t
 The November 15 local panel simplification uses short controls and expandable scientific notes, with region-locked geometry and manual numbered timeline dates, with Escape and Share on the viewing-region card. Guided tours follow the reorganized controls. See [ADR 0092](adr/0092-region-analysis-controls.md); this UI change has not been deployed.
 
 Candidate searches are explicit, on-demand jobs for the selected published region, separate from imagery loading and spectral products. Default broader fields and wavelength ranges plus multi-date archive matches improve starting conditions, but coverage, three usable independent exposures, and actual motion are never guaranteed. A completed empty search and an unsearched or skipped field remain distinct. See [ADR 0093](adr/0093-on-demand-candidate-searches.md).
+
+## Production-Only Fresh Start — November 15, 2026
+
+Tekong retains on-demand region imagery, independent candidate searches, spectral products, and both guided tours. Deployment previews and historical storage/candidate adapters are retired. The authorized data reset removes cached imagery and the observation index; visitors begin with Load Region and explicit analysis actions, with empty-data guidance where evidence is unavailable. See [ADR 0094](adr/0094-production-only-deployments.md) and [ADR 0095](adr/0095-retire-historical-data-adapters.md).

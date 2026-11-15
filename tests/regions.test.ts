@@ -42,7 +42,10 @@ describe("region requests", () => {
         processing_version: PROCESSING_VERSION,
       }),
     );
-    expect(Schema.decodeUnknownSync(RegionParameters)(parameters)).toEqual(parameters);
+    expect(() => Schema.decodeUnknownSync(RegionParameters)(parameters)).toThrow();
+    expect(() =>
+      Schema.decodeUnknownSync(RegionParameters)({ ...parameters, collection: "spherex_qr3", processing_version }),
+    ).toThrow();
   });
 
   test("keeps TAN footprint corners finite across RA wrap and poles", () => {

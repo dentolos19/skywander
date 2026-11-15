@@ -12,7 +12,7 @@ const snapshot = {
   id,
   region_id: id,
   freq: "0.910um",
-  object_prefix: `${"a".repeat(24)}/snapshots/${id}`,
+  object_prefix: `regions/${id}/${"a".repeat(24)}/snapshots/${id}`,
   assets: ["a/properties"],
   metadata: {
     cutoff_at: "2026-07-23T00:00:00Z",
@@ -78,18 +78,13 @@ test("projection links default to all-sky and bound spherical views to a hemisph
 });
 
 test("labels accept URL strings and decoded arrays, then deduplicate in canonical order", () => {
-  const fromUrl = Object.fromEntries(new URLSearchParams("labels=objects%2Cstars%2Cobjects"));
-  expect(parseMapSearch(fromUrl).labels).toEqual(["stars", "galaxies", ...otherKinds]);
-  expect(parseMapSearch({ labels: ["objects", "stars", "objects"] }).labels).toEqual([
-    "stars",
-    "galaxies",
-    ...otherKinds,
-  ]);
-  expect(parseMapSearch({ labels: "objects" }).labels).toEqual(["galaxies", ...otherKinds]);
-  expect(parseMapSearch({ labels: "other" }).labels).toEqual(otherKinds);
+  const fromUrl = Object.fromEntries(new URLSearchParams("labels=galaxies%2Cstars%2Cgalaxies"));
+  expect(parseMapSearch(fromUrl).labels).toEqual(["stars", "galaxies"]);
+  expect(parseMapSearch({ labels: ["galaxies", "stars", "galaxies"] }).labels).toEqual(["stars", "galaxies"]);
+  expect(() => parseMapSearch({ labels: "objects" })).toThrow();
+  expect(() => parseMapSearch({ labels: "other" })).toThrow();
   expect(parseMapSearch({ labels: "galaxies" }).labels).toEqual(["galaxies"]);
   expect(parseMapSearch({ labels: "stars,stars,stars" }).labels).toEqual(["stars"]);
-  expect(parseMapSearch({ labels: ["other", "nebulae", "other"] }).labels).toEqual(otherKinds);
   expect(parseMapSearch({ labels: "nebulae,clusters,nebulae" }).labels).toEqual(["nebulae", "clusters"]);
   for (const kind of otherKinds) {
     expect(parseMapSearch({ labels: kind }).labels).toEqual([kind]);
@@ -191,6 +186,7 @@ test("snapshot assets require publication and never expose storage keys", async 
   expect(result).not.toHaveProperty("assets");
   expect(result).not.toHaveProperty("weeks");
   for (const object_prefix of [
+    `${"a".repeat(24)}/snapshots/${id}`,
     `atlas/${snapshot.object_prefix}`,
     `../${snapshot.object_prefix}`,
     `${"a".repeat(24)}/comparisons/${id}`,
@@ -201,7 +197,7 @@ test("snapshot assets require publication and never expose storage keys", async 
   execute.mockResolvedValueOnce([snapshot]);
   expect(await run(getSnapshotResource(id, "properties"))).toBe(`${snapshot.object_prefix}/a/properties`);
   const png = "Norder6/Dir0/Npix1.png";
-  const tileKey = `${"a".repeat(24)}/tiles/${"b".repeat(64)}.png`;
+  const tileKey = `regions/${id}/${"a".repeat(24)}/tiles/${"b".repeat(64)}.png`;
   execute.mockResolvedValueOnce([{ ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
   expect(await run(getSnapshotResource(id, png))).toBe(tileKey);
   const regionRoot = `regions/${id}/${"a".repeat(24)}`;
@@ -211,7 +207,13 @@ test("snapshot assets require publication and never expose storage keys", async 
   const regionTile = `${regionRoot}/tiles/${"b".repeat(64)}.png`;
   execute.mockResolvedValueOnce([{ ...migrated, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: regionTile } }]);
   expect(await run(getSnapshotResource(id, png))).toBe(regionTile);
-  execute.mockResolvedValueOnce([{ ...migrated, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
+  execute.mockResolvedValueOnce([
+    {
+      ...migrated,
+      assets: [`a/${png}`],
+      asset_keys: { [`a/${png}`]: `${"a".repeat(24)}/tiles/${"b".repeat(64)}.png` },
+    },
+  ]);
   await expect(run(getSnapshotResource(id, png))).rejects.toThrow("Invalid shared tile");
   execute.mockResolvedValueOnce([{ ...migrated, region_id: id.replace(/1$/, "2") }]);
   await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");
