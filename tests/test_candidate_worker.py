@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -21,7 +22,7 @@ class CandidateJobTests(unittest.TestCase):
             "inventory_fingerprint": "frozen",
         }
         self.connection.execute.return_value.fetchone.return_value = self.parent
-        self.job = {
+        self.job: dict[str, Any] = {
             "parameters": {
                 "request_id": self.request,
                 "generation_id": self.generation,
@@ -34,7 +35,7 @@ class CandidateJobTests(unittest.TestCase):
                 ],
             },
         }
-        self.result = {
+        self.result: dict[str, Any] = {
             "run": {
                 "id": str(uuid4()),
                 "status": "complete",

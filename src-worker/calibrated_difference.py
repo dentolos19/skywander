@@ -8,6 +8,7 @@ import logging
 import math
 import os
 import re
+from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -29,7 +30,7 @@ from scipy import ndimage, sparse
 from spectrum import BAD_BITS, latest_exposures, pixel_model
 
 LOG = logging.getLogger(__name__)
-ALGORITHM = "difference-1"
+ALGORITHM = "difference-2"
 CHANNEL_KEY = "{release}/spectral_channels/cal-sch-v2-2026-229/spectral_channels_spx_cal-sch-v2-2026-229.fits"
 CALIBRATION_KEY = "{release}/spectral_wcs/cal-swcs-v5-2026-191/{detector}/spectral_wcs_D{detector}_spx_cal-swcs-v5-2026-191.fits"
 MAX_CANDIDATES = 12
@@ -236,7 +237,7 @@ def convolution(shape, kernel, valid):
 
 
 def psf_kernel(hdul, output_wcs, source_wcs, side):
-    """Project a single detector-zone ePSF to the output grid; reject zone changes."""
+    """Use the center's calibrated ePSF; source_frame masks other detector zones."""
     header = hdul["EPSF"].header
     if (
         header.get("DETCOORD") != "sky"
@@ -269,8 +270,6 @@ def psf_kernel(hdul, output_wcs, source_wcs, side):
     zones = np.argmin(
         ((native[:, None, :] - centers[None, :, :]) ** 2).sum(axis=2), axis=1
     )
-    if np.any(zones != zones[0]):
-        raise UnusableSource("The requested field crosses effective-PSF zones.")
     psf = np.asarray(table["EPSF"][zones[0]], dtype=float).reshape(33, 33)
     if not np.isfinite(psf).all() or psf.sum() <= 0:
         raise UnusableSource("The source effective PSF is invalid.")
@@ -302,6 +301,21 @@ def psf_kernel(hdul, output_wcs, source_wcs, side):
     retained = float(kernel.sum() / total)
     kernel = kernel / kernel.sum()
     return kernel, int(zones[0]), retained
+
+
+def psf_mask(hdul, section, zone):
+    centers = np.column_stack(
+        (hdul["EPSF"].data["XCENTER"], hdul["EPSF"].data["YCENTER"])
+    )
+    y, x = np.mgrid[section[0], section[1]]
+    from scipy.spatial import KDTree
+
+    return (
+        KDTree(centers)
+        .query(np.column_stack((x.ravel(), y.ravel())))[1]
+        .reshape(x.shape)
+        == zone
+    )
 
 
 def source_frame(product, channel, calibration, client, filesystem, region, quota):
@@ -402,11 +416,13 @@ def source_frame(product, channel, calibration, client, filesystem, region, quot
             )
             zodi = np.asarray(hdul["ZODI"].section[section], dtype=float) * zodi_unit
             flags = np.asarray(hdul["FLAGS"].section[section]).astype(np.int64)
+            calibrated_zone = psf_mask(hdul, section, zone)
     wave = calibration["wave"][section]
     bandwidth = calibration["bandwidth"][section]
     selected = channel["map"][section] == channel["subchannel"]
     valid = (
         selected
+        & calibrated_zone
         & np.isfinite(data)
         & np.isfinite(zodi)
         & np.isfinite(variance)
@@ -863,9 +879,11 @@ def run_difference(params, quota, directory: Path):
     )
     prepared = []
     failures = []
+    exclusions = []
     for inventory, interval in zip(inventories, intervals, strict=True):
         frames = []
         sample = inventory
+        reasons = Counter()
         for product in sample:
             quota.check()
             uri = cloud_location(
@@ -892,6 +910,7 @@ def run_difference(params, quota, directory: Path):
                 )
             except UnusableSource as error:
                 LOG.info("Difference source excluded: %s", error)
+                reasons[str(error)] += 1
             except (LeaseLost, WorkLimit):
                 raise
             except (
@@ -905,12 +924,14 @@ def run_difference(params, quota, directory: Path):
                 LOG.warning("Difference source could not be checked: %s", error)
                 failures.append(error)
         prepared.append(frames)
+        exclusions.append(dict(reasons))
     stats = {
         label: {
             "candidates": total,
             "examined": len(sample),
             "prepared": len(frames),
             "rejected": len(sample) - len(frames),
+            "rejection_reasons": reasons,
             "sampled": len(sample) < total,
             "index_incomplete": any(
                 product["source_metadata"].get("discovery_source") == "index"
@@ -918,8 +939,8 @@ def run_difference(params, quota, directory: Path):
                 for product in sample
             ),
         }
-        for label, total, sample, frames in zip(
-            ("a", "b"), totals, inventories, prepared, strict=True
+        for label, total, sample, frames, reasons in zip(
+            ("a", "b"), totals, inventories, prepared, exclusions, strict=True
         )
     }
     if failures:
@@ -947,6 +968,7 @@ def run_difference(params, quota, directory: Path):
     )
     result = None
     chosen = None
+    pair_rejections = Counter()
     for overlap, a, b in candidates:
         if overlap < MIN_OVERLAP:
             break
@@ -962,12 +984,14 @@ def run_difference(params, quota, directory: Path):
             break
         except UnusableSource as error:
             LOG.info("Difference pair excluded: %s", error)
+            pair_rejections[str(error)] += 1
     if result is None or chosen is None:
         return {
             "kind": "difference",
             "available": False,
             "reason": "No validated exposure pair was found in the sampled observations.",
             "epochs": stats,
+            "pair_rejections": dict(pair_rejections),
             "assets": {},
         }
     output_wcs, out_shape = make_output_wcs(region)

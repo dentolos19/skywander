@@ -14,7 +14,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 from database import connect
-from product_worker import execute_product, output_files
+from product_worker import VERSION, execute_product, output_files
 from psycopg import sql
 from region_budget import Budget, LeaseLost
 from worker import claim, finish, queue_health
@@ -50,7 +50,7 @@ class ProductFilesTest(unittest.TestCase):
         ledger.__enter__.return_value = ledger
         connection.execute.return_value.fetchone.return_value = {
             "kind": "cube",
-            "version": "1",
+            "version": VERSION,
             "parameters": {"kind": "cube", "ra": 0, "dec": 0, "size_deg": 0.3},
             "inventory": None,
         }
@@ -86,7 +86,7 @@ class ProductFilesTest(unittest.TestCase):
         ledger.__enter__.return_value = ledger
         connection.execute.return_value.fetchone.return_value = {
             "kind": "difference",
-            "version": "1",
+            "version": VERSION,
             "parameters": {"kind": "difference"},
             "inventory": None,
         }

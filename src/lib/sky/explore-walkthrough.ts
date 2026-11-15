@@ -53,7 +53,7 @@ export const exploreSteps = [
     id: "explore-labels",
     title: "Change a Label Layer",
     description:
-      "Toggle one Map Labels category. Constellations controls both names and connecting lines. Other Telescopes offers Gaia and WISE catalog markers; their status explains when a closer zoom is needed or a search is unavailable.",
+      "Toggle one Map Labels category. Constellations controls names and connecting lines. Other Telescopes offers Gaia and WISE reference markers. Searches are bounded; zoom in if only part of the catalog is shown. Gaia can use a partner mirror. An unavailable status is not an empty sky.",
     target: '[data-walkthrough="map-labels"]',
     action: "labels-change",
   },

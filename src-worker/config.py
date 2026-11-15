@@ -25,10 +25,11 @@ def wavelength_limits(freq):
 
 
 # Candidate detection (ADR 0054). All thresholds are starting values to tune on real frames.
-DETECTION_VERSION = "2.2.1"
+DETECTION_VERSION = "2.2.2"
 DETECTION_MAX_FRAMES = 150  # bounds memory and linking time in one container
 DETECTION_TIME_LIMIT = 600  # seconds for extraction and linking inside one attempt
 DETECTION_TIME_RESERVE = 120  # seconds kept for publishing the generation
+EVIDENCE_TIME_LIMIT = 180  # independent allowance after linking and known-object lookup
 KNOWN_OBJECT_VMAG_LIMIT = 19.0
 KNOWN_LOOKUP_MAX_FRAMES = 12  # JPL lookups per run; one took about 27 s in 2026
 KNOWN_LOOKUP_TIME_LIMIT = 240  # seconds for all JPL lookups of one run

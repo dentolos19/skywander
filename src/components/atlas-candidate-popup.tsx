@@ -114,9 +114,20 @@ export function AtlasCandidatePopup({
       <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain" type="auto">
         <div className="flex flex-col gap-3 px-3 py-3 text-xs leading-5">
           <p className="text-muted-foreground">{notice}</p>
-          <Button variant="outline" className="h-10 w-full" onClick={onInvestigate}>
+          <Button
+            variant="outline"
+            className="h-10 w-full"
+            onClick={onInvestigate}
+            disabled={!candidate.evidence.cutouts?.available}
+          >
             Inspect Exposure Cutouts
           </Button>
+          {!candidate.evidence.cutouts?.available && (
+            <p className="text-muted-foreground">
+              Exposure images were not published for this search. Load another region or date range and run a new
+              search. This track cannot be visually verified.
+            </p>
+          )}
           <section aria-label="Candidate overview" className="border-t pt-3">
             <h3 className="text-sm font-semibold">Candidate Overview</h3>
             <p className="mt-1 tabular-nums">

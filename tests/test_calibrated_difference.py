@@ -17,6 +17,7 @@ from calibrated_difference import (
     difference_pair,
     image_corners,
     interpolation,
+    psf_mask,
     run_difference,
     source_revision,
     validate,
@@ -25,6 +26,17 @@ from calibrated_difference import (
 
 
 class DifferenceTest(unittest.TestCase):
+    def test_psf_zone_boundary_masks_pixels_without_discarding_the_field(self):
+        hdul = {
+            "EPSF": MagicMock(
+                data={"XCENTER": np.array([1.0, 5.0]), "YCENTER": np.array([1.0, 1.0])}
+            )
+        }
+        valid = psf_mask(hdul, (slice(0, 3), slice(0, 7)), 0)
+        self.assertTrue(valid[:, :3].all())
+        self.assertFalse(valid[:, 4:].any())
+        self.assertTrue(valid.any())
+
     def test_epoch_contract_and_canonical_channels(self):
         params = {
             "kind": "difference",

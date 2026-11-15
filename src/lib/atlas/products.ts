@@ -128,6 +128,7 @@ const EpochCounts = Schema.Struct({
   examined: Schema.Int,
   prepared: Schema.Int,
   rejected: Schema.optionalKey(Schema.Int),
+  rejection_reasons: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int)),
   read_failed: Schema.optionalKey(Schema.Int),
   sampled: Schema.Boolean,
   index_incomplete: Schema.optionalKey(Schema.Boolean),
@@ -137,6 +138,7 @@ export const EmptyDifferenceResult = Schema.Struct({
   available: Schema.Literal(false),
   reason: Schema.String,
   epochs: Schema.Struct({ a: EpochCounts, b: EpochCounts }),
+  pair_rejections: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int)),
 });
 export function discoveryLabel(source: {
   discovery_source?: "irsa" | "index" | null;

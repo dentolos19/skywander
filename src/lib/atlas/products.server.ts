@@ -9,7 +9,7 @@ import { PROCESSING_VERSION } from "./regions";
 import { body, digest, enforceQuota, origin, rows, startWorkers, transaction } from "./regions.server";
 import { Uuid } from "./selection";
 
-const VERSION = "1";
+const VERSION = "2";
 const headers = { "Cache-Control": "no-store" };
 const active = ["queued", "discovering", "reading", "processing", "publishing"];
 const assetName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:png|fits|json)$/;

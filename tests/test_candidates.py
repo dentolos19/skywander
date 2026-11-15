@@ -439,6 +439,8 @@ class RulesAndRankingTests(unittest.TestCase):
                 "detection_count",
                 "motion_significance",
                 "motion_consistency",
+                "centroid_quality",
+                "wavelength_compatibility",
                 "artifact_screening",
                 "common_motion",
                 "known_object_match",
@@ -521,7 +523,9 @@ class EvaluationTests(unittest.TestCase):
 class RegionDetectionTests(unittest.TestCase):
     """The request-scoped runner: frames come from an inventory, results always carry a reason."""
 
-    def run_region(self, frames, predict=None, limit=None, deadline=None, search=True):
+    def run_region(
+        self, frames, predict=None, limit=None, deadline=None, search=True, storage=None
+    ):
         import detect_candidates
 
         products = [
@@ -577,6 +581,8 @@ class RegionDetectionTests(unittest.TestCase):
                     None,
                     predict or answer,
                     search=search,
+                    storage=storage,
+                    previews=False,
                 )
             finally:
                 for item in patches:
@@ -589,6 +595,27 @@ class RegionDetectionTests(unittest.TestCase):
         self.assertEqual(result["run"]["summary"]["purpose"], "previews")
         self.assertEqual(result["run"]["summary"]["reason"], "on_demand")
         self.assertEqual(result["candidates"], [])
+
+    def test_slow_linking_cannot_consume_catalog_and_cutout_allowances(self):
+        import detect_candidates
+
+        clock = [100.0]
+        original = detect_candidates.detect
+
+        def slow(*args, **kwargs):
+            result = original(*args, **kwargs)
+            clock[0] += 900
+            return result
+
+        with (
+            patch("detect_candidates.time.monotonic", side_effect=lambda: clock[0]),
+            patch("detect_candidates.detect", side_effect=slow),
+            patch("candidate_cutouts.write_cutouts") as images,
+            patch("publish.asset_prefix", return_value="regions/test/" + "a" * 24),
+        ):
+            result = self.run_region(scene(), storage=object())
+        self.assertGreater(result["run"]["summary"]["known_lookup"]["completed"], 0)
+        self.assertGreaterEqual(images.call_args.args[6], clock[0] + 150)
 
     def test_masked_frames_do_not_count_as_usable_detection_exposures(self):
         frames = scene(hours=(0, 1, 2))

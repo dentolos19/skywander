@@ -160,7 +160,21 @@ export function AtlasSpectrum({
             />
           </label>
         </div>
-        <Button type="button" onClick={plot} disabled={state === "loading" || !start || !end || start > end}>
+        <p className="text-xs text-muted-foreground">
+          Choose 1–125 UTC days. Choose a different region with Change; panning does not change this measurement
+          position.
+        </p>
+        <Button
+          type="button"
+          onClick={plot}
+          disabled={
+            state === "loading" ||
+            !start ||
+            !end ||
+            start > end ||
+            Date.parse(end) - Date.parse(start) >= 125 * 86_400_000
+          }
+        >
           {state === "loading" ? (
             <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
           ) : (

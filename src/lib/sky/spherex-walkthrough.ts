@@ -93,7 +93,7 @@ export const spherexSteps = [
     id: "spherex-view",
     title: "Compare Dates",
     description:
-      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Dates in one result share a display range covering its exposures; the default stretch preserves bright detail. Coverage and wavelength differences can still imitate changes. Skip if imagery is unavailable.",
+      "Choose Compare Images for blink, fade, two-color comparisons, and image adjustments. Dates share a display range covering the result's exposures. Coverage and wavelength differences can imitate changes. Layers offers bounded Gaia/WISE reference catalogs; zoom in for more sources. Gaia can use a partner mirror. Skip if imagery is unavailable.",
     target: '[data-walkthrough="analysis-view"]',
     action: "view-open",
   },
@@ -109,7 +109,7 @@ export const spherexSteps = [
     id: "spherex-spectrum",
     title: "Measure Brightness",
     description:
-      "Close the exposure viewer, then choose Brightness. It uses the selected region center and initializes its dates from that region. Change regions through the panel summary and Regions. Plot Spectrum explicitly requests exploratory measurements; opening the tab does not. Available bands and dates vary. Skip if no region is selected.",
+      "Close the exposure viewer, then choose Brightness. It uses the selected region center; panning does not change the position. Change selects another region. Choose 1–125 UTC days and press Plot Spectrum to request measurements. Available bands and dates vary; use Brightness Over Time to compare similar wavelengths. Skip if no region is selected.",
     target: '[data-walkthrough="analysis-spectrum"]',
     action: "spectrum-open",
   },
@@ -117,7 +117,7 @@ export const spherexSteps = [
     id: "spherex-products",
     title: "Open Spectral Imaging",
     description:
-      "Choose Spectral Imaging for on-demand DR1 cubes, RGB, and calibrated exposure differences. Cubes mix dates and include two blank channels. Differences use a centered cutout capped at 0.1°; unsuitable pairs are rejected. Geometry comes from the selected region; change it through Regions. Each job needs your explicit request.",
+      "Choose Spectral Imaging for DR1 cubes, RGB, and calibrated differences. Cubes mix dates and have two blank channels. Differences use matching channel pixels within each exposure’s PSF calibration zone in a centered cutout up to 0.1°. For safety, unsuitable pairs are rejected. If no pair qualifies, read the rejection reasons and change the channel or dates. Geometry comes from Regions. Each job needs your explicit request.",
     target: '[data-walkthrough="analysis-products"]',
     action: "products-tab",
   },
@@ -133,7 +133,7 @@ export const spherexSteps = [
     id: "spherex-run-candidates",
     title: "Search When You Are Ready",
     description:
-      "Run Candidate Search explicitly starts background work for this generation. It needs at least three usable independent exposures. Watch progress here; Cancel Search stops shared work for everyone. Retry failures or load another date range if there are too few usable exposures. Skip This Step continues without processing, including when results already exist.",
+      "Run Candidate Search starts work for this generation and needs three usable independent exposures. Linking, known-object checks, and inspection images have separate time allowances. A failed catalog check leaves a candidate unverified. Inspect Exposure Cutouts is available only when images were published. Cancel affects everyone. Skip continues without processing, including when results already exist.",
     target: '[data-walkthrough="candidate-run"]',
     action: "candidate-submitted",
   },

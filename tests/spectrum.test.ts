@@ -136,7 +136,7 @@ describe("spectrum panel text", () => {
     expect(spectrumErrorMessage(429)).toContain("press Plot again");
     expect(spectrumErrorMessage(503)).toContain("being updated");
     expect(spectrumErrorMessage(400, "The date range must be 1 to 125 days long, with the end after the start.")).toBe(
-      "The date range must be 1 to 125 days long, with the end after the start. Change the dates or move the map, then press Plot again.",
+      "The date range must be 1 to 125 days long, with the end after the start. Change the dates or choose another region with Change, then press Plot again.",
     );
     expect(spectrumErrorMessage(502, "OSError: x")).toContain("(OSError: x). This is not caused by your choice.");
     expect(spectrumErrorMessage("timeout")).toContain("took too long");

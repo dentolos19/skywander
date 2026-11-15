@@ -15,7 +15,7 @@ from region_budget import Budget, LeaseLost, WorkLimit, limit_work
 
 LOG = logging.getLogger("product_worker")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:png|fits|json)\Z")
-VERSION = "1"
+VERSION = "2"
 
 
 def finish(connection, request_id, token, state, error):

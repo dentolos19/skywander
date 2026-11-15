@@ -20,6 +20,7 @@ from config import (
     DETECTION_TIME_LIMIT,
     DETECTION_TIME_RESERVE,
     DETECTION_VERSION,
+    EVIDENCE_TIME_LIMIT,
     KNOWN_LOOKUP_MAX_FRAMES,
     KNOWN_LOOKUP_READ_TIMEOUT,
     KNOWN_LOOKUP_TIME_LIMIT,
@@ -433,7 +434,12 @@ def detect_region(
             frames, atlas, version, RANKER_DEFAULT, run["id"], detections=per_frame
         )
         candidates = result["candidates"]
-        known = known_object_lookup(atlas, frames, candidates, deadline, predict)
+        lookup_deadline = time.monotonic() + KNOWN_LOOKUP_TIME_LIMIT
+        if quota is not None:
+            lookup_deadline = min(
+                lookup_deadline, quota.deadline - EVIDENCE_TIME_LIMIT - 30
+            )
+        known = known_object_lookup(atlas, frames, candidates, lookup_deadline, predict)
         if known["completed"]:
             candidates = build_candidates(
                 result["linked"],
@@ -477,6 +483,9 @@ def detect_region(
             from candidate_cutouts import write_cutouts
             from publish import asset_prefix
 
+            evidence_deadline = time.monotonic() + EVIDENCE_TIME_LIMIT
+            if quota is not None:
+                evidence_deadline = min(evidence_deadline, quota.deadline - 30)
             write_cutouts(
                 candidates,
                 result["linked"],
@@ -484,7 +493,7 @@ def detect_region(
                 storage,
                 asset_prefix(atlas, version),
                 directory,
-                deadline,
+                evidence_deadline,
                 (lambda: checkpoint(outcome)) if checkpoint else None,
             )
         return outcome

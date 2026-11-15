@@ -61,7 +61,7 @@ export function overlayMessage(status: OverlayStatus) {
     case "ok":
       if (status.shown === 0) return "No sources in the searched area.";
       return `${status.shown} sources shown${status.flagged ? `, ${status.flagged} flagged` : ""}.${
-        status.truncated ? ` Only the brightest ${MAX_OVERLAY_SOURCES} are shown; zoom in to see fainter ones.` : ""
+        status.truncated ? ` Only ${MAX_OVERLAY_SOURCES} are shown; zoom in to see more sources.` : ""
       }`;
     default:
       return "";
@@ -88,7 +88,7 @@ export function overlayNotice(status: Record<OverlayCatalog, OverlayStatus>) {
   if (full?.state === "ok") {
     return {
       kind: "truncated" as const,
-      text: `Only the brightest ${MAX_OVERLAY_SOURCES} ${names(truncated)} in the searched area are shown. Zoom in to see fainter ones.`,
+      text: `Only ${MAX_OVERLAY_SOURCES} ${names(truncated)} in the searched area are shown. Zoom in to see more sources.`,
       targetFov: full.fov / 2,
     };
   }

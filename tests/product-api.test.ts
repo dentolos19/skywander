@@ -2,7 +2,6 @@ import { afterEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-
 import { PROCESSING_VERSION } from "../src/lib/atlas/regions";
 
 import "./container";
@@ -126,7 +125,7 @@ test("only declared assets from a ready product resolve to its private prefix", 
 test("completed product IDs are immutable and cannot be retried", async () => {
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
-    if (text.includes("SELECT id,state,attempts")) return [{ id, state: "ready", attempts: 1, version: "1" }];
+    if (text.includes("SELECT id,state,attempts")) return [{ id, state: "ready", attempts: 1, version: "2" }];
     return [];
   });
   await expect(run(retryProduct(submit({}), id))).rejects.toMatchObject({ status: 409 });
@@ -142,7 +141,7 @@ test("starting again resets only terminal work while keeping the rolling attempt
   let resets = 0;
   execute.mockImplementation(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
-    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts: 3, version: "1" }];
+    if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts: 3, version: "2" }];
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
       expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts END");

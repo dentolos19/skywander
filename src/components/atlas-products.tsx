@@ -280,15 +280,31 @@ export function AtlasProducts({
                 {(["a", "b"] as const).map((epoch) => {
                   const item = empty.epochs[epoch];
                   return (
-                    <p key={epoch}>
-                      Period {epoch.toUpperCase()}: {item.examined} of {item.candidates} candidates examined
-                      {item.sampled ? " (sampled)" : ""}; {item.prepared} prepared
-                      {item.rejected === undefined ? "" : `, ${item.rejected} rejected`}
-                      {item.read_failed === undefined ? "" : `, ${item.read_failed} read failures`}
-                      {item.index_incomplete ? "; observation index incomplete" : ""}.
-                    </p>
+                    <div key={epoch}>
+                      <p>
+                        Period {epoch.toUpperCase()}: {item.examined} of {item.candidates} candidates examined
+                        {item.sampled ? " (sampled)" : ""}; {item.prepared} prepared
+                        {item.rejected === undefined ? "" : `, ${item.rejected} rejected`}
+                        {item.read_failed === undefined ? "" : `, ${item.read_failed} read failures`}
+                        {item.index_incomplete ? "; observation index incomplete" : ""}.
+                      </p>
+                      {Object.entries(item.rejection_reasons ?? {}).map(([reason, count]) => (
+                        <p key={reason} className="mt-1">
+                          {count} excluded: {reason}
+                        </p>
+                      ))}
+                    </div>
                   );
                 })}
+                {Object.entries(empty.pair_rejections ?? {}).map(([reason, count]) => (
+                  <p key={reason} className="mt-1">
+                    {count} pairs excluded: {reason}
+                  </p>
+                ))}
+                <p className="mt-2">
+                  Try a different channel or date range. Choose a field with usable pixels and matching wavelengths on
+                  both dates. Retrying the same inputs cannot restore masked pixels.
+                </p>
               </div>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -567,6 +583,10 @@ export function AtlasProducts({
             <>
               <p className="text-xs text-muted-foreground">
                 Compare one checked exposure per period · 0.05°–0.1° · up to 31 days per period.
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Only pixels within each exposure’s calibrated PSF zone are compared. Coverage can be smaller than the
+                cutout; an unsuitable pair produces an explanation instead of an image.
               </p>
               {region && region.size_deg > 0.1 && (
                 <p className="text-xs text-muted-foreground">Uses a centered 0.1° cutout of the selected region.</p>

@@ -98,6 +98,26 @@ describe("IPAC table", () => {
 
 describe("overlay upstream responses", () => {
   const gaiaHeader = "source_id,ra,dec,phot_g_mean_mag,parallax,pmra,pmdec,ruwe,duplicated_source";
+  test("uses the Gaia partner mirror after a failed primary and reads numeric duplication flags", async () => {
+    const urls: string[] = [];
+    const result = await Effect.runPromise(
+      fetchOverlay({ catalog: "gaia", ra: 248, dec: 66, radius: 0.1 }).pipe(
+        Effect.provideService(
+          FetchHttpClient.Fetch,
+          mockFetch(async (request) => {
+            urls.push(String(request));
+            return urls.length === 1
+              ? new Response("Unavailable", { status: 503 })
+              : new Response(`${gaiaHeader}\n1,248,66,12,,,,1,1`);
+          }),
+        ),
+      ),
+    );
+    expect(urls).toHaveLength(2);
+    expect(urls[1]).toContain("gaia.ari.uni-heidelberg.de");
+    expect(new URL(urls[1]!).searchParams.get("QUERY")).not.toContain("ORDER BY");
+    expect(result.sources[0]).toMatchObject({ id: "1", duplicated: true });
+  });
   const wiseHeader = [
     "|designation|ra|dec|w1mpro|w2mpro|w3mpro|w4mpro|ext_flg|cc_flags|nb|",
     "|char|double|double|double|double|double|double|int|char|int|",
@@ -158,10 +178,12 @@ describe("overlay upstream responses", () => {
       expect(put.mock.calls[0]?.[0].url).toContain("overlay.cache.invalid/v3/");
       put.mockClear();
       fetch.mockResolvedValueOnce(new Response("<html>error</html>"));
+      fetch.mockResolvedValueOnce(new Response("<html>error</html>"));
       const malformed = await run();
       expect(malformed.status).toBe(502);
       expect(malformed.headers.get("Cache-Control")).toBe("no-store");
       expect(put).not.toHaveBeenCalled();
+      fetch.mockResolvedValueOnce(new Response(new Uint8Array(4 * 1024 * 1024 + 1)));
       fetch.mockResolvedValueOnce(new Response(new Uint8Array(4 * 1024 * 1024 + 1)));
       const oversized = await run();
       expect(oversized.status).toBe(502);
@@ -299,7 +321,7 @@ describe("overlay notices", () => {
     });
     expect(truncated).toEqual({
       kind: "truncated",
-      text: "Only the brightest 600 Gaia stars in the searched area are shown. Zoom in to see fainter ones.",
+      text: "Only 600 Gaia stars in the searched area are shown. Zoom in to see more sources.",
       targetFov: 0.5,
     });
     expect(

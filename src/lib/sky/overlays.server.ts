@@ -17,6 +17,7 @@ import {
 } from "./overlays";
 
 const GAIA_TAP = "https://gea.esac.esa.int/tap-server/tap/sync";
+const GAIA_MIRROR = "https://gaia.ari.uni-heidelberg.de/tap/sync";
 const WISE_GATOR = "https://irsa.ipac.caltech.edu/cgi-bin/Gator/nph-query";
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const invalidResponse = () =>
@@ -78,7 +79,7 @@ export const toGaia = (row: Record<string, string>): GaiaSource => ({
   pmra_mas_yr: number(row.pmra),
   pmdec_mas_yr: number(row.pmdec),
   ruwe: number(row.ruwe),
-  duplicated: row.duplicated_source?.toLowerCase() === "true",
+  duplicated: ["true", "1"].includes(row.duplicated_source?.toLowerCase() ?? ""),
 });
 
 export const toWise = (row: Record<string, string>): WiseSource => ({
@@ -108,7 +109,7 @@ export const normalizeOverlayQuery = (params: Record<string, string>) =>
     })),
   );
 
-const fetchText = (url: string) =>
+const fetchText = (url: string, timeout: `${number} seconds` = "25 seconds") =>
   HttpClient.get(url).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap((response) =>
@@ -117,7 +118,7 @@ const fetchText = (url: string) =>
         return new TextDecoder().decode(await imageBytes(body, MAX_RESPONSE_BYTES));
       }),
     ),
-    Effect.timeout("25 seconds"),
+    Effect.timeout(timeout),
     Effect.provide(FetchHttpClient.layer),
     Effect.mapError(invalidResponse),
   );
@@ -141,19 +142,28 @@ export const fetchOverlay = Effect.fn("fetchOverlay")(function* (query: {
       FORMAT: "csv",
       QUERY: gaiaQuery(query.ra, query.dec, query.radius),
     });
-    const text = yield* fetchText(`${GAIA_TAP}?${params}`);
-    const result = yield* Effect.try({
-      try: () => {
-        const rows = parseCsv(text);
-        return {
-          catalog: "gaia",
-          truncated: rows.length > MAX_OVERLAY_SOURCES,
-          sources: rows.slice(0, MAX_OVERLAY_SOURCES).map(toGaia),
-        };
-      },
-      catch: invalidResponse,
-    });
-    return yield* validateResult(result);
+    const mirrorParams = new URLSearchParams(params);
+    // The partner's global magnitude sort can scan the full catalog before applying the cone.
+    mirrorParams.set("QUERY", params.get("QUERY")!.replace(" ORDER BY phot_g_mean_mag", ""));
+    const read = (url: string, timeout: `${number} seconds`, search = params) =>
+      fetchText(`${url}?${search}`, timeout).pipe(
+        Effect.flatMap((text) =>
+          Effect.try({
+            try: () => {
+              const rows = parseCsv(text);
+              const sources = rows.map(toGaia).sort((a, b) => (a.g ?? Infinity) - (b.g ?? Infinity));
+              return {
+                catalog: "gaia",
+                truncated: rows.length > MAX_OVERLAY_SOURCES,
+                sources: sources.slice(0, MAX_OVERLAY_SOURCES),
+              };
+            },
+            catch: invalidResponse,
+          }),
+        ),
+        Effect.flatMap(validateResult),
+      );
+    return yield* read(GAIA_TAP, "8 seconds").pipe(Effect.catch(() => read(GAIA_MIRROR, "17 seconds", mirrorParams)));
   }
   const text = yield* fetchText(`${WISE_GATOR}?${new URLSearchParams(wiseCone(query.ra, query.dec, query.radius))}`);
   const result = yield* Effect.try({
