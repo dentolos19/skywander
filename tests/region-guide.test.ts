@@ -1,33 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
-import { Option, Schema } from "effect";
+import { Option } from "effect";
 
 import {
-  coverageQuery,
   estimateMinutes,
   estimateText,
   observationSelection,
   parseCoordinates,
   parseCoverage,
-  photoCountQuery,
   regionFromView,
 } from "../src/lib/atlas/region-guide";
-import { RegionInput } from "../src/lib/atlas/regions";
-
-const region = Schema.decodeUnknownSync(RegionInput)({
-  ra: 271.5,
-  dec: 66.5,
-  size_deg: 1,
-  start_date: "2026-08-27",
-  end_date: "2026-09-02",
-  freq: "0.910um",
-});
 
 describe("region guidance", () => {
   test("availability spans dates and collections, and reports only overlapping supported wavelengths", () => {
-    const query = coverageQuery(region);
-    expect(query).toContain("'spherex_dr1','spherex_dr1_deep','spherex_qr3','spherex_qr3_deep'");
-    expect(query).not.toContain("t_min >=");
     const coverage = parseCoverage(
       "t_min,em_min,em_max\n61279.1,9.07e-7,9.12e-7\n61279.2,9.07e-7,9.12e-7\n61280.9,9.28e-7,9.34e-7\n61281,1.1e-6,1.6e-6",
     );
@@ -64,18 +49,10 @@ describe("region guidance", () => {
     }
     expect(estimateMinutes(20)).toEqual({ low: 2, high: 5 });
     expect(estimateMinutes(1)).toEqual({ low: 1, high: 2 });
-    expect(estimateText(0)).toBe("No matching DR1/QR3 detector 1 records were found for these dates.");
+    expect(estimateText(0)).toBe("No matching indexed DR1/QR3 detector 1 records were found for these dates.");
     expect(estimateText(20)).toBe(
-      "About 20 DR1/QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
+      "About 20 indexed DR1/QR3 detector 1 records match; usable images may differ. Estimated time: 2–5 minutes.",
     );
-  });
-
-  test("builds the IRSA count query over whole UTC days and the enclosing circle", () => {
-    const query = photoCountQuery(region);
-    expect(query).toContain("t_min >= 61279 AND t_min < 61286");
-    expect(query).toContain("INTERSECTS(s_region, CIRCLE('ICRS', 271.5, 66.5, 0.707107)) = 1");
-    expect(query).toContain("energy_bandpassname = 'SPHEREx-D1'");
-    expect(query).toContain("'spherex_dr1','spherex_dr1_deep','spherex_qr3','spherex_qr3_deep'");
   });
 
   test("turns the current view into a region or asks to zoom in", () => {

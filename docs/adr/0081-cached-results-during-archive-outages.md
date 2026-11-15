@@ -4,6 +4,8 @@ Status: Accepted. Implemented locally on November 15, 2026; not deployed.
 Date: 2026-11-15
 Supersedes: None. Extends the historical-cache recovery in [0078](0078-available-observation-dates.md).
 
+Amended: [0082](0082-s3-observation-index.md) supplies availability from the application-owned metadata index. The fixed-date submission gate and exact-cache recovery remain.
+
 ## Context
 
 IRSA observation queries can fail while previously published imagery remains available. Required live date choices correctly prevent unsupported new requests, but the Analysis form previously offered no direct path from an unavailable field to its existing results. A historical cache cannot establish complete current archive coverage.

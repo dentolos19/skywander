@@ -284,9 +284,15 @@ export function AtlasAnalysisPanel({
                   )}
                 </div>
               )}
+              {coverage?.index && !coverage.index.complete && (
+                <p role="status" className="rounded-lg border bg-background/40 p-3 text-xs leading-5">
+                  The observation index is building or needs refresh. These dates cover currently indexed observations;
+                  more dates may become available.
+                </p>
+              )}
               {coverage && dates.length === 0 && (
                 <p role="status" className="text-xs leading-5">
-                  No DR1 or QR3 archive matches for the supported wavelengths. Try another sky region.
+                  No indexed DR1 or QR3 matches for the supported wavelengths. Try another sky region.
                 </p>
               )}
               {!coverage && !coverageMessage && (
@@ -352,7 +358,7 @@ export function AtlasAnalysisPanel({
                 {selection.dates.length > 0
                   ? `${selection.selected.length} of ${selection.dates.length} candidate dates selected for this preset. `
                   : ""}
-                Select one date or a range of up to 31 days. Only archive-matched dates are listed.
+                Select one date or a range of up to 31 days. Only indexed candidate dates are listed.
               </p>
             </FieldSet>
 

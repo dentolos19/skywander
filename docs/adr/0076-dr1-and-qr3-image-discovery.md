@@ -4,6 +4,8 @@ Status: Accepted. Verified locally on November 14, 2026 with live archive data a
 Date: 2026-11-14
 Supersedes: The QR3-only collection scope under [0035](0035-on-demand-spherex-regions.md). Processing and publication contracts remain.
 
+Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.
+
 ## Context
 
 Random regions frequently have no QR3 observations within the default single-day selection. IRSA released DR1 in November 2026, reprocessing Surveys 1 and 2 with calibrations compatible with QR3. IRSA recommends searching DR1 and QR3 together, including their deep collections. DR1 all-sky cubes are a different product and cannot provide an exposure timeline.

@@ -70,7 +70,7 @@ class WorkerTest(unittest.TestCase):
         self.assertIn("2 GiB", str(WorkLimit("output_bytes")))
         self.assertIn("30-minute", str(WorkLimit("time")))
 
-    def test_discovery_deduplicates_four_collections_and_bounds_union(self):
+    def test_discovery_deduplicates_releases_and_bounds_union(self):
         source = observation()
         alternate = {**source, "source_id": "same-file-other-collection"}
         atlas = {"wavelengths": [{"id": "0.910um"}]}
@@ -78,23 +78,25 @@ class WorkerTest(unittest.TestCase):
         with (
             patch(
                 "discover.discover",
-                side_effect=[[source], [alternate], [source], [alternate]],
-            ),
+                return_value=[source, alternate],
+            ) as discovery,
             patch("worker.source_head", return_value='"revision"'),
         ):
             products, _, _ = prepare_inventory(
                 None, {"inventory": None, "request_hash": "x"}, atlas, quota
             )
+        discovery.assert_called_once()
+        self.assertEqual(discovery.call_args.args[0]["collection"], "spherex_dr1_qr3")
         self.assertEqual(len(products), 1)
         self.assertEqual(
             products[0]["collections"],
-            ["spherex_dr1", "spherex_dr1_deep", "spherex_qr3", "spherex_qr3_deep"],
+            ["spherex_qr3"],
         )
-        self.assertEqual(len(products[0]["collection_metadata"]), 4)
+        self.assertEqual(len(products[0]["collection_metadata"]), 1)
         with (
             patch(
                 "discover.discover",
-                side_effect=[[observation(i) for i in range(114)], [], [], []],
+                return_value=[observation(i) for i in range(114)],
             ),
             patch("worker.source_head", return_value='"revision"'),
         ):
@@ -104,7 +106,7 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(len(products), 114)
         conflict = {**observation(1), "source_id": source["source_id"]}
         with (
-            patch("discover.discover", side_effect=[[source], [conflict], [], []]),
+            patch("discover.discover", return_value=[source, conflict]),
             self.assertRaisesRegex(ValueError, "Conflicting FITS sources"),
         ):
             prepare_inventory(
@@ -113,13 +115,7 @@ class WorkerTest(unittest.TestCase):
         with (
             patch(
                 "discover.discover",
-                side_effect=[
-                    [observation(i) for i in range(SOURCE_LIMIT // 2)],
-                    [
-                        observation(i)
-                        for i in range(SOURCE_LIMIT // 2, SOURCE_LIMIT + 1)
-                    ],
-                ],
+                return_value=[observation(i) for i in range(SOURCE_LIMIT + 1)],
             ),
             self.assertRaises(WorkLimit),
         ):

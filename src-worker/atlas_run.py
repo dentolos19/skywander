@@ -38,7 +38,7 @@ def assess(
             progress()
         source = prepare_source(path, atlas)
         if source["observed_at"].date() != product["observed_at"].date():
-            raise Rejected("SIA and FITS observation days disagree")
+            raise Rejected("Indexed metadata and FITS observation days disagree")
         observed_at = source["observed_at"]
         for wave in atlas["wavelengths"]:
             try:

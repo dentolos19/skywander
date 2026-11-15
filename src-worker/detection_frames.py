@@ -29,7 +29,7 @@ def prepare_frame(
     fetch_cached_fits(product, path, {**region, "detection": True}, cache, fetch_fits)
     source = prepare_source(path, region)
     if source["observed_at"].date() != product["observed_at"].date():
-        raise Rejected("SIA and FITS observation days disagree")
+        raise Rejected("Indexed metadata and FITS observation days disagree")
     arrays = detection_arrays(source)
     waves = arrays["wavelength"][np.isfinite(arrays["wavelength"])]
     return FrameData(

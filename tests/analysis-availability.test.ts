@@ -39,8 +39,8 @@ const props: ComponentProps<typeof AtlasAnalysisPanel> = {
 
 test("failed and pending availability never claim that dates are absent", () => {
   for (const [coverageMessage, expected] of [
-    ["IRSA observation availability is temporarily unavailable.", "Availability Unavailable"],
-    ["Finding available DR1 and QR3 dates and wavelengths…", "Checking Dates…"],
+    ["The observation index is still building.", "Availability Unavailable"],
+    ["Finding indexed DR1 and QR3 dates and wavelengths…", "Checking Dates…"],
     ["", "Choose A Region"],
   ]) {
     const markup = renderToStaticMarkup(createElement(AtlasAnalysisPanel, { ...props, coverageMessage }));
@@ -51,14 +51,14 @@ test("failed and pending availability never claim that dates are absent", () => 
   }
   const empty = renderToStaticMarkup(createElement(AtlasAnalysisPanel, { ...props, coverage: { dates: [] } }));
   expect(empty).toContain("No Dates Available");
-  expect(empty).toContain("No DR1 or QR3 archive matches");
+  expect(empty).toContain("No indexed DR1 or QR3 matches");
 });
 
 test("cached results remain distinct from unavailable live coverage", () => {
   const markup = renderToStaticMarkup(
     createElement(AtlasAnalysisPanel, {
       ...props,
-      coverageMessage: "IRSA observation availability is temporarily unavailable.",
+      coverageMessage: "The observation index is still building.",
       cachedResults: {
         cached: true,
         has_more: false,
@@ -94,7 +94,7 @@ test("cached results remain distinct from unavailable live coverage", () => {
       },
     }),
   );
-  expect(markup).toContain("IRSA observation availability is temporarily unavailable");
+  expect(markup).toContain("The observation index is still building");
   expect(markup).toContain("do not describe all current archive observations");
   expect(markup).toContain("Open Cached Result");
   expect(markup).toContain("2026-07-21");

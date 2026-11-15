@@ -5,6 +5,8 @@ Date: 2026-11-14
 Supersedes: The manual-date-entry fallback in [0077](0077-coverage-aware-region-selection.md). Its bounded metadata lookup remains in effect.
 Amended: [0081](0081-cached-results-during-archive-outages.md) adds an explicit cache-only recovery path while preserving the live-availability submission gate.
 
+Amended: [0082](0082-s3-observation-index.md) supplies availability from the application-owned metadata index. The fixed-date submission gate and exact-cache recovery remain.
+
 ## Context
 
 Free-form dates make it easy to request an empty period and consume a public processing attempt. The requested Analysis workflow offers fixed observation choices and combines setup with shared region results. Archive metadata can supply these choices without reading FITS or starting a worker, but cannot guarantee usable pixels.

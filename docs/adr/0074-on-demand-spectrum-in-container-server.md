@@ -4,6 +4,8 @@ Status: Accepted for the local app during the authorized branch integration on N
 Date: 2026-11-14
 Supersedes: None
 
+Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.
+
 ## Context
 
 The challenge suggests, as optional "extra kudos", that the tool generate spectra on the fly. A SPHEREx exposure shows each position at only one wavelength, so the spectrum of one position needs that position measured in every exposure that covers it, from several detectors and dates. The viewer's region pipeline processes a bounded region per request through a Postgres queue, with daily snapshots, a 10 builds/day quota and an 8 GiB input budget. A spectrum has a different shape: one point, up to about 120 exposures, a small cutout from each, answered in one to three minutes without producing durable assets.

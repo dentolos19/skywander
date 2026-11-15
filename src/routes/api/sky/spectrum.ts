@@ -11,7 +11,7 @@ import { DataError } from "#/lib/errors";
 const LOCAL_URL = localSpectrumUrl(import.meta.env.DEV, import.meta.env.VITE_SPECTRUM_PORT);
 
 // Bump when measurement, reply shape or cache policy changes so stale answers are not reused.
-const CACHE_VERSION = "v8";
+const CACHE_VERSION = "v9";
 
 const run = (query: string) =>
   Effect.tryPromise({

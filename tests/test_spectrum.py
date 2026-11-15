@@ -177,9 +177,7 @@ class DiscoveryTest(unittest.TestCase):
         boundary = {"t_min": Time("2026-08-01T00:00:00").mjd}
         end = {"t_min": Time("2026-08-02T00:00:00").mjd}
         with (
-            patch(
-                "spectrum.query_window", side_effect=[[july, boundary], [boundary, end]]
-            ),
+            patch("spectrum.query_window", return_value=[july, boundary, end]),
             patch("s3fs.S3FileSystem"),
             patch(
                 "spectrum.read_point",

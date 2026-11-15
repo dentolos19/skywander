@@ -28,7 +28,6 @@ truststore.inject_into_ssl()
 
 import requests
 from config import (
-    COLLECTIONS,
     DETECTION_TIME_LIMIT,
     DETECTION_TIME_RESERVE,
     DETECTION_VERSION,
@@ -177,20 +176,21 @@ def prepare_inventory(connection, job, atlas, quota):
         validate_inventory(products)
         return products, stored["fingerprint"], stored["version"]
     quota.stage("discovering")
-    # No discovery session: every explicit refresh obtains fresh complete SIA responses.
+    # Every explicit refresh obtains the current published S3 metadata catalog.
     found: dict[tuple[str, str], dict[str, Any]] = {}
-    for collection in COLLECTIONS:
-        for product in discover(
-            {**atlas, "collection": collection}, atlas["wavelengths"][0]
-        ):
-            uri = cloud_location(
-                product["source_metadata"].get("cloud_access"), product["source_url"]
-            )
-            key = (uri, product["processing_version"])
-            if key not in found:
-                found[key] = {**product, "collections": [], "collection_metadata": {}}
+    for product in discover(
+        {**atlas, "collection": "spherex_dr1_qr3"}, atlas["wavelengths"][0]
+    ):
+        uri = cloud_location(
+            product["source_metadata"].get("cloud_access"), product["source_url"]
+        )
+        collection = "spherex_" + urlparse(uri).path.lstrip("/").split("/", 1)[0]
+        key = (uri, product["processing_version"])
+        if key not in found:
+            found[key] = {**product, "collections": [], "collection_metadata": {}}
+        if collection not in found[key]["collections"]:
             found[key]["collections"].append(collection)
-            found[key]["collection_metadata"][collection] = product["source_metadata"]
+        found[key]["collection_metadata"][collection] = product["source_metadata"]
         if len(found) > SOURCE_LIMIT:
             raise WorkLimit("observations")
     products = sorted(
@@ -204,7 +204,13 @@ def prepare_inventory(connection, job, atlas, quota):
     validate_inventory(products)
     for product in products:
         quota.check()
-        product["etag"] = source_head(product)
+        etag = source_head(product)
+        indexed = product["source_metadata"].get("index_etag")
+        if indexed and indexed != etag:
+            raise ValueError(
+                "Source object changed after indexing; refresh the observation index"
+            )
+        product["etag"] = etag
     identity = [
         [
             p["source_id"],

@@ -143,6 +143,7 @@ describe("spectrum panel text", () => {
   test("spectra with unreadable exposures are not cached", () => {
     expect(isCacheableSpectrum(draconis)).toBe(true);
     expect(isCacheableSpectrum({ covering: 0, points: [] })).toBe(true);
+    expect(isCacheableSpectrum({ covering: 1, points: [point(1, 0.2, 0.02)], index_complete: false })).toBe(false);
     expect(isCacheableSpectrum({ covering: 3, points: [], masked: 1, failed: 2 })).toBe(false);
     expect(isCacheableSpectrum({ covering: 3, points: [point(1, 0.2, 0.02)], failed: 2 })).toBe(false);
   });

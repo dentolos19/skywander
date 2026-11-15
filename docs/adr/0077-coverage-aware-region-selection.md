@@ -5,6 +5,8 @@ Date: 2026-11-14
 Partially Superseded: [0078](0078-available-observation-dates.md) replaces the manual browser date-entry fallback with required available-date choices. The metadata lookup decision below remains accepted.
 Supersedes: The form's count-only lookup under [0064](0064-pre-submit-photo-count-and-time-range.md). The existing estimate API mode remains supported.
 
+Partially Superseded: [0082](0082-s3-observation-index.md) replaces the live IRSA discovery/availability provider with a Neon index of public S3 metadata. The original rationale and remaining contracts are preserved below.
+
 ## Context
 
 A zero count for the selected dates gives visitors no indication of when their region was observed. Starting an empty processing job consumes public attempt quota. Metadata can identify candidate dates without reading FITS data or starting a Container, but image-wide spectral bounds cannot certify the wavelength at each requested pixel. TAP and SIA indexing can differ briefly after an archive release.

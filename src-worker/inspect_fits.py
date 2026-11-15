@@ -1,4 +1,4 @@
-"""Verified IRSA discovery and anonymous S3 FITS sections."""
+"""Verified SPHEREx source identities and anonymous S3 FITS sections."""
 
 import json
 import os
@@ -126,7 +126,7 @@ def cloud_location(value, url):
             raise ValueError("Unsupported public SPHEREx S3 location")
         return f"s3://{aws['bucket_name']}/{aws['key']}"
     except (KeyError, TypeError, json.JSONDecodeError) as error:
-        raise ValueError("Missing or invalid SIA cloud_access metadata") from error
+        raise ValueError("Missing or invalid source cloud_access metadata") from error
 
 
 def crop_fits(hdul, region, destination):

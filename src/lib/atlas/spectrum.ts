@@ -19,10 +19,11 @@ export const SpectrumPoint = Schema.Struct({
 export type SpectrumPoint = typeof SpectrumPoint.Type;
 
 /** The measurement version the site accepts; keep equal to ENGINE in src-worker/spectrum.py. */
-export const SPECTRUM_ENGINE = 6;
+export const SPECTRUM_ENGINE = 7;
 
 export const SpectrumResult = Schema.Struct({
   engine: Schema.optional(Schema.Int),
+  index_complete: Schema.optional(Schema.Boolean),
   covering: Schema.Int,
   points: Schema.Array(SpectrumPoint),
   masked: Schema.optional(Schema.Int),
@@ -89,7 +90,8 @@ export function spectrumCounts(result: SpectrumResult): string {
 }
 
 /** Retry incomplete reads instead of caching them. */
-export const isCacheableSpectrum = (result: SpectrumResult) => (result.failed ?? 0) === 0;
+export const isCacheableSpectrum = (result: SpectrumResult) =>
+  result.index_complete !== false && (result.failed ?? 0) === 0;
 
 /** The message shown when no exposure gave a usable reading. */
 export function spectrumEmptyMessage(result: SpectrumResult): string {

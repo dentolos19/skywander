@@ -1,35 +1,59 @@
-import { Effect, Option, Schema } from "effect";
-import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import { sql } from "drizzle-orm";
+import { Effect, Schema } from "effect";
 
-import { imageBytes } from "../images.server";
-import { COVERAGE_LIMIT, coverageQuery, parseCoverage, photoCountQuery } from "./region-guide";
+import { query } from "#/lib/database/database.server";
+
+import processing from "../../../src-worker/processing-version.json";
+import { DataError } from "../errors";
+import { COVERAGE_LIMIT, IndexStatus, parseCoverage } from "./region-guide";
 import type { RegionInput, RegionSelection } from "./regions";
 
-const TAP_SYNC = "https://irsa.ipac.caltech.edu/TAP/sync";
-const PhotoCount = Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0));
-const archiveText = (url: string) =>
-  HttpClient.get(url).pipe(
-    Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.retry({ times: 1 }),
-    Effect.flatMap((response) =>
-      Effect.tryPromise(async () => {
-        const body = Option.getOrThrow(HttpClientResponse.toWeb(response));
-        return new TextDecoder().decode(await imageBytes(body, 4 * 1024 * 1024));
-      }),
-    ),
-    Effect.timeout("30 seconds"),
-    Effect.provide(FetchHttpClient.layer),
-  );
+const status = Effect.fn("observationIndexStatus")(function* () {
+  const [value] = yield* query(sql`SELECT * FROM spherex_index_status()`, IndexStatus);
+  if (!value || value.published === 0)
+    return yield* new DataError({
+      message: "The observation index is still building. Retry shortly or open an existing cached region.",
+      status: 503,
+      retry_after_seconds: 30,
+    });
+  return value;
+});
+const missing = () =>
+  new DataError({
+    message:
+      "No matching observations are indexed yet. The observation index is still building or needs refresh; this does not establish absent coverage.",
+    status: 503,
+    retry_after_seconds: 30,
+  });
 
 export const getRegionCoverage = Effect.fn("getRegionCoverage")(function* (input: RegionSelection) {
-  const url = `${TAP_SYNC}?${new URLSearchParams({ QUERY: coverageQuery(input), FORMAT: "csv", MAXREC: String(COVERAGE_LIMIT + 1) })}`;
-  const text = yield* archiveText(url);
-  return yield* Effect.try(() => parseCoverage(text));
+  const index = yield* status();
+  const rows = yield* query(
+    sql`SELECT (extract(epoch FROM observed_at)/86400+40587)::float8 AS t_min,
+    em_min*1e-6 AS em_min,em_max*1e-6 AS em_max
+    FROM spherex_search(${input.ra},${input.dec},${input.size_deg / Math.SQRT2},NULL,NULL,0.9075,0.9335,ARRAY['dr1','qr3'])
+    WHERE detector=1 ORDER BY observed_at DESC,key LIMIT ${COVERAGE_LIMIT + 1}`,
+    Schema.Struct({ t_min: Schema.Finite, em_min: Schema.Finite, em_max: Schema.Finite }),
+  );
+  if (!rows.length && !index.complete) return yield* missing();
+  const coverage = yield* Effect.try({
+    try: () =>
+      parseCoverage("t_min,em_min,em_max\n" + rows.map((row) => `${row.t_min},${row.em_min},${row.em_max}`).join("\n")),
+    catch: () =>
+      new DataError({ message: "Too many indexed observations match. Choose a smaller region.", status: 503 }),
+  });
+  return { ...coverage, index };
 });
+
 export const countRegionPhotos = Effect.fn("countRegionPhotos")(function* (input: RegionInput) {
-  const url = `${TAP_SYNC}?${new URLSearchParams({ QUERY: photoCountQuery(input), FORMAT: "csv" })}`;
-  const text = yield* archiveText(url);
-  const [header, value] = text.trim().split(/\r?\n/);
-  if (header?.trim() !== "n") return yield* Effect.fail("unexpected TAP response");
-  return yield* Schema.decodeUnknownEffect(PhotoCount)(value?.trim());
+  const index = yield* status();
+  const [low, high] = processing.wavelengths[input.freq];
+  const [result] = yield* query(
+    sql`SELECT count(*)::float8 AS n FROM spherex_search(
+    ${input.ra},${input.dec},${input.size_deg / Math.SQRT2},${input.start_date}::date,
+    ${input.end_date}::date+interval '1 day',${low},${high},ARRAY['dr1','qr3']) WHERE detector=1`,
+    Schema.Struct({ n: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
+  );
+  if (!result?.n && !index.complete) return yield* missing();
+  return result?.n ?? 0;
 });

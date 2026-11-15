@@ -92,6 +92,7 @@ If the deployment must be rolled back, keep admission gated while restoring both
 
 The user requested removal of workers.dev domains. Cloudflare's Worker subdomain API was updated for `tekong` with `enabled: false` and `previews_enabled: false`, and a readback returned both values false. This was a routing-only change, without an application upload, migration, or Container deployment. Custom-domain routing was not changed. Repository configuration now sets `workersDev: false` and `previewUrls: false` to retain the policy on future deployments. Historical November 13 deploy logs that list workers.dev URLs describe the earlier routing state. See [ADR 0073](adr/0073-custom-domains-only.md).
 
+
 ## S3 Observation Index Preparation — November 15, 2026
 
 The additive `20261115030947_observation_index` migration was applied to the existing Space Tekong Neon `main` database after an isolated branch check. It adds observation metadata tables, native PostgreSQL indexes, and search/status functions without dropping or modifying committed analysis products. Production now contains an initial 1,000-record DR1/QR3 metadata seed, with `complete:false`; full-archive backfill remains incomplete. The temporary `index-validation-20261115` branch was deleted after explicit user approval.

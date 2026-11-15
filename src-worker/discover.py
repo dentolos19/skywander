@@ -1,16 +1,13 @@
-"""Complete, bounded SIA discovery, including late archive releases."""
+"""Bounded discovery from the published S3 observation metadata index."""
 
-import io
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC
 from typing import Any
-from xml.etree import ElementTree
 
 import numpy as np
-from astropy.io.votable import parse_single_table
 from astropy.time import Time
-from inspect_fits import cloud_location, request_bytes
+from inspect_fits import cloud_location
 from region_budget import SOURCE_LIMIT, WorkLimit
 
 
@@ -35,58 +32,63 @@ def json_value(value):
 
 
 def query_window(region, wavelength, start, end):
-    width = region["size_deg"]
-    actual = (
-        round(width * 3600 / region["pixel_scale_arcsec"])
-        * region["pixel_scale_arcsec"]
-        / 3600
+    """Read only published S3 metadata from our database, never a live IRSA service."""
+    import os
+
+    from database import connect
+
+    collection = region["collection"]
+    releases = (
+        ["dr1", "qr3"]
+        if collection == "spherex_dr1_qr3"
+        else [collection.removeprefix("spherex_").removesuffix("_deep")]
     )
-    width = max(width, actual)
-    data = request_bytes(
-        "https://irsa.ipac.caltech.edu/SIA",
+    if not releases or any(release not in ("dr1", "qr3") for release in releases):
+        raise ValueError("Unsupported observation release")
+    limit = region.get("_request_limit", SOURCE_LIMIT)
+    with connect(os.environ["DATABASE_URL"]) as connection:
+        status = connection.execute("SELECT * FROM spherex_index_status()").fetchone()
+        rows = connection.execute(
+            """SELECT metadata,etag,scan FROM spherex_search(%s,%s,%s,%s,%s,%s,%s,%s)
+            ORDER BY observed_at,key LIMIT %s""",
+            (
+                region["ra"],
+                region["dec"],
+                region["size_deg"] / 2**0.5,
+                start,
+                end,
+                wavelength["min_um"],
+                wavelength["max_um"],
+                releases,
+                limit + 1,
+            ),
+        ).fetchall()
+    if len(rows) > limit:
+        raise WorkLimit("observations")
+    if not rows and not status["complete"]:
+        raise RuntimeError(
+            "The observation index is still building or needs refresh. No indexed observations match yet; this does not establish absent coverage."
+        )
+    return [
         {
-            "BAND": f"{wavelength['min_um'] * 1e-6} {wavelength['max_um'] * 1e-6}",
-            "COLLECTION": region["collection"],
-            "MAXREC": region.get("_request_limit", SOURCE_LIMIT) + 1,
-            "POS": f"CIRCLE {region['ra']} {region['dec']} {width / 2**0.5}",
-            "TIME": f"{Time(start).mjd} {Time(end).mjd}",
-        },
-        limit=16 * 1024 * 1024,
-    )
-    root = ElementTree.fromstring(data)
-    statuses = [
-        node.get("value")
-        for node in root.iter()
-        if node.tag.rsplit("}", 1)[-1] == "INFO" and node.get("name") == "QUERY_STATUS"
+            **row["metadata"],
+            "index_etag": row["etag"],
+            "index_scan": str(row["scan"]),
+            "index_complete": status["complete"],
+        }
+        for row in rows
     ]
-    if "ERROR" in statuses or not statuses:
-        raise RuntimeError("IRSA returned an invalid SIA query result")
-    if "OVERFLOW" in statuses:
-        raise WorkLimit("observations")
-    table = parse_single_table(io.BytesIO(data)).to_table(use_names_over_ids=True)
-    rows = [{key: json_value(row[key]) for key in table.colnames} for row in table]
-    if len(rows) > region.get("_request_limit", SOURCE_LIMIT):
-        raise WorkLimit("observations")
-    return rows
 
 
 def discover(region, wavelength):
-    rows = []
-    start = region["start"]
-    while start < region["end"]:
-        month = datetime(
-            start.year + (start.month == 12), start.month % 12 + 1, 1, tzinfo=UTC
-        )
-        end = min(month, region["end"])
-        logging.getLogger(__name__).info(
-            "Discovering %s/%s: %s to %s",
-            region["id"],
-            wavelength["id"],
-            start.date(),
-            end.date(),
-        )
-        rows.extend(query_window(region, wavelength, start, end))
-        start = end
+    logging.getLogger(__name__).info(
+        "Discovering indexed %s/%s: %s to %s",
+        region["id"],
+        wavelength["id"],
+        region["start"],
+        region["end"],
+    )
+    rows = query_window(region, wavelength, region["start"], region["end"])
     products: dict[tuple[str, str], dict[str, Any]] = {}
     for row in rows:
         url = row.get("access_url")
@@ -95,7 +97,7 @@ def discover(region, wavelength):
             "application/fits",
             "application/x-fits",
         ):
-            raise ValueError("SIA product is missing a supported FITS URL")
+            raise ValueError("Indexed product is missing a supported FITS URL")
         uri = cloud_location(row.get("cloud_access"), url)
         version = re.search(r"/(l2b(?:_retry)?-v(\d+)-(\d{4})-(\d+))/", url)
         source_id = row.get("obs_publisher_did")
@@ -106,7 +108,7 @@ def discover(region, wavelength):
             or not row.get("energy_bandpassname")
         ):
             raise ValueError(
-                f"SIA identity missing: url={url}, id={source_id}, observation={row.get('obs_id')}, detector={row.get('energy_bandpassname')}"
+                f"Indexed identity missing: url={url}, id={source_id}, observation={row.get('obs_id')}, detector={row.get('energy_bandpassname')}"
             )
         observed_at = Time(float(row["t_min"]), format="mjd", scale="utc").to_datetime(
             timezone=UTC

@@ -45,7 +45,7 @@ export const stages: Record<RegionRequest["state"], string> = {
   canceled: "Canceled",
 };
 const statusMessage = "Region information is temporarily unavailable. Please try again.";
-const estimateUnavailable = "Observation availability is unavailable.";
+const estimateUnavailable = "The observation index is unavailable. Retry shortly.";
 
 export function regionRequestError(data: unknown) {
   const error = Schema.decodeUnknownOption(
@@ -248,7 +248,7 @@ export function AtlasRegions({
     const controller = new AbortController();
     const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
     params.set("coverage", "1");
-    setCoverageMessage("Finding available DR1 and QR3 dates and wavelengths…");
+    setCoverageMessage("Finding indexed DR1 and QR3 dates and wavelengths…");
     const timer = setTimeout(() => {
       fetch(`/api/sky/region-estimate?${params}`, {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35_000)]),

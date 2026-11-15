@@ -159,6 +159,12 @@ export function AtlasSpectrum({
                 <p className="text-xs text-muted-foreground">
                   RA {plotted.ra.toFixed(4)}°, Dec {plotted.dec.toFixed(4)}° · {spectrumCounts(plotted.result)}
                 </p>
+                {plotted.result.index_complete === false && (
+                  <p role="status" className="text-xs leading-5 text-muted-foreground">
+                    The observation index is incomplete. These measurements include currently indexed exposures;
+                    more observations may become available.
+                  </p>
+                )}
                 {plotted.result.points.length === 0 ? (
                   <p
                     role="status"

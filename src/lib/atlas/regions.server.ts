@@ -540,57 +540,10 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
     );
     if (ready) return { cached: true as const, photos: null };
   }
-  const database = yield* Database;
-  return yield* Effect.acquireUseRelease(
-    database.connect,
-    (connection) =>
-      Effect.tryPromise({
-        try: async (signal) => {
-          await connection.execute(sql`BEGIN`);
-          try {
-            const [lock] = await rows(
-              connection,
-              sql`SELECT pg_try_advisory_xact_lock(620372029) AS acquired`,
-              Schema.Struct({ acquired: Schema.Boolean }),
-            );
-            if (!lock.acquired)
-              throw new DataError({
-                message: "Another observation estimate is in progress. Try again shortly.",
-                status: 429,
-                retry_after_seconds: 10,
-              });
-            if (input.kind === "coverage") {
-              const result = await Effect.runPromise(
-                getRegionCoverage(input.value).pipe(
-                  Effect.mapError(
-                    () =>
-                      new DataError({
-                        message:
-                          "IRSA observation availability is temporarily unavailable. This does not mean this region has no observations. Retry shortly or open a cached region from Analysis → Regions.",
-                        status: 503,
-                        retry_after_seconds: 30,
-                      }),
-                  ),
-                ),
-                { signal },
-              );
-              return { cached: false as const, photos: null, coverage: result };
-            }
-            const photos = await Effect.runPromise(countRegionPhotos(input.value), { signal });
-            return { cached: false as const, photos };
-          } finally {
-            await connection.execute(sql`ROLLBACK`);
-          }
-        },
-        catch: (error) =>
-          error instanceof DataError
-            ? error
-            : new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
-      }),
-    (connection) =>
-      Effect.tryPromise({
-        try: () => connection.$client.end({ timeout: 5 }),
-        catch: () => new DataError({ message: "Observation estimate is unavailable.", status: 503 }),
-      }),
-  );
+  if (input.kind === "coverage") {
+    const coverage = yield* getRegionCoverage(input.value);
+    return { cached: false as const, photos: null, coverage };
+  }
+  const photos = yield* countRegionPhotos(input.value);
+  return { cached: false as const, photos };
 });

@@ -13,7 +13,6 @@ import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
-from itertools import pairwise
 
 import numpy as np
 from astropy.io import fits
@@ -73,7 +72,7 @@ MASKED = "masked"  # the source's light is mostly on saturated or masked pixels,
 EDGE = "edge"  # the position is off the detector or within HALF pixels of its edge, so no full window exists
 FAILED = "failed"  # the exposure could not be read
 # Bump with any change to what the measurement returns or how it is made; the site refuses other versions.
-ENGINE = 6
+ENGINE = 7
 # FLAGS planes that describe contamination of a pixel by something other than the source itself.
 CONTAMINATION = (
     "GHOST",
@@ -174,33 +173,38 @@ def fit_point_source(image, variance, flags, psf, offset):
 def read_point(filesystem, row, ra, dec):
     """One exposure's measurement at the position, or MASKED or EDGE when it gives none."""
     uri = cloud_location(row["cloud_access"], row["access_url"])
-    with (
-        filesystem.open(uri.removeprefix("s3://"), "rb", block_size=1 << 20) as handle,
-        fits.open(handle, use_fsspec=False) as hdul,
+    with filesystem.open(uri.removeprefix("s3://"), "rb", block_size=1 << 20) as handle:
+        if row.get("index_etag") and handle.details.get("ETag") != row["index_etag"]:
+            raise ValueError("Source object changed after indexing")
+        if row.get("index_etag"):
+            handle.read_kw = {**handle.read_kw, "IfMatch": row["index_etag"]}
+        with fits.open(handle, use_fsspec=False) as hdul:
+            return measure_point(hdul, row, ra, dec)
+
+
+def measure_point(hdul, row, ra, dec):
+    header = hdul["IMAGE"].header
+    x, y = (float(v) for v in WCS(header, naxis=2).all_world2pix(ra, dec, 0))
+    xi, yi = round(x), round(y)
+    if not (
+        HALF <= xi < header["NAXIS1"] - HALF and HALF <= yi < header["NAXIS2"] - HALF
     ):
-        header = hdul["IMAGE"].header
-        x, y = (float(v) for v in WCS(header, naxis=2).all_world2pix(ra, dec, 0))
-        xi, yi = round(x), round(y)
-        if not (
-            HALF <= xi < header["NAXIS1"] - HALF
-            and HALF <= yi < header["NAXIS2"] - HALF
-        ):
-            return EDGE
-        window = (slice(yi - HALF, yi + HALF + 1), slice(xi - HALF, xi + HALF + 1))
-        image = np.asarray(hdul["IMAGE"].section[window], dtype=float)
-        variance = np.asarray(hdul["VARIANCE"].section[window], dtype=float)
-        flags = np.asarray(hdul["FLAGS"].section[window]).astype(np.int64)
-        masks = flag_masks(hdul["FLAGS"].header)
-        epsf = hdul["EPSF"].data
-        # The PSF varies across the detector: use the bin whose centre is nearest the source.
-        distance = (epsf["XCENTER"] - x) ** 2 + (epsf["YCENTER"] - y) ** 2
-        psf = np.asarray(epsf["EPSF"][int(np.argmin(distance))], dtype=float).reshape(
-            33, 33
-        )
-        omega = (
-            float(header["OMEGA_MEDIAN"]) / ARCSEC2_PER_SR
-        )  # pixel solid angle, header gives arcsec^2
-        wavelength, bandwidth = wavelength_at_position(hdul, ra, dec)
+        return EDGE
+    window = (slice(yi - HALF, yi + HALF + 1), slice(xi - HALF, xi + HALF + 1))
+    image = np.asarray(hdul["IMAGE"].section[window], dtype=float)
+    variance = np.asarray(hdul["VARIANCE"].section[window], dtype=float)
+    flags = np.asarray(hdul["FLAGS"].section[window]).astype(np.int64)
+    masks = flag_masks(hdul["FLAGS"].header)
+    epsf = hdul["EPSF"].data
+    # The PSF varies across the detector: use the bin whose centre is nearest the source.
+    distance = (epsf["XCENTER"] - x) ** 2 + (epsf["YCENTER"] - y) ** 2
+    psf = np.asarray(epsf["EPSF"][int(np.argmin(distance))], dtype=float).reshape(
+        33, 33
+    )
+    omega = (
+        float(header["OMEGA_MEDIAN"]) / ARCSEC2_PER_SR
+    )  # pixel solid angle, header gives arcsec^2
+    wavelength, bandwidth = wavelength_at_position(hdul, ra, dec)
     fit = fit_point_source(image, variance, flags, psf, (x - xi, y - yi))
     if fit is None:
         return MASKED
@@ -246,30 +250,16 @@ def spectrum(ra, dec, start, end, workers=6):
         "_request_limit": 5000,
     }
     rows = []
-    edges = [start]
-    while edges[-1] < end:
-        last = edges[-1]
-        edges.append(
-            min(
-                end,
-                datetime(
-                    last.year + (last.month == 12), last.month % 12 + 1, 1, tzinfo=UTC
-                ),
+    for row in query_window(region, {"min_um": MIN_UM, "max_um": MAX_UM}, start, end):
+        observed_at = Time(float(row["t_min"]), format="mjd").to_datetime(timezone=UTC)
+        if not start <= observed_at < end:
+            continue
+        row["observed_at"] = observed_at.isoformat()
+        rows.append(row)
+        if len(rows) > MAX_EXPOSURES:
+            raise SpectrumLimitError(
+                f"More than {MAX_EXPOSURES} exposures match. Choose a shorter date range."
             )
-        )
-    for a, b in pairwise(edges):
-        for row in query_window(region, {"min_um": MIN_UM, "max_um": MAX_UM}, a, b):
-            observed_at = Time(float(row["t_min"]), format="mjd").to_datetime(
-                timezone=UTC
-            )
-            if not a <= observed_at < b:
-                continue
-            row["observed_at"] = observed_at.isoformat()
-            rows.append(row)
-            if len(rows) > MAX_EXPOSURES:
-                raise SpectrumLimitError(
-                    f"More than {MAX_EXPOSURES} exposures match. Choose a shorter date range."
-                )
     # The container's environment holds the private bucket's endpoint (AWS_ENDPOINT_URL_S3), so name
     # NASA's public AWS endpoint explicitly, as region processing does.
     client_kwargs = {"region_name": "us-east-1"}
@@ -302,6 +292,7 @@ def spectrum(ra, dec, start, end, workers=6):
         outcomes = list(pool.map(one, rows))
     return {
         "engine": ENGINE,
+        "index_complete": all(row.get("index_complete", True) for row in rows),
         **tally(outcomes),
         "first_error": errors[0] if errors else None,
     }

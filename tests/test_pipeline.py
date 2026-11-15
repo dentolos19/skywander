@@ -1,9 +1,8 @@
-import io
 import json
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
@@ -18,9 +17,6 @@ import requests
 from align import Rejected
 from astropy import log
 from astropy.io import fits
-from astropy.io.votable import from_table, writeto
-from astropy.io.votable.tree import Info
-from astropy.table import Table
 from astropy.time import Time
 from atlas import fragment, prepare_source
 from botocore.exceptions import ClientError, EndpointConnectionError
@@ -145,39 +141,27 @@ class PipelineTests(PipelineCase):
             self.assertEqual(len(discover(region, self.wavelength)), 1)
             self.assertEqual(len(discover(region, self.wavelength)), 2)
 
-    def test_sia_overflow_error_and_unsplittable_windows(self):
-        table = from_table(Table({"obs_id": [f"example-{i}" for i in range(114)]}))
-        table.resources[0].infos.append(Info(name="QUERY_STATUS", value="OK"))
-        stream = io.BytesIO()
-        writeto(table, stream)
-        overflow = b'<VOTABLE><RESOURCE><INFO name="QUERY_STATUS" value="OVERFLOW"/></RESOURCE></VOTABLE>'
-        start = self.region["start"]
-        end = start + timedelta(days=1)
-        with patch("discover.request_bytes", return_value=stream.getvalue()) as request:
-            self.assertEqual(
-                len(query_window(self.region, self.wavelength, start, end)), 114
-            )
-            self.assertEqual(request.call_args.args[1]["MAXREC"], 1_001)
+    def test_index_bounds_and_incomplete_coverage(self):
+        result = MagicMock()
+        result.fetchone.return_value = {"complete": False}
+        result.fetchall.return_value = []
+        connection = MagicMock()
+        connection.execute.return_value = result
+        start, end = self.region["start"], self.region["end"]
         with (
-            patch("discover.request_bytes", return_value=stream.getvalue()),
-            self.assertRaises(WorkLimit),
+            patch.dict("os.environ", {"DATABASE_URL": "postgresql://local"}),
+            patch("database.connect", return_value=connection),
         ):
-            query_window(
-                {**self.region, "_request_limit": 100}, self.wavelength, start, end
-            )
-        with (
-            patch("discover.request_bytes", return_value=overflow),
-            self.assertRaises(WorkLimit),
-        ):
-            query_window(self.region, self.wavelength, start, end)
-        with (
-            patch(
-                "discover.request_bytes",
-                return_value=overflow.replace(b"OVERFLOW", b"ERROR"),
-            ),
-            self.assertRaises(RuntimeError),
-        ):
-            query_window(self.region, self.wavelength, start, end)
+            connection.__enter__.return_value = connection
+            with self.assertRaisesRegex(RuntimeError, "still building"):
+                query_window(self.region, self.wavelength, start, end)
+            result.fetchall.return_value = [
+                {"metadata": {}, "etag": "revision", "scan": "scan"}
+            ] * 101
+            with self.assertRaises(WorkLimit):
+                query_window(
+                    {**self.region, "_request_limit": 100}, self.wavelength, start, end
+                )
 
     def test_download_boundary_and_transient_retries(self):
         for url in (

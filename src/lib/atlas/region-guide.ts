@@ -1,13 +1,20 @@
 import { DateTime, Option, Schema } from "effect";
 
 import processing from "../../../src-worker/processing-version.json";
-import { COLLECTIONS, type RegionInput, type RegionSelection } from "./regions";
+import type { RegionInput } from "./regions";
 
 export const MIN_REGION_DEG = 0.05;
 export const MAX_REGION_DEG = 1;
 export const COVERAGE_LIMIT = 50_000;
 const Freq = Schema.Literals(["0.910um", "0.931um"]);
+export const IndexStatus = Schema.Struct({
+  complete: Schema.Boolean,
+  published: Schema.Int,
+  partitions: Schema.Int,
+  updated_at: Schema.NullOr(Schema.String),
+});
 export const RegionCoverage = Schema.Struct({
+  index: Schema.optional(IndexStatus),
   dates: Schema.Array(
     Schema.Struct({
       date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
@@ -60,16 +67,6 @@ export function observationSelection(
     0,
   );
   return { dates, end, ends, freq, photos, selected, start };
-}
-
-// shortcut: archive spectral bounds cover whole exposures; read calibrated cutouts here if pixel-level guarantees are needed.
-export function coverageQuery(input: RegionSelection) {
-  return [
-    `SELECT TOP ${COVERAGE_LIMIT + 1} t_min,em_min,em_max FROM ivoa.obscore`,
-    `WHERE obs_collection IN (${COLLECTIONS.map((value) => `'${value}'`).join(",")})`,
-    "AND energy_bandpassname = 'SPHEREx-D1'",
-    `AND INTERSECTS(s_region, CIRCLE('ICRS', ${input.ra}, ${input.dec}, ${(input.size_deg / Math.SQRT2).toFixed(6)})) = 1`,
-  ].join(" ");
 }
 
 export function parseCoverage(text: string): RegionCoverage {
@@ -133,26 +130,14 @@ export function estimateMinutes(photos: number) {
 }
 
 export function estimateText(photos: number) {
-  if (photos === 0) return "No matching DR1/QR3 detector 1 records were found for these dates.";
+  if (photos === 0) return "No matching indexed DR1/QR3 detector 1 records were found for these dates.";
   const { low, high } = estimateMinutes(photos);
   const noun = photos === 1 ? "record" : "records";
-  return `About ${photos} DR1/QR3 detector 1 ${noun} ${photos === 1 ? "matches" : "match"}; usable images may differ. Estimated time: ${low}–${high} minutes.`;
+  return `About ${photos} indexed DR1/QR3 detector 1 ${noun} ${photos === 1 ? "matches" : "match"}; usable images may differ. Estimated time: ${low}–${high} minutes.`;
 }
 
-const mjd = (day: string, offsetDays = 0) =>
-  DateTime.toEpochMillis(DateTime.makeUnsafe(day)) / 86_400_000 + 40_587 + offsetDays;
 
 /** Detector-1 footprints in all four DR1/QR3 collections that intersect the region's enclosing circle. */
-export function photoCountQuery(input: RegionInput) {
-  const radius = input.size_deg / Math.SQRT2;
-  return [
-    "SELECT COUNT(*) AS n FROM ivoa.obscore",
-    `WHERE obs_collection IN (${COLLECTIONS.map((value) => `'${value}'`).join(",")})`,
-    "AND energy_bandpassname = 'SPHEREx-D1'",
-    `AND t_min >= ${mjd(input.start_date)} AND t_min < ${mjd(input.end_date, 1)}`,
-    `AND INTERSECTS(s_region, CIRCLE('ICRS', ${input.ra}, ${input.dec}, ${radius.toFixed(6)})) = 1`,
-  ].join(" ");
-}
 
 /** Turns the map view into a region request, or says why it cannot. */
 export function regionFromView(center: readonly [number, number], fovDeg: number) {
