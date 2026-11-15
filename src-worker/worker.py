@@ -48,7 +48,7 @@ from region_budget import (
 
 logger = logging.getLogger("worker")
 ACTIVE = ("discovering", "reading", "processing", "publishing")
-VERSION_ERROR = "This request uses a different processing version. Choose Analysis → New Analysis → Run Analysis to create a new request."
+VERSION_ERROR = "This request uses a different processing version. Choose Regions → New Region → Load Region to create a new request."
 
 
 class ProcessingVersionMismatch(ValueError):
@@ -287,6 +287,7 @@ def publish_generation(
     snapshots,
     discovered,
     detection=None,
+    inventory=None,
 ):
     generation = str(uuid4())
     error = (
@@ -302,9 +303,16 @@ def publish_generation(
         quota.fence(connection)
         connection.execute(
             """INSERT INTO atlas_region_generations
-            (id,request_id,snapshot_ids,inventory_fingerprint,evidence)
-            VALUES (%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING""",
-            (generation, request_id, Jsonb(snapshots), fingerprint, Jsonb(evidence)),
+            (id,request_id,snapshot_ids,inventory_fingerprint,evidence,inventory)
+            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING""",
+            (
+                generation,
+                request_id,
+                Jsonb(snapshots),
+                fingerprint,
+                Jsonb(evidence),
+                Jsonb(inventory) if inventory is not None else None,
+            ),
         )
         if detection:
             from database import save_candidate_run
@@ -364,12 +372,28 @@ def execute(request_id, token):
                 products, fingerprint, version = prepare_inventory(
                     connection, job, atlas, quota
                 )
+                from discover import json_value
+
+                frozen = {
+                    "products": json_value(products),
+                    "fingerprint": fingerprint,
+                    "version": version,
+                    "processing_version": PIPELINE_VERSION,
+                }
                 if job["inventory"] is not None:
                     quota.stage("reading", inventory_counts(products))
                 if not products:
                     quota.stage("publishing", {"discovered": 0, "processed": 0})
                     publish_generation(
-                        connection, quota, request_id, token, fingerprint, [], [], 0
+                        connection,
+                        quota,
+                        request_id,
+                        token,
+                        fingerprint,
+                        [],
+                        [],
+                        0,
+                        inventory=frozen,
                     )
                     return 0
                 atlas["fence"] = quota.fence
@@ -456,9 +480,7 @@ def execute(request_id, token):
                         )
                         detection = None
                         if snapshots:
-                            quota.stage("publishing", {"detecting": 1})
-                            detection = run_detection(quota, directory, len(products))
-                            quota.stage("publishing", {"detecting": 0})
+                            detection = run_previews(quota, directory, len(products))
                         publish_generation(
                             connection,
                             quota,
@@ -469,6 +491,7 @@ def execute(request_id, token):
                             snapshots,
                             len(products),
                             detection,
+                            inventory=frozen,
                         )
             return 0
         except LeaseLost:
@@ -502,8 +525,8 @@ def execute(request_id, token):
             return 1
 
 
-def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, Any]:
-    """Keep optional native computation and upstream waits outside imagery publication."""
+def run_previews(quota: Budget, directory: Path, available: int) -> dict[str, Any]:
+    """Prepare bounded individual-exposure previews without running a candidate search."""
     deadline = min(
         time.monotonic() + DETECTION_TIME_LIMIT, quota.deadline - DETECTION_TIME_RESERVE
     )
@@ -517,8 +540,9 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
             "frame_count": 0,
             "status": "skipped",
             "summary": {
+                "purpose": "previews",
                 "reason": "time_limit",
-                "message": "Detection reached its time limit. The imagery is unaffected.",
+                "message": "Exposure previews reached their time limit. The imagery is unaffected.",
                 "frames_available": available,
                 "frames_used": 0,
             },
@@ -561,7 +585,9 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
                         quota.check()
                 quota.check()
                 if child.returncode and not output.is_file():
-                    raise RuntimeError(f"Detector exited with code {child.returncode}")
+                    raise RuntimeError(
+                        f"Preview preparation exited with code {child.returncode}"
+                    )
                 return json.loads(output.read_text())
             finally:
                 if child.poll() is None:
@@ -570,21 +596,21 @@ def run_detection(quota: Budget, directory: Path, available: int) -> dict[str, A
     except LeaseLost:
         raise
     except Exception as error:
-        logger.exception("Candidate subprocess failed")
+        logger.exception("Exposure preview subprocess failed")
         result["run"]["status"] = "failed"
         result["run"]["summary"].update(
             reason="error",
-            message=f"Candidate detection failed ({type(error).__name__}). The imagery is unaffected.",
+            message=f"Exposure preview preparation failed ({type(error).__name__}). The imagery is unaffected.",
         )
         return result
     finally:
         try:
             output.unlink(missing_ok=True)
         except OSError:
-            logger.warning("Could not remove the temporary candidate result")
+            logger.warning("Could not remove the temporary preview result")
 
 
-def search_request(
+def prepare_previews(
     request_id: str, token: str, deadline: str, output: str, detection_deadline: str
 ) -> int:
     from database import finite_json, keep_alive
@@ -626,6 +652,7 @@ def search_request(
                 storage=storage_client(),
                 checkpoint=save_result,
                 stop_at=float(detection_deadline),
+                search=False,
             )
             save_result(result)
     return 0
@@ -926,7 +953,7 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     if args.detect:
-        return search_request(*args.detect)
+        return prepare_previews(*args.detect)
     if args.execute:
         return execute(*args.execute)
     if args.execute_product:

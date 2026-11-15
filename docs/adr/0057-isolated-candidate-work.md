@@ -1,6 +1,8 @@
 # 0057: Isolate Optional Candidate Work From Imagery
 
 Status: Accepted. Included in the November 13, 2026 production deployment; the first version-7 request failed during discovery; its cause was not established. See the [rollout record](../deployment.md#integrated-exploration-rollout--november-13-2026). The exclusion of all optional image uploads is extended by [0058](0058-candidate-exposure-cutouts.md) for bounded investigation cutouts after required imagery assets.
+The inline search lifecycle is superseded by [0093](0093-on-demand-candidate-searches.md). Bounded preview preparation remains in the region worker; candidate searches have independent product jobs.
+
 Date: 2026-11-12
 Supersedes: The inline execution and private detection-frame storage portions of [0054](0054-request-scoped-candidate-detection.md), and the stored-assessment header source in [0056](0056-time-boxed-known-object-lookup.md).
 

@@ -207,3 +207,64 @@ test("product admission uses the shared region and product attempt quota", async
     else process.env.DEV = originalDev;
   }
 });
+
+test("candidate jobs require a committed matching inventory before admission", async () => {
+  for (const generation of [null, { inventory: { fingerprint: "frozen" }, version: "old" }]) {
+    execute.mockImplementation(async (statement: SQL) => {
+      const text = dialect.sqlToQuery(statement).sql;
+      if (text.includes("SELECT g.inventory")) {
+        expect(text).toContain("g.snapshot_ids");
+        expect(text).toContain("g.inventory_fingerprint");
+        return generation ? [generation] : [];
+      }
+      return [];
+    });
+    await expect(
+      run(createProduct(submit({ kind: "candidates", request_id: id, generation_id: lease }))),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(
+      execute.mock.calls.some(([statement]) =>
+        dialect.sqlToQuery(statement).sql.includes("INSERT INTO atlas_product_requests"),
+      ),
+    ).toBe(false);
+    execute.mockClear();
+  }
+});
+
+test("candidate admission freezes the selected generation and returns only a public reference", async () => {
+  const originalDev = process.env.DEV;
+  process.env.DEV = "true";
+  const inventory = { fingerprint: "frozen", products: [{ secret: "private source" }] };
+  const parameters = { kind: "candidates", request_id: id, generation_id: lease };
+  execute.mockImplementation(async (statement: SQL) => {
+    const query = dialect.sqlToQuery(statement);
+    if (query.sql.includes("SELECT g.inventory")) return [{ inventory, version: "12" }];
+    if (query.sql.includes("INSERT INTO atlas_product_requests")) {
+      expect(query.params).toContain(JSON.stringify(inventory));
+      return [{ id }];
+    }
+    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("FROM atlas_product_requests WHERE id="))
+      return [{ ...product, parameters, state: "queued", result: null, assets: [] }];
+    return [];
+  });
+  try {
+    const response = await run(createProduct(submit(parameters)));
+    expect(response.status).toBe(202);
+    const body = await response.json();
+    expect(body).toMatchObject({ parameters });
+    expect(JSON.stringify(body)).not.toContain("private source");
+    expect(body).not.toHaveProperty("inventory");
+  } finally {
+    if (originalDev === undefined) delete process.env.DEV;
+    else process.env.DEV = originalDev;
+  }
+  execute.mockImplementation(async () => [
+    { ...product, parameters, result: { ...parameters, run_id: id }, assets: [] },
+  ]);
+  expect((await run(getProduct(id))).result).toEqual({ ...parameters, run_id: id });
+  execute.mockImplementation(async () => [
+    { ...product, parameters, result: { ...parameters, generation_id: id, run_id: id }, assets: [] },
+  ]);
+  await expect(run(getProduct(id))).rejects.toMatchObject({ status: 502 });
+});

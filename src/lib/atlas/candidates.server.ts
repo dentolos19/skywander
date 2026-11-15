@@ -9,6 +9,7 @@ import {
   CANDIDATE_NOTICE,
   CandidateCutouts,
   CandidateEvidence,
+  CandidateJob,
   CandidateKey,
   CandidatePriority,
   CandidateRunStatus,
@@ -58,10 +59,13 @@ export const getCandidateCutouts = Effect.fn("getCandidateCutouts")(function* (
       FROM atlas_region_generations g
       JOIN atlas_region_requests q ON q.id=g.request_id
       JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=g.request_id
+      LEFT JOIN atlas_product_requests p ON p.id=r.product_id
       JOIN atlas_candidates c ON c.run_id=r.id
       JOIN atlas_snapshots s ON g.snapshot_ids ? s.id::text
       WHERE g.id=${generation}::uuid AND g.request_id=${requestId}::uuid AND jsonb_array_length(g.snapshot_ids)>0
-        AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->>'available'='true'`,
+        AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->>'available'='true'
+        AND (r.product_id IS NULL OR p.state='ready')
+      ORDER BY (r.product_id IS NOT NULL) DESC,r.created_at DESC,r.id DESC LIMIT 1`,
     Schema.Struct({
       run: Uuid,
       region: Uuid,
@@ -111,21 +115,31 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
     );
   const snapshot = snapshotId || null;
   const [generation] = yield* query(
-    sql`SELECT g.id FROM atlas_region_requests r JOIN atlas_region_generations g ON g.request_id=r.id
+    sql`SELECT g.id, (SELECT jsonb_build_object('id',p.id,'state',p.state,'counts',p.counts,
+        'error',CASE WHEN p.state='failed' THEN 'Candidate processing failed. Try again.' ELSE p.error END)
+        FROM atlas_product_requests p WHERE p.kind='candidates'
+          AND p.parameters->>'request_id'=r.id::text AND p.parameters->>'generation_id'=g.id::text
+        ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS job
+      FROM atlas_region_requests r JOIN atlas_region_generations g ON g.request_id=r.id
       WHERE r.id=${requestId}::uuid AND (
         (${snapshot}::text IS NULL AND g.id=r.published_generation_id)
         OR (${snapshot}::text IS NOT NULL AND g.snapshot_ids ? lower(${snapshot}::text)))
       ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
-    Schema.Struct({ id: Uuid }),
+    Schema.Struct({ id: Uuid, job: Schema.optionalKey(Schema.NullOr(CandidateJob)) }),
   );
   if (!generation) return yield* new DataError({ message: "This region has no published analysis.", status: 404 });
   const [run] = yield* query(
-    sql`SELECT id, generation_id AS generation, status, algorithm_version AS "algorithmVersion", ranker,
-      frame_count AS "frameCount", ${stamp("created_at")} AS "createdAt", summary
-      FROM atlas_candidate_runs WHERE generation_id=${generation.id}::uuid AND request_id=${requestId}::uuid`,
+    sql`SELECT r.id, r.generation_id AS generation, r.status, r.algorithm_version AS "algorithmVersion", r.ranker,
+      r.frame_count AS "frameCount", ${stamp("r.created_at")} AS "createdAt", r.summary
+      FROM atlas_candidate_runs r LEFT JOIN atlas_product_requests p ON p.id=r.product_id
+      WHERE r.generation_id=${generation.id}::uuid AND r.request_id=${requestId}::uuid
+        AND (r.product_id IS NULL OR p.state='ready') AND r.summary->>'purpose' IS DISTINCT FROM 'previews'
+        AND r.summary->>'reason' IS DISTINCT FROM 'on_demand'
+      ORDER BY (r.product_id IS NOT NULL) DESC,r.created_at DESC,r.id DESC LIMIT 1`,
     RunRow,
   );
-  if (!run) return { run: null, notice: CANDIDATE_NOTICE, candidates: [] };
+  const context = { generation: generation.id, job: generation.job ?? null };
+  if (!run) return { ...context, run: null, notice: CANDIDATE_NOTICE, candidates: [] };
   const rows = yield* query(
     sql`SELECT candidate_key AS id, status, priority, ranker, anomaly_score AS "anomalyScore",
       rank_percentile AS "rankPercentile", score_iforest AS "scoreIforest", score_lof AS "scoreLof",
@@ -138,6 +152,7 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
     CandidateRow,
   );
   return {
+    ...context,
     run: {
       id: run.id,
       generation: run.generation,

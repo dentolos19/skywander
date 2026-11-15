@@ -100,6 +100,11 @@ def execute_product(request_id, token):
                 ) as temporary:
                     directory = Path(temporary)
                     storage = storage_client()
+                    if job["kind"] == "candidates":
+                        from candidate_worker import run_candidates
+
+                        run_candidates(connection, storage, job, quota, directory)
+                        return 0
                     if job["kind"] == "cube":
                         from spectral_products import run_cube
 

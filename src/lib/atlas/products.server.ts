@@ -4,7 +4,8 @@ import { DateTime, Effect, Option, Schema } from "effect";
 import { query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
-import { ImageResult, ProductInput, ProductRequest } from "./products";
+import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
+import { PROCESSING_VERSION } from "./regions";
 import { body, digest, enforceQuota, origin, rows, startWorkers, transaction } from "./regions.server";
 import { Uuid } from "./selection";
 
@@ -35,6 +36,19 @@ const columns = (detail = true) => sql`id,parameters,state,counts,
 
 function publicProduct(row: typeof Row.Type): typeof ProductRequest.Type {
   const { assets, result, ...product } = row;
+  if (row.parameters.kind === "candidates") {
+    if (row.state === "ready") {
+      const parsed = Schema.decodeUnknownOption(CandidateResult)(result);
+      if (
+        Option.isNone(parsed) ||
+        parsed.value.request_id !== row.parameters.request_id ||
+        parsed.value.generation_id !== row.parameters.generation_id
+      )
+        throw new DataError({ message: "The candidate result is invalid.", status: 502 });
+      return { ...product, result: parsed.value };
+    }
+    return { ...product, result: null };
+  }
   if (row.state === "ready" && (!result || result.kind !== row.parameters.kind || !assets.length))
     throw new DataError({ message: "The product manifest is invalid.", status: 502 });
   if (assets.some((name) => !assetName.test(name)))
@@ -88,7 +102,7 @@ export const getProduct = Effect.fn("getProduct")(function* (id: string) {
 
 export const listProducts = Effect.fn("listProducts")(function* () {
   const products = yield* query(
-    sql`SELECT ${columns(false)} FROM atlas_product_requests ORDER BY updated_at DESC,id DESC LIMIT 100`,
+    sql`SELECT ${columns(false)} FROM atlas_product_requests WHERE kind<>'candidates' ORDER BY updated_at DESC,id DESC LIMIT 100`,
     Row,
   );
   return { products: products.map(({ assets: _assets, ...product }) => product) };
@@ -106,9 +120,11 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
     ),
   );
   const parameters =
-    parsed.kind === "rgb"
-      ? { ...parsed, cube_id: parsed.cube_id.toLowerCase() }
-      : { ...parsed, ra: parsed.ra === 360 ? 0 : parsed.ra || 0, dec: parsed.dec || 0 };
+    parsed.kind === "candidates"
+      ? { ...parsed, request_id: parsed.request_id.toLowerCase(), generation_id: parsed.generation_id.toLowerCase() }
+      : parsed.kind === "rgb"
+        ? { ...parsed, cube_id: parsed.cube_id.toLowerCase() }
+        : { ...parsed, ra: parsed.ra === 360 ? 0 : parsed.ra || 0, dec: parsed.dec || 0 };
   const now = yield* DateTime.now;
   if (parameters.kind === "difference" && parameters.epoch_b.end_date > DateTime.formatIsoDateUtc(now))
     return yield* new DataError({ message: "Observation dates cannot be in the future.", status: 400 });
@@ -162,12 +178,30 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       )
         throw new DataError({ message: "Choose available channels from a completed cube.", status: 400 });
     }
+    let inventory: unknown = null;
+    if (parameters.kind === "candidates") {
+      const [generation] = await rows(
+        connection,
+        sql`SELECT g.inventory,q.parameters->>'processing_version' AS version
+        FROM atlas_region_generations g JOIN atlas_region_requests q ON q.id=g.request_id
+        WHERE g.id=${parameters.generation_id}::uuid AND q.id=${parameters.request_id}::uuid
+          AND jsonb_array_length(g.snapshot_ids)>0
+          AND g.inventory->>'fingerprint'=g.inventory_fingerprint`,
+        Schema.Struct({ inventory: Schema.Unknown, version: Schema.String }),
+      );
+      if (!generation || generation.version !== PROCESSING_VERSION)
+        throw new DataError({
+          message: "Reload this region to prepare a searchable generation, then run the candidate search.",
+          status: 409,
+        });
+      inventory = generation.inventory;
+    }
     await enforceQuota(connection, client);
     const [created] = await rows(
       connection,
       sql`INSERT INTO atlas_product_requests
-      (id,request_hash,kind,version,parameters,attempt_history)
-      VALUES (${crypto.randomUUID()}::uuid,${hash},${parameters.kind},${VERSION},${JSON.stringify(parameters)}::jsonb,
+      (id,request_hash,kind,version,parameters,inventory,attempt_history)
+      VALUES (${crypto.randomUUID()}::uuid,${hash},${parameters.kind},${VERSION},${JSON.stringify(parameters)}::jsonb,${JSON.stringify(inventory)}::jsonb,
         jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text))) RETURNING id`,
       Id,
     );
@@ -218,7 +252,7 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
       throw new DataError({ message: "This product cannot be retried.", status: 409 });
     await enforceQuota(connection, client);
     await connection.execute(sql`UPDATE atlas_product_requests SET state='queued',error=NULL,lease_token=NULL,lease_expires_at=NULL,
-      inventory=CASE WHEN ${refresh} THEN NULL ELSE inventory END,
+      inventory=CASE WHEN ${refresh} AND kind<>'candidates' THEN NULL ELSE inventory END,
       counts=CASE WHEN ${refresh} THEN '{}'::jsonb ELSE counts END,
       attempts=CASE WHEN ${refresh} THEN 0 ELSE attempts END,
       result=CASE WHEN ${refresh} THEN NULL ELSE result END,

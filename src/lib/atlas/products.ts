@@ -56,7 +56,18 @@ export const DifferenceInput = Schema.Struct({
     );
   }),
 );
-export const ProductInput = Schema.Union([CubeInput, RgbInput, DifferenceInput]);
+export const CandidateInput = Schema.Struct({
+  kind: Schema.Literal("candidates"),
+  request_id: Uuid,
+  generation_id: Uuid,
+});
+export const CandidateResult = Schema.Struct({
+  kind: Schema.Literal("candidates"),
+  request_id: Uuid,
+  generation_id: Uuid,
+  run_id: Uuid,
+});
+export const ProductInput = Schema.Union([CubeInput, RgbInput, DifferenceInput, CandidateInput]);
 export type ProductInput = typeof ProductInput.Type;
 
 export const ProductRequest = Schema.Struct({

@@ -208,6 +208,8 @@ def detect_region(
     storage: Any = None,
     checkpoint: Callable[[dict[str, Any]], None] | None = None,
     stop_at: float | None = None,
+    search: bool = True,
+    previews: bool = True,
 ) -> dict[str, Any]:
     """Detection for one request inventory; only a lost lease is raised.
 
@@ -253,6 +255,7 @@ def detect_region(
             "frames_used": 0,
             "exposure_frames_examined": 0,
             "exposure_frames_usable": 0,
+            **({"purpose": "previews"} if not search else {}),
         }
         used = rows[:DETECTION_MAX_FRAMES]
         run["frame_hash"] = frame_hash([str(row["id"]) for row in used], RANKER_DEFAULT)
@@ -310,7 +313,7 @@ def detect_region(
         # leave a sequence containing only the first few minutes of the inventory.
         prepared: dict[str, FrameData] = {}
         preview_rejected: set[str] = set()
-        if storage is not None:
+        if storage is not None and previews:
             from region_exposures import exposure_sources
 
             preview: list[FrameData] = []
@@ -368,6 +371,14 @@ def detect_region(
             }
             preview.clear()
 
+        if not search:
+            run["frame_count"] = run["summary"]["exposure_frames_usable"]
+            return finish(
+                "skipped",
+                "on_demand",
+                "Run a candidate search from Analysis → Candidates.",
+            )
+
         def extract(frame):
             if available >= LINK_MIN_DETECTIONS:
                 extracted = detect_frame(frame)
@@ -375,9 +386,9 @@ def detect_region(
                 fwhm.append(round(extracted.fwhm_pixels, 2))
             frame.wavelength = frame.bandwidth = None
 
-        for row in used:
+        for index, row in enumerate(used):
             if quota is not None:
-                quota.check()
+                quota.stage("processing", {"processed": index, "discovered": len(used)})
             if time.monotonic() >= deadline:
                 return finish(
                     "skipped",
@@ -392,6 +403,9 @@ def detect_region(
                 if frame is None:
                     frame = prepare_frame(row, atlas, version, directory, cache)
             except Rejected:
+                rejected += 1
+                continue
+            if not np.isfinite(frame.image).any():
                 rejected += 1
                 continue
             frames.append(frame)

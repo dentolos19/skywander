@@ -1,6 +1,9 @@
+import { Schema } from "effect";
 import { AlertCircleIcon, ChevronRightIcon } from "lucide-react";
+import { useState } from "react";
 
 import { formatSpeed } from "#/components/atlas-candidate-popup";
+import { regionRequestError } from "#/components/atlas-regions";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
@@ -13,6 +16,8 @@ import {
   type RegionCandidates,
   STATUS_COLORS,
 } from "#/lib/atlas/candidates";
+import { ProductRequest } from "#/lib/atlas/products";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const RUN_TITLES = {
   complete: "Search Complete",
@@ -33,6 +38,7 @@ export function CandidatePosition({ candidate }: { candidate: Candidate }) {
 
 export function AtlasCandidates({
   hasRegion,
+  requestId,
   data,
   error,
   selected,
@@ -42,6 +48,7 @@ export function AtlasCandidates({
   onRetry,
 }: {
   hasRegion: boolean;
+  requestId?: string;
   data: RegionCandidates | null;
   error: string;
   selected?: string;
@@ -50,6 +57,34 @@ export function AtlasCandidates({
   onSelect: (candidate: Candidate) => void;
   onRetry: () => void;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const job = data?.job;
+  const active = Boolean(job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state));
+  const action = async (suffix = "") => {
+    if (!requestId || !data?.generation || (suffix && !job)) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(suffix ? `/api/sky/products/${job!.id}/${suffix}` : "/api/sky/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          suffix ? {} : { kind: "candidates", request_id: requestId, generation_id: data.generation },
+        ),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const value: unknown = await response.json();
+      if (!response.ok) throw new Error(regionRequestError(value));
+      Schema.decodeUnknownSync(ProductRequest)(value);
+      if (!suffix) walkthroughAction("candidate-submitted");
+      onRetry();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Candidate search could not be started.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const all = data?.candidates ?? [];
   const visible = all.filter((item) => showInsufficient || item.status !== "insufficient_evidence");
   const hidden = all.length - visible.length;
@@ -87,10 +122,69 @@ export function AtlasCandidates({
             </div>
           </div>
         )}
-        {hasRegion && !error && data && !run && (
+        {hasRegion && data && (
+          <section className="rounded-lg border bg-background/40 p-3" aria-label="Candidate Search">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium">Candidate Search</p>
+              <Button size="sm" variant="ghost" onClick={onRetry}>
+                Refresh
+              </Button>
+            </div>
+            {active && (
+              <p role="status" className="mt-2 text-xs text-muted-foreground capitalize">
+                {job?.state}
+                {job?.counts.discovered !== undefined
+                  ? ` · ${job.counts.processed ?? 0} of ${job.counts.discovered} exposures.`
+                  : "…"}
+              </p>
+            )}
+            {job?.error && <p className="mt-2 text-xs text-muted-foreground">{job.error}</p>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!job && (
+                <Button
+                  size="sm"
+                  disabled={busy || !data.generation}
+                  onClick={() => void action()}
+                  data-walkthrough="candidate-run"
+                >
+                  Run Candidate Search
+                </Button>
+              )}
+              {active && (
+                <Button size="sm" variant="outline" disabled={busy} onClick={() => void action("cancel")}>
+                  Cancel Search
+                </Button>
+              )}
+              {job && ["failed", "limited", "canceled"].includes(job.state) && (
+                <>
+                  <Button size="sm" disabled={busy} onClick={() => void action("retry")}>
+                    Retry
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void action("refresh")}>
+                    Start Again
+                  </Button>
+                </>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {active
+                ? "Shared search. Canceling stops it for everyone."
+                : "Needs at least 3 usable independent exposures."}
+            </p>
+            {message && (
+              <p role="alert" className="mt-2 text-xs text-destructive">
+                {message}
+              </p>
+            )}
+            {active && run && <p className="mt-2 text-xs text-muted-foreground">Previous results are shown below.</p>}
+          </section>
+        )}
+        {hasRegion && !error && data && !run && !active && (
           <div role="status" className="rounded-lg bg-muted/40 p-3">
-            <p className="font-medium">Region Not Searched</p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">Reload this region to search its exposures.</p>
+            <p className="font-medium">Not Searched Yet</p>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Run a candidate search for this region’s exposures.
+            </p>
           </div>
         )}
         {run && (

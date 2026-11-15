@@ -521,7 +521,7 @@ class EvaluationTests(unittest.TestCase):
 class RegionDetectionTests(unittest.TestCase):
     """The request-scoped runner: frames come from an inventory, results always carry a reason."""
 
-    def run_region(self, frames, predict=None, limit=None, deadline=None):
+    def run_region(self, frames, predict=None, limit=None, deadline=None, search=True):
         import detect_candidates
 
         products = [
@@ -576,10 +576,26 @@ class RegionDetectionTests(unittest.TestCase):
                     Path(directory),
                     None,
                     predict or answer,
+                    search=search,
                 )
             finally:
                 for item in patches:
                     item.stop()
+
+    def test_preview_only_pass_never_extracts_sources_or_links_candidates(self):
+        with patch("detect_candidates.detect_frame") as extract:
+            result = self.run_region(scene(), search=False)
+        extract.assert_not_called()
+        self.assertEqual(result["run"]["summary"]["purpose"], "previews")
+        self.assertEqual(result["run"]["summary"]["reason"], "on_demand")
+        self.assertEqual(result["candidates"], [])
+
+    def test_masked_frames_do_not_count_as_usable_detection_exposures(self):
+        frames = scene(hours=(0, 1, 2))
+        frames[0].image[:] = np.nan
+        result = self.run_region(frames)
+        self.assertEqual(result["run"]["frame_count"], 2)
+        self.assertEqual(result["run"]["summary"]["reason"], "too_few_frames")
 
     def test_complete_run_matches_the_known_object_through_the_lookup(self):
         result = self.run_region(scene())
@@ -753,7 +769,7 @@ class RegionDetectionTests(unittest.TestCase):
             patch.object(worker, "DETECTION_TIME_LIMIT", 0.05),
             patch.object(worker.subprocess, "Popen", side_effect=launch),
         ):
-            result = worker.run_detection(quota, Path(directory), 12)
+            result = worker.run_previews(quota, Path(directory), 12)
         self.assertEqual(result["run"]["status"], "skipped")
         self.assertEqual(result["run"]["summary"]["reason"], "time_limit")
         self.assertIsNotNone(children[0].poll())
@@ -786,7 +802,7 @@ class RegionDetectionTests(unittest.TestCase):
             patch.object(worker, "DETECTION_TIME_LIMIT", 0.05),
             patch.object(worker.subprocess, "Popen", side_effect=launch),
         ):
-            result = worker.run_detection(quota, Path(directory), 12)
+            result = worker.run_previews(quota, Path(directory), 12)
             self.assertFalse((Path(directory) / "candidate-run.json").exists())
         self.assertEqual(result, outcome)
 

@@ -93,9 +93,7 @@ export function AtlasRegionDirectory({
                         <RegionIdentity parameters={job.parameters} />
                         <span className="mt-2 flex items-center gap-1.5 text-xs">
                           <Clock3Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                          {job.state === "publishing" && job.counts.detecting === 1
-                            ? "Searching For Candidates"
-                            : stages[job.state]}
+                          {stages[job.state]}
                         </span>
                       </button>
                       <Button

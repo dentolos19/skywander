@@ -28,7 +28,7 @@ const exposureRow = Effect.fn("exposureRow")(function* (requestId: string, snaps
       r.summary->'exposures'->>'key' AS key,
       jsonb_build_object('generation',g.id) || coalesce(r.summary->'exposures','{"available":false}'::jsonb) AS metadata
       FROM atlas_region_requests q JOIN atlas_region_generations g ON g.request_id=q.id
-      LEFT JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=q.id
+      LEFT JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=q.id AND r.product_id IS NULL
       LEFT JOIN LATERAL (SELECT atlas_version FROM atlas_snapshots s WHERE g.snapshot_ids ? s.id::text LIMIT 1) s ON true
       WHERE q.id=${parsed.requestId}::uuid AND (
         (${selectedGeneration}::text IS NOT NULL AND g.id=${selectedGeneration}::uuid)

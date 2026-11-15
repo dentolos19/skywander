@@ -32,13 +32,16 @@ const labels: Record<ProductRequest["state"], string> = {
   canceled: "Canceled",
 };
 const title = (job: ProductRequest) =>
-  job.parameters.kind === "cube"
-    ? "102-Channel Cube"
-    : job.parameters.kind === "rgb"
-      ? "False-Color Composite"
-      : "Calibrated Exposure Difference";
+  job.parameters.kind === "candidates"
+    ? "Candidate Search"
+    : job.parameters.kind === "cube"
+      ? "102-Channel Cube"
+      : job.parameters.kind === "rgb"
+        ? "False-Color Composite"
+        : "Calibrated Exposure Difference";
 const geometry = (job: ProductRequest) => {
   const params = job.parameters;
+  if (params.kind === "candidates") return `Region ${params.request_id.slice(0, 8)}`;
   return params.kind === "rgb"
     ? `Cube ${params.cube_id.slice(0, 8)}`
     : `RA ${params.ra.toFixed(3)}°, Dec ${params.dec.toFixed(3)}° · ${params.size_deg}°`;

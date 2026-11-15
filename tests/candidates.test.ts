@@ -204,3 +204,9 @@ test("invalid identifiers, unknown regions and malformed rows are rejected", asy
   execute.mockResolvedValueOnce([{ ...row, status: "confirmed_discovery" }]);
   await expect(run(getRegionCandidates(request))).rejects.toThrow("catalog is invalid");
 });
+
+test("candidate status retains the generation and independent job before a run is ready", async () => {
+  const job = { id: runId, state: "processing", counts: { discovered: 5, processed: 2 }, error: null };
+  execute.mockResolvedValueOnce([{ id: generation, job }]).mockResolvedValueOnce([]);
+  expect(await run(getRegionCandidates(request))).toMatchObject({ generation, job, run: null, candidates: [] });
+});

@@ -138,6 +138,7 @@ export const atlasRegionGeneration = pgTable("atlas_region_generations", {
     .references(() => atlasRegionRequest.id),
   snapshotIds: jsonb("snapshot_ids").default([]).notNull(),
   inventoryFingerprint: text("inventory_fingerprint").notNull(),
+  inventory: jsonb(),
   evidence: jsonb().default([]).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -166,7 +167,10 @@ export const atlasProductRequest = pgTable(
   },
   (table) => [
     index("atlas_product_requests_queue_idx").on(table.state, table.createdAt),
-    check("atlas_product_requests_kind_check", sql`${table.kind} in ('cube', 'rgb', 'difference')`),
+    index("atlas_product_requests_candidate_idx")
+      .on(sql`(${table.parameters}->>'request_id')`, sql`(${table.parameters}->>'generation_id')`, table.createdAt)
+      .where(sql`${table.kind}='candidates'`),
+    check("atlas_product_requests_kind_check", sql`${table.kind} in ('cube', 'rgb', 'difference', 'candidates')`),
     check(
       "atlas_product_requests_state_check",
       sql`${table.state} in ('queued', 'discovering', 'reading', 'processing', 'publishing', 'ready', 'empty', 'failed', 'limited', 'canceled')`,
@@ -178,7 +182,7 @@ export const atlasProductRequest = pgTable(
   ],
 );
 
-// One detection run per committed generation; a skipped, incomplete or failed run is still recorded.
+// Legacy preview runs and separately requested candidate searches share the same evidence contract.
 export const atlasCandidateRun = pgTable(
   "atlas_candidate_runs",
   {
@@ -188,8 +192,10 @@ export const atlasCandidateRun = pgTable(
       .references(() => atlasRegionRequest.id),
     generationId: uuid("generation_id")
       .notNull()
-      .unique()
       .references(() => atlasRegionGeneration.id),
+    productId: uuid("product_id")
+      .unique()
+      .references(() => atlasProductRequest.id),
     algorithmVersion: text("algorithm_version").notNull(),
     ranker: text().notNull(),
     frameHash: text("frame_hash").notNull(),
@@ -199,6 +205,9 @@ export const atlasCandidateRun = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    uniqueIndex("atlas_candidate_runs_legacy_generation_idx")
+      .on(table.generationId)
+      .where(sql`${table.productId} is null`),
     index("atlas_candidate_runs_request_idx").on(table.requestId, table.createdAt),
     check("atlas_candidate_runs_status_check", sql`${table.status} in ('complete', 'incomplete', 'skipped', 'failed')`),
   ],

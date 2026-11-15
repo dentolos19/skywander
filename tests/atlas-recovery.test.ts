@@ -94,7 +94,7 @@ test("queued and terminal recovery retain their existing conditions", () => {
 
 test("slow requests with recent heartbeats keep guidance while stalled requests offer recovery", () => {
   const running = render("processing", 0, 20, 360_000);
-  expect(running).toContain("This request was created longer ago than the estimated processing time.");
+  expect(running).toContain("Taking longer than estimated; updates are still arriving.");
   expect(running).not.toContain(">Retry</button>");
   const stalled = render("processing", 121_000, 20, 360_000);
   expect(stalled).toContain("No recent updates. Retry to resume processing.");
@@ -110,15 +110,15 @@ test("region details expose real stage progress without calling candidate search
   expect(markup).toContain("Cancel Processing");
   expect(markup).toContain("Canceling stops it for everyone.");
   const detection = render("publishing", 0, 20, 0, 20, 1);
-  expect(detection).toContain("Searching For Candidates");
-  expect(detection).toContain("before publishing.");
+  expect(detection).toContain("Publishing Images");
+  expect(detection).not.toContain("Checking exposures for possible changes");
   expect(detection).not.toContain("Candidate Search: Complete");
   expect(detection).not.toContain("Refresh Analysis");
 });
 
-test("a stale detection flag does not replace earlier retry stages", () => {
+test("legacy detection flags never label region publication as a candidate search", () => {
   for (const [state, stage] of [
-    ["queued", "Waiting For Processor To Start"],
+    ["queued", "Queued"],
     ["discovering", "Finding Observations"],
     ["reading", "Reading Source Data"],
     ["processing", "Processing Images"],
@@ -130,8 +130,8 @@ test("a stale detection flag does not replace earlier retry stages", () => {
     expect(directory).toContain(stage);
     expect(directory).not.toContain("Searching For Candidates");
   }
-  expect(render("publishing", 0, 20, 0, 20, 1)).toContain("Searching For Candidates");
-  expect(render("publishing", 0, 20, 0, 20, 1, true)).toContain("Searching For Candidates");
+  expect(render("publishing", 0, 20, 0, 20, 1)).toContain("Publishing Images");
+  expect(render("publishing", 0, 20, 0, 20, 1, true)).toContain("Publishing Images");
 });
 
 test("empty imagery guides visitors to different observations without implying metadata guarantees usable pixels", () => {
@@ -146,8 +146,8 @@ test("empty imagery guides visitors to different observations without implying m
 test("partial-index analyses disclose that their results may be incomplete", () => {
   for (const state of ["processing", "ready", "empty"] as const) {
     const markup = render(state, 0, 1, 0, 1, 0, false, 1);
-    expect(markup).toContain("The current or latest analysis used an incomplete observation index.");
-    expect(markup).toContain("refresh the analysis to search again.");
+    expect(markup).toContain("Partial observation index.");
+    expect(markup).toContain("Refresh after indexing progresses to find more observations.");
     expect(render(state, 0, 1)).not.toContain("incomplete observation index");
   }
 });

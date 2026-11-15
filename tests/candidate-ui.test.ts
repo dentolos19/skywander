@@ -59,7 +59,7 @@ test("candidate list shows the observed map anchor rather than an extrapolated r
       ...candidate.evidence,
       detections: [
         { ...candidate.evidence.detections[0], t: "2026-07-11T10:37:37Z", ra: 248.447, dec: 66.685 },
-        { ...candidate.evidence.detections[0], t: "2026-07-11T08:56:37Z", ra: 248.249, dec: 66.700 },
+        { ...candidate.evidence.detections[0], t: "2026-07-11T08:56:37Z", ra: 248.249, dec: 66.7 },
         { ...candidate.evidence.detections[0], t: "2026-07-11T08:58:46Z", ra: 248.253, dec: 66.699 },
       ],
     },
@@ -115,4 +115,34 @@ test("candidate evidence stays clear of phone navigation and playback controls",
     expect(top).toBeGreaterThanOrEqual(128);
     expect(top + height).toBeLessThanOrEqual(720 - 136);
   }
+});
+
+test("candidate processing is an explicit action with shared cancellation and recovery", async () => {
+  const { AtlasCandidates } = await import("../src/components/atlas-candidates");
+  const render = (
+    job: { id: string; state: "processing" | "failed"; counts: Record<string, number>; error: string | null } | null,
+  ) =>
+    renderToStaticMarkup(
+      createElement(AtlasCandidates, {
+        hasRegion: true,
+        requestId: "00000000-0000-4000-8000-000000000001",
+        error: "",
+        showInsufficient: false,
+        data: { generation: "00000000-0000-4000-8000-000000000002", job, run: null, notice: "", candidates: [] },
+        setShowInsufficient: () => {},
+        onSelect: () => {},
+        onRetry: () => {},
+      }),
+    );
+  expect(render(null)).toContain("Run Candidate Search");
+  const job = {
+    id: "00000000-0000-4000-8000-000000000003",
+    state: "processing" as const,
+    counts: { discovered: 5, processed: 2 },
+    error: null,
+  };
+  expect(render(job)).toContain("Cancel Search");
+  expect(render(job)).toContain("stops it for everyone");
+  expect(render(job)).not.toContain("Run Candidate Search");
+  expect(render({ ...job, state: "failed" })).toContain("Start Again");
 });

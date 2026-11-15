@@ -176,6 +176,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     wise: initial.overlays.includes("wise"),
   });
   const [showInsufficient, setShowInsufficient] = useState(false);
+  const [candidateAttempt, setCandidateAttempt] = useState(0);
   const [candidates, setCandidates] = useState<{ key: string; data: RegionCandidates } | null>(null);
   const [candidateError, setCandidateError] = useState("");
   const [candidateId, setCandidateId] = useState(initial.candidate);
@@ -771,7 +772,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     if (!candidateKey || !requestId || !snapshotId) return;
     // oxlint-disable-next-line react/set-state-in-effect -- Invalidate the prior generation before reloading.
-    setCandidates(null);
+    setCandidates((current) => (current?.key === candidateKey ? current : null));
     // oxlint-disable-next-line react/set-state-in-effect -- Clear the previous region's failure before reloading.
     setCandidateError("");
     const cancel = Effect.runCallback(
@@ -785,7 +786,16 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       ),
     );
     return () => cancel();
-  }, [candidateKey, requestId, snapshotId, attempt]);
+  }, [candidateKey, requestId, snapshotId, attempt, candidateAttempt]);
+
+  useEffect(() => {
+    if (!candidateKey) return;
+    const job = candidateData?.job;
+    const running = job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state);
+    if (!(analysisOpen && analysisTab === "candidates") && !running) return;
+    const timer = setInterval(() => setCandidateAttempt((value) => value + 1), 4000);
+    return () => clearInterval(timer);
+  }, [candidateKey, candidateData?.job, analysisOpen, analysisTab]);
 
   // Candidates are drawn on the sky itself: one marker per detection and the fitted path between them.
   useEffect(() => {
@@ -2171,13 +2181,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 ),
               candidates: (
                 <AtlasCandidates
+                  key={`${requestId}/${candidateData?.generation ?? "pending"}`}
+                  requestId={requestId}
                   hasRegion={Boolean(candidateKey)}
                   data={candidateData}
                   error={candidateError}
                   selected={candidateId}
                   showInsufficient={showInsufficient}
                   setShowInsufficient={setShowInsufficient}
-                  onRetry={() => setAttempt((value) => value + 1)}
+                  onRetry={() => setCandidateAttempt((value) => value + 1)}
                   onSelect={(candidate) => {
                     if (choices.current.product) closeProduct();
                     setAnalysisOpen(false);

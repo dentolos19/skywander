@@ -58,7 +58,6 @@ export function AtlasRegionDetails({
     !stalled &&
     discovered > 0 &&
     Date.now() - Date.parse(job?.created_at ?? "") > estimateMinutes(discovered).high * 60_000;
-  const detecting = active && job?.state === "publishing" && job.counts.detecting === 1;
   const run = candidates?.run;
 
   return (
@@ -90,7 +89,7 @@ export function AtlasRegionDetails({
                 ) : (
                   <CircleAlertIcon className="size-4 text-muted-foreground" />
                 )}
-                <h3 className="font-medium">{detecting ? "Searching For Candidates" : stages[job.state]}</h3>
+                <h3 className="font-medium">{stages[job.state]}</h3>
               </div>
               {discovered > 0 && (
                 <div className="space-y-2">
@@ -114,11 +113,6 @@ export function AtlasRegionDetails({
                     </div>
                   )}
                 </div>
-              )}
-              {detecting && (
-                <p className="text-xs leading-5 text-muted-foreground">
-                  Images prepared. Checking exposures for possible changes.
-                </p>
               )}
               {slow && (
                 <p className="text-xs leading-5 text-muted-foreground">
@@ -199,6 +193,11 @@ export function AtlasRegionDetails({
                   Showing the last published imagery while this analysis runs.
                 </p>
               )}
+              {candidates?.job && candidates.job.state !== "ready" && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  Candidate Search: {candidates.job.state}. Open Analysis → Motion Candidates for progress and controls.
+                </p>
+              )}
               {run && (
                 <div className="rounded-lg border p-3 text-xs leading-5">
                   <p className="font-medium">Candidate Search: {runLabels[run.status]}</p>
@@ -207,7 +206,7 @@ export function AtlasRegionDetails({
                     {run.framesUsed} of {run.framesAvailable} exposures used · {candidates.candidates.length} candidates
                   </p>
                   <p className="mt-2 text-muted-foreground">
-                    Review possible changes in Analysis → Candidates. None is confirmed.
+                    Review possible changes in Analysis → Motion Candidates. None is confirmed.
                   </p>
                 </div>
               )}
@@ -222,7 +221,7 @@ export function AtlasRegionDetails({
                 </p>
               )}
               {!active && dates > 0 && candidates && !run && (
-                <p className="text-xs text-muted-foreground">This generation has no candidate-search results.</p>
+                <p className="text-xs text-muted-foreground">Run a search in Analysis → Motion Candidates.</p>
               )}
             </section>
           </>

@@ -2,6 +2,7 @@ import { Schema } from "effect";
 
 import { Timestamp } from "#/lib/manifest";
 
+import { RegionState } from "./regions";
 import { Uuid } from "./selection";
 
 // A candidate is a possible moving source that needs investigation, never a confirmed discovery.
@@ -157,8 +158,17 @@ export const CandidateRun = Schema.Struct({
 });
 export type CandidateRun = typeof CandidateRun.Type;
 
-// `run` is null when the generation predates detection: nothing was searched, which differs from finding nothing.
+export const CandidateJob = Schema.Struct({
+  id: Uuid,
+  state: RegionState,
+  counts: Schema.Record(Schema.String, Schema.Finite),
+  error: Schema.NullOr(Schema.String),
+});
+
+// No run means nothing was searched, which differs from a completed search finding nothing.
 export const RegionCandidates = Schema.Struct({
+  generation: Schema.optionalKey(Uuid),
+  job: Schema.optionalKey(Schema.NullOr(CandidateJob)),
   run: Schema.NullOr(CandidateRun),
   notice: Schema.String,
   candidates: Schema.mutable(Schema.Array(Candidate)),

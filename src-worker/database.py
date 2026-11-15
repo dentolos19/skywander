@@ -104,11 +104,13 @@ CANDIDATE_COLUMNS = (
     "speed_arcsec_hr",
 )
 RUN_INSERT = """INSERT INTO atlas_candidate_runs (id, request_id, generation_id, algorithm_version,
-       ranker, frame_hash, frame_count, status, summary)
-   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"""
+       ranker, frame_hash, frame_count, status, summary, product_id)
+   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"""
 
 
-def _run_values(run: dict[str, Any], generation_id: str, status: str, summary: Any):
+def _run_values(
+    run: dict[str, Any], generation_id: str, status: str, summary: Any, product_id=None
+):
     return (
         run["id"],
         run["request_id"],
@@ -119,6 +121,7 @@ def _run_values(run: dict[str, Any], generation_id: str, status: str, summary: A
         run["frame_count"],
         status,
         Jsonb(finite_json(summary)),
+        product_id,
     )
 
 
@@ -127,6 +130,8 @@ def save_candidate_run(
     run: dict[str, Any],
     candidates: list[dict[str, Any]],
     generation_id: str,
+    *,
+    product_id: str | None = None,
 ) -> int:
     """Store a detection run with its generation, inside the caller's transaction.
 
@@ -142,7 +147,9 @@ def save_candidate_run(
         with connection.transaction():
             connection.execute(
                 RUN_INSERT,
-                _run_values(run, generation_id, run["status"], run["summary"]),
+                _run_values(
+                    run, generation_id, run["status"], run["summary"], product_id
+                ),
             )
             for item in candidates:
                 if item["candidate_key"] in seen:
@@ -158,7 +165,7 @@ def save_candidate_run(
                     ),
                 )
     except Exception as error:
-        if connection.closed:
+        if connection.closed or product_id is not None:
             raise
         summary = {
             **run["summary"],
