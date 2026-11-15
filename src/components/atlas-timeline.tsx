@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { ScrollArea, ScrollBar } from "#/components/ui/scroll-area";
 import { Slider } from "#/components/ui/slider";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const fullDate = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -89,7 +90,11 @@ export function AtlasTimeline({
   }, [playing, ready, autoplayDisabled, index, dates.length, last]);
 
   return (
-    <section className="map-timeline w-[32rem] max-w-[calc(100vw-2rem)]" aria-label="SPHEREx Timeline">
+    <section
+      className="map-timeline w-[32rem] max-w-[calc(100vw-2rem)]"
+      aria-label="SPHEREx Timeline"
+      data-walkthrough="timeline"
+    >
       <div className="mb-2 flex items-center justify-between gap-3 px-1">
         {last > 0 ? (
           <Button
@@ -151,6 +156,7 @@ export function AtlasTimeline({
             }}
             onPointerUp={() => {
               dragging.current = false;
+              walkthroughAction("timeline-selected");
               requestAnimationFrame(revealSelected);
             }}
             onPointerCancel={() => {
@@ -159,6 +165,7 @@ export function AtlasTimeline({
             }}
             onValueChange={([value]) => {
               setPlaying(false);
+              walkthroughAction("timeline-selected");
               onValueChange(value);
             }}
             onValueCommit={([value]) => onValueCommit(value)}

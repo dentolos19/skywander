@@ -9,6 +9,7 @@ import { type Benchmark, benchmarks } from "#/lib/atlas/benchmarks";
 import { observationSelection, type RegionCoverage } from "#/lib/atlas/region-guide";
 import type { CachedRegion, CachedRegionResults, RegionInput } from "#/lib/atlas/regions";
 import { Wavelength, wavelengthLabel, wavelengthLimits, WAVELENGTHS } from "#/lib/atlas/wavelengths";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
@@ -142,7 +143,7 @@ export function AtlasAnalysisPanel({
                 className="w-full min-w-0"
                 role="group"
                 aria-label="Suggested Targets"
-
+                data-walkthrough="analysis-targets"
                 type="auto"
               >
                 <div className="flex w-max gap-2 pb-3">
@@ -339,7 +340,7 @@ export function AtlasAnalysisPanel({
                   </p>
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-3" data-walkthrough="analysis-dates">
                 <Field className="min-w-0 gap-1.5">
                   <FieldLabel htmlFor="analysis-start" className="text-xs">
                     From (UTC)
@@ -353,6 +354,7 @@ export function AtlasAnalysisPanel({
                     onChange={(event) => {
                       fields.setStart(event.target.value);
                       fields.setEnd(selection.end);
+                      walkthroughAction("dates-selected");
                     }}
                   >
                     {!selection.dates.length && <option value="">{datePlaceholder}</option>}
@@ -375,6 +377,7 @@ export function AtlasAnalysisPanel({
                     required
                     onChange={(event) => {
                       fields.setEnd(event.target.value);
+                      walkthroughAction("dates-selected");
                     }}
                   >
                     {!selection.ends.length && <option value="">{datePlaceholder}</option>}
@@ -400,12 +403,13 @@ export function AtlasAnalysisPanel({
               </FieldLabel>
               <select
                 id="analysis-wavelength"
-
+                data-walkthrough="analysis-wavelength"
                 aria-describedby="analysis-wavelength-help"
                 className={fieldClass}
                 value={customRange ? "custom" : fields.freq}
                 onChange={(event) => {
                   setDraftRange(null);
+                  walkthroughAction("wavelength-selected");
                   setCustom(event.target.value === "custom");
                   if (event.target.value === "custom") {
                     const range = wavelengthLimits(fields.freq);
@@ -501,7 +505,7 @@ export function AtlasAnalysisPanel({
         )}
         <Button
           type="submit"
-
+          data-walkthrough="analysis-run"
           className="h-10 w-full"
           disabled={busy || !coverage || selection.photos === 0}
           aria-busy={busy}

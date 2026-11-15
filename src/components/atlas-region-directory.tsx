@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import type { CachedRegion, RegionRequest } from "#/lib/atlas/regions";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -166,7 +167,11 @@ export function AtlasRegionDirectory({
                     key={region.request_id}
                     type="button"
                     className="flex w-full items-center gap-2 p-3 text-left hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
-                    onClick={() => onOpen(region)}
+                    data-walkthrough="cached-region"
+                    onClick={() => {
+                      onOpen(region);
+                      walkthroughAction("cached-region-open");
+                    }}
                   >
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
                       <ScanIcon className="size-4" aria-hidden="true" />

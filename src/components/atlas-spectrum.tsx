@@ -137,7 +137,7 @@ export function AtlasSpectrum({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="outline" aria-label="Spectrum">
+        <Button variant="outline" aria-label="Spectrum" data-walkthrough="spectrum">
           <ChartSplineIcon /> Spectrum
         </Button>
       </PopoverTrigger>

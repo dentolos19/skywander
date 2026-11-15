@@ -32,6 +32,7 @@ import {
 import { getJson } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import type { SkyObject } from "#/lib/sky/objects";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
 export const stages: Record<RegionRequest["state"], string> = {
@@ -336,6 +337,7 @@ export function AtlasRegions({
 
   const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
     setViewMessage("");
+    walkthroughAction("region-selected");
     setRa(String(Number(nextRa.toFixed(6))));
     setDec(String(Number(nextDec.toFixed(6))));
     if (Number.isFinite(nextWidth) && nextWidth >= 0.05 && nextWidth <= 1) onPreview([nextRa, nextDec], nextWidth);
@@ -450,6 +452,7 @@ export function AtlasRegions({
       directory.note(result);
       onPreview([result.parameters.ra, result.parameters.dec], result.parameters.size_deg);
       onOpen(result);
+      walkthroughAction("analysis-submitted");
       setRefreshIndex((value) => value + 1);
     } catch (error) {
       if (mounted.current)
@@ -482,6 +485,7 @@ export function AtlasRegions({
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
+          walkthroughAction(value ? "analysis-open" : "analysis-closed");
           if (!value) cancelFind();
           if (value) {
             setMessage("");
@@ -494,7 +498,7 @@ export function AtlasRegions({
             variant="outline"
             disabled={!initialized}
             aria-label={job ? `Analysis: ${stages[job.state]}` : "Analysis"}
-
+            data-walkthrough="analysis"
           >
             <SlidersHorizontalIcon /> Analysis
           </Button>
@@ -512,7 +516,9 @@ export function AtlasRegions({
             value={tab}
             onValueChange={(value) => {
               setTab(value);
-
+              walkthroughAction(
+                value === "new" ? "analysis-tab" : value === "regions" ? "regions-tab" : "products-tab",
+              );
               setMessage("");
             }}
             className="flex min-h-0 flex-1 flex-col"
@@ -524,14 +530,16 @@ export function AtlasRegions({
               <Tabs.Trigger
                 ref={newTab}
                 value="new"
-
+                data-walkthrough="analysis-tab"
+                onClick={() => walkthroughAction("analysis-tab")}
                 className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 Analysis
               </Tabs.Trigger>
               <Tabs.Trigger
                 value="products"
-
+                data-walkthrough="analysis-products"
+                onClick={() => walkthroughAction("products-tab")}
                 className="rounded-md px-2 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 Spectral Tools
@@ -539,7 +547,8 @@ export function AtlasRegions({
               <Tabs.Trigger
                 ref={regionsTab}
                 value="regions"
-
+                data-walkthrough="analysis-regions"
+                onClick={() => walkthroughAction("regions-tab")}
                 className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
                 Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}

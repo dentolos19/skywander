@@ -32,6 +32,7 @@ import { SkyLayers } from "#/components/sky-layers";
 import { SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
+import { SkyWalkthrough } from "#/components/sky-walkthrough";
 import { Button } from "#/components/ui/button";
 import { ButtonGroup } from "#/components/ui/button-group";
 import {
@@ -89,6 +90,7 @@ import {
 import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
 import { OVERLAY_CATALOGS, overlayNotice } from "#/lib/sky/overlays";
 import { skySuggestions } from "#/lib/sky/suggestions";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 export function SkyViewer({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
@@ -203,7 +205,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
   const [guide, setGuide] = useState(true);
-
+  const [tour, setTour] = useState<{ mode: MapSearch["mode"]; id: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; position: [number, number] } | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
   const compareLayers = useRef<Survey[]>([]);
@@ -258,6 +260,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         setSpectrumOpen(true);
       } else {
         setRegionCenter(center);
+        walkthroughAction("region-selected");
         const view = map.current;
         if (view && !inView(view, ...center, regionSizeRef.current))
           fly({ ra: center[0], dec: center[1], fov: Math.max(0.1, regionSizeRef.current * 2) });
@@ -336,6 +339,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             Effect.sync(() => {
               setObjectBusy(false);
               setObject(found);
+              if (found && move) walkthroughAction("search");
               setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
               if (found && !position && found.type !== "Constellation" && library.current)
                 objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
@@ -370,6 +374,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     (ra: number, dec: number) => {
       const view = map.current;
       if (view) {
+        walkthroughAction("identify-position");
         const point = view.world2pix(ra, dec);
         const known = point ? nearbyObject(view, ...point) : undefined;
         lookupObject(
@@ -1269,7 +1274,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   useEffect(() => {
     const restore = () => {
-
+      setTour(null);
       const search = parseMapSearch(Object.fromEntries(new URL(window.location.href).searchParams));
       const reloadCatalog = search.request === choices.current.request && search.snapshot !== choices.current.snapshot;
       if (search.request !== choices.current.request) {
@@ -1330,7 +1335,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   });
 
   const switchMode = (value: MapSearch["mode"]) => {
-
+    if (value === "spherex") walkthroughAction("switch-spherex");
+    setTour(null);
     if (value === "explore") {
       if (choices.current.product) closeProduct(false);
       focusRegion(null);
@@ -1343,10 +1349,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     choices.current.mode = value;
     setMode(value);
   };
+  const startTour = (value: MapSearch["mode"]) => {
+    switchMode(value);
+    setTour({ mode: value, id: Date.now() });
+  };
   const switchProjection = (value: MapSearch["projection"]) => {
     if (value === choices.current.projection) return;
     const fov = camera.current.fov;
     applyProjection(value, fov >= PROJECTION_FOV[choices.current.projection] ? PROJECTION_FOV[value] : fov);
+    walkthroughAction("projection-change");
   };
   const zoomTo = (fov: number) =>
     map.current?.setFoV(Math.max(0.01, Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), fov)));
@@ -1428,6 +1439,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     }
   };
   const leaveRegion = () => {
+    walkthroughAction("region-exit");
     if (choices.current.product) closeProduct(false);
     focusRegion(null);
     clearObject();
@@ -1584,7 +1596,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         data-identifying={pointer || selectingRegion || selectingSpectrum || undefined}
         role="region"
         aria-label="Sky Viewer"
-
+        data-walkthrough="sky"
         aria-describedby="map-instructions"
         tabIndex={0}
         onKeyDown={keys}
@@ -1663,6 +1675,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           <SkyMenu
             mode={mode}
             onModeChange={switchMode}
+            onWalkthrough={initialized ? startTour : undefined}
+            walkthroughActive={Boolean(tour)}
             projection={projection}
             onProjectionChange={initialized ? switchProjection : undefined}
           />
@@ -1670,7 +1684,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         <form
           role="search"
           aria-label="Object Search"
-
+          data-walkthrough="object-search"
           aria-busy={objectBusy}
           className="sky-search relative w-full min-w-0"
           onSubmit={(event) => {
@@ -1786,7 +1800,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 variant="ghost"
                 aria-label="SPHEREx Analysis"
                 aria-pressed={mode === "spherex"}
-
+                data-walkthrough="spherex-mode"
                 onClick={() => switchMode("spherex")}
               >
                 <TelescopeIcon aria-hidden="true" /> SPHEREx
@@ -1800,7 +1814,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     variant="outline"
                     size="icon"
                     aria-label="Identify Object"
-
+                    data-walkthrough="identify"
                     aria-pressed={pointer}
                     className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
                     disabled={!initialized || objectBusy}
@@ -1811,6 +1825,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                       setObjectMessage("");
                       if (!pointer) {
                         container.current?.focus({ preventScroll: true });
+                        walkthroughAction("identify-open");
                       }
                     }}
                   >
@@ -1846,7 +1861,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           </div>
         </TooltipProvider>
       </header>
-      {initialized && guide && !viewingRegion && !object && !objectBusy && !pointer && !selectingRegion && (
+      {initialized && guide && !tour && !viewingRegion && !object && !objectBusy && !pointer && !selectingRegion && (
         <aside
           className="sky-guide"
           aria-label="Getting Started"
@@ -1869,6 +1884,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               <XIcon />
             </Button>
           </div>
+          <Button className="sky-guide-tour mt-4 min-h-10 w-full" variant="outline" onClick={() => startTour(mode)}>
+            Start Guided Walkthrough
+          </Button>
           {mode === "spherex" && (
             <div className="sky-guide-example">
               <AtlasExample
@@ -1923,10 +1941,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             variant="outline"
             size="sm"
             onClick={() => {
+              walkthroughAction("region-exit");
               closeProduct();
             }}
             aria-keyshortcuts="Escape"
-
+            data-walkthrough="region-exit"
           >
             <LogOutIcon /> Close
           </Button>
@@ -1945,7 +1964,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             size="sm"
             onClick={leaveRegion}
             aria-keyshortcuts="Escape"
-
+            data-walkthrough="region-exit"
           >
             <LogOutIcon /> Escape
           </Button>
@@ -2048,6 +2067,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               setCompare(DEFAULT_COMPARE);
               selectCandidate(undefined);
               setShowExposures(true);
+              walkthroughAction("exposures-open");
             }}
             reducedMotion={reducedMotion}
             setCompare={setCompare}
@@ -2062,6 +2082,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             onOpenChange={(open) => {
               if (open && spectrumSelecting.current) stopSelection();
               setSpectrumOpen(open);
+              if (open) walkthroughAction("spectrum-open");
             }}
             position={spectrumPosition}
             onPosition={setSpectrumPosition}
@@ -2159,8 +2180,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 variant="outline"
                 size="icon"
                 aria-label="Reset view"
-
+                data-walkthrough="reset"
                 onClick={() => {
+                  walkthroughAction("reset");
                   fly(
                     viewingRegion
                       ? {
@@ -2189,7 +2211,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       </TooltipProvider>
       <section
         className="map-objects"
-
+        data-walkthrough="object-details"
         data-analysis={mode === "spherex" || undefined}
         data-timeline={(mode === "spherex" && timeline.length > 0) || undefined}
         hidden={!pointer && !objectMessage && !object && !objectBusy}
@@ -2305,6 +2327,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         />
       )}
 
+      <SkyWalkthrough
+        initialized={initialized}
+        mode={mode}
+        tour={tour?.mode ?? null}
+        tourId={tour?.id ?? 0}
+        onStart={startTour}
+        onClose={() => {
+          setTour(null);
+          container.current?.focus({ preventScroll: true });
+        }}
+      />
       <p id="map-instructions" className="sr-only">
         Drag or touch to pan across the sky. Scroll or pinch to zoom. Arrow keys pan and plus or minus zoom. Right-click
         for sky position actions, or use Shift+F10 with the map focused.

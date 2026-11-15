@@ -118,5 +118,6 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0089](0089-calibrated-epoch-subtraction.md) | Independent calibrated Level 2 epoch subtraction with PSF matching, marginal statistical variance, and quality gates. |
 | [0090](0090-fixed-wavelength-ranges.md) | Narrow presets and wider/custom wavelength ranges, fixed across every date of a request-scoped timeline. |
 
+| [0091](0091-optional-mode-walkthroughs.md) | Optional mode tours, a browser-local first-visit invitation, and replayable guidance without automatic scientific actions. |
 
 During the November 14 overlays integration, committed spectrum/overlay decisions retained 0074/0075. The concurrent uncommitted DR1, availability, and fixed-date decisions were renumbered 0076–0078, with their rationale and references preserved.

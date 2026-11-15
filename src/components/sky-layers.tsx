@@ -9,6 +9,7 @@ import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
 import { OVERLAY_CATALOGS, type OverlayCatalog, overlayMessage, OVERLAYS } from "#/lib/sky/overlays";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const rowClass =
   "flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md px-2.5 py-2 transition-colors hover:bg-muted";
@@ -46,9 +47,13 @@ export function SkyLayers({
   const mixed = labels.length > 0 && !all;
 
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(value) => {
+        if (value) walkthroughAction("layers-open");
+      }}
+    >
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized}>
+        <Button variant="outline" disabled={!initialized} data-walkthrough="layers">
           <LayersIcon />
           Layers
         </Button>
@@ -65,7 +70,7 @@ export function SkyLayers({
       >
         <ScrollArea className="min-h-0 flex-1" type="always">
           <div className="flex flex-col gap-5 pt-4 pr-3 pb-2">
-            <fieldset className="min-w-0">
+            <fieldset className="min-w-0" data-walkthrough="map-labels">
               <legend className="mb-1 text-sm font-semibold">Map Labels</legend>
               <p className="mb-3 text-xs leading-5 text-muted-foreground">
                 Colors match the labels on the sky. {labels.length} of {LABEL_KINDS.length} categories enabled.
@@ -81,7 +86,10 @@ export function SkyLayers({
                     type="checkbox"
                     checked={all}
                     aria-checked={mixed ? "mixed" : all}
-                    onChange={(event) => setLabels(event.currentTarget.checked ? [...LABEL_KINDS] : [])}
+                    onChange={(event) => {
+                      setLabels(event.currentTarget.checked ? [...LABEL_KINDS] : []);
+                      walkthroughAction("labels-change");
+                    }}
                   />
                 </label>
                 <div className="mt-1 border-t border-border pt-1">
@@ -102,6 +110,7 @@ export function SkyLayers({
                         checked={labels.includes(id)}
                         onChange={(event) => {
                           const checked = event.currentTarget.checked;
+                          walkthroughAction("labels-change");
                           setLabels((current) =>
                             LABEL_KINDS.filter((kind) => (kind === id ? checked : current.includes(kind))),
                           );

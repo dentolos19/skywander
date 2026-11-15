@@ -9,6 +9,7 @@ import { Skeleton } from "#/components/ui/skeleton";
 import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
 import type { SkyObject } from "#/lib/sky/objects";
 import { skySuggestions } from "#/lib/sky/suggestions";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const BATCH_SIZE = 12;
 
@@ -84,9 +85,15 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        if (value) walkthroughAction("library-open");
+      }}
+    >
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized}>
+        <Button variant="outline" disabled={!initialized} data-walkthrough="library">
           <LibraryIcon />
           Library
         </Button>
@@ -102,9 +109,11 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             <select
               className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={categoryId}
+              data-walkthrough="library-category"
               onChange={(event) => {
                 setCategoryId(event.currentTarget.value);
                 setCount(BATCH_SIZE);
+                walkthroughAction("library-category");
               }}
             >
               {SKY_LIBRARY.map(({ id, name, objects }) => (
@@ -141,7 +150,12 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             {categoryId === "all" ? "across all categories" : `in ${category.name}`}.
           </p>
         </div>
-        <ScrollArea key={`${categoryId}-${query}`} className="min-h-0 flex-1" type="always">
+        <ScrollArea
+          key={`${categoryId}-${query}`}
+          className="min-h-0 flex-1"
+          type="always"
+          data-walkthrough="library-objects"
+        >
           <div className="grid grid-cols-2 gap-3 py-4 pr-3">
             {visible.map((object) => (
               <LibraryCard
@@ -150,6 +164,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
                 onSelect={(found) => {
                   setOpen(false);
                   onSelect(found);
+                  walkthroughAction("library-select");
                 }}
               />
             ))}

@@ -16,6 +16,7 @@ import {
   type RegionCandidates,
   STATUS_COLORS,
 } from "#/lib/atlas/candidates";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const RUN_TITLES = {
   complete: "Search Complete",
@@ -62,9 +63,15 @@ export function AtlasCandidates({
   const run = data?.run;
   const lookup = run?.knownLookup;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(value) => {
+        setOpen(value);
+        if (value) walkthroughAction("candidates-open");
+      }}
+    >
       <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized}>
+        <Button variant="outline" disabled={!initialized} data-walkthrough="candidates">
           <ScanSearchIcon /> Candidates
         </Button>
       </PopoverTrigger>

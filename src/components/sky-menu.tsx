@@ -5,6 +5,7 @@ import {
   Globe2Icon,
   InfoIcon,
   LayersIcon,
+  MapIcon,
   MenuIcon,
   OrbitIcon,
   XIcon,
@@ -28,11 +29,15 @@ import {
 export function SkyMenu({
   mode,
   onModeChange,
+  onWalkthrough,
+  walkthroughActive = false,
   projection,
   onProjectionChange,
 }: {
   mode?: "explore" | "spherex";
   onModeChange?: (mode: "explore" | "spherex") => void;
+  onWalkthrough?: (mode: "explore" | "spherex") => void;
+  walkthroughActive?: boolean;
   projection?: "AIT" | "SIN";
   onProjectionChange?: (projection: "AIT" | "SIN") => void;
 }) {
@@ -40,13 +45,19 @@ export function SkyMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu modal={!walkthroughActive}>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant="outline" size="icon" aria-label="Menu">
+          <Button ref={trigger} variant="outline" size="icon" aria-label="Menu" data-walkthrough="menu">
             <MenuIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="dark w-60 p-1.5" align="start">
+        <DropdownMenuContent
+          className="dark w-60 p-1.5"
+          align="start"
+          onInteractOutside={(event) => {
+            if (event.target instanceof Element && event.target.closest(".sky-tour")) event.preventDefault();
+          }}
+        >
           {onModeChange && (
             <>
               <DropdownMenuLabel>Mode</DropdownMenuLabel>
@@ -88,6 +99,18 @@ export function SkyMenu({
                   <Globe2Icon className="text-muted-foreground" /> Spherical (Circle)
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {onWalkthrough && (
+            <>
+              <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
+              <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("explore")}>
+                <MapIcon /> Tour Free Exploration
+              </DropdownMenuItem>
+              <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("spherex")}>
+                <OrbitIcon /> Tour SPHEREx Analysis
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}

@@ -29,6 +29,7 @@ import {
   type Stretch,
   STRETCHES,
 } from "#/lib/atlas/display";
+import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 export type DisplayDate = {
   id: string;
@@ -98,6 +99,7 @@ export function AtlasDisplay({
     try {
       await navigator.clipboard.writeText(url);
       setShare({ url, copied: true });
+      walkthroughAction("view-shared");
     } catch {
       setShare({ url, copied: false });
     }
@@ -108,6 +110,7 @@ export function AtlasDisplay({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        if (next) walkthroughAction("view-open");
         setShare(null);
       }}
     >
@@ -115,7 +118,7 @@ export function AtlasDisplay({
         <Button
           variant="outline"
           aria-label={compare.mode === "off" ? "View" : `View: ${modeLabels[compare.mode]}`}
-
+          data-walkthrough="view"
         >
           <ContrastIcon /> View
         </Button>
@@ -131,7 +134,7 @@ export function AtlasDisplay({
               type="button"
               variant="outline"
               className="h-auto min-h-14 w-full justify-start gap-3 px-3 py-2.5 text-left"
-
+              data-walkthrough="exposures"
               onClick={() => {
                 setOpen(false);
                 onExposures();

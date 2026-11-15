@@ -37,6 +37,9 @@ export function SkyPanel({
         align="start"
         side="top"
         collisionPadding={16}
+        onInteractOutside={(event) => {
+          if (event.target instanceof Element && event.target.closest(".sky-tour")) event.preventDefault();
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
         aria-label={title}
       >
@@ -47,7 +50,13 @@ export function SkyPanel({
               <PopoverDescription className="text-sm leading-5">{description}</PopoverDescription>
             </div>
             <PopoverClose asChild>
-              <Button variant="ghost" size="icon" className="shrink-0" aria-label={closeLabel ?? `Close ${title}`}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                aria-label={closeLabel ?? `Close ${title}`}
+                data-walkthrough={title === "Analysis" ? "analysis-close" : undefined}
+              >
                 <XIcon />
               </Button>
             </PopoverClose>
