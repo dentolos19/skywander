@@ -46,16 +46,37 @@ export function observationSelection(
       : -1;
   const within = span >= 0 && span <= 30 ? dates.filter((day) => day.date >= from && day.date <= through) : [];
   const dayMillis = (date: string) => DateTime.toEpochMillis(DateTime.makeUnsafe(date));
+  const records = (day: (typeof dates)[number]) => day.wavelengths.find((band) => band.freq === freq)?.photos ?? 0;
   const recent =
+    dates.find((day, index) => {
+      let count = 0;
+      let days = 0;
+      for (
+        let next = index;
+        next < dates.length && dayMillis(day.date) - dayMillis(dates[next].date) <= 30 * 86_400_000;
+        next++
+      ) {
+        count += records(dates[next]);
+        days++;
+      }
+      return days >= 2 && count >= 3;
+    }) ??
     dates.find((day, index) => {
       const previous = dates[index + 1];
       return previous && dayMillis(day.date) - dayMillis(previous.date) <= 30 * 86_400_000;
-    }) ?? dates[0];
+    }) ??
+    dates[0];
   const recentDates = recent
     ? dates.filter((day) => day.date <= recent.date && dayMillis(recent.date) - dayMillis(day.date) <= 30 * 86_400_000)
     : [];
+  let defaultPhotos = 0;
+  const enough = recentDates.findIndex((day, index) => {
+    defaultPhotos += records(day);
+    return index >= 1 && defaultPhotos >= 3;
+  });
+  const defaultStart = recentDates[enough < 0 ? recentDates.length - 1 : enough]?.date;
   const validStart = dates.some((day) => day.date === from);
-  const start = validStart ? from : (within.at(-1)?.date ?? recentDates.at(-1)?.date ?? "");
+  const start = validStart ? from : (within.at(-1)?.date ?? defaultStart ?? "");
   const first = start ? DateTime.toEpochMillis(DateTime.makeUnsafe(start)) : 0;
   const ends = dates.filter((day) => {
     const days = (DateTime.toEpochMillis(DateTime.makeUnsafe(day.date)) - first) / 86_400_000;
@@ -64,10 +85,7 @@ export function observationSelection(
   const end =
     ends.find((day) => day.date <= through)?.date ?? (!validStart && !within.length ? (recent?.date ?? start) : start);
   const selected = dates.filter((day) => day.date >= start && day.date <= end);
-  const photos = selected.reduce(
-    (total, day) => total + (day.wavelengths.find((band) => band.freq === freq)?.photos ?? 0),
-    0,
-  );
+  const photos = selected.reduce((total, day) => total + records(day), 0);
   return { dates, end, ends, freq, photos, selected, start };
 }
 

@@ -49,6 +49,7 @@ import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { useSkyOverlays } from "#/components/use-sky-overlays";
+import { REGION_DEFAULTS } from "#/lib/atlas/benchmarks";
 import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
 import {
   type Candidate,
@@ -147,7 +148,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const viewing = useRef<{ ra: number; dec: number; size_deg: number } | null>(null);
   const [viewingRegion, setViewingRegion] = useState<RegionRequest["parameters"] | null>(null);
   const [regionCenter, setRegionCenter] = useState<[number, number] | null>(null);
-  const [regionSize, setRegionSize] = useState(0.3);
+  const [regionSize, setRegionSize] = useState<number>(REGION_DEFAULTS.size_deg);
   const regionSizeRef = useRef(regionSize);
   regionSizeRef.current = regionSize;
   const [selectingRegion, setSelectingRegion] = useState(false);

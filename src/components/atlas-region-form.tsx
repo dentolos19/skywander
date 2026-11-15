@@ -386,6 +386,13 @@ export function AtlasRegionForm({
                 {selection.dates.length > 0 ? `${selection.selected.length} of ${selection.dates.length} dates · ` : ""}
                 Up to 31 days.
               </p>
+              {selection.photos > 0 && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  {selection.photos < 3
+                    ? "Fewer than 3 archive matches. Try a longer period for candidate searches."
+                    : "Candidate searches run separately and need at least 3 usable exposures."}
+                </p>
+              )}
             </FieldSet>
 
             <Field className="min-w-0 gap-1.5">

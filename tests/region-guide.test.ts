@@ -168,3 +168,37 @@ test("changing From preserves a valid Through and clamps an invalid endpoint to 
     photos: 1,
   });
 });
+
+test("candidate defaults prefer three archive matches across dates and keep explicit choices", () => {
+  const freq = "0.750-5.000um";
+  const coverage = {
+    freq,
+    dates: ["2026-11-10", "2026-11-09", "2026-04-20", "2026-04-19", "2026-04-18"].map((date) => ({
+      date,
+      wavelengths: [{ freq, photos: 1 }],
+    })),
+  };
+  expect(observationSelection(coverage, freq, "", "")).toMatchObject({
+    start: "2026-04-18",
+    end: "2026-04-20",
+    photos: 3,
+  });
+  expect(observationSelection(coverage, freq, "2026-11-09", "2026-11-10")).toMatchObject({
+    start: "2026-11-09",
+    end: "2026-11-10",
+    photos: 2,
+  });
+});
+
+test("candidate defaults avoid extra observations once the shortest useful interval is found", () => {
+  const freq = "0.750-5.000um";
+  const coverage = {
+    freq,
+    dates: ["2026-11-10", "2026-11-09", "2026-11-08"].map((date) => ({ date, wavelengths: [{ freq, photos: 2 }] })),
+  };
+  expect(observationSelection(coverage, freq, "", "")).toMatchObject({
+    start: "2026-11-09",
+    end: "2026-11-10",
+    photos: 4,
+  });
+});

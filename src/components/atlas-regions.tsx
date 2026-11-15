@@ -9,7 +9,7 @@ import { AtlasRegionForm } from "#/components/atlas-region-form";
 import { SkyPanel } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { Popover, PopoverTrigger } from "#/components/ui/popover";
-import type { Benchmark } from "#/lib/atlas/benchmarks";
+import { type Benchmark, REGION_DEFAULTS } from "#/lib/atlas/benchmarks";
 import type { RegionCandidates } from "#/lib/atlas/candidates";
 import {
   estimateText,
@@ -136,7 +136,7 @@ export function AtlasRegions({
   const [width, setWidth] = useState(String(size));
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
-  const [freq, setFreq] = useState<RegionInput["freq"]>("0.910um");
+  const [freq, setFreq] = useState<RegionInput["freq"]>(REGION_DEFAULTS.freq);
   const [job, setJob] = useState<RegionRequest | null>(null);
   const [message, setMessage] = useState("");
   const [statusError, setStatusError] = useState("");
@@ -348,8 +348,8 @@ export function AtlasRegions({
     setMessage("");
     setWidth(String(target.size_deg));
     setFreq(target.freq);
-    setStart(target.start_date);
-    setEnd(target.end_date);
+    setStart("");
+    setEnd("");
     place(target.ra, target.dec, target.size_deg);
   };
   const fillFromView = () => {

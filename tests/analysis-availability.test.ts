@@ -40,25 +40,25 @@ const props: ComponentProps<typeof AtlasRegionForm> = {
   },
 };
 
-test("suggested fields provide editable settings for a two-date analysis", () => {
+test("suggested fields use broad editable settings and availability-driven dates", () => {
   const markup = renderToStaticMarkup(createElement(AtlasRegionForm, props));
   expect(benchmarks).toHaveLength(5);
   expect(markup).toContain("Coverage may be partial");
   for (const target of benchmarks) {
     expect(markup).toContain(target.name.replace("'", "&#x27;"));
-    const interval = Date.parse(target.end_date) - Date.parse(target.start_date);
-    expect(interval).toBeGreaterThan(0);
-    expect(interval).toBeLessThanOrEqual(30 * 86_400_000);
+    expect(target.size_deg).toBeGreaterThanOrEqual(0.5);
+    expect(target.freq).toBe("0.750-5.000um");
     const coverage = {
-      dates: [target.end_date, target.start_date].map((date) => ({
+      freq: target.freq,
+      dates: ["2026-04-20", "2026-04-19", "2026-04-18"].map((date) => ({
         date,
         wavelengths: [{ freq: target.freq, photos: 1 }],
       })),
     };
-    const selected = observationSelection(coverage, target.freq, target.start_date, target.end_date);
-    expect(selected.start).toBe(target.start_date);
-    expect(selected.end).toBe(target.end_date);
-    expect(selected.photos).toBe(2);
+    const selected = observationSelection(coverage, target.freq, "", "");
+    expect(selected.start).toBe("2026-04-18");
+    expect(selected.end).toBe("2026-04-20");
+    expect(selected.photos).toBe(3);
   }
 });
 
