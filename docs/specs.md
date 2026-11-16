@@ -444,7 +444,6 @@ Acceptance: exercise the first invitation, declining and reloading, replay from 
 
 Reset all application tables, including the metadata index, and all private `main` bucket objects while workers are quiescent. Preserve schema, migration history, credentials, and the private bucket binding so production can start empty. Old region/product links report unavailable. Both mode tours stay reachable from Getting Started and Menu; an empty region directory follows Load Region, candidate and exposure steps can be skipped when data is unavailable, and status reads never start work. Index maintenance may repopulate metadata after service resumes; imagery still requires an explicit request. Acceptance: no old keys or application rows remain at the reset boundary, region-owned resources remain authorized, inline candidate records are excluded, and retired label aliases are rejected.
 
-
 ## Production Reliability Corrections — November 15, 2026
 
 **Status**: Reliability corrections deployed to production on November 15, 2026. All five shortcuts return observation dates; four fresh version-13 regions completed. R Draconis used existing version-12 imagery for viewer checks. The user retained quotas and deferred the remaining fresh processing. See the [rollout record](deployment.md#production-reliability-rollout--november-15-2026). The prior production test is recorded in `.tmp/production-retest/report.html`; its reset-state results are evidence of failures, not validation of these corrections.

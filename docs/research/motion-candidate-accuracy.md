@@ -41,11 +41,11 @@ Report each SNR/rate cell as recovered/attempted. Report source-position error s
 
 Baseline: detector 2.2.1 at commit `c249c03a2bc34523ffbd375a8f1a9f2e63dadcae`. Updated: the uncommitted local 3.0.0 implementation. Both ran on identical frozen case arrays using Python 3.13.12, NumPy 2.5.4, and SciPy 1.18.1. No external catalog or live processing job was involved.
 
-| Controlled Sample | Accepted Injection Recovery, Before → After | Paired Median Position Error, Pixels | Paired Positions | Stationary Replay Alerts, Before → After |
-| --- | --- | --- | --- | --- |
-| Northern field: 10 QR3 exposures, July 20–23, 2026; seed 9421. | 1/20 → 6/20. | 0.1693 → 0.0725. | 105. | 4 → 0 across two replays. |
-| Southern field: three QR3 exposures, April 17–21, 2026; seed 8037. | 5/14 → 5/14. | 0.0732 → 0.0593. | 30. | 0 → 0 across two replays. |
-| Southern repeat with seed 17591, frozen after the final rules. | 3/14 → 3/14. | 0.0965 → 0.0382. | 26. | 1 → 0 across two replays. |
+| Controlled Sample                                                  | Accepted Injection Recovery, Before → After | Paired Median Position Error, Pixels | Paired Positions | Stationary Replay Alerts, Before → After |
+| ------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------ | ---------------- | ---------------------------------------- |
+| Northern field: 10 QR3 exposures, July 20–23, 2026; seed 9421.     | 1/20 → 6/20.                                | 0.1693 → 0.0725.                     | 105.             | 4 → 0 across two replays.                |
+| Southern field: three QR3 exposures, April 17–21, 2026; seed 8037. | 5/14 → 5/14.                                | 0.0732 → 0.0593.                     | 30.              | 0 → 0 across two replays.                |
+| Southern repeat with seed 17591, frozen after the final rules.     | 3/14 → 3/14.                                | 0.0965 → 0.0382.                     | 26.              | 1 → 0 across two replays.                |
 
 The northern field is centered at RA 262.182166°, Dec 68.990856°, width 0.15°; the southern field at RA 330.587508°, Dec −56.847455°, width 0.1°. Both use 6.2-arcsecond pixels. These are surrounding fields, not identified moving benchmark stars. The repeat reuses the southern images and is not an independent sky-field holdout. The first two samples informed debugging; only the repeat's noise/injection realization was unseen when the final rules were fixed.
 
@@ -68,11 +68,15 @@ The source manifest is an operator-supplied JSON file, for example:
 ```json
 {
   "region": {
-    "id": "local-field", "ra": 262.182166, "dec": 68.990856,
-    "size_deg": 0.15, "pixel_scale_arcsec": 6.2,
-    "start": "2026-07-20T00:00:00+00:00", "end": "2026-07-24T00:00:00+00:00"
+    "id": "local-field",
+    "ra": 262.182166,
+    "dec": 68.990856,
+    "size_deg": 0.15,
+    "pixel_scale_arcsec": 6.2,
+    "start": "2026-07-20T00:00:00+00:00",
+    "end": "2026-07-24T00:00:00+00:00"
   },
-  "sources": [{"path": ".tmp/public-source.fits", "sha256": "REPLACE_WITH_SHA256"}]
+  "sources": [{ "path": ".tmp/public-source.fits", "sha256": "REPLACE_WITH_SHA256" }]
 }
 ```
 

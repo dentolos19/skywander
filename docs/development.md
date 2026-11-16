@@ -618,7 +618,6 @@ A fresh 1° RW Aurigae field at 0.750–5.000 µm, September 8–9, 2026, publis
 
 Deployment is production-only. The database and private `main` bucket start with no previous application data after the coordinated reset. Old region and product URLs are unavailable. The local Compose database and S3Mock volumes were also recreated and the schema reapplied during this reset. Local services can be reset with `docker compose down --volumes` followed by `just setup`; this intentionally removes all local database and S3Mock data. Both tours remain usable with empty catalogs and provide Load Region and Skip This Step paths. Metadata maintenance can rebuild the public observation index after resuming production; image jobs remain explicit.
 
-
 ## Production Reliability Corrections — November 15, 2026
 
 Reliability corrections deployed to production on November 15, 2026; see the [rollout record](deployment.md#production-reliability-rollout--november-15-2026). Four fresh region jobs completed; the user kept quotas unchanged and deferred the remaining production jobs. The reset-state production test found three blocked targets, absent inspection images on all 57 Epsilon Indi B candidates, an unavailable Gaia endpoint, an empty subtraction, and clipped broadband display. See [the implementation contract](specs.md#production-reliability-corrections--november-15-2026).
@@ -635,23 +634,21 @@ Menu and Getting Started retain both guided walkthrough triggers. The SPHEREx to
 
 Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. Both mode walkthroughs explain this sampling and service-unavailable behavior.
 
-
 ### Production Retest Outcomes — November 15, 2026
 
-| Target | Fresh Region | Browser And Brightness Outcome |
-| --- | --- | --- |
-| Barnard's Star | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 8/8 usable brightness measurements, including one contamination warning. |
-| Epsilon Indi B | Version 13; 15 sources, 3 dates. | All timeline dates and 11 prepared exposure previews rendered; 11/20 usable brightness measurements, with 9 detector-edge exclusions. |
-| WISE 0855 | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 6/6 usable brightness measurements. |
-| RW Aurigae | Version 13; 4 sources, 2 dates. | Timeline and 4 exposure previews rendered; 0/4 brightness measurements because of masked/saturated pixels. |
-| R Draconis | Fresh processing deferred; existing version 12 checked. | Both timeline dates and 7 exposure previews rendered; 0/34 brightness measurements, with 24 masked/saturated and 10 detector-edge exclusions. |
+| Target         | Fresh Region                                            | Browser And Brightness Outcome                                                                                                                |
+| -------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Barnard's Star | Version 13; 4 sources, 2 dates.                         | Timeline and 4 exposure previews rendered; 8/8 usable brightness measurements, including one contamination warning.                           |
+| Epsilon Indi B | Version 13; 15 sources, 3 dates.                        | All timeline dates and 11 prepared exposure previews rendered; 11/20 usable brightness measurements, with 9 detector-edge exclusions.         |
+| WISE 0855      | Version 13; 4 sources, 2 dates.                         | Timeline and 4 exposure previews rendered; 6/6 usable brightness measurements.                                                                |
+| RW Aurigae     | Version 13; 4 sources, 2 dates.                         | Timeline and 4 exposure previews rendered; 0/4 brightness measurements because of masked/saturated pixels.                                    |
+| R Draconis     | Fresh processing deferred; existing version 12 checked. | Both timeline dates and 7 exposure previews rendered; 0/34 brightness measurements, with 24 masked/saturated and 10 detector-edge exclusions. |
 
 All five availability endpoints returned HTTP 200 through the incomplete metadata index. These are field/measurement outcomes, not demonstrated motion or variability of the named targets. The Epsilon broadband view retained star detail without the previously reported large clipped diagonal band. Gaia returned 600 sources through the partner fallback in 9.38 seconds; the browser also showed 600 Gaia and 600 AllWISE entries with quality flags and truncation guidance.
 
 The production SPHEREx walkthrough advanced through date selection, analysis tabs, exposure opening, sharing, and exit. Its skip path continued after a shared-quota rejection. The exact difference-2 local diagnostic used the two verified NASA sources listed above, matched 4 registration stars, and retained 63.26% overlap. Discovery was deliberately restricted to those sources, so this is not a production discovery or queue test.
 
 The combined isolated-source checks passed 68 focused web/UI tests, 71 candidate tests with one environment skip, and 6 product-worker tests with two database skips; TypeScript/Python types and targeted lint passed. Earlier reliability checks exercised real local Postgres/S3Mock publication. The user explicitly kept the 10-attempt rolling-day and 3-attempt connection/hour quotas and deferred fresh R Draconis, candidate-evidence, and calibrated-subtraction production jobs. Existing cube/RGB and empty-difference APIs remain readable. Receipts and the current HTML report are under `.tmp/production-fixes/`; detector controls are in [the research record](research/motion-candidate-accuracy.md).
-
 
 ## Container Instance Names
 

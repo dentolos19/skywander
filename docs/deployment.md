@@ -8,7 +8,6 @@ Removed all five native Cloudflare previews, their orphaned Container applicatio
 
 The cleanup source is governed by [ADR 0094](adr/0094-production-only-deployments.md) and [ADR 0095](adr/0095-retire-historical-data-adapters.md). The cleanup revision `fa5af3a` deployed successfully at 20:26 Singapore time in [run 43713693060](https://github.com/dentolos19/tekong/actions/runs/43713693060), including the existing Analysis UI work in `b3d6a83`. Production restored the five-instance cap and one-minute metadata schedule; its region directory was empty after deployment. The preceding revision was `92b9ea2`, deployed in [run 43711753626](https://github.com/dentolos19/tekong/actions/runs/43711753626). The records below describe earlier states and do not imply retained preview services or retained pre-reset data.
 
-
 The on-demand release at commit `104f97038f2e38679e2a15046a27b41d3ab69e1b` was deployed by [GitHub Actions run 42849719668](https://github.com/dentolos19/tekong/actions/runs/42849719668). Cloudflare Worker version `d826bf81-1a98-4542-9f12-2a6cd6a08b5f` was deployed at 15:59:04 UTC on November 10, 2026. The run completed successfully.
 
 Deployment occurred at 23:59 on November 10 in Asia/Singapore; data cleanup and the first completed request followed on November 11.
@@ -39,7 +38,6 @@ The Notion Secrets page's Development and Production values already matched the 
 
 Five-way concurrent processing, browser image/timeline display, scientific coverage for other regions, and operating cost remain unverified.
 
-
 ## Native Preview Rollout November 13, 2026
 
 The [Production workflow](https://github.com/dentolos19/tekong/actions/runs/43354997302) at commit `f351f5b` and [native Preview workflow](https://github.com/dentolos19/tekong/actions/runs/43355071630) at commit `ccbaaf8` completed successfully on November 13, 2026. Production's previous run failed because `cf` rejected explicit build-mode flags for TanStack Start. Build and native Preview commands now use the default production mode; the prebuilt production upload still specifies `--mode production`.
@@ -48,7 +46,6 @@ The previous `feature/region-explorer` run was rejected by Production's environm
 
 The native Preview is served at [https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev](https://tekong-preview-feature-region-explorer-5fc31f9dfc.dennise.dev) under parent Worker `tekong`. Cloudflare reports a separate Preview Container application and Durable Object namespace, and the successful Production deployment applied the preview-only `dennise.dev` domain configuration. The Preview deploy log includes both that custom-domain URL and a `workers.dev` URL. These are deployment results, not an application-behavior or scientific-processing assessment. Neon branches still require separate cleanup after deleting a Cloudflare Preview.
 
-
 ## Nested Preview Rollout November 13, 2026
 
 [Production run 43366908777](https://github.com/dentolos19/tekong/actions/runs/43366908777), at `95f4dfb`, and [Preview run 43366918021](https://github.com/dentolos19/tekong/actions/runs/43366918021), at `6810b10`, completed successfully on November 13, 2026. The parent Worker now configures `tekong.dennise.dev` for Preview traffic, with the native Preview `zuhair` served at [zuhair.tekong.dennise.dev](https://zuhair.tekong.dennise.dev). See [ADR 0062](adr/0062-stable-branch-preview-hostnames.md).
@@ -56,7 +53,6 @@ The native Preview is served at [https://tekong-preview-feature-region-explorer-
 The preceding `zuhair` run failed during Configure Preview because the GitHub CLI rejects combining `--slurp` with `--jq`. Branch discovery now uses `gh api --paginate --slurp` and flattens its page arrays in JavaScript. Branch-head and normalized-name collision checks still run before Neon provisioning. The branch retains its existing Neon database and private bucket identity. Subsequent commits update the same named Preview; Cloudflare can retain deployment history internally. Former hashed-name Previews require separate retirement.
 
 The rollout published the deployment correction from `main` into remote `zuhair`; it did not publish the other task's unpushed candidate-investigation commits. Successful deployment does not establish those local candidate changes or a scientific processing assessment.
-
 
 ## Legacy Preview Cleanup November 13, 2026
 
@@ -101,13 +97,11 @@ If the deployment must be rolled back, keep admission gated while restoring both
 
 The user requested removal of workers.dev domains. Cloudflare's Worker subdomain API was updated for `tekong` with `enabled: false` and `previews_enabled: false`, and a readback returned both values false. This was a routing-only change, without an application upload, migration, or Container deployment. Custom-domain routing was not changed. Repository configuration now sets `workersDev: false` and `previewUrls: false` to retain the policy on future deployments. Historical November 13 deploy logs that list workers.dev URLs describe the earlier routing state. See [ADR 0073](adr/0073-custom-domains-only.md).
 
-
 ## S3 Observation Index Preparation — November 15, 2026
 
 The additive `20261115030947_observation_index` migration was applied to the existing Space Tekong Neon `main` database after an isolated branch check. It adds observation metadata tables, native PostgreSQL indexes, and search/status functions without dropping or modifying committed analysis products. Production now contains an initial 1,000-record DR1/QR3 metadata seed, with `complete:false`; full-archive backfill remains incomplete. The temporary `index-validation-20261115` branch was deleted after explicit user approval.
 
 The application and Container image have not been uploaded, and the new cron has not been activated by this task. At cutover, retain the additive tables, drain incompatible older image/spectrum instances, then deploy the matching version-10 application/worker and engine-7 spectrum together. The configured production cron resumes bounded metadata batches under the same five-instance cap. Native previews and development have no cron and need an explicit indexer invocation. Cached historical generations remain readable; no bucket cleanup is required. See [ADR 0082](adr/0082-s3-observation-index.md) and [index operations](../src-worker/README.md#observation-metadata-index).
-
 
 ## Production Reliability Rollout — November 15, 2026
 
@@ -119,19 +113,18 @@ Both transitions held admission advisory lock `620372028` and drained metadata w
 
 Before the final detector upload, fresh version-13 processing completed for these requests. The final upload retained the same region processing implementation and immutable results.
 
-| Target | Request | Sources / Timeline Dates |
-| --- | --- | --- |
-| Barnard's Star | `d70fe7b7-f8b4-4693-9b70-fc94237f1cd1` | 4 / 2. |
-| Epsilon Indi B | `20d4d616-b5da-4d8f-b256-b337748179ee` | 15 / 3. |
-| WISE 0855 | `d8886742-1235-43e8-9efa-8ddb8f30f021` | 4 / 2. |
-| RW Aurigae | `72b6308c-5410-4404-be79-9b582ac72b43` | 4 / 2. |
+| Target         | Request                                | Sources / Timeline Dates |
+| -------------- | -------------------------------------- | ------------------------ |
+| Barnard's Star | `d70fe7b7-f8b4-4693-9b70-fc94237f1cd1` | 4 / 2.                   |
+| Epsilon Indi B | `20d4d616-b5da-4d8f-b256-b337748179ee` | 15 / 3.                  |
+| WISE 0855      | `d8886742-1235-43e8-9efa-8ddb8f30f021` | 4 / 2.                   |
+| RW Aurigae     | `72b6308c-5410-4404-be79-9b582ac72b43` | 4 / 2.                   |
 
 All five availability endpoints returned HTTP 200 after the final upload, using the incomplete metadata index. The browser exercised the four fresh timelines and exposure viewers, and the existing version-12 R Draconis request `d7db27bf-7388-43f7-91b8-d8acaad5baad`. Brightness outcomes and local scientific checks are recorded in [development](development.md#production-retest-outcomes--november-15-2026). Gaia/AllWISE rendered with flags and sample-limit notices. Existing candidate evidence remained readable, unavailable cutout inspection was disabled with an explanation, completed cube channels and RGB rendered, and the prior empty difference retained its exclusion guidance. These read checks do not establish fresh candidate or subtraction publication.
 
 The user explicitly retained the ten-attempt rolling-day and three-attempt connection/hour limits and deferred the remaining production jobs. Fresh R Draconis, detector-3 candidate/cutout publication, and difference-2 queue/asset verification remain deferred. Local curated-pair subtraction and small real-image detector experiments are separate evidence, not production or full-sky validation. See [ADRs 0096–0099](adr/README.md), [ADR 0100](adr/0100-uncertainty-aware-motion-candidates.md), and [the detector research](research/motion-candidate-accuracy.md).
 
 Deployment logs, exact runtime source receipts, jobs, API outcomes, screenshots, and a self-contained HTML report are under `.tmp/production-fixes/`. These are temporary local artifacts. Canonical documentation was updated after rollout. A later Git-based deployment must include these working changes to retain the deployed corrections.
-
 
 ## Worker Instance Handover — November 15, 2026
 

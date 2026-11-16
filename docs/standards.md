@@ -151,7 +151,6 @@ Calibrated subtraction must use distinct Level 2 exposures, their native masks a
 
 Keep mode tours optional and replayable. Store only the versioned invitation acknowledgment in browser storage, with guarded reads/writes and no server or URL persistence. Tour targets are stable internal UI attributes, not selectors derived from visitor data. Advance only from the instructed real UI action, preserve focus during automatic progression, and keep action events aligned with current workflows. Missing or hidden controls must not block skipping. Keep real controls interactive, maintain keyboard dismissal and focus, and never start or mutate scientific work on behalf of a walkthrough. Explain reference imagery, coverage gaps, cumulative snapshots, and unconfirmed changes accurately. See [ADR 0091](adr/0091-optional-mode-walkthroughs.md).
 
-
 ## Reliability Contracts After The Production Retest
 
 - Example bootstrap is bounded, private metadata maintenance: validate NASA identities and ETags, publish only to unfinished scans, retain incomplete status, and never precompute images. Full enumeration remains authoritative for scan completeness.
