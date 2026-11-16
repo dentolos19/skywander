@@ -17,7 +17,7 @@ export const LABEL_LAYERS = [
 ] as const;
 
 export type LabelKind = (typeof LABEL_LAYERS)[number]["id"];
-export type SkyLabel = [name: string, ra: number, dec: number, magnitude: number];
+type SkyLabel = [name: string, ra: number, dec: number, magnitude: number];
 
 export const LABEL_TYPES: Record<LabelKind, string> = {
   stars: "Star",

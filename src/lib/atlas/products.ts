@@ -22,19 +22,19 @@ const Epoch = Schema.Struct({ start_date: Day, end_date: Day });
 const days = (start: string, end: string) =>
   (DateTime.toEpochMillis(DateTime.makeUnsafe(end)) - DateTime.toEpochMillis(DateTime.makeUnsafe(start))) / 86_400_000;
 
-export const CubeInput = Schema.Struct({
+const CubeInput = Schema.Struct({
   kind: Schema.Literal("cube"),
   ...Sky,
   size_deg: Schema.Finite.check(Schema.isBetween({ minimum: 0.05, maximum: 1 })),
 });
-export const RgbInput = Schema.Struct({
+const RgbInput = Schema.Struct({
   kind: Schema.Literal("rgb"),
   cube_id: Uuid,
   red: Channel,
   green: Channel,
   blue: Channel,
 });
-export const DifferenceInput = Schema.Struct({
+const DifferenceInput = Schema.Struct({
   kind: Schema.Literal("difference"),
   ...Sky,
   size_deg: Schema.Finite.check(Schema.isBetween({ minimum: 0.05, maximum: 0.1 })),
@@ -56,7 +56,7 @@ export const DifferenceInput = Schema.Struct({
     );
   }),
 );
-export const CandidateInput = Schema.Struct({
+const CandidateInput = Schema.Struct({
   kind: Schema.Literal("candidates"),
   request_id: Uuid,
   generation_id: Uuid,

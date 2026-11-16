@@ -6,7 +6,7 @@ import { Uuid } from "./selection";
 import { Wavelength } from "./wavelengths";
 
 export const PROCESSING_VERSION = processing.version;
-export const COLLECTIONS = processing.collections;
+const COLLECTIONS = processing.collections;
 
 const Day = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
@@ -71,12 +71,12 @@ export function regionRequestKey(input: RegionInput) {
   });
 }
 
-export const RegionGeometry = Schema.Struct({
+const RegionGeometry = Schema.Struct({
   ...Coordinates,
   pixel_scale_arcsec: Schema.Literal(6.2),
   footprint: Schema.mutable(Schema.Array(Schema.mutable(Schema.Tuple([Schema.Finite, Schema.Finite])))),
 });
-export type RegionGeometry = typeof RegionGeometry.Type;
+type RegionGeometry = typeof RegionGeometry.Type;
 
 export const RegionState = Schema.Literals([
   "queued",
@@ -145,11 +145,6 @@ export const RegionEvidence = Schema.Struct({
   wavelength_range_um: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Finite))),
   bandwidth_range_um: Schema.optionalKey(Schema.mutable(Schema.Array(Schema.Finite))),
 });
-export const RegionObservations = Schema.Struct({
-  observations: Schema.mutable(Schema.Array(RegionEvidence)),
-  next_offset: Schema.NullOr(Schema.Int),
-});
-export type RegionObservations = typeof RegionObservations.Type;
 
 export function regionHalfWidth(sizeDeg: number) {
   const pixels = sizeDeg / (6.2 / 3600);

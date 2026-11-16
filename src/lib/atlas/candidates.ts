@@ -18,13 +18,13 @@ export const CANDIDATE_STATUSES = [
   "artifact_suspect",
   "insufficient_evidence",
 ] as const;
-export const CANDIDATE_PRIORITIES = ["high", "medium", "low"] as const;
+const CANDIDATE_PRIORITIES = ["high", "medium", "low"] as const;
 export const CandidateStatus = Schema.Literals(CANDIDATE_STATUSES);
 export const CandidatePriority = Schema.Literals(CANDIDATE_PRIORITIES);
 export type CandidateStatus = typeof CandidateStatus.Type;
 export type CandidatePriority = typeof CandidatePriority.Type;
 
-export const STATUS_LABELS: Record<CandidateStatus, string> = {
+const STATUS_LABELS: Record<CandidateStatus, string> = {
   known_object_match: "Known object candidate",
   eligible_for_review: "Unassociated candidate",
   artifact_suspect: "Artifact suspect",
@@ -42,7 +42,7 @@ export const RANKER_LABELS: Record<string, string> = {
   robust: "Robust z-score",
   motion: "Motion significance",
 };
-export const KNOWN_CHECK_LABELS = {
+const KNOWN_CHECK_LABELS = {
   matched: "Matches a known object",
   no_match: "No known object matched",
   not_completed: "Known-object check not completed",

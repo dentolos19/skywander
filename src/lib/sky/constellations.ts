@@ -2,9 +2,9 @@
 // Source: https://github.com/ofrohn/d3-celestial/tree/7e720a3de062059d4c5400a379146a601d9010e0/data.
 // Source GeoJSON coordinates are longitude/latitude degrees; negative longitude is converted to right ascension [0, 360).
 
-export type SkyCoordinate = [ra: number, dec: number];
-export type SkyPolyline = SkyCoordinate[];
-export type ConstellationId =
+type SkyCoordinate = [ra: number, dec: number];
+type SkyPolyline = SkyCoordinate[];
+type ConstellationId =
   | "And"
   | "Ant"
   | "Aps"

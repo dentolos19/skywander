@@ -3,8 +3,8 @@ import { DateTime, Option, Schema } from "effect";
 import type { RegionInput } from "./regions";
 import { Wavelength, wavelengthLimits, WAVELENGTHS } from "./wavelengths";
 
-export const MIN_REGION_DEG = 0.05;
-export const MAX_REGION_DEG = 1;
+const MIN_REGION_DEG = 0.05;
+const MAX_REGION_DEG = 1;
 export const COVERAGE_LIMIT = 50_000;
 export const IndexStatus = Schema.Struct({
   complete: Schema.Boolean,

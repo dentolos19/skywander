@@ -6,7 +6,7 @@ import postgres from "postgres";
 
 import { DataError } from "#/lib/errors";
 
-export function getDatabase() {
+function getDatabase() {
   const databaseUrl = Schema.decodeUnknownSync(Schema.NonEmptyString)(env.DATABASE_URL);
   return drizzle({ client: postgres(databaseUrl, { connect_timeout: 10, max: 1, prepare: false }) });
 }

@@ -173,7 +173,7 @@ export const OverlayQuery = Schema.Struct({
 export const overlayRadius = (fovDeg: number) => Math.min(MAX_OVERLAY_RADIUS_DEG, Math.max(0.005, fovDeg * 0.75));
 
 /** Gaia RUWE above this means the single-star astrometric fit is poor (a Gaia team recommendation). */
-export const RUWE_LIMIT = 1.4;
+const RUWE_LIMIT = 1.4;
 
 // AllWISE cc_flags: one letter per band W1..W4. Upper case: the detection is probably spurious (a
 // feature of a nearby bright source); lower case: the measurement may be contaminated by one.
@@ -206,7 +206,7 @@ const EXTENDED_MEANINGS = [
   "extended: in an LGA area",
 ];
 
-export const describeWiseExtended = (flag: number) => EXTENDED_MEANINGS[flag] ?? `flag ${flag}`;
+const describeWiseExtended = (flag: number) => EXTENDED_MEANINGS[flag] ?? `flag ${flag}`;
 
 const mag = (value: number | null, digits = 2) => (value === null ? "–" : value.toFixed(digits));
 

@@ -26,7 +26,7 @@ import {
   STRETCHES,
 } from "#/lib/atlas/display";
 
-export type DisplayDate = {
+type DisplayDate = {
   id: string;
   cutoff_at: string;
   coverage?: number;

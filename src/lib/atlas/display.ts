@@ -11,9 +11,9 @@ export type CompareMode = (typeof COMPARE_MODES)[number];
  * one. Aladin 3.8.2 draws custom colour maps opaque, so two-colour mode shows black where date A has
  * tiles but no photo.
  */
-export const SINGLE_COLORMAP = "native";
-export const COMPARE_A_COLORMAP = "tekong-red";
-export const COMPARE_B_COLORMAP = "tekong-cyan";
+const SINGLE_COLORMAP = "native";
+const COMPARE_A_COLORMAP = "tekong-red";
+const COMPARE_B_COLORMAP = "tekong-cyan";
 export const COMPARE_COLORMAPS = {
   [COMPARE_A_COLORMAP]: ["#000000", "#ff0000"],
   [COMPARE_B_COLORMAP]: ["#000000", "#00ffff"],

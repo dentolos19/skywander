@@ -5,7 +5,7 @@ import { LABEL_KINDS, type MapSearch } from "./map";
 
 type LabelKind = MapSearch["labels"][number];
 type Bounds = { bottom: number; left: number; right: number; top: number };
-export type LabelTarget = Bounds & { index: number; kind: LabelKind };
+type LabelTarget = Bounds & { index: number; kind: LabelKind };
 
 export function labelLayout(
   view: Pick<Aladin, "world2pix" | "getSize">,
