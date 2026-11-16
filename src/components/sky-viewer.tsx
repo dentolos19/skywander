@@ -2,10 +2,12 @@ import type A from "aladin-lite";
 import type { Aladin, Catalog, Overlay, Survey } from "aladin-lite";
 import { Cause, Effect, Exit } from "effect";
 import {
+  ChartSplineIcon,
   CompassIcon,
   CopyIcon,
   CrosshairIcon,
   Grid2X2Icon,
+  ImagesIcon,
   InfoIcon,
   LogOutIcon,
   MinusIcon,
@@ -20,7 +22,7 @@ import {
 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import { type AnalysisTab, AtlasAnalysis } from "#/components/atlas-analysis";
+import { AnalysisEmpty, type AnalysisTab, AtlasAnalysis } from "#/components/atlas-analysis";
 import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-investigation";
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
@@ -1634,6 +1636,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     </div>
   );
 
+  const openRegionsFromAnalysis = () => {
+    setAnalysisOpen(false);
+    setRegionsTab(viewingRegion ? "regions" : "new");
+    setRegionsOpen(true);
+  };
   return (
     <main
       className="dark sky-viewer relative h-svh overflow-hidden bg-[#030816] text-foreground"
@@ -2120,11 +2127,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             }}
             tab={analysisTab}
             onTabChange={setAnalysisTab}
-            onRegions={() => {
-              setAnalysisOpen(false);
-              setRegionsTab(viewingRegion ? "regions" : "new");
-              setRegionsOpen(true);
-            }}
+            onRegions={openRegionsFromAnalysis}
           >
             {{
               view: product ? (
@@ -2159,7 +2162,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   setDisplay={setDisplay}
                 />
               ) : (
-                <p className="pt-4 text-sm text-muted-foreground">Load a region to compare its images.</p>
+                <AnalysisEmpty
+                  icon={ImagesIcon}
+                  title="No Region Loaded"
+                  hint="Load a region to compare its observation dates and adjust images."
+                  onRegions={openRegionsFromAnalysis}
+                />
               ),
               spectrum:
                 requestId && viewingRegion ? (
@@ -2170,7 +2178,12 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     onRunningChange={setMeasuring}
                   />
                 ) : (
-                  <p className="pt-4 text-sm text-muted-foreground">Choose a region to measure its spectrum.</p>
+                  <AnalysisEmpty
+                    icon={ChartSplineIcon}
+                    title="No Region Loaded"
+                    hint="Load a region to measure brightness across wavelengths and time."
+                    onRegions={openRegionsFromAnalysis}
+                  />
                 ),
               candidates: (
                 <AtlasCandidates
@@ -2178,6 +2191,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   requestId={requestId}
                   onRunningChange={setCandidateRunning}
                   hasRegion={Boolean(candidateKey)}
+                  onRegions={openRegionsFromAnalysis}
                   data={candidateData}
                   error={candidateError}
                   selected={candidateId}
@@ -2198,6 +2212,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 <AtlasProducts
                   key={`${requestId ?? "sky"}/${viewingRegion ? "region" : "pending"}`}
                   active={analysisOpen && analysisTab === "products"}
+                  onRegions={openRegionsFromAnalysis}
                   currentProduct={product?.id}
                   currentChannel={product?.channel}
                   region={viewingRegion}

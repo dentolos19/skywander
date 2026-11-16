@@ -85,7 +85,7 @@ export const spherexSteps = [
     id: "spherex-open-analysis",
     title: "Open Analysis",
     description:
-      "Open Analysis for Compare Images, Brightness, Motion Candidates, and Spectral Imaging. The heading explains the active tab; the region summary shows its observation context. A spinner on a tab and Analysis means a tool is running, even with the panel closed.",
+      "Open Analysis for Compare Images, Brightness, Motion Candidates, and Spectral Imaging. The heading explains the active tab; once a region is loaded, the region summary shows its observation context. Without one, each tool offers Choose Region. A spinner on a tab and Analysis means a tool is running, even with the panel closed.",
     target: '[data-walkthrough="analysis"]',
     action: "analysis-open",
   },

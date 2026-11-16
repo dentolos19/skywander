@@ -1,7 +1,8 @@
 import { Schema } from "effect";
-import { AlertCircleIcon, ChevronRightIcon, LoaderCircleIcon } from "lucide-react";
+import { AlertCircleIcon, ChevronRightIcon, LoaderCircleIcon, MoveDiagonalIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { AnalysisEmpty } from "#/components/atlas-analysis";
 import { formatSpeed } from "#/components/atlas-candidate-popup";
 import { regionRequestError } from "#/components/atlas-regions";
 import { Button } from "#/components/ui/button";
@@ -39,6 +40,7 @@ export function CandidatePosition({ candidate }: { candidate: Candidate }) {
 
 export function AtlasCandidates({
   hasRegion,
+  onRegions,
   requestId,
   data,
   error,
@@ -50,6 +52,7 @@ export function AtlasCandidates({
   onRunningChange,
 }: {
   hasRegion: boolean;
+  onRegions?: () => void;
   requestId?: string;
   data: RegionCandidates | null;
   error: string;
@@ -104,12 +107,12 @@ export function AtlasCandidates({
       <div className="flex flex-col gap-4 pt-4 pr-3 pb-1 text-sm">
         <p className="text-xs text-muted-foreground">{CANDIDATE_NOTICE}</p>
         {!hasRegion && (
-          <div className="rounded-lg bg-muted/40 p-3">
-            <p className="font-medium">Choose A Region</p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              Open a cached region from Regions → All Regions.
-            </p>
-          </div>
+          <AnalysisEmpty
+            icon={MoveDiagonalIcon}
+            title="No Region Loaded"
+            hint="Open a cached region from Regions → All Regions to search for moving sources."
+            onRegions={onRegions}
+          />
         )}
         {hasRegion && error && (
           <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-3">

@@ -1,4 +1,13 @@
-import { ChartNoAxesCombinedIcon, LoaderCircleIcon } from "lucide-react";
+import {
+  ChartNoAxesCombinedIcon,
+  ChartSplineIcon,
+  ImagesIcon,
+  LoaderCircleIcon,
+  type LucideIcon,
+  MapPinnedIcon,
+  MoveDiagonalIcon,
+  RainbowIcon,
+} from "lucide-react";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useEffect, useRef } from "react";
 
@@ -13,24 +22,28 @@ const sections = [
   {
     id: "view",
     label: "Compare Images",
+    icon: ImagesIcon,
     description: "Compare observation dates and adjust images.",
     action: "view-open",
   },
   {
     id: "spectrum",
     label: "Brightness",
+    icon: ChartSplineIcon,
     description: "Measure brightness across wavelengths and time.",
     action: "spectrum-open",
   },
   {
     id: "candidates",
     label: "Motion Candidates",
+    icon: MoveDiagonalIcon,
     description: "Inspect possible moving sources and their evidence.",
     action: "candidates-open",
   },
   {
     id: "products",
     label: "Spectral Imaging",
+    icon: RainbowIcon,
     description: "Explore 102-band cubes, RGB composites, and image differences.",
     action: "products-tab",
   },
@@ -136,30 +149,26 @@ export function AtlasAnalysis({
           if (selecting) event.preventDefault();
         }}
       >
-        <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
-          <div className="min-w-0 text-xs leading-5">
-            {region ? (
-              <>
-                <p className="font-medium tabular-nums">
-                  RA {region.ra.toFixed(3)}°, Dec {region.dec.toFixed(3)}° · {region.size_deg}°
-                </p>
-                <p className="text-muted-foreground" title={`${region.start_date} – ${region.end_date} UTC`}>
-                  {wavelengthLabel(region.freq)} ·{" "}
-                  {period.formatRange(
-                    new Date(`${region.start_date}T00:00:00Z`),
-                    new Date(`${region.end_date}T00:00:00Z`),
-                  )}
-                  <span className="sr-only"> UTC</span>
-                </p>
-              </>
-            ) : (
-              <p className="text-muted-foreground">Choose a region for date-based analysis.</p>
-            )}
+        {region && (
+          <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
+            <div className="min-w-0 text-xs leading-5">
+              <p className="font-medium tabular-nums">
+                RA {region.ra.toFixed(3)}°, Dec {region.dec.toFixed(3)}° · {region.size_deg}°
+              </p>
+              <p className="text-muted-foreground" title={`${region.start_date} – ${region.end_date} UTC`}>
+                {wavelengthLabel(region.freq)} ·{" "}
+                {period.formatRange(
+                  new Date(`${region.start_date}T00:00:00Z`),
+                  new Date(`${region.end_date}T00:00:00Z`),
+                )}
+                <span className="sr-only"> UTC</span>
+              </p>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={onRegions}>
+              Change
+            </Button>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={onRegions}>
-            {region ? "Change" : "Choose Region"}
-          </Button>
-        </div>
+        )}
         <Tabs.Root
           value={tab}
           onValueChange={(value) => {
@@ -172,7 +181,7 @@ export function AtlasAnalysis({
         >
           <Tabs.List
             aria-label="Analysis tools"
-            className="mt-3 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:grid-cols-4"
+            className="mt-3 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:flex"
           >
             {sections.map((section) => (
               <Tabs.Trigger
@@ -182,13 +191,12 @@ export function AtlasAnalysis({
                 aria-busy={running[section.id] || undefined}
                 title={running[section.id] ? `${section.label} is running` : undefined}
                 onClick={() => walkthroughAction(section.action)}
-                className="inline-flex min-w-0 items-center justify-center gap-1 rounded-md px-1.5 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 sm:flex-auto text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
               >
-                {running[section.id] && (
-                  <LoaderCircleIcon
-                    aria-hidden="true"
-                    className="size-3 shrink-0 animate-spin motion-reduce:animate-none"
-                  />
+                {running[section.id] ? (
+                  <LoaderCircleIcon aria-hidden="true" className="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <section.icon aria-hidden="true" className="size-4 shrink-0" />
                 )}
                 <span className="truncate">{section.label}</span>
               </Tabs.Trigger>
@@ -208,5 +216,31 @@ export function AtlasAnalysis({
         </Tabs.Root>
       </SkyPanel>
     </Popover>
+  );
+}
+
+/** Shared empty state for Analysis tools that need a loaded region. */
+export function AnalysisEmpty({
+  icon: Icon = MapPinnedIcon,
+  title,
+  hint,
+  onRegions,
+}: {
+  icon?: LucideIcon;
+  title: string;
+  hint: string;
+  onRegions?: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-3 py-8 text-center">
+      <Icon aria-hidden="true" className="size-5 text-muted-foreground" />
+      <p className="text-sm font-medium">{title}</p>
+      <p className="max-w-xs text-xs leading-5 text-muted-foreground">{hint}</p>
+      {onRegions && (
+        <Button type="button" size="sm" variant="outline" className="mt-1" onClick={onRegions}>
+          Choose Region
+        </Button>
+      )}
+    </div>
   );
 }

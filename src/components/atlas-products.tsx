@@ -60,6 +60,7 @@ async function readResponse(response: Response) {
 
 export function AtlasProducts({
   active,
+  onRegions,
   currentProduct,
   currentChannel,
   region,
@@ -67,6 +68,7 @@ export function AtlasProducts({
   onView,
 }: {
   active: boolean;
+  onRegions?: () => void;
   currentProduct?: string;
   currentChannel?: number;
   region: RegionParameters | null;
@@ -513,7 +515,14 @@ export function AtlasProducts({
             <option value="difference">Calibrated Exposure Difference</option>
           </select>
           {!region && (
-            <p className="text-sm text-muted-foreground">Choose a region in Regions before creating a product.</p>
+            <div className="flex items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
+              <p className="text-xs leading-5 text-muted-foreground">Choose a region before creating a product.</p>
+              {onRegions && (
+                <Button type="button" variant="outline" size="sm" onClick={onRegions}>
+                  Choose Region
+                </Button>
+              )}
+            </div>
           )}
           {kind === "cube" && (
             <>
