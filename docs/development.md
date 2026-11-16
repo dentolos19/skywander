@@ -1,5 +1,11 @@
 # Local Development
 
+## Processing Quotas And Cached Loads
+
+The November 16 changes are local and pending deployment. Menu → Processing Quotas shows used/limit counts for shared processing, your connection, and recovery wakes. Shared processing allows 100 admissions per rolling 24 hours; a connection allows 10 per hour. Recovery wakes allow 200 shared per rolling 24 hours and 20 per connection per hour. Refresh Quotas updates this snapshot. Limits are shared across region and scientific-product jobs; another visitor can use a remaining slot. Development labels the quotas unenforced, while per-job safety limits still apply.
+
+Regions → New Region checks for an exact published result as valid settings are entered. Open Cached Region selects it immediately, without processing quota or a worker wake. Use These Settings preserves the saved coordinates and dates so the original request can be found again. Cached imagery remains openable during live availability failure or an exhausted processing quota. If no exact result exists, normal availability and admission rules apply. Refresh Region remains explicit work and consumes its normal quota. See [contracts](specs.md#processing-quotas-and-exact-cache-reuse).
+
 ## Recovering From Service Errors
 
 The November 15 container hardening changes were deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942). See the [production handover](deployment.md#worker-instance-handover--november-15-2026). See [failure recovery](specs.md#cloudflare-failure-recovery) and [operator steps](../src-worker/README.md#container-failure-recovery).

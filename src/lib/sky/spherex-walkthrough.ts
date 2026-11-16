@@ -61,7 +61,7 @@ export const spherexSteps = [
     id: "spherex-run",
     title: "Load When You Are Ready",
     description:
-      "Press Load Region only if you want to submit these settings. New work continues in the background. Busy containers retry with increasing delays for up to 15 minutes; keep the saved request in Regions instead of creating duplicates. If it remains queued, wait and retry it there. Skip This Step continues without starting work. If loading is unavailable, try other observations or a cached result.",
+      "Press Load Region only if you want to submit these settings. An exact current-version match becomes Open Cached Region: select it without quota, even if availability fails. Otherwise work runs in the background; busy containers retry for up to 15 minutes. Keep the saved request in Regions. Skip This Step continues without starting work. If unavailable, try other observations or cached imagery.",
     target: '[data-walkthrough="region-run"]',
     action: "region-submitted",
   },

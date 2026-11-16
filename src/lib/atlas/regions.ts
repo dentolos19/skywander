@@ -105,6 +105,8 @@ export const RegionRequest = Schema.Struct({
 });
 export type RegionRequest = typeof RegionRequest.Type;
 
+export const ExactRegion = Schema.Struct({ region: Schema.NullOr(RegionRequest) });
+
 export const CachedRegion = Schema.Struct({
   id: Uuid,
   request_id: Uuid,

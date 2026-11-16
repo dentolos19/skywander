@@ -1,5 +1,9 @@
 # Space Tekong
 
+## Quotas And Cache Reuse — November 16, 2026
+
+Local changes raise shared processing admissions to 100 per rolling 24 hours and 10 per connection per hour, with separate recovery-wake limits of 200 per rolling day and 20 per connection per hour. Menu displays private current usage and reset guidance from the same policy. New Region recognizes exact current-version published results and opens them without a POST, quota event, or wake, including during an availability outage. Copied settings preserve coordinate precision. Worker concurrency and per-job safety limits remain unchanged. These changes are not deployed. See [contracts](docs/specs.md#processing-quotas-and-exact-cache-reuse), [ADR 0104](docs/adr/0104-shared-processing-quota-visibility.md), and [ADR 0105](docs/adr/0105-exact-cached-region-selection.md).
+
 ## Current Direction — November 15, 2026
 
 Cloudflare hardening adds bounded capacity/restart backoff, expiring index supervision, lifecycle serialization outside slow concurrency blocks, and actionable private service errors. Busy workers stay supervised during queue-health outages. Catalog reads have explicit deadlines and retain their outcome if connection cleanup fails. Both walkthroughs include recovery guidance. These changes were deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/43731791942). The [November 15 handover](docs/deployment.md#worker-instance-handover--november-15-2026) observed all listed legacy instances inactive, the new index running, and no queued/active region or product work; public quotas and scientific attempt limits are unchanged. See [failure recovery](docs/specs.md#cloudflare-failure-recovery), [ADR 0102](docs/adr/0102-bounded-container-recovery.md), and [ADR 0103](docs/adr/0103-preserve-database-query-outcomes.md).

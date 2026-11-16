@@ -374,6 +374,37 @@ export const regionObservations = Effect.fn("regionObservations")(function* (
   };
 });
 
+export const getExactRegion = Effect.fn("getExactRegion")(function* (params: URLSearchParams) {
+  const input = yield* Schema.decodeUnknownEffect(RegionInput)({
+    ra: searchNumber(params, "ra"),
+    dec: searchNumber(params, "dec"),
+    size_deg: searchNumber(params, "size_deg"),
+    start_date: params.get("start_date"),
+    end_date: params.get("end_date"),
+    freq: params.get("freq"),
+  }).pipe(
+    Effect.mapError(
+      () => new DataError({ message: "Enter valid region settings to check cached imagery.", status: 400 }),
+    ),
+  );
+  const hash = yield* Effect.tryPromise({
+    try: () => digest(regionRequestKey(regionParameters(input))),
+    catch: () => new DataError({ message: "Cached imagery could not be checked. Try again shortly.", status: 503 }),
+  });
+  const [match] = yield* query(
+    sql`SELECT r.id FROM atlas_region_requests r
+    JOIN atlas_region_generations g ON g.id=r.published_generation_id AND g.request_id=r.id
+    WHERE r.request_hash=${hash} AND r.parameters->>'processing_version'=${PROCESSING_VERSION} AND EXISTS (
+      SELECT 1 FROM atlas_snapshots s WHERE g.snapshot_ids ? s.id::text
+      AND s.freq=${input.freq} AND s.metadata->>'region_request_id'=r.id::text
+    ) LIMIT 1`,
+    Id,
+  );
+  if (!match) return { region: null };
+  const region = yield* getRegionRequest(match.id);
+  return { region: region.snapshots.length ? region : null };
+});
+
 export const createRegion = Effect.fn("createRegion")(function* (request: Request) {
   const raw = yield* Effect.tryPromise({
     try: () => body(request),

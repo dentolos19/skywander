@@ -40,6 +40,46 @@ const props: ComponentProps<typeof AtlasRegionForm> = {
   },
 };
 
+test("an exact cached result stays openable during an availability outage", () => {
+  const exactRegion = {
+    id: "cached",
+    region_id: "region",
+    parameters: {
+      ra: 331,
+      dec: -56,
+      size_deg: 0.3,
+      start_date: "2026-07-01",
+      end_date: "2026-07-02",
+      freq: "0.910um",
+      collection: "spherex_dr1_qr3",
+      pixel_scale_arcsec: 6.2,
+      processing_version: "13",
+    },
+    state: "ready",
+    counts: {},
+    error: null,
+    created_at: "",
+    updated_at: "",
+    published_generation_id: "generation",
+    snapshots: [],
+  } as const;
+  const markup = renderToStaticMarkup(
+    createElement(AtlasRegionForm, {
+      ...props,
+      exactRegion: { ...exactRegion, snapshots: [] },
+      coverage: null,
+      coverageMessage: "Availability unavailable.",
+    }),
+  );
+  expect(markup).toContain("Open Cached Region");
+  expect(markup).toContain("without using processing quota");
+  const submit = markup.match(/<button[^>]*data-walkthrough="region-run"[^>]*>/)?.[0];
+  expect(submit).toBeDefined();
+  expect(submit).not.toMatch(/\sdisabled(?:=|>| )/);
+  const normal = renderToStaticMarkup(createElement(AtlasRegionForm, { ...props, coverage: null }));
+  expect(normal.match(/<button[^>]*data-walkthrough="region-run"[^>]*>/)?.[0]).toContain(' disabled=""');
+});
+
 test("suggested fields use broad editable settings and availability-driven dates", () => {
   const markup = renderToStaticMarkup(createElement(AtlasRegionForm, props));
   expect(benchmarks).toHaveLength(5);

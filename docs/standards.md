@@ -1,5 +1,11 @@
 # Project Standards
 
+## Quota And Cache Reuse Rules
+
+Keep admission, reset metadata, and menu values tied to `PROCESSING_QUOTAS`: 100 shared processing admissions per rolling day, 10 per connection per hour, and separate 200/day shared and 20/hour connection recovery wakes. This November 16 local policy is pending deployment. Preserve the existing transactional admission lock, day-scoped private connection identity, public same-origin mutation checks, worker concurrency, and per-job scientific safety limits. Quota reads are private, uncached summaries with no raw identity or history. Counts are advisory rather than reservations. See [ADR 0104](adr/0104-shared-processing-quota-visibility.md).
+
+Reuse only exact canonical current-version request identities backed by a request-owned committed generation and matching snapshots. Cached selection must never create a quota event, submit work, wake workers, reset accounting, or implicitly refresh. Preserve copied coordinate precision and selected dates, guard asynchronous matches with the full draft identity, and keep availability gating for unmatched new work. See [ADR 0105](adr/0105-exact-cached-region-selection.md).
+
 ## Service Failure Contracts
 
 Keep container lifecycle IO outside application `blockConcurrencyWhile` calls. Serialize start/stop decisions and fence alarms by durable tokens. Recognized capacity/restart failures are retryable deferrals with a 15-minute bound, not scientific attempt failures; never reset public quotas or request budgets during recovery. Persist and expire index claims, arm recovery before startup, and preserve checkpoints. A valid busy health response must not be treated as idle solely because queue connectivity failed. See [ADR 0102](adr/0102-bounded-container-recovery.md).

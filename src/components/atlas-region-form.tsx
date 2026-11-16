@@ -7,7 +7,7 @@ import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "#/componen
 import { ScrollArea, ScrollBar } from "#/components/ui/scroll-area";
 import { type Benchmark, benchmarks } from "#/lib/atlas/benchmarks";
 import { observationSelection, type RegionCoverage } from "#/lib/atlas/region-guide";
-import type { CachedRegion, CachedRegionResults, RegionInput } from "#/lib/atlas/regions";
+import type { CachedRegion, CachedRegionResults, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 import { Wavelength, wavelengthLabel, wavelengthLimits, WAVELENGTHS } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
@@ -20,6 +20,7 @@ export function AtlasRegionForm({
   coverageMessage,
   cachedResults,
   cachedMessage,
+  exactRegion,
   estimate,
   fields,
   finding,
@@ -40,6 +41,7 @@ export function AtlasRegionForm({
   coverageMessage?: string;
   cachedResults?: CachedRegionResults | null;
   cachedMessage?: string;
+  exactRegion?: RegionRequest | null;
   estimate: string;
   finding: boolean;
   findMessage: string;
@@ -496,8 +498,18 @@ export function AtlasRegionForm({
             {message}
           </p>
         )}
-        {!estimate && <p className="text-xs text-muted-foreground">New regions may take a few minutes.</p>}
-        {estimate && (
+        {exactRegion && (
+          <p role="status" className="rounded-lg border border-sky-300/30 bg-sky-300/10 p-2 text-xs leading-5">
+            Exact cached result found for {exactRegion.parameters.start_date} through {exactRegion.parameters.end_date}.
+            Open it immediately without using processing quota.
+          </p>
+        )}
+        {!exactRegion && !estimate && (
+          <p className="text-xs text-muted-foreground">
+            New regions may take a few minutes. Exact cached results are reused without processing.
+          </p>
+        )}
+        {!exactRegion && estimate && (
           <p role="status" aria-live="polite" className="text-xs leading-5 text-muted-foreground">
             {estimate}
           </p>
@@ -506,10 +518,10 @@ export function AtlasRegionForm({
           type="submit"
           data-walkthrough="region-run"
           className="h-10 w-full"
-          disabled={busy || !coverage || selection.photos === 0}
+          disabled={busy || (!exactRegion && (!coverage || selection.photos === 0))}
           aria-busy={busy}
         >
-          {busy ? "Loading…" : "Load Region"}
+          {busy ? "Loading…" : exactRegion ? "Open Cached Region" : "Load Region"}
         </Button>
       </div>
     </form>

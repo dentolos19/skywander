@@ -24,6 +24,7 @@ import {
   type CachedRegion,
   CachedRegionResults,
   CachedRegions,
+  ExactRegion,
   RegionInput,
   RegionRequest,
   RegionSelection,
@@ -149,8 +150,25 @@ export function AtlasRegions({
   const [cachedResults, setCachedResults] = useState<CachedRegionResults | null>(null);
   const [cachedMessage, setCachedMessage] = useState("");
   const [cachedKey, setCachedKey] = useState("");
+  const [exactResult, setExactResult] = useState<{ key: string; region: RegionRequest | null } | null>(null);
   const currentCacheKey = JSON.stringify([ra, dec, width, freq]);
   const selection = observationSelection(coverage, freq, start, end);
+  const exactInput = Schema.decodeUnknownOption(RegionInput)({
+    ra: ra === "" ? Number.NaN : Number(ra),
+    dec: dec === "" ? Number.NaN : Number(dec),
+    size_deg: width === "" ? Number.NaN : Number(width),
+    start_date: selection.start || start,
+    end_date: selection.end || end,
+    freq,
+  });
+  const exactKey = Option.isSome(exactInput) ? JSON.stringify(exactInput.value) : "";
+  const exactRegion = exactResult?.key === exactKey ? exactResult.region : null;
+  useEffect(() => {
+    if (selection.start && selection.end) {
+      setStart(selection.start);
+      setEnd(selection.end);
+    }
+  }, [selection.start, selection.end]);
   const estimate = coverage ? estimateText(selection.photos) : "";
   const [coverageIndex, setCoverageIndex] = useState(0);
   const [refreshIndex, setRefreshIndex] = useState(0);
@@ -178,8 +196,9 @@ export function AtlasRegions({
   useEffect(() => {
     if (!center) return;
     cancelFind();
-    setRa(String(Number(center[0].toFixed(6))));
-    setDec(String(Number(center[1].toFixed(6))));
+    // Preserve stored precision so copying settings keeps the exact cache identity.
+    setRa(String(center[0]));
+    setDec(String(center[1]));
   }, [center, cancelFind]);
 
   useEffect(() => {
@@ -333,11 +352,30 @@ export function AtlasRegions({
     return () => controller.abort();
   }, [open, selecting, tab, ra, dec, width, freq, coverage, coverageMessage, currentCacheKey]);
 
+  useEffect(() => {
+    if (!open || tab !== "new" || selecting || !exactKey) return;
+    const params = new URLSearchParams(
+      Object.entries(JSON.parse(exactKey) as RegionInput).map(([key, value]) => [key, String(value)]),
+    );
+    return Effect.runCallback(
+      Effect.sleep("350 millis").pipe(
+        Effect.andThen(getJson(ExactRegion, `/api/sky/region-match?${params}`, "Cached imagery could not be checked.")),
+        Effect.tap((result) =>
+          Effect.sync(() => {
+            setExactResult({ key: exactKey, region: result.region });
+            if (result.region) setMessage("");
+          }),
+        ),
+        Effect.catch(() => Effect.sync(() => setExactResult({ key: exactKey, region: null }))),
+      ),
+    );
+  }, [open, tab, selecting, exactKey, refreshIndex]);
+
   const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
     setViewMessage("");
     walkthroughAction("region-selected");
-    setRa(String(Number(nextRa.toFixed(6))));
-    setDec(String(Number(nextDec.toFixed(6))));
+    setRa(String(nextRa));
+    setDec(String(nextDec));
     if (Number.isFinite(nextWidth) && nextWidth >= 0.05 && nextWidth <= 1) onPreview([nextRa, nextDec], nextWidth);
   };
   const selectTarget = (target: Benchmark) => {
@@ -416,20 +454,22 @@ export function AtlasRegions({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setMessage("");
-    if (!coverage || selection.photos === 0) {
+    if (!exactRegion && (!coverage || selection.photos === 0)) {
       setMessage("Choose available observation dates before running analysis.");
       return;
     }
     let input: RegionInput;
     try {
-      input = Schema.decodeUnknownSync(RegionInput)({
-        ra: Number(ra),
-        dec: Number(dec),
-        size_deg: Number(width),
-        start_date: selection.start,
-        end_date: selection.end,
-        freq: selection.freq,
-      });
+      input = Schema.decodeUnknownSync(RegionInput)(
+        exactRegion?.parameters ?? {
+          ra: Number(ra),
+          dec: Number(dec),
+          size_deg: Number(width),
+          start_date: selection.start,
+          end_date: selection.end,
+          freq: selection.freq,
+        },
+      );
     } catch {
       setMessage(
         `${regionInputProblem({ ra, dec, width, start: selection.start, end: selection.end }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
@@ -438,15 +478,15 @@ export function AtlasRegions({
     }
     setBusy(true);
     try {
-      const result = await submitRequest("/api/sky/regions", input);
+      const result = exactRegion ?? (await submitRequest("/api/sky/regions", input));
       if (!mounted.current) {
         onDetached(result, requestId);
         return;
       }
       setJob(result);
       setTab("regions");
-      setDetails(true);
       regionsTab.current?.focus();
+      setDetails(true);
       directory.note(result);
       onPreview([result.parameters.ra, result.parameters.dec], result.parameters.size_deg);
       onOpen(result);
@@ -560,6 +600,7 @@ export function AtlasRegions({
                 estimate={estimate}
                 coverage={coverage}
                 coverageMessage={coverageMessage}
+                exactRegion={exactRegion}
                 cachedResults={cachedKey === currentCacheKey ? cachedResults : null}
                 cachedMessage={cachedKey === currentCacheKey ? cachedMessage : ""}
                 finding={finding}
@@ -592,11 +633,11 @@ export function AtlasRegions({
                 onCoverageRetry={() => setCoverageIndex((value) => value + 1)}
                 onOpenCached={(value) => {
                   setJob(null);
-                  setDetails(true);
                   setMessage("");
                   setStatusError("");
                   setTab("regions");
                   regionsTab.current?.focus();
+                  setDetails(true);
                   onOpen(value);
                   setRefreshIndex((current) => current + 1);
                 }}
