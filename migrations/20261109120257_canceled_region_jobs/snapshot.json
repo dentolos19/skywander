@@ -2,9 +2,7 @@
   "version": "8",
   "dialect": "postgres",
   "id": "db0845ab-9e6b-4481-93ce-04e074358964",
-  "prevIds": [
-    "a0b4f57f-0975-4f28-8c97-180fc59a5942"
-  ],
+  "prevIds": ["a0b4f57f-0975-4f28-8c97-180fc59a5942"],
   "ddl": [
     {
       "isRlsEnabled": false,
@@ -1477,14 +1475,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mosaic_a"
-      ],
+      "columns": ["mosaic_a"],
       "schemaTo": "public",
       "tableTo": "atlas_mosaics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "sky_comparisons_mosaic_a_sky_mosaics_id_fkey",
@@ -1494,14 +1488,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mosaic_b"
-      ],
+      "columns": ["mosaic_b"],
       "schemaTo": "public",
       "tableTo": "atlas_mosaics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "sky_comparisons_mosaic_b_sky_mosaics_id_fkey",
@@ -1511,14 +1501,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "request_id"
-      ],
+      "columns": ["request_id"],
       "schemaTo": "public",
       "tableTo": "atlas_region_requests",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_region_generations_XxSeXlhAJKZA_fkey",
@@ -1528,14 +1514,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "region_id"
-      ],
+      "columns": ["region_id"],
       "schemaTo": "public",
       "tableTo": "atlas_regions",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_region_requests_region_id_atlas_regions_id_fkey",
@@ -1544,9 +1526,7 @@
       "table": "atlas_region_requests"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_bookmarks_pkey",
       "schema": "public",
@@ -1554,9 +1534,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_comparisons_pkey",
       "schema": "public",
@@ -1564,9 +1542,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_discovery_windows_pkey",
       "schema": "public",
@@ -1574,9 +1550,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_frame_retries_pkey",
       "schema": "public",
@@ -1584,9 +1558,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_mosaics_pkey",
       "schema": "public",
@@ -1594,9 +1566,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_pkey",
       "schema": "public",
@@ -1604,9 +1574,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_refreshes_pkey",
       "schema": "public",
@@ -1614,9 +1582,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_regions_pkey",
       "schema": "public",
@@ -1624,9 +1590,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_region_generations_pkey",
       "schema": "public",
@@ -1634,9 +1598,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_region_requests_pkey",
       "schema": "public",
@@ -1644,9 +1606,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_snapshots_pkey",
       "schema": "public",
@@ -1654,9 +1614,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_sources_pkey",
       "schema": "public",
@@ -1665,9 +1623,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "geometry_hash"
-      ],
+      "columns": ["geometry_hash"],
       "nullsNotDistinct": false,
       "name": "atlas_regions_geometry_hash_key",
       "schema": "public",
@@ -1676,9 +1632,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "request_hash"
-      ],
+      "columns": ["request_hash"],
       "nullsNotDistinct": false,
       "name": "atlas_region_requests_request_hash_key",
       "schema": "public",

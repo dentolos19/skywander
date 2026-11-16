@@ -2,9 +2,7 @@
   "version": "8",
   "dialect": "postgres",
   "id": "2d145bc7-15f2-41c2-913c-f70c804a6066",
-  "prevIds": [
-    "777bc8b7-4aa1-4a89-ae9d-5dd9adfa8005"
-  ],
+  "prevIds": ["777bc8b7-4aa1-4a89-ae9d-5dd9adfa8005"],
   "ddl": [
     {
       "isRlsEnabled": false,
@@ -950,14 +948,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mosaic_a"
-      ],
+      "columns": ["mosaic_a"],
       "schemaTo": "public",
       "tableTo": "atlas_mosaics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "sky_comparisons_mosaic_a_sky_mosaics_id_fkey",
@@ -967,14 +961,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "mosaic_b"
-      ],
+      "columns": ["mosaic_b"],
       "schemaTo": "public",
       "tableTo": "atlas_mosaics",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "sky_comparisons_mosaic_b_sky_mosaics_id_fkey",
@@ -983,9 +973,7 @@
       "table": "atlas_comparisons"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_bookmarks_pkey",
       "schema": "public",
@@ -993,9 +981,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_comparisons_pkey",
       "schema": "public",
@@ -1003,9 +989,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_mosaics_pkey",
       "schema": "public",
@@ -1013,9 +997,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "sky_pkey",
       "schema": "public",
@@ -1023,9 +1005,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_snapshots_pkey",
       "schema": "public",
@@ -1033,9 +1013,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_sources_pkey",
       "schema": "public",

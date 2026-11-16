@@ -2,9 +2,7 @@
   "version": "8",
   "dialect": "postgres",
   "id": "35753e9a-1a98-4aef-b787-9005f93de4d5",
-  "prevIds": [
-    "8f1bdad9-b724-4869-8c88-7df2acac4bf1"
-  ],
+  "prevIds": ["8f1bdad9-b724-4869-8c88-7df2acac4bf1"],
   "ddl": [
     {
       "isRlsEnabled": false,
@@ -1578,14 +1576,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "run_id"
-      ],
+      "columns": ["run_id"],
       "schemaTo": "public",
       "tableTo": "atlas_candidate_runs",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "name": "atlas_candidates_run_id_atlas_candidate_runs_id_fkey",
@@ -1595,14 +1589,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "request_id"
-      ],
+      "columns": ["request_id"],
       "schemaTo": "public",
       "tableTo": "atlas_region_requests",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_candidate_runs_request_id_atlas_region_requests_id_fkey",
@@ -1612,14 +1602,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "schemaTo": "public",
       "tableTo": "atlas_region_generations",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_candidate_runs_NQTLxvFX9zsG_fkey",
@@ -1629,14 +1615,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "request_id"
-      ],
+      "columns": ["request_id"],
       "schemaTo": "public",
       "tableTo": "atlas_region_requests",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_region_generations_XxSeXlhAJKZA_fkey",
@@ -1646,14 +1628,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "region_id"
-      ],
+      "columns": ["region_id"],
       "schemaTo": "public",
       "tableTo": "atlas_regions",
-      "columnsTo": [
-        "id"
-      ],
+      "columnsTo": ["id"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "atlas_region_requests_region_id_atlas_regions_id_fkey",
@@ -1663,14 +1641,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "partition"
-      ],
+      "columns": ["partition"],
       "schemaTo": "public",
       "tableTo": "spherex_partitions",
-      "columnsTo": [
-        "prefix"
-      ],
+      "columnsTo": ["prefix"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "spherex_observations_partition_spherex_partitions_prefix_fkey",
@@ -1680,14 +1654,10 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "release"
-      ],
+      "columns": ["release"],
       "schemaTo": "public",
       "tableTo": "spherex_releases",
-      "columnsTo": [
-        "release"
-      ],
+      "columnsTo": ["release"],
       "onUpdate": "NO ACTION",
       "onDelete": "NO ACTION",
       "name": "spherex_partitions_release_spherex_releases_release_fkey",
@@ -1696,10 +1666,7 @@
       "table": "spherex_partitions"
     },
     {
-      "columns": [
-        "scan",
-        "key"
-      ],
+      "columns": ["scan", "key"],
       "nameExplicit": false,
       "name": "spherex_observations_pkey",
       "entityType": "pks",
@@ -1707,9 +1674,7 @@
       "table": "spherex_observations"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_candidates_pkey",
       "schema": "public",
@@ -1717,9 +1682,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_candidate_runs_pkey",
       "schema": "public",
@@ -1727,9 +1690,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_regions_pkey",
       "schema": "public",
@@ -1737,9 +1698,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_region_generations_pkey",
       "schema": "public",
@@ -1747,9 +1706,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_region_requests_pkey",
       "schema": "public",
@@ -1757,9 +1714,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_snapshots_pkey",
       "schema": "public",
@@ -1767,9 +1722,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "id"
-      ],
+      "columns": ["id"],
       "nameExplicit": false,
       "name": "atlas_sources_pkey",
       "schema": "public",
@@ -1777,9 +1730,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "prefix"
-      ],
+      "columns": ["prefix"],
       "nameExplicit": false,
       "name": "spherex_partitions_pkey",
       "schema": "public",
@@ -1787,9 +1738,7 @@
       "entityType": "pks"
     },
     {
-      "columns": [
-        "release"
-      ],
+      "columns": ["release"],
       "nameExplicit": false,
       "name": "spherex_releases_pkey",
       "schema": "public",
@@ -1798,9 +1747,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "generation_id"
-      ],
+      "columns": ["generation_id"],
       "nullsNotDistinct": false,
       "name": "atlas_candidate_runs_generation_id_key",
       "schema": "public",
@@ -1809,9 +1756,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "geometry_hash"
-      ],
+      "columns": ["geometry_hash"],
       "nullsNotDistinct": false,
       "name": "atlas_regions_geometry_hash_key",
       "schema": "public",
@@ -1820,9 +1765,7 @@
     },
     {
       "nameExplicit": false,
-      "columns": [
-        "request_hash"
-      ],
+      "columns": ["request_hash"],
       "nullsNotDistinct": false,
       "name": "atlas_region_requests_request_hash_key",
       "schema": "public",
