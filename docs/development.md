@@ -2,7 +2,7 @@
 
 ## Processing Quotas And Cached Loads
 
-The November 16 changes are local and pending deployment. Menu → Processing Quotas shows used/limit counts for shared processing, your connection, and recovery wakes. Shared processing allows 100 admissions per rolling 24 hours; a connection allows 10 per hour. Recovery wakes allow 200 shared per rolling 24 hours and 20 per connection per hour. Refresh Quotas updates this snapshot. Limits are shared across region and scientific-product jobs; another visitor can use a remaining slot. Development labels the quotas unenforced, while per-job safety limits still apply.
+The November 16 changes are local and pending deployment. Menu → Processing Quotas, below Guided Walkthroughs, shows used/limit progress bars for shared processing, your connection, and recovery wakes. Shared processing allows 100 admissions per rolling 24 hours; a connection allows 10 per hour. Recovery wakes allow 200 shared per rolling 24 hours and 20 per connection per hour. Refresh Quotas updates this snapshot. Limits are shared across region and scientific-product jobs; another visitor can use a remaining slot. Development labels the quotas unenforced, while per-job safety limits still apply.
 
 Regions → New Region checks for an exact published result as valid settings are entered. Open Cached Region selects it immediately, without processing quota or a worker wake. Use These Settings preserves the saved coordinates and dates so the original request can be found again. Cached imagery remains openable during live availability failure or an exhausted processing quota. If no exact result exists, normal availability and admission rules apply. Refresh Region remains explicit work and consumes its normal quota. See [contracts](specs.md#processing-quotas-and-exact-cache-reuse).
 
@@ -22,7 +22,7 @@ This local change requires matching version-12 app and worker images. Existing c
 
 ## Viewer Interface
 
-Search sits beside Menu, with the Explore / SPHEREx mode switch on the right. The bottom toolbar is Layers → Library in Free Exploration and Layers → Regions → Analysis in SPHEREx Analysis. Projection stays in Menu, with grid and identification in the header. Escape and Share are on the viewing-region card; Copy View Link is in Menu directly above About Space Tekong, below Guided Walkthroughs, when no region/product is focused.
+Search sits beside Menu, with the Explore / SPHEREx mode switch on the right. The bottom toolbar is Layers → Library in Free Exploration and Layers → Regions → Analysis in SPHEREx Analysis. Projection stays in Menu, with grid and identification in the header. Escape and Share are on the viewing-region card; Copy View Link is in Menu directly above About Space Tekong, below Guided Walkthroughs and Processing Quotas, when no region/product is focused.
 
 Library thumbnails, object lookups, descriptions and photos, map/snapshot loading, and the initial Regions directory use skeleton placeholders. Missing previews retain the object action, and an empty library search offers **Clear Search**. Normal map loading does not show **Try Again**; errors still offer recovery. Loading motion stops when reduced motion is preferred.
 

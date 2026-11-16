@@ -106,7 +106,6 @@ export function SkyMenu({
               <DropdownMenuSeparator />
             </>
           )}
-          <SkyProcessingQuota />
           {onWalkthrough && (
             <>
               <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
@@ -119,6 +118,7 @@ export function SkyMenu({
               <DropdownMenuSeparator />
             </>
           )}
+          <SkyProcessingQuota />
           <DropdownMenuGroup>
             {onShare && (
               <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onSelect={onShare}>

@@ -46,15 +46,35 @@ export function SkyProcessingQuota() {
         aria-live="polite"
       >
         <p className="text-muted-foreground">Used / Limit. Regions and analysis jobs share these limits.</p>
-        <dl className="space-y-1.5">
-          {rows.map(([key, label]) => (
-            <div key={key} className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className={quota?.[key].remaining === 0 ? "font-medium text-amber-300 tabular-nums" : "tabular-nums"}>
-                {quota ? quota[key].used : "—"} / {quota?.[key].limit ?? PROCESSING_QUOTAS[key]}
-              </dd>
-            </div>
-          ))}
+        <dl className="space-y-2">
+          {rows.map(([key, label]) => {
+            const limit = quota?.[key].limit ?? PROCESSING_QUOTAS[key];
+            const used = quota?.[key].used;
+            const full = quota?.[key].remaining === 0;
+            return (
+              <div key={key} className="space-y-1">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className={full ? "font-medium text-amber-300 tabular-nums" : "tabular-nums"}>
+                    {used ?? "—"} / {limit}
+                  </dd>
+                </div>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label={label}
+                  aria-valuemin={0}
+                  aria-valuemax={limit}
+                  aria-valuenow={used}
+                >
+                  <div
+                    className={full ? "h-full bg-amber-300" : "h-full bg-primary"}
+                    style={{ width: `${used === undefined ? 0 : Math.min(100, (used / limit) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
         </dl>
         <p className="text-muted-foreground">
           {error ||
