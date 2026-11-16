@@ -39,13 +39,6 @@ from track_association import (
     predict,
 )
 
-STATUSES = (
-    "insufficient_evidence",
-    "artifact_suspect",
-    "known_object_match",
-    "eligible_for_review",
-)
-PRIORITIES = ("high", "medium", "low")
 POSITION_BIN_PIXELS = 2.0
 VELOCITY_BIN_ARCSEC_HR = 5.0
 PREDICTION_NEIGHBOURHOOD_ARCSEC = 30.0

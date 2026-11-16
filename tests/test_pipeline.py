@@ -30,7 +30,6 @@ from inspect_fits import (
     cloud_location,
     crop_fits,
     fetch_fits,
-    request_bytes,
     validate_url,
 )
 from publish import (
@@ -465,7 +464,7 @@ class PipelineTests(PipelineCase):
                     server.server_close()
                     server_thread.join(timeout=1)
 
-    def test_download_boundary_and_transient_retries(self):
+    def test_archive_url_boundary(self):
         for url in (
             "http://irsa.ipac.caltech.edu/file",
             "https://example.com/file",
@@ -473,24 +472,6 @@ class PipelineTests(PipelineCase):
         ):
             with self.assertRaises(ValueError):
                 validate_url(url)
-        response = MagicMock()
-        response.__enter__.return_value = response
-        response.status_code = 200
-        response.iter_content.return_value = [b"fits"]
-        with (
-            patch(
-                "inspect_fits.requests.get",
-                side_effect=[requests.Timeout(), requests.Timeout(), response],
-            ) as fetch,
-            patch("inspect_fits.time.sleep"),
-        ):
-            self.assertEqual(request_bytes(observation()["source_url"]), b"fits")
-            self.assertEqual(fetch.call_count, 3)
-        with (
-            patch("inspect_fits.requests.get", return_value=response),
-            self.assertRaises(ValueError),
-        ):
-            request_bytes(observation()["source_url"], limit=2)
 
     def test_cloud_location_requires_anonymous_archive_bucket_and_matching_product(
         self,

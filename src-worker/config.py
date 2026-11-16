@@ -6,7 +6,6 @@ from pathlib import Path
 
 PROCESSING = json.loads(Path(__file__).with_name("processing-version.json").read_text())
 PIPELINE_VERSION = PROCESSING["version"]
-COLLECTIONS = tuple(PROCESSING["collections"])
 WAVELENGTHS = PROCESSING["wavelengths"]
 QUALITY_LIMIT = 10.0
 

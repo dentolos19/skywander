@@ -33,10 +33,6 @@ FIELDS = {
     "ra_rate": 'RA rate ("/h)',
     "dec_rate": 'Dec rate ("/h)',
 }
-PREDICTION_WARNING = (
-    "Known small-body positions are JPL predictions for the exposure time, "
-    "not SPHEREx detections."
-)
 
 
 def observation_midpoint(header: fits.Header) -> datetime:

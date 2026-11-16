@@ -9,7 +9,6 @@ from contextvars import ContextVar
 from urllib.parse import urlparse
 
 import numpy as np
-import requests
 import s3fs
 from align import Rejected, make_output_wcs
 from astropy import units as u
@@ -70,44 +69,6 @@ def validate_url(url):
         or parsed.password
     ):
         raise ValueError("Only verified HTTPS IRSA archive URLs are allowed")
-
-
-def request_bytes(url, params=None, limit=MAX_FITS_BYTES):
-    validate_url(url)
-    for attempt in range(3):
-        try:
-            with requests.get(
-                url,
-                params=params,
-                stream=True,
-                timeout=(15, 120),
-                allow_redirects=False,
-            ) as response:
-                response.raise_for_status()
-                if 300 <= response.status_code < 400:
-                    raise ValueError("Archive redirects are not allowed")
-                chunks = []
-                total = 0
-                for chunk in response.iter_content(1 << 20):
-                    total += len(chunk)
-                    charge("input_bytes", len(chunk))
-                    if total > limit:
-                        raise ValueError(
-                            "Archive response exceeds the download size limit"
-                        )
-                    chunks.append(chunk)
-                return b"".join(chunks)
-        except (
-            requests.Timeout,
-            requests.ConnectionError,
-            requests.HTTPError,
-            requests.exceptions.ChunkedEncodingError,
-        ) as error:
-            status = error.response.status_code if error.response is not None else None
-            if attempt == 2 or (status is not None and status != 429 and status < 500):
-                raise
-            time.sleep(2**attempt)
-    raise RuntimeError("Archive download failed")
 
 
 def cloud_location(value, url):
