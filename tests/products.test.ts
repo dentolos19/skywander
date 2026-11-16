@@ -5,9 +5,9 @@ import { Schema } from "effect";
 import {
   discoveryLabel,
   EmptyDifferenceResult,
+  productImage,
   ProductInput,
   type ProductRequest,
-  productImage,
 } from "../src/lib/atlas/products";
 import { parseMapSearch } from "../src/lib/sky/map";
 

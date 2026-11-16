@@ -62,9 +62,7 @@ test("missing, malformed or differently owned images are unavailable", async () 
 });
 
 test("preview counts disclose the inventory without accepting impossible preparation counts", async () => {
-  execute.mockResolvedValueOnce([
-    { ...row, metadata: { ...row.metadata, frames_available: 69, frames_examined: 12 } },
-  ]);
+  execute.mockResolvedValueOnce([{ ...row, metadata: { ...row.metadata, frames_available: 69, frames_examined: 12 } }]);
   expect(await run(getRegionExposures(request))).toMatchObject({
     available: true,
     frames_total: 2,

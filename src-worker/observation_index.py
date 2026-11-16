@@ -421,7 +421,9 @@ def main():
             try:
                 bootstrap_sources(client, connection, args.workers)
             except Exception:
-                LOG.exception("Example metadata bootstrap deferred; continuing the archive scan")
+                LOG.exception(
+                    "Example metadata bootstrap deferred; continuing the archive scan"
+                )
             for _ in range(args.pages):
                 partition = next_partition(connection, args.prefix)
                 if not partition:

@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
+
 import { Schema } from "effect";
 
 import { observationSelection, parseCoverage } from "../src/lib/atlas/region-guide";
 import { RegionInput, regionParameters, regionRequestKey } from "../src/lib/atlas/regions";
-import { Wavelength, WAVELENGTHS, wavelengthLimits } from "../src/lib/atlas/wavelengths";
+import { Wavelength, wavelengthLimits, WAVELENGTHS } from "../src/lib/atlas/wavelengths";
 
 test("wavelength presets and canonical custom bounds are validated at admission", () => {
   for (const freq of [...WAVELENGTHS, "0.800-1.050um", "0.750-5.000um"]) {

@@ -25,7 +25,9 @@ test("the region form names the one field to fix", () => {
 });
 
 test("sending failures say the visitor's choices were fine", () => {
-  expect(regionSendError(new DOMException("timed out", "TimeoutError"))).toContain("Nothing is wrong with your choices");
+  expect(regionSendError(new DOMException("timed out", "TimeoutError"))).toContain(
+    "Nothing is wrong with your choices",
+  );
   expect(regionSendError(new TypeError("Failed to fetch"))).toContain("could not be reached");
   expect(regionSendError(new Error("Invalid region request."))).toBeUndefined();
 });

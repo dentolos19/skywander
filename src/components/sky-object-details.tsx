@@ -10,7 +10,10 @@ import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib
 import type { SkyObject } from "#/lib/sky/objects";
 
 export const selectedGalleryIndex = (images: ObjectInfo["images"], selected?: string) =>
-  Math.max(0, images.findIndex(({ url }) => url === selected));
+  Math.max(
+    0,
+    images.findIndex(({ url }) => url === selected),
+  );
 
 export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClose: () => void }) {
   const [info, setInfo] = useState<ObjectInfo | null>(null);
