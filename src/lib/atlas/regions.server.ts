@@ -5,6 +5,7 @@ import { Database, query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
 import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
+import { PROCESSING_QUOTAS, QuotaState, quotaStatus } from "./quotas";
 import {
   CachedRegion,
   PROCESSING_VERSION,
@@ -30,14 +31,6 @@ const Resumable = Schema.Struct({
 });
 const versionError =
   "This request uses a different processing version. Choose Regions → New Region → Load Region to create a new request.";
-const Quota = Schema.Struct({
-  now_ms: Schema.Finite,
-  midnight_ms: Schema.Finite,
-  attempts: Schema.Array(Schema.Finite),
-  client_attempts: Schema.Array(Schema.Finite),
-  wakes: Schema.Array(Schema.Finite),
-  client_wakes: Schema.Array(Schema.Finite),
-});
 const headers = { "Cache-Control": "no-store" };
 
 export const startWorkers = Effect.fn("startWorkers")(function* () {
@@ -127,9 +120,13 @@ function hashRegionGeometry(value: typeof RegionSelection.Type) {
   );
 }
 
-export function quotaError(quota: typeof Quota.Type, wakeOnly: boolean) {
-  const daily = wakeOnly ? quota.wakes[19] : quota.attempts[9];
-  const hourly = wakeOnly ? quota.client_wakes[4] : quota.client_attempts[2];
+export function quotaError(quota: typeof QuotaState.Type, wakeOnly: boolean) {
+  const daily = wakeOnly
+    ? quota.wakes[PROCESSING_QUOTAS.shared_wakes - 1]
+    : quota.attempts[PROCESSING_QUOTAS.shared - 1];
+  const hourly = wakeOnly
+    ? quota.client_wakes[PROCESSING_QUOTAS.connection_wakes - 1]
+    : quota.client_attempts[PROCESSING_QUOTAS.connection - 1];
   if (daily === undefined && hourly === undefined) return;
   const windows = [];
   const limits = [];
@@ -169,9 +166,12 @@ export async function enforceQuota(connection: Connection, client: string, wakeO
   ),'[]'::jsonb) WHERE EXISTS (
     SELECT 1 FROM jsonb_array_elements(r.attempt_history) entry WHERE (entry->>'at')::timestamptz < now()-interval '24 hours'
   )`);
-  const [quota] = await rows(
-    connection,
-    sql`WITH events AS MATERIALIZED (
+  const [quota] = await rows(connection, quotaQuery(client), QuotaState);
+  const error = quotaError(quota, wakeOnly);
+  if (error) throw error;
+}
+
+const quotaQuery = (client: string) => sql`WITH events AS MATERIALIZED (
       SELECT coalesce(entry->>'kind','attempt') AS kind,entry->>'client' AS client,
         (entry->>'at')::timestamptz AS happened_at
       FROM (SELECT attempt_history FROM atlas_region_requests UNION ALL SELECT attempt_history FROM atlas_product_requests) r
@@ -179,15 +179,26 @@ export async function enforceQuota(connection: Connection, client: string, wakeO
       WHERE (entry->>'at')::timestamptz > now()-interval '24 hours'
     ) SELECT (extract(epoch FROM now())*1000)::float8 AS now_ms,
       (extract(epoch FROM ((date_trunc('day',now() AT TIME ZONE 'UTC')+interval '1 day') AT TIME ZONE 'UTC'))*1000)::float8 AS midnight_ms,
-      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='attempt' ORDER BY happened_at DESC LIMIT 10) AS attempts,
-      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='attempt' AND client=${client} AND happened_at>now()-interval '1 hour' ORDER BY happened_at DESC LIMIT 3) AS client_attempts,
-      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='wake' ORDER BY happened_at DESC LIMIT 20) AS wakes,
-      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='wake' AND client=${client} AND happened_at>now()-interval '1 hour' ORDER BY happened_at DESC LIMIT 5) AS client_wakes`,
-    Quota,
-  );
-  const error = quotaError(quota, wakeOnly);
-  if (error) throw error;
-}
+      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='attempt' ORDER BY happened_at DESC) AS attempts,
+      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='attempt' AND client=${client} AND happened_at>now()-interval '1 hour' ORDER BY happened_at DESC) AS client_attempts,
+      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='wake' ORDER BY happened_at DESC) AS wakes,
+      ARRAY(SELECT (extract(epoch FROM happened_at)*1000)::float8 FROM events WHERE kind='wake' AND client=${client} AND happened_at>now()-interval '1 hour' ORDER BY happened_at DESC) AS client_wakes`;
+
+export const getProcessingQuota = Effect.fn("getProcessingQuota")(function* (request: Request) {
+  const now = yield* DateTime.now;
+  const client = yield* Effect.tryPromise({
+    try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+    catch: () =>
+      new DataError({ message: "Processing quotas could not be checked. Reopen the menu to retry.", status: 503 }),
+  });
+  const [state] = yield* query(quotaQuery(client), QuotaState);
+  if (!state)
+    return yield* new DataError({
+      message: "Processing quotas are temporarily unavailable. Reopen the menu to retry.",
+      status: 503,
+    });
+  return quotaStatus(state, !import.meta.env.DEV);
+});
 
 async function wakeExisting(connection: Connection, id: string, client: string) {
   const [row] = await rows(

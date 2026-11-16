@@ -2,6 +2,7 @@
 
 Status: Accepted. Implemented locally; production rollout pending.
 Date: 2026-11-09
+Partially Superseded: [0104](0104-shared-processing-quota-visibility.md) raises the numeric production quotas and adds read-only menu usage. Development scoping and rolling reset behavior remain.
 Supersedes: None. Refines quota behavior described in [0038](0038-cloudflare-region-worker.md) and [0040](0040-public-region-directory.md).
 
 ## Context

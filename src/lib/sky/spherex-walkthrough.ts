@@ -5,7 +5,7 @@ export const spherexSteps = [
     id: "spherex-open-regions",
     title: "Open Regions",
     description:
-      "Open Regions to load observations or browse shared results. Its heading and subtitle follow the active tab. This walkthrough never starts processing for you.",
+      "Open Regions to load observations or browse shared results. Menu → Processing Quotas shows shared and connection usage and reset times; Refresh Quotas updates it. The Regions heading follows the active tab. This walkthrough never starts processing for you.",
     target: '[data-walkthrough="regions"]',
     action: "regions-open",
   },

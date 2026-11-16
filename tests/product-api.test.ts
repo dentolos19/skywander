@@ -213,7 +213,7 @@ test("product admission uses the shared region and product attempt quota", async
         {
           now_ms: now,
           midnight_ms: now + 86_400_000,
-          attempts: Array(10).fill(now),
+          attempts: Array(100).fill(now),
           client_attempts: [],
           wakes: [],
           client_wakes: [],

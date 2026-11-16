@@ -124,7 +124,7 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
           now_ms: now,
           midnight_ms: now + 86_400_000,
           attempts: [],
-          client_attempts: quotaBlocked ? [now, now, now] : [],
+          client_attempts: quotaBlocked ? Array(10).fill(now) : [],
           wakes: [],
           client_wakes: [],
         },

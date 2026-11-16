@@ -14,6 +14,7 @@ import {
 import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 
+import { SkyProcessingQuota } from "#/components/sky-processing-quota";
 import { Button } from "#/components/ui/button";
 import {
   DropdownMenu,
@@ -105,6 +106,7 @@ export function SkyMenu({
               <DropdownMenuSeparator />
             </>
           )}
+          <SkyProcessingQuota />
           {onWalkthrough && (
             <>
               <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
