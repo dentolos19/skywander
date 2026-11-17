@@ -6,31 +6,26 @@ GET /spectrum?ra=248.1675&dec=66.755&start=2026-07-01&end=2026-11-01
 The deployed site runs the same handler inside the Cloudflare Container (worker.py /spectrum).
 """
 
-import json
 import sys
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from http.server import ThreadingHTTPServer
 
 import truststore
 
 truststore.inject_into_ssl()
 
+from serving import JsonHandler
 from spectrum import handle
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(JsonHandler):
     def do_GET(self):
-        url = urlparse(self.path)
-        if url.path != "/spectrum":
-            status, body = 404, {"error": "Not found"}
-        else:
-            status, body = handle({k: v[0] for k, v in parse_qs(url.query).items()})
-        data = json.dumps(body).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
+        self.dispatch(self.get)
+
+    def get(self):
+        if self.route != "/spectrum":
+            self.respond(404, {"error": "Not found"})
+            return
+        self.respond(*handle(self.query))
 
     def log_message(self, format, *args):
         sys.stderr.write(f"spectrum: {format % args}\n")

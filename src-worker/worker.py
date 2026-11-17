@@ -16,10 +16,9 @@ import threading
 import time
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as day_time
-from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import quote, urlparse
 from uuid import uuid4
 
 import truststore
@@ -45,6 +44,7 @@ from region_budget import (
     WorkLimit,
     limit_work,
 )
+from serving import JsonHandler
 
 logger = logging.getLogger("worker")
 ACTIVE = ("discovering", "reading", "processing", "publishing")
@@ -858,29 +858,31 @@ class Server(socketserver.ThreadingTCPServer):
         threading.Thread(target=run, daemon=True).start()
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(JsonHandler):
     @property
     def worker_server(self) -> Server:
         return cast(Server, self.server)
 
-    def respond(self, status, payload):
-        data = json.dumps(payload).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(data)
-
     def do_GET(self):
-        url = urlparse(self.path)
-        if url.path == "/spectrum":
+        self.dispatch(self.get)
+
+    def do_HEAD(self):
+        self.dispatch(self.get)
+
+    def do_POST(self):
+        self.dispatch(self.post)
+
+    def get(self):
+        if self.route == "/spectrum":
+            # HEAD must not start an archive read.
+            if self.command != "GET":
+                self.respond(405, {"error": "Method not allowed"})
+                return
             from spectrum import handle
 
-            status, body = handle({k: v[0] for k, v in parse_qs(url.query).items()})
-            self.respond(status, body)
+            self.respond(*handle(self.query))
             return
-        if url.path != "/health":
+        if self.route != "/health":
             self.respond(404, {"error": "Not found"})
             return
         try:
@@ -905,18 +907,14 @@ class Handler(BaseHTTPRequestHandler):
                 },
             )
 
-    def do_HEAD(self):
-        self.do_GET()
-
-    def do_POST(self):
-        if self.path == "/index":
+    def post(self):
+        if self.route == "/index":
             self.worker_server.index()
-            self.respond(202, {"accepted": True})
-            return
-        if self.path != "/wake":
+        elif self.route == "/wake":
+            self.worker_server.wake()
+        else:
             self.respond(404, {"error": "Not found"})
             return
-        self.worker_server.wake()
         self.respond(202, {"accepted": True})
 
 
