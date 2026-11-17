@@ -10,7 +10,7 @@ import { execute, run } from "./database";
 
 const { enforceQuota, getProcessingQuota, quotaError } = await import("../src/lib/atlas/regions.server");
 const { DataError } = await import("../src/lib/errors");
-const { atlasErrorResponse } = await import("../src/lib/atlas/runtime.server");
+const { errorResponse: atlasErrorResponse } = await import("../src/lib/http.server");
 const originalDev = process.env.DEV;
 
 afterEach(() => {

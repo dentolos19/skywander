@@ -16,7 +16,7 @@ import {
   CandidateStatus,
   type RegionCandidates,
 } from "./candidates";
-import { Uuid } from "./selection";
+import { decodeId, Uuid } from "./selection";
 
 const LIMIT = 200;
 const stamp = (column: string) => sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
@@ -106,13 +106,8 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
   requestId: string,
   snapshotId?: string | null,
 ): Effect.fn.Return<RegionCandidates, DataError, Database> {
-  yield* Schema.decodeUnknownEffect(Uuid)(requestId).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
-  if (snapshotId)
-    yield* Schema.decodeUnknownEffect(Uuid)(snapshotId).pipe(
-      Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
-    );
+  yield* decodeId(requestId, "Invalid region request ID.");
+  if (snapshotId) yield* decodeId(snapshotId, "Invalid snapshot ID.");
   const snapshot = snapshotId || null;
   const [generation] = yield* query(
     sql`SELECT g.id, (SELECT jsonb_build_object('id',p.id,'version',p.version,'state',p.state,'counts',p.counts,

@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { DateTime, Effect, Schema } from "effect";
 
 import { Database, query } from "#/lib/database/database.server";
+import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 
 import { DataError } from "../errors";
 import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
@@ -17,7 +18,7 @@ import {
   regionRequestKey,
   RegionSelection,
 } from "./regions";
-import { Uuid } from "./selection";
+import { decodeId, Uuid } from "./selection";
 import { wakeWorker } from "./worker";
 import { WORKER_LIMIT } from "./worker-pool";
 
@@ -103,12 +104,6 @@ export const transaction = Effect.fn("regionTransaction")(function* <T>(work: (c
   );
 });
 
-export async function digest(value: string) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-}
-
 function hashRegionGeometry(value: typeof RegionSelection.Type) {
   return digest(
     JSON.stringify({
@@ -187,7 +182,7 @@ const quotaQuery = (client: string) => sql`WITH events AS MATERIALIZED (
 export const getProcessingQuota = Effect.fn("getProcessingQuota")(function* (request: Request) {
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
-    try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+    try: () => clientKey(request, now),
     catch: () =>
       new DataError({ message: "Processing quotas could not be checked. Reopen the menu to retry.", status: 503 }),
   });
@@ -214,45 +209,6 @@ async function wakeExisting(connection: Connection, id: string, client: string) 
   return true;
 }
 
-export async function body(request: Request) {
-  if (request.headers.get("origin") !== new URL(request.url).origin)
-    throw new DataError({ message: "Region requests must come from this site.", status: 403 });
-  if (request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase() !== "application/json")
-    throw new DataError({ message: "Send a JSON region request.", status: 415 });
-  if (!request.body) throw new DataError({ message: "Enter a region request.", status: 400 });
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > 2048) {
-        await reader.cancel();
-        throw new DataError({ message: "Region request is too large.", status: 413 });
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-  } catch (error) {
-    if (error instanceof DataError) throw error;
-    throw new DataError({ message: "Invalid region request.", status: 400 });
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-export function origin(request: Request) {
-  return request.headers.get("origin") === new URL(request.url).origin;
-}
-
 const snapshotList = sql`coalesce((SELECT jsonb_agg(jsonb_build_object(
   'id', s.id, 'freq', s.freq,
   'cutoff_at', to_char(s.cutoff_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"'),
@@ -276,9 +232,7 @@ const requestColumns = sql`r.id,r.region_id,r.parameters,r.state,r.counts,
     r.published_generation_id,${snapshotList} AS snapshots`;
 
 export const getRegionRequest = Effect.fn("getRegionRequest")(function* (id: string) {
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
+  yield* decodeId(id, "Invalid region request ID.");
   const [request] = yield* query(
     sql`SELECT ${requestColumns} FROM atlas_region_requests r WHERE r.id=${id}::uuid`,
     RegionRequest,
@@ -332,17 +286,9 @@ export const regionObservations = Effect.fn("regionObservations")(function* (
   offsetText: string | null,
   snapshot: string | null,
 ) {
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
-  if (generation)
-    yield* Schema.decodeUnknownEffect(Uuid)(generation).pipe(
-      Effect.mapError(() => new DataError({ message: "Invalid generation ID.", status: 400 })),
-    );
-  if (snapshot)
-    yield* Schema.decodeUnknownEffect(Uuid)(snapshot).pipe(
-      Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
-    );
+  yield* decodeId(id, "Invalid region request ID.");
+  if (generation) yield* decodeId(generation, "Invalid generation ID.");
+  if (snapshot) yield* decodeId(snapshot, "Invalid snapshot ID.");
   if (offsetText && !/^(0|[1-9]\d{0,3})$/.test(offsetText))
     return yield* new DataError({ message: "Invalid observation offset.", status: 400 });
   const [row] = yield* query(
@@ -407,7 +353,7 @@ export const getExactRegion = Effect.fn("getExactRegion")(function* (params: URL
 
 export const createRegion = Effect.fn("createRegion")(function* (request: Request) {
   const raw = yield* Effect.tryPromise({
-    try: () => body(request),
+    try: () => readJson(request, "Region"),
     catch: (error) =>
       error instanceof DataError ? error : new DataError({ message: "Invalid region request.", status: 400 }),
   });
@@ -432,12 +378,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
     footprint: regionFootprint(parameters.ra, parameters.dec, parameters.size_deg),
   };
   const [geometryHash, requestHash, client] = yield* Effect.tryPromise({
-    try: () =>
-      Promise.all([
-        hashRegionGeometry(input),
-        digest(regionRequestKey(input)),
-        digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
-      ]),
+    try: () => Promise.all([hashRegionGeometry(input), digest(regionRequestKey(input)), clientKey(request, now)]),
     catch: () =>
       new DataError({
         message:
@@ -479,14 +420,11 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
 });
 
 export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Request, id: string, refresh: boolean) {
-  if (!origin(request))
-    return yield* new DataError({ message: "Region requests must come from this site.", status: 403 });
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
+  yield* requireOrigin(request, "Region");
+  yield* decodeId(id, "Invalid region request ID.");
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
-    try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+    try: () => clientKey(request, now),
     catch: () =>
       new DataError({
         message:
@@ -530,11 +468,8 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
 });
 
 export const cancelRegion = Effect.fn("cancelRegion")(function* (request: Request, id: string) {
-  if (!origin(request))
-    return yield* new DataError({ message: "Region requests must come from this site.", status: 403 });
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
+  yield* requireOrigin(request, "Region");
+  yield* decodeId(id, "Invalid region request ID.");
   yield* transaction(async (connection) => {
     const [updated] = await rows(
       connection,

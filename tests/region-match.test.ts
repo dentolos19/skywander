@@ -6,7 +6,8 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import "./container";
 import { PROCESSING_VERSION, regionParameters, regionRequestKey } from "../src/lib/atlas/regions";
 import { execute, run } from "./database";
-const { createRegion, digest, getExactRegion } = await import("../src/lib/atlas/regions.server");
+const { createRegion, getExactRegion } = await import("../src/lib/atlas/regions.server");
+const { digest } = await import("../src/lib/http.server");
 
 const id = "00000000-0000-5000-8000-000000000001";
 const input = {

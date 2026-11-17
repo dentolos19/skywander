@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 
 import { DataError } from "#/lib/errors";
+import { cacheMatch, cachePut, readBytes } from "#/lib/http.server";
 import { imageUrl } from "#/lib/images";
 
 const PhotoUrl = Schema.String.check(
@@ -17,9 +18,7 @@ export const cachedImage = Effect.fn("cachedImage")(function* <E, R>(
   const cache = yield* Effect.tryPromise(() => caches.open("images")).pipe(
     Effect.catch(() => Effect.succeed(undefined)),
   );
-  const cached = cache
-    ? yield* Effect.tryPromise(() => cache.match(key)).pipe(Effect.catch(() => Effect.succeed(undefined)))
-    : undefined;
+  const cached = yield* cacheMatch(cache, key);
   if (cached) {
     const headers = new Headers(cached.headers);
     headers.set("X-Image-Cache", "HIT");
@@ -32,12 +31,7 @@ export const cachedImage = Effect.fn("cachedImage")(function* <E, R>(
     !image.headers.get("Cache-Control")?.startsWith("public,")
   )
     return image;
-  const saved = cache
-    ? yield* Effect.tryPromise(() => cache.put(key, image.clone())).pipe(
-        Effect.as(true),
-        Effect.catch(() => Effect.succeed(false)),
-      )
-    : false;
+  const saved = yield* cachePut(cache, key, image);
   const headers = new Headers(image.headers);
   headers.set("X-Image-Cache", saved ? "MISS" : "BYPASS");
   return new Response(image.body, { headers });
@@ -48,27 +42,7 @@ export async function imageBytes(response: Response, maximum: number) {
     await response.body?.cancel();
     throw new Error("Invalid image body.");
   }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maximum) throw new Error("Image is too large.");
-      chunks.push(value);
-    }
-  } finally {
-    await reader.cancel();
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  return readBytes(response.body, maximum);
 }
 
 const loadRemoteImage = Effect.fn("loadRemoteImage")(function* (source: string, metadata = false) {

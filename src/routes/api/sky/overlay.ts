@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
-import { atlasErrorResponse } from "#/lib/atlas/runtime.server";
+import { cacheMatch, cachePut, edgeCache, runPublic } from "#/lib/http.server";
 import { fetchOverlay, normalizeOverlayQuery } from "#/lib/sky/overlays.server";
 
 export const overlay = (request: Request) =>
@@ -11,17 +11,24 @@ export const overlay = (request: Request) =>
     const key = new Request(
       `https://overlay.cache.invalid/v3/?${new URLSearchParams(query as unknown as Record<string, string>)}`,
     );
-    const cache = typeof caches === "undefined" ? undefined : (caches as unknown as { default: Cache }).default;
-    const hit = cache
-      ? yield* Effect.tryPromise(() => cache.match(key)).pipe(Effect.catch(() => Effect.succeed(undefined)))
-      : undefined;
+    const cache = edgeCache();
+    const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
     const result = yield* fetchOverlay(query);
     const response = Response.json(result, { headers: { "Cache-Control": "public, max-age=86400" } });
-    if (cache) yield* Effect.tryPromise(() => cache.put(key, response.clone())).pipe(Effect.catch(() => Effect.void));
+    yield* cachePut(cache, key, response);
     return response;
-  }).pipe(Effect.catchTag("AtlasDataError", (error) => Effect.succeed(atlasErrorResponse(error))));
+  });
 
 export const Route = createFileRoute("/api/sky/overlay")({
-  server: { handlers: { GET: ({ request }) => Effect.runPromise(overlay(request), { signal: request.signal }) } },
+  server: {
+    handlers: {
+      GET: ({ request }) =>
+        runPublic(
+          overlay(request),
+          request.signal,
+          "The catalogue overlay is temporarily unavailable. Try again shortly.",
+        ),
+    },
+  },
 });

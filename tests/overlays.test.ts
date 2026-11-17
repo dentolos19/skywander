@@ -30,6 +30,7 @@ import {
 import { mockFetch } from "./http";
 
 const { overlay } = await import("../src/routes/api/sky/overlay");
+const { toResponse } = await import("../src/lib/http.server");
 
 describe("overlay catalogue rows", () => {
   test("parses TAP csv into rows and keeps empty cells empty", () => {
@@ -168,7 +169,8 @@ describe("overlay upstream responses", () => {
     };
     const request = new Request("https://tekong.example/api/sky/overlay?catalog=gaia&ra=248&dec=66&radius=0.1");
     const fetch = mockFetch(async () => new Response(gaiaHeader));
-    const run = () => Effect.runPromise(overlay(request).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
+    const run = () =>
+      Effect.runPromise(toResponse(overlay(request)).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));
     try {
       Object.assign(globalThis, { caches: { default: cache } });
       const response = await run();

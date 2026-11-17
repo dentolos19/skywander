@@ -5,7 +5,7 @@ import { query } from "#/lib/database/database.server";
 import { DataError } from "#/lib/errors";
 
 import { ExposureSequence } from "./exposures";
-import { Uuid } from "./selection";
+import { decodeId, Uuid } from "./selection";
 
 const Version = Schema.String.check(Schema.isPattern(/^[a-f0-9]{24}$/));
 
@@ -68,9 +68,7 @@ export const getRegionExposures = Effect.fn("getRegionExposures")(function* (
 });
 
 export const getExposureImage = Effect.fn("getExposureImage")(function* (requestId: string, generation: string) {
-  yield* Schema.decodeUnknownEffect(Uuid)(generation).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid exposure address.", status: 400 })),
-  );
+  yield* decodeId(generation, "Invalid exposure address.");
   const result = yield* exposureRow(requestId, undefined, generation);
   if (!result.key) return yield* new DataError({ message: "Exposure images are unavailable.", status: 404 });
   return result.key;

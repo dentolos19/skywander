@@ -5,7 +5,7 @@ import { query } from "#/lib/database/database.server";
 
 import { DataError } from "../errors";
 import { type MapSnapshot, resourcePath, SnapshotMetadata, SnapshotSummary } from "./map";
-import { Uuid } from "./selection";
+import { decodeId, Uuid } from "./selection";
 
 const SnapshotRow = Schema.Struct({
   id: Uuid,
@@ -21,9 +21,7 @@ const visibleSnapshot = sql`EXISTS (
 
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: string, snapshotId?: string) {
   if (!requestId) return yield* new DataError({ message: "A region request is required.", status: 400 });
-  yield* Schema.decodeUnknownEffect(Uuid)(requestId).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid region request ID.", status: 400 })),
-  );
+  yield* decodeId(requestId, "Invalid region request ID.");
   const [exists] = yield* query(
     sql`SELECT id FROM atlas_region_requests WHERE id=${requestId}::uuid`,
     Schema.Struct({ id: Uuid }),
@@ -31,9 +29,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
   if (!exists) return yield* new DataError({ message: "This region request is not available.", status: 404 });
   let generationId: string | null = null;
   if (snapshotId) {
-    yield* Schema.decodeUnknownEffect(Uuid)(snapshotId).pipe(
-      Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
-    );
+    yield* decodeId(snapshotId, "Invalid snapshot ID.");
     const [member] = yield* query(
       sql`SELECT g.id FROM atlas_region_generations g JOIN atlas_region_requests r ON r.id=g.request_id
       WHERE g.request_id=${requestId}::uuid AND g.snapshot_ids ? lower(${snapshotId}::text)
@@ -55,9 +51,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
 });
 
 const snapshotRow = Effect.fn("snapshotRow")(function* (id: string) {
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
-  );
+  yield* decodeId(id, "Invalid snapshot ID.");
   const [row] = yield* query(
     sql`SELECT s.id,s.freq,s.object_prefix,s.metadata FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
     SnapshotRow,
@@ -79,9 +73,7 @@ export const getMapSnapshot = Effect.fn("getMapSnapshot")(function* (id: string)
 
 export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (id: string, path: string) {
   if (!resourcePath(path)) return yield* new DataError({ message: "Invalid map resource.", status: 404 });
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid snapshot ID.", status: 400 })),
-  );
+  yield* decodeId(id, "Invalid snapshot ID.");
   const [row] = yield* query(
     sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}'::jsonb) AS asset_keys,
       (SELECT r.region_id FROM atlas_region_requests r WHERE r.id::text=s.metadata->>'region_request_id') AS region_id

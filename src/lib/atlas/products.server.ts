@@ -2,13 +2,14 @@ import { sql } from "drizzle-orm";
 import { DateTime, Effect, Option, Schema } from "effect";
 
 import { query } from "#/lib/database/database.server";
+import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 
 import { DataError } from "../errors";
 import { CANDIDATE_VERSION } from "./candidates";
 import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
 import { PROCESSING_VERSION } from "./regions";
-import { body, digest, enforceQuota, origin, rows, startWorkers, transaction } from "./regions.server";
-import { Uuid } from "./selection";
+import { enforceQuota, rows, startWorkers, transaction } from "./regions.server";
+import { decodeId, Uuid } from "./selection";
 
 const VERSION = "2";
 const versionFor = (kind: typeof ProductInput.Type.kind) => (kind === "candidates" ? CANDIDATE_VERSION : VERSION);
@@ -94,9 +95,7 @@ function publicProduct(row: typeof Row.Type): typeof ProductRequest.Type {
 }
 
 export const getProduct = Effect.fn("getProduct")(function* (id: string) {
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid product ID.", status: 400 })),
-  );
+  yield* decodeId(id, "Invalid product ID.");
   const [row] = yield* query(sql`SELECT ${columns()} FROM atlas_product_requests WHERE id=${id}::uuid`, Row);
   if (!row) return yield* new DataError({ message: "This product is not available.", status: 404 });
   return yield* Effect.try({
@@ -116,7 +115,7 @@ export const listProducts = Effect.fn("listProducts")(function* () {
 
 export const createProduct = Effect.fn("createProduct")(function* (request: Request) {
   const raw = yield* Effect.tryPromise({
-    try: () => body(request),
+    try: () => readJson(request, "Product"),
     catch: (error) =>
       error instanceof DataError ? error : new DataError({ message: "Invalid product request.", status: 400 }),
   });
@@ -138,7 +137,7 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
     try: () =>
       Promise.all([
         digest(JSON.stringify({ version: versionFor(parameters.kind), ...parameters })),
-        digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+        clientKey(request, now),
       ]),
     catch: () => new DataError({ message: "Products are temporarily unavailable.", status: 503 }),
   });
@@ -219,14 +218,11 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
 });
 
 export const retryProduct = Effect.fn("retryProduct")(function* (request: Request, id: string, refresh = false) {
-  if (!origin(request))
-    return yield* new DataError({ message: "Product requests must come from this site.", status: 403 });
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid product ID.", status: 400 })),
-  );
+  yield* requireOrigin(request, "Product");
+  yield* decodeId(id, "Invalid product ID.");
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
-    try: () => digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+    try: () => clientKey(request, now),
     catch: () => new DataError({ message: "Products are temporarily unavailable.", status: 503 }),
   });
   const wake = yield* transaction(async (connection) => {
@@ -271,11 +267,8 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
 });
 
 export const cancelProduct = Effect.fn("cancelProduct")(function* (request: Request, id: string) {
-  if (!origin(request))
-    return yield* new DataError({ message: "Product requests must come from this site.", status: 403 });
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid product ID.", status: 400 })),
-  );
+  yield* requireOrigin(request, "Product");
+  yield* decodeId(id, "Invalid product ID.");
   yield* transaction(async (connection) => {
     const [updated] = await rows(
       connection,
@@ -293,9 +286,7 @@ export const cancelProduct = Effect.fn("cancelProduct")(function* (request: Requ
 });
 
 export const productAsset = Effect.fn("productAsset")(function* (id: string, name: string) {
-  yield* Schema.decodeUnknownEffect(Uuid)(id).pipe(
-    Effect.mapError(() => new DataError({ message: "Invalid product ID.", status: 400 })),
-  );
+  yield* decodeId(id, "Invalid product ID.");
   if (!assetName.test(name)) return yield* new DataError({ message: "Invalid product asset.", status: 404 });
   const [row] = yield* query(
     sql`SELECT id,object_prefix,assets FROM atlas_product_requests
