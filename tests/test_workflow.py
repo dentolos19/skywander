@@ -33,7 +33,7 @@ const secrets = ['AWS_ACCESS_KEY_ID','AWS_ENDPOINT_URL_S3','AWS_REGION','AWS_SEC
 for (const mode of ['development', 'production']) {
   const {result} = await loadAndParseConfig(process.argv[1], {mode, isPreview:false});
   if (!result.success) throw result.error;
-  assert.equal(result.data.containers[0].maxInstances, 5);
+  assert.equal(result.data.containers[0].maxInstances, 10);
   assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development');
   assert.deepEqual(result.data.worker.domains, [{hostname:'tekong.dennise.me',production:true,previews:false}]);
 }
@@ -73,7 +73,7 @@ for (const options of [{mode:'preview',isPreview:false},{mode:'production',isPre
         self.assertEqual(deployment["permissions"], {"contents": "read"})
         self.assertEqual(set(deployment["jobs"]), {"deploy"})
         deploy = deployment["jobs"]["deploy"]
-        self.assertEqual(deploy["if"], "github.ref == 'refs/heads/main'")
+        self.assertNotIn("if", deploy)
         self.assertEqual(
             deploy["environment"]["name"],
             "Production",

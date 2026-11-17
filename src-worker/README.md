@@ -56,7 +56,7 @@ Python and TypeScript share the scientific identity in `src-worker/processing-ve
 
 ## Branch Deployments
 
-Only `main` deploys Worker `tekong` and Container `tekong-worker` to `tekong.dennise.me`. Native Worker Previews, branch Neon provisioning, and the preview parent domain are retired. Local development remains available through `bun run dev`. See [ADR 0094](../docs/adr/0094-production-only-deployments.md).
+Pushes to `main` deploy Worker `tekong` and Container `tekong-worker` to `tekong.dennise.me`; a manual workflow run deploys the selected branch to the same production identity ([ADR 0107](../docs/adr/0107-manual-deploys-from-any-branch.md)). Native Worker Previews, branch Neon provisioning, and the preview parent domain are retired. Local development remains available through `bun run dev`. See [ADR 0094](../docs/adr/0094-production-only-deployments.md).
 
 ## Container Failure Recovery
 

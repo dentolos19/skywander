@@ -1,6 +1,6 @@
 # 0094: Deploy Only Production
 
-Status: Accepted. Rollout is recorded in the deployment log.
+Status: Accepted; manual dispatch restriction superseded by [0107](0107-manual-deploys-from-any-branch.md). Rollout is recorded in the deployment log.
 Date: 2026-11-15
 Supersedes: Preview provisioning and routing in [0059](0059-isolated-branch-deployments.md), [0061](0061-native-worker-previews.md), and [0062](0062-stable-branch-preview-hostnames.md). The production secret allowlist in [0060](0060-allowlist-deployment-secrets.md) and disabled workers.dev routing in [0073](0073-custom-domains-only.md) remain.
 

@@ -136,3 +136,4 @@ During the November 14 overlays integration, committed spectrum/overlay decision
 - [0098](0098-gaia-partner-failover.md): Fixed Gaia DR3 partner failover.
 - [0099](0099-inventory-wide-display-ranges.md): Shared preview bounds across each frozen inventory.
 - [0106](0106-shared-request-hardening.md): Shared request guards and baseline security headers.
+- [0107](0107-manual-deploys-from-any-branch.md): Manual production deploys from any branch.

@@ -228,7 +228,7 @@ The user-requested October 17 production reset subsequently cleared all applicat
 
 ### Branch Previews
 
-Branch previews were retired on November 15, 2026 under [ADR 0094](adr/0094-production-only-deployments.md). Only `main` deploys to Production. Native Preview builds and `just environment=preview deploy` are rejected. Use `bun run dev` for local development. No preview setup, branch data migration, or preview provisioning credentials are required.
+Branch previews were retired on November 15, 2026 under [ADR 0094](adr/0094-production-only-deployments.md). Pushes deploy only from `main`; a manual workflow run deploys the selected branch to Production ([ADR 0107](adr/0107-manual-deploys-from-any-branch.md)). Native Preview builds and `just environment=preview deploy` are rejected. Use `bun run dev` for local development. No preview setup, branch data migration, or preview provisioning credentials are required.
 
 On-demand worker source cutouts can persist in `.tmp/atlas-cache/` with verified hashes and a 2 GiB least-recently-used limit. The GitHub Actions image pipeline, fixed-field CLI, and automatic continuation have been removed from this checkout. See [processing operations](../src-worker/README.md#automation-and-rollout).
 
