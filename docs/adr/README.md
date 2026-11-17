@@ -135,3 +135,4 @@ During the November 14 overlays integration, committed spectrum/overlay decision
 - [0097](0097-mask-calibrated-psf-zones.md): Mask unsupported PSF zones in calibrated subtraction.
 - [0098](0098-gaia-partner-failover.md): Fixed Gaia DR3 partner failover.
 - [0099](0099-inventory-wide-display-ranges.md): Shared preview bounds across each frozen inventory.
+- [0106](0106-shared-request-hardening.md): Shared request guards and baseline security headers.

@@ -27,6 +27,17 @@ Keep eight region/product workers, ten total containers, the three-attempt cap, 
 
 Acceptance checks cover bounded capacity retries and expiry, index coalescing and pre-armed recovery, stale-token fencing, continued busy supervision during health outages, safe spectrum errors, failed catalog failover, and query cleanup preserving outcomes. Production quotas and the deferred five-target scientific rerun remain unchanged. Deployment must also follow the separate [container identity cutover](development.md#container-instance-names).
 
+## Request Hardening
+
+**Status**: Implemented locally on November 17, 2026; deployment pending. See [ADR 0106](adr/0106-shared-request-hardening.md).
+
+- `src/lib/http.server.ts` owns the shared request helpers: `readJson` (same-origin, `application/json`, at most 2 KiB, read with a bounded stream), `requireOrigin`, `clientKey` (daily SHA-256 digest of `CF-Connecting-IP`), `readBytes`, `edgeCache`/`cacheMatch`/`cachePut`, `errorResponse`, `toResponse`, and `runPublic`. `decodeId` in `src/lib/atlas/selection.ts` validates UUID path parameters with a 400 reply.
+- Catalog routes run through `runResponse`; routes without database or storage dependencies, such as overlay and spectrum, run through `runPublic`. Both map `AtlasDataError` to its status and unexpected defects to a sanitized 503 with `Cache-Control: no-store` and `Retry-After: 60`. Cache Cloudflare API failures only skip reuse.
+- `src/server.ts` wraps every response with `secureResponse`, which adds `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `Permissions-Policy`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security: max-age=31536000`, and `X-Content-Type-Options: nosniff`. A header already set by a route, such as the sandboxed image CSP, is kept.
+- The container's private endpoints share `src-worker/serving.py`. Every request receives a JSON reply with `Cache-Control: no-store`; an unexpected exception returns 500 instead of closing the connection. `HEAD /spectrum` returns 405 without reading exposures.
+
+Acceptance: mutation helpers reject cross-origin, non-JSON, and oversized bodies; overlay and spectrum defects return sanitized 503 replies; responses carry the baseline headers while sandboxed image responses keep their own CSP; and worker endpoints always answer JSON.
+
 ## On-Demand SPHEREx Regions
 
 **Status**: The earlier on-demand release deployed on November 10, 2026 at 15:59:04 UTC. The first production request reached Ready on November 11 at 00:06:48 Singapore time with 16 processed observations and one published snapshot. Its cached snapshot and one-date timeline rendered in the production browser on November 13. Production baseline `cf1723f` deployed in [run 43619385895](https://github.com/dentolos19/tekong/actions/runs/43619385895) on November 15 at 01:07–01:09 Singapore time; Container version 17 reached 100%. A 01:14 production sample contained no version-8 generation. Five-worker production concurrency and fresh version-8 processing remain unverified. The subsequent version-9 preview, comparison, availability, cache recovery, and presentation changes described below are local and have not been deployed by this task. See the [deployment record](deployment.md), [research and implementation plan](on-demand-spherex-plan.md), [ADR 0035](adr/0035-on-demand-spherex-regions.md), [ADR 0037](adr/0037-remove-actions-image-pipeline.md), and [ADR 0038](adr/0038-cloudflare-region-worker.md).
