@@ -27,7 +27,6 @@ import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-invest
 import { AtlasCandidatePopup } from "#/components/atlas-candidate-popup";
 import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasDisplay } from "#/components/atlas-display";
-import { AtlasExample, cachedExample } from "#/components/atlas-example";
 import { AtlasExposures } from "#/components/atlas-exposures";
 import { AtlasProducts } from "#/components/atlas-products";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
@@ -1379,7 +1378,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   const switchMode = (value: MapSearch["mode"]) => {
     if (value === "spherex") walkthroughAction("switch-spherex");
-    setTour(null);
+    // An open walkthrough follows the mode so its guidance matches the visible controls.
+    setTour((current) => (current ? { ...current, mode: value } : null));
     if (value === "explore") {
       if (choices.current.product) closeProduct(false);
       focusRegion(null);
@@ -1943,9 +1943,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         <aside
           className="sky-guide"
           aria-label="Getting Started"
-          data-compact-example={
-            mode === "spherex" && Boolean(cachedExample(cachedRegions)) && (!notice || dismissedNotice === notice.kind)
-          }
         >
           <div className="sky-guide-intro flex items-start justify-between gap-4">
             <div className="sky-guide-copy">
@@ -1965,17 +1962,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           <Button className="sky-guide-tour mt-4 min-h-10 w-full" variant="outline" onClick={() => startTour(mode)}>
             Start Guided Walkthrough
           </Button>
-          {mode === "spherex" && (
-            <div className="sky-guide-example">
-              <AtlasExample
-                cachedRegions={cachedRegions}
-                onOpen={(region) => {
-                  setGuide(false);
-                  openRegion(region);
-                }}
-              />
-            </div>
-          )}
         </aside>
       )}
       {selectingRegion && (

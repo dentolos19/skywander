@@ -266,4 +266,4 @@ Subtraction masks pixels outside each selected calibration zone and reports sour
 
 See ADRs [0096](../docs/adr/0096-prioritize-example-observation-metadata.md), [0097](../docs/adr/0097-mask-calibrated-psf-zones.md), and [0099](../docs/adr/0099-inventory-wide-display-ranges.md). Four fresh production regions completed. R Draconis viewer checks used existing version-12 imagery. The user retained public quotas and deferred fresh R Draconis, candidate-evidence, and subtraction processing; do not represent these deferred jobs as validated.
 
-Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. Both mode walkthroughs explain this sampling and service-unavailable behavior.
+Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. The truncated-overlay message explains this sampling; guided walkthroughs no longer repeat it.

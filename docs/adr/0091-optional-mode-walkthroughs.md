@@ -1,6 +1,6 @@
 # 0091: Optional Mode Walkthroughs
 
-Status: Accepted. Implemented locally; rollout pending.
+Status: Superseded by [0108](0108-adaptive-guided-walkthroughs.md) for walkthrough format. The invitation, real-control, target, event, and no-automatic-work rules remain.
 Date: 2026-11-15
 Supersedes: None.
 

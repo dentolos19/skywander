@@ -5,7 +5,7 @@ import {
   sawWalkthrough,
   WALKTHROUGH_KEY,
   walkthroughBox,
-  walkthroughNext,
+  walkthroughPlacement,
 } from "../src/lib/sky/walkthrough";
 
 test("the invitation remembers an explicit choice and tolerates blocked storage", () => {
@@ -48,15 +48,26 @@ test("spotlights ignore hidden controls and stay inside the viewport", () => {
   expect(walkthroughBox(rect(900, 50, 200, 40), 1280, 720)?.onLeft).toBe(true);
 });
 
-test("only the instructed action advances, with a cached branch and a final exit", () => {
-  const steps = [
-    { id: "cached", action: "cached-region-open", title: "Cached", description: "Open a cached region.", next: "view" },
-    { id: "new", action: "analysis-submitted", title: "New", description: "Explicitly submit a new request." },
-    { id: "view", action: "view-open", title: "View", description: "Open View." },
-  ];
-  expect(walkthroughNext(steps, 0, "analysis-open")).toBe(0);
-  expect(walkthroughNext(steps, 0, "cached-region-open")).toBe(2);
-  expect(walkthroughNext(steps, 1, "analysis-submitted")).toBe(2);
-  expect(walkthroughNext(steps, 2, "view-open")).toBe(3);
-  expect(walkthroughNext(steps, 3, "view-open")).toBe(3);
+test("the guide card sits beside its control and keeps tall forms visible", () => {
+  const box = (left: number, top: number, width: number, height: number) => ({
+    left,
+    top,
+    width,
+    height,
+    above: false,
+    onLeft: false,
+  });
+  // A bottom-right Reset button gets the card directly above it, right-aligned.
+  expect(walkthroughPlacement(box(1840, 1050, 50, 50), 2000, 1120, 300)).toEqual({
+    left: 1590,
+    bottom: 82,
+    width: 300,
+    maxHeight: 1022,
+  });
+  // A top-left search box gets the card directly below it, left-aligned.
+  expect(walkthroughPlacement(box(10, 10, 300, 40), 1280, 720, 300)).toMatchObject({ left: 16, top: 62 });
+  // A tall form gets the card at its side, narrowed to fit, so its fields stay visible.
+  expect(walkthroughPlacement(box(27, 400, 554, 520), 905, 993, 320)).toMatchObject({ left: 593, width: 296 });
+  // The whole sky is too large to sit beside.
+  expect(walkthroughPlacement(box(4, 4, 1272, 712), 1280, 720, 300)).toBeNull();
 });

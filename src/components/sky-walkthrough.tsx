@@ -1,19 +1,23 @@
-import { ArrowLeftIcon, ArrowRightIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
-import { exploreSteps } from "#/lib/sky/explore-walkthrough";
-import { spherexSteps } from "#/lib/sky/spherex-walkthrough";
+import { exploreLessons } from "#/lib/sky/explore-walkthrough";
+import { spherexLessons } from "#/lib/sky/spherex-walkthrough";
 import {
   rememberWalkthrough,
+  resolveStep,
   sawWalkthrough,
   walkthroughBox,
-  walkthroughNext,
-  type WalkthroughStep,
+  walkthroughPlacement,
+  type WalkthroughLesson,
+  type WalkthroughMode as Mode,
 } from "#/lib/sky/walkthrough";
 
-type Mode = "explore" | "spherex";
+const LESSONS: Record<Mode, readonly WalkthroughLesson[]> = { explore: exploreLessons, spherex: spherexLessons };
+const modeName = (mode: Mode) => (mode === "explore" ? "Free Exploration" : "SPHEREx Analysis");
+const CARD_WIDTH = 320;
 
 export function SkyWalkthrough({
   initialized,
@@ -31,6 +35,7 @@ export function SkyWalkthrough({
   tourId: number;
 }) {
   const [invitation, setInvitation] = useState(false);
+  const [finished, setFinished] = useState<Mode | null>(null);
   const checked = useRef(false);
   useEffect(() => {
     if (!initialized || checked.current) return;
@@ -44,6 +49,10 @@ export function SkyWalkthrough({
     // oxlint-disable-next-line react/set-state-in-effect -- Read browser-only preferences after map initialization.
     setInvitation(!seen && !tour);
   }, [initialized, tour]);
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- A newly started guide replaces the finish card.
+    if (tour) setFinished(null);
+  }, [tour, tourId]);
   const dismiss = () => {
     try {
       rememberWalkthrough(window.localStorage);
@@ -54,6 +63,7 @@ export function SkyWalkthrough({
   };
   const start = (value: Mode) => {
     dismiss();
+    setFinished(null);
     onStart(value);
   };
   return (
@@ -74,24 +84,24 @@ export function SkyWalkthrough({
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <Dialog.Title className="text-lg font-semibold">Want a Quick Tour?</Dialog.Title>
+                <Dialog.Title className="text-lg font-semibold">New Here?</Dialog.Title>
                 <Dialog.Description className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Learn your way around the sky, or see how to compare infrared observations. You can skip any step and
-                  replay either tour from Menu.
+                  A short guide points at each control and waits while you try it. It takes about two minutes, and you
+                  can replay it from Menu.
                 </Dialog.Description>
               </div>
               <Dialog.Close asChild>
-                <Button variant="ghost" size="icon" aria-label="Dismiss Tour Invitation">
+                <Button variant="ghost" size="icon" aria-label="Dismiss Walkthrough Invitation">
                   <XIcon />
                 </Button>
               </Dialog.Close>
             </div>
             <div className="mt-5 flex flex-col gap-3">
               <Button className="min-h-11" onClick={() => start("explore")}>
-                Tour Free Exploration
+                Show Me Around
               </Button>
               <Button className="min-h-11" variant="outline" onClick={() => start("spherex")}>
-                Tour SPHEREx Analysis
+                Show Me SPHEREx Analysis
               </Button>
               <Button className="min-h-11" variant="ghost" onClick={dismiss}>
                 Explore on My Own
@@ -101,22 +111,69 @@ export function SkyWalkthrough({
         </Dialog.Portal>
       </Dialog.Root>
       {initialized && tour === mode && (
-        <TourSteps
+        <Guide
           key={`${tour}/${tourId}`}
+          lessons={LESSONS[mode]}
           mode={mode}
           onClose={onClose}
-          steps={mode === "explore" ? exploreSteps : spherexSteps}
+          onComplete={() => {
+            setFinished(mode);
+            onClose();
+          }}
         />
+      )}
+      {initialized && finished && !tour && (
+        <Finished finished={finished} onClose={() => setFinished(null)} onStart={start} />
       )}
     </>
   );
 }
 
-function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; steps: readonly WalkthroughStep[] }) {
+function visibleBox(selector: string) {
+  for (const element of document.querySelectorAll(selector)) {
+    if (!(element instanceof HTMLElement)) continue;
+    let rect = element.getBoundingClientRect();
+    const viewport = element.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
+    if (viewport) {
+      const left = Math.max(rect.left, viewport.left);
+      const top = Math.max(rect.top, viewport.top);
+      rect = new DOMRect(
+        left,
+        top,
+        Math.min(rect.right, viewport.right) - left,
+        Math.min(rect.bottom, viewport.bottom) - top,
+      );
+    }
+    const box = walkthroughBox(rect, window.innerWidth, window.innerHeight);
+    if (box) return { element, box };
+  }
+  return null;
+}
+
+/** Shows one instruction beside the matching control and follows the visitor's real actions. */
+function Guide({
+  lessons,
+  mode,
+  onClose,
+  onComplete,
+}: {
+  lessons: readonly WalkthroughLesson[];
+  mode: Mode;
+  onClose: () => void;
+  onComplete: () => void;
+}) {
   const [index, setIndex] = useState(0);
-  const [box, setBox] = useState<ReturnType<typeof walkthroughBox>>(null);
+  const [praise, setPraise] = useState<string | null>(null);
+  const [layout, setLayout] = useState<{
+    step: number;
+    box: ReturnType<typeof walkthroughBox>;
+    place: ReturnType<typeof walkthroughPlacement>;
+    measured: boolean;
+  }>({ step: -1, box: null, place: null, measured: false });
   const title = useRef<HTMLHeadingElement>(null);
-  const step = steps[index];
+  const lesson = lessons[index];
+  const step = layout.step >= 0 ? lesson.steps[layout.step] : null;
+
   useEffect(() => {
     try {
       rememberWalkthrough(window.localStorage);
@@ -124,74 +181,91 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
       /* Storage can be unavailable. */
     }
   }, []);
+  const focused = useRef(false);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => title.current?.focus({ preventScroll: true }));
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    // Focus the card once, after it first appears; later steps keep focus on the visitor's control.
+    if (!layout.measured || focused.current) return;
+    focused.current = true;
+    title.current?.focus({ preventScroll: true });
+  }, [layout.measured]);
+
   useEffect(() => {
-    const complete = (event: Event) => {
-      if (!(event instanceof CustomEvent)) return;
-      const next = walkthroughNext(steps, index, event.detail);
-      if (next === index) return;
-      if (next >= steps.length) onClose();
-      else setIndex(next);
+    const listen = (event: Event) => {
+      if (!(event instanceof CustomEvent) || typeof event.detail !== "string") return;
+      if (!lesson.complete.includes(event.detail)) return;
+      if (index === lessons.length - 1) {
+        onComplete();
+        return;
+      }
+      setPraise(lesson.name);
+      setIndex(index + 1);
     };
-    window.addEventListener("tekong:walkthrough", complete);
-    return () => window.removeEventListener("tekong:walkthrough", complete);
-  }, [index, steps, onClose]);
+    window.addEventListener("tekong:walkthrough", listen);
+    return () => window.removeEventListener("tekong:walkthrough", listen);
+  }, [index, lesson, lessons.length, onComplete]);
+
   useEffect(() => {
     let frame = 0;
-    let previousTarget: Element | null = null;
+    let previous: Element | null = null;
     const measure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const target = step.target ? document.querySelector(step.target) : null;
-        if (target instanceof HTMLElement && target !== previousTarget) {
-          previousTarget = target;
-          target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        const current = resolveStep(lesson.steps, (selector) => visibleBox(selector) !== null);
+        const found = current >= 0 ? visibleBox(lesson.steps[current].target) : null;
+        if (found && found.element !== previous) {
+          previous = found.element;
+          found.element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
         }
-        let rect = target?.getBoundingClientRect();
-        const viewport = target?.closest('[data-slot="scroll-area-viewport"]')?.getBoundingClientRect();
-        if (rect && viewport) {
-          const left = Math.max(rect.left, viewport.left);
-          const top = Math.max(rect.top, viewport.top);
-          rect = new DOMRect(
-            left,
-            top,
-            Math.min(rect.right, viewport.right) - left,
-            Math.min(rect.bottom, viewport.bottom) - top,
-          );
-        }
-        const next = rect ? walkthroughBox(rect, window.innerWidth, window.innerHeight) : null;
-        setBox((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+        const extra = current >= 0 ? lesson.steps[current].include : undefined;
+        const popup = found && extra ? visibleBox(extra)?.box : null;
+        const box =
+          found && popup
+            ? {
+                ...found.box,
+                left: Math.min(found.box.left, popup.left),
+                top: Math.min(found.box.top, popup.top),
+                width:
+                  Math.max(found.box.left + found.box.width, popup.left + popup.width) -
+                  Math.min(found.box.left, popup.left),
+                height:
+                  Math.max(found.box.top + found.box.height, popup.top + popup.height) -
+                  Math.min(found.box.top, popup.top),
+              }
+            : (found?.box ?? null);
+        const next = {
+          measured: true,
+          step: current,
+          box,
+          place: box ? walkthroughPlacement(box, width, height, Math.min(CARD_WIDTH, width - 32)) : null,
+        };
+        setLayout((value) => (JSON.stringify(value) === JSON.stringify(next) ? value : next));
       });
     };
     const observer = new MutationObserver(measure);
-    const resize = () => {
-      previousTarget = null;
-      measure();
-    };
     observer.observe(document.body, { attributes: true, childList: true, subtree: true });
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
     measure();
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
+      window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [step.target]);
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", escape, true);
-    return () => window.removeEventListener("keydown", escape, true);
-  }, [onClose]);
+  }, [lesson]);
+
+  const { box, place, measured } = layout;
+  const skip = () => {
+    if (index === lessons.length - 1) onComplete();
+    else {
+      setPraise(null);
+      setIndex(index + 1);
+    }
+  };
+  // Wait for the first measurement so the card never flashes fallback text before finding its control.
+  if (!measured) return null;
   return (
     <>
       {box && (
@@ -202,66 +276,109 @@ function TourSteps({ mode, onClose, steps }: { mode: Mode; onClose: () => void; 
         />
       )}
       <section
-        aria-label={`${mode === "explore" ? "Free Exploration" : "SPHEREx Analysis"} Walkthrough`}
-        className="dark sky-tour bg-card text-card-foreground"
-        role="dialog"
+        aria-label={`${modeName(mode)} Walkthrough`}
         aria-modal="false"
-        data-above={box?.above}
-        data-left={box?.onLeft}
+        className="dark sky-tour bg-card text-card-foreground"
+        data-above={place ? undefined : box?.above}
+        data-left={place ? undefined : box?.onLeft}
+        role="dialog"
+        style={
+          place
+            ? {
+                left: place.left,
+                top: place.top ?? "auto",
+                bottom: place.bottom ?? "auto",
+                right: "auto",
+                width: place.width,
+                maxHeight: place.maxHeight,
+              }
+            : undefined
+        }
       >
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs font-medium text-primary">
-            {mode === "explore" ? "Free Exploration" : "SPHEREx Analysis"} · {index + 1} of {steps.length}
+            {lesson.name} · {index + 1} of {lessons.length}
           </p>
-          <Button aria-label="Close Walkthrough" size="icon-sm" variant="ghost" onClick={onClose}>
+          <Button aria-label="End Walkthrough" size="icon-sm" variant="ghost" onClick={onClose}>
             <XIcon />
           </Button>
         </div>
-        <div aria-live="polite" aria-atomic="true">
-          <h2 ref={title} tabIndex={-1} className="mt-2 text-base font-semibold outline-none">
-            {step.title}
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">{step.description}</p>
+        <div aria-hidden="true" className="mt-2 flex gap-1">
+          {lessons.map((item, position) => (
+            <span
+              key={item.id}
+              className={`h-1 flex-1 rounded-full ${position <= index ? "bg-primary" : "bg-muted"}`}
+            />
+          ))}
         </div>
-        {!box && step.target && (
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">
-            If this control is not visible yet, reopen its panel or skip this step until data is available.
+        <div aria-live="polite" aria-atomic="true">
+          {praise && (
+            <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary">
+              <CheckIcon className="size-3.5" aria-hidden="true" /> Nice! {praise} done.
+            </p>
+          )}
+          <h2 ref={title} tabIndex={-1} className="mt-2 text-base font-semibold outline-none">
+            {step?.title ?? lesson.name}
+          </h2>
+          <p className="mt-1 text-sm leading-6 text-muted-foreground">{step?.text ?? lesson.unavailable}</p>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            {step ? "Try it now. The guide follows you." : "Skip if this is not available yet."}
           </p>
-        )}
-        <p className="mt-3 text-xs leading-5 text-muted-foreground">
-          Complete the action to continue automatically. You can skip a step if data or a control is unavailable.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" size="sm" onClick={onClose}>
-            Skip Tour
+          <Button size="sm" variant="ghost" onClick={skip}>
+            Skip <ArrowRightIcon />
           </Button>
-          <div className="flex min-w-0 flex-wrap justify-end gap-2">
-            <Button
-              aria-label="Previous Walkthrough Step"
-              variant="outline"
-              size="sm"
-              disabled={index === 0}
-              onClick={() => {
-                setIndex(index - 1);
-                title.current?.focus({ preventScroll: true });
-              }}
-            >
-              <ArrowLeftIcon /> Back
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (index === steps.length - 1) onClose();
-                else setIndex(index + 1);
-              }}
-            >
-              {index === steps.length - 1 ? "Finish Tour" : "Skip This Step"}
-              <ArrowRightIcon />
-            </Button>
-          </div>
         </div>
       </section>
     </>
+  );
+}
+
+function Finished({
+  finished,
+  onClose,
+  onStart,
+}: {
+  finished: Mode;
+  onClose: () => void;
+  onStart: (mode: Mode) => void;
+}) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const other: Mode = finished === "explore" ? "spherex" : "explore";
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => title.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <section
+      aria-label={`${modeName(finished)} Walkthrough Complete`}
+      aria-modal="false"
+      className="dark sky-tour bg-card text-card-foreground"
+      role="dialog"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <h2 ref={title} tabIndex={-1} className="flex items-center gap-2 text-base font-semibold outline-none">
+          <CheckIcon className="size-4 text-primary" aria-hidden="true" />
+          {finished === "explore" ? "Nice Work!" : "You Are All Set"}
+        </h2>
+        <Button aria-label="Close" size="icon-sm" variant="ghost" onClick={onClose}>
+          <XIcon />
+        </Button>
+      </div>
+      <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        {finished === "explore"
+          ? "You know the basics of exploring the sky. Next, learn how to study real SPHEREx observations."
+          : "You can open regions, step through dates, and use the analysis tools. Replay either guide from Menu."}
+      </p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={onClose}>
+          Done
+        </Button>
+        <Button size="sm" onClick={() => onStart(other)}>
+          {finished === "explore" ? "Continue With SPHEREx" : "Free Exploration Guide"} <ArrowRightIcon />
+        </Button>
+      </div>
+    </section>
   );
 }

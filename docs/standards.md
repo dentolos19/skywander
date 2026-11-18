@@ -151,7 +151,7 @@ Calibrated subtraction must use distinct Level 2 exposures, their native masks a
 
 ## Walkthrough Guidance
 
-Keep mode tours optional and replayable. Store only the versioned invitation acknowledgment in browser storage, with guarded reads/writes and no server or URL persistence. Tour targets are stable internal UI attributes, not selectors derived from visitor data. Advance only from the instructed real UI action, preserve focus during automatic progression, and keep action events aligned with current workflows. Missing or hidden controls must not block skipping. Keep real controls interactive, maintain keyboard dismissal and focus, and never start or mutate scientific work on behalf of a walkthrough. Explain reference imagery, coverage gaps, cumulative snapshots, and unconfirmed changes accurately. See [ADR 0091](adr/0091-optional-mode-walkthroughs.md).
+Keep guided walkthroughs optional, replayable, and limited to essential lessons (at most seven per mode, one to four steps each). Store only the versioned invitation acknowledgment in browser storage, with guarded reads/writes and no server or URL persistence. Targets are stable internal `data-walkthrough` attributes, not selectors derived from visitor data. Order a lesson's steps so the furthest visible step is the right one: openers first, controls inside the opened panel later, with `ready` and `unless` for state that visibility alone cannot express, and `include` for popups or forms the card must not cover. Complete lessons only from named events emitted by real UI callbacks, and keep those events aligned with current workflows. Write one or two plain sentences per step and keep scientific caveats in the panels. Keep real controls interactive and never start or mutate scientific work on behalf of a walkthrough. See [ADR 0108](adr/0108-adaptive-guided-walkthroughs.md).
 
 ## Reliability Contracts After The Production Retest
 
@@ -164,4 +164,4 @@ Keep mode tours optional and replayable. Store only the versioned invitation ack
 
 See [the reliability specification](specs.md#production-reliability-corrections--november-15-2026).
 
-Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. Both mode walkthroughs explain this sampling and service-unavailable behavior.
+Gaia partner queries omit the remote magnitude sort to avoid a measured full-query timeout. The returned bounded subset is sorted locally; truncated overlays say that only 600 sources are shown and suggest a closer zoom. The truncated-overlay message explains this sampling; guided walkthroughs no longer repeat it.

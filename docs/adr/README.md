@@ -117,7 +117,7 @@ The October 11, 2026 editorial revision reorganized the existing decisions witho
 | [0088](0088-official-spectral-cube-visualization.md)     | On-demand official DR1 102-channel cutouts and false-color RGB composites with coverage and source provenance.                                                                                           |
 | [0089](0089-calibrated-epoch-subtraction.md)             | Independent calibrated Level 2 epoch subtraction with PSF matching, marginal statistical variance, and quality gates.                                                                                    |
 | [0090](0090-fixed-wavelength-ranges.md)                  | Narrow presets and wider/custom wavelength ranges, fixed across every date of a request-scoped timeline.                                                                                                 |
-| [0091](0091-optional-mode-walkthroughs.md)               | Optional mode tours, a browser-local first-visit invitation, and replayable guidance without automatic scientific actions.                                                                               |
+| [0091](0091-optional-mode-walkthroughs.md)               | Optional first-visit invitation and real-control guidance without automatic scientific actions; tour format superseded by 0108.                                                                          |
 | [0092](0092-region-analysis-controls.md)                 | Separate region loading and analysis, with compact shared panels and focused playback/exit/share controls.                                                                                               |
 | [0093](0093-on-demand-candidate-searches.md)             | Explicit generation-bound candidate jobs, frozen source inventories, and broader availability-driven region defaults.                                                                                    |
 | [0094](0094-production-only-deployments.md)              | Production-only deployment and removal of hosted previews.                                                                                                                                               |
@@ -137,3 +137,4 @@ During the November 14 overlays integration, committed spectrum/overlay decision
 - [0099](0099-inventory-wide-display-ranges.md): Shared preview bounds across each frozen inventory.
 - [0106](0106-shared-request-hardening.md): Shared request guards and baseline security headers.
 - [0107](0107-manual-deploys-from-any-branch.md): Manual production deploys from any branch.
+- [0108](0108-adaptive-guided-walkthroughs.md): Adaptive lesson-based walkthroughs replace step tours.

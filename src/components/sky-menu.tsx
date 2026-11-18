@@ -110,10 +110,10 @@ export function SkyMenu({
             <>
               <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
               <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("explore")}>
-                <MapIcon /> Tour Free Exploration
+                <MapIcon /> Free Exploration Walkthrough
               </DropdownMenuItem>
               <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("spherex")}>
-                <OrbitIcon /> Tour SPHEREx Analysis
+                <OrbitIcon /> SPHEREx Analysis Walkthrough
               </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
