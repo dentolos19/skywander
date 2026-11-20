@@ -36,6 +36,10 @@ for (const mode of ['development', 'production']) {
   assert.equal(result.data.containers[0].maxInstances, 10);
   assert.equal(Object.hasOwn(result.data.worker.env, 'ATLAS_DEV_CA_PEM'), mode === 'development');
   assert.deepEqual(result.data.worker.domains, [{hostname:'tekong.dennise.me',production:true,previews:false}]);
+  assert.deepEqual(
+    result.data.worker.triggers,
+    mode === 'production' ? [{type:'scheduled', schedule:'0 0 * * mon'}] : [],
+  );
 }
 for (const options of [{mode:'preview',isPreview:false},{mode:'production',isPreview:true}]) {
   await assert.rejects(loadAndParseConfig(process.argv[1], options), /Preview deployments are disabled/);

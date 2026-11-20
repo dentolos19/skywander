@@ -201,6 +201,13 @@ class HeaderTests(unittest.TestCase):
             seed_sources(client, connection, [KEY])
         connection.cursor.assert_not_called()
 
+    def test_next_partition_uses_six_day_refresh_window(self):
+        connection = MagicMock()
+        next_partition(connection)
+        query = connection.execute.call_args.args[0]
+        self.assertIn("interval '6 days'", query)
+        self.assertNotIn("interval '1 day'", query)
+
 
 class ContainerTests(unittest.TestCase):
     def test_private_index_task_is_bounded_and_does_not_drain_region_jobs(self):
@@ -411,6 +418,36 @@ class SpatialTests(unittest.TestCase):
                         "DELETE FROM spherex_partitions WHERE prefix=%s", (names[1],)
                     )
                     self.assertEqual(next_partition(c)["prefix"], names[2])
+                    raise RuntimeError("rollback test data")
+            except RuntimeError as error:
+                self.assertEqual(str(error), "rollback test data")
+
+    def test_completed_partition_respects_six_day_refresh_window(self):
+        from database import connect
+
+        with connect(os.environ["ATLAS_TEST_DATABASE_URL"]) as c:
+            try:
+                with c.transaction():
+                    c.execute(
+                        "INSERT INTO spherex_releases(release) VALUES('qr3') ON CONFLICT DO NOTHING"
+                    )
+                    c.execute(
+                        "UPDATE spherex_partitions SET published_scan=%s,scanning=NULL,error=NULL,updated_at=now()",
+                        (uuid.uuid4(),),
+                    )
+                    fresh = f"qr3/level2/fresh-{uuid.uuid4()}/"
+                    stale = f"qr3/level2/stale-{uuid.uuid4()}/"
+                    c.execute(
+                        """INSERT INTO spherex_partitions(prefix,release,published_scan,scanning,error,updated_at)
+                        VALUES(%s,'qr3',%s,NULL,NULL,now()-interval '2 days'),
+                              (%s,'qr3',%s,NULL,NULL,now()-interval '7 days')""",
+                        (fresh, uuid.uuid4(), stale, uuid.uuid4()),
+                    )
+                    self.assertEqual(next_partition(c)["prefix"], stale)
+                    c.execute(
+                        "DELETE FROM spherex_partitions WHERE prefix=%s", (stale,)
+                    )
+                    self.assertIsNone(next_partition(c))
                     raise RuntimeError("rollback test data")
             except RuntimeError as error:
                 self.assertEqual(str(error), "rollback test data")

@@ -342,7 +342,7 @@ def seed_sources(client, connection, keys, workers=8):
 def next_partition(connection, preferred=None):
     return connection.execute(
         """SELECT * FROM spherex_partitions
-        WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<now()-interval '1 day')
+        WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<now()-interval '6 days')
         AND (error IS NULL OR updated_at IS NULL OR updated_at<now()-interval '5 minutes' OR prefix=%s)
         ORDER BY (prefix=%s) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
         (preferred or "", preferred or ""),

@@ -138,3 +138,4 @@ During the November 14 overlays integration, committed spectrum/overlay decision
 - [0106](0106-shared-request-hardening.md): Shared request guards and baseline security headers.
 - [0107](0107-manual-deploys-from-any-branch.md): Manual production deploys from any branch.
 - [0108](0108-adaptive-guided-walkthroughs.md): Adaptive lesson-based walkthroughs replace step tours.
+- [0109](0109-weekly-scheduled-observation-indexing.md): Throttle production scheduled observation indexing to weekly Mondays at 00:00 UTC.

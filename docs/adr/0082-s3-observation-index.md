@@ -5,6 +5,7 @@ Date: 2026-11-15
 Supersedes: Live IRSA discovery in [0076](0076-dr1-and-qr3-image-discovery.md), the live TAP provider and shared lookup lock in [0077](0077-coverage-aware-region-selection.md), and the spectrum discovery provider in [0074](0074-on-demand-spectrum-in-container-server.md). Their scientific processing and UI contracts remain.
 
 Partially Superseded: [0083](0083-live-irsa-with-index-fallback.md) replaces the index-only provider policy with live IRSA first and Neon fallback. Indexing and on-demand processing remain.
+Refined: [0109](0109-weekly-scheduled-observation-indexing.md) throttles the production scheduled maintenance cadence to weekly Mondays at 00:00 UTC (`0 0 * * mon`) with a six-day completed-partition refresh window.
 
 ## Context
 

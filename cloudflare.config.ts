@@ -34,7 +34,7 @@ export default defineConfig(({ mode, isPreview }) => {
       domains: [{ hostname: "tekong.dennise.me", production: true, previews: false }],
       workersDev: false,
       previewUrls: false,
-      triggers: mode === "development" ? [] : [triggers.scheduled({ schedule: "* * * * *" })],
+      triggers: mode === "development" ? [] : [triggers.scheduled({ schedule: "0 0 * * mon" })],
       exports: {
         Worker: exports.durableObject({ storage: "sqlite", container: worker }),
       },

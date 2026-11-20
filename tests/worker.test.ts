@@ -1,11 +1,16 @@
 import { expect, mock, test } from "bun:test";
 
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { Effect, Layer } from "effect";
+
 import "./container";
 import type { FakeContainer } from "./container";
 
 const runtime: { WORKER?: unknown } = {};
 mock.module("cloudflare:workers", () => ({ env: runtime }));
-const { Worker, wakeWorker } = await import("../src/lib/atlas/worker");
+const { Database } = await import("../src/lib/database/database.server");
+const { Worker, refreshIndex, wakeWorker } = await import("../src/lib/atlas/worker");
 
 test("the container supervisor drains outstanding work and stops after idle", async () => {
   const values = new Map<string, unknown>();
@@ -454,4 +459,69 @@ test("failed wake scheduling retains the previous recovery watch", async () => {
   await expect(worker.wake()).rejects.toThrow("schedule unavailable");
   expect(values.get("region-watch")).toBe(token);
   expect(fake.schedules).toHaveLength(1);
+});
+
+test("index startup failure after container start stops the container and clears the claim", async () => {
+  const values = new Map<string, unknown>();
+  const worker = new Worker(
+    {
+      storage: {
+        get: async (key: string) => values.get(key),
+        put: async (key: string, value: unknown) => {
+          values.set(key, value);
+        },
+        delete: async (key: string) => {
+          values.delete(key);
+        },
+      },
+    } as never,
+    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+  );
+  const fake = worker as unknown as FakeContainer;
+  fake.containerFetch = async (url: string) => {
+    fake.requests.push(url);
+    return Response.json({ error: "unavailable" }, { status: 503 });
+  };
+  await worker.index();
+  expect(fake.requests).toEqual(["http://localhost/index"]);
+  expect(fake.stops).toBe(1);
+  expect(values.has("index-watch")).toBe(false);
+});
+
+test("refreshIndex checks a six-day window before starting the index container", async () => {
+  const dialect = new PgDialect();
+  const statements: string[] = [];
+  let needed = false;
+  const database = Layer.succeed(Database, {
+    connect: Effect.succeed({
+      execute: async (statement: SQL) => {
+        statements.push(dialect.sqlToQuery(statement).sql);
+        return [{ needed }];
+      },
+      $client: { end: async () => {} },
+    }),
+  });
+  const calls: string[] = [];
+  const previous = runtime.WORKER;
+  runtime.WORKER = {
+    idFromName: (name: string) => name,
+    get: (name: string) => ({
+      async index() {
+        calls.push(name);
+      },
+    }),
+  };
+  try {
+    await refreshIndex(database);
+    expect(calls).toEqual([]);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain("interval '6 days'");
+    expect(statements[0]).not.toContain("interval '1 day'");
+
+    needed = true;
+    await refreshIndex(database);
+    expect(calls).toEqual(["index"]);
+  } finally {
+    runtime.WORKER = previous;
+  }
 });

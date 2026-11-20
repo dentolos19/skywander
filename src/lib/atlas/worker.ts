@@ -98,6 +98,7 @@ export class Worker extends Container<Cloudflare.Env> {
       if (previous && typeof previous !== "string" && previous.deadline > Date.now()) return;
       const watch = { token: crypto.randomUUID(), deadline: Date.now() + 900_000 };
       await this.ctx.storage.put("index-watch", watch);
+      let started = false;
       try {
         // Arm recovery before startup so an interrupted RPC cannot strand the index claim.
         await this.schedule(15, "watchIndex", watch);
@@ -105,6 +106,7 @@ export class Worker extends Container<Cloudflare.Env> {
           ports: 8080,
           cancellationOptions: { instanceGetTimeoutMS: 120_000, portReadyTimeoutMS: 120_000 },
         });
+        started = true;
         const response = await this.containerFetch("http://localhost/index", {
           method: "POST",
           signal: AbortSignal.timeout(10_000),
@@ -112,6 +114,11 @@ export class Worker extends Container<Cloudflare.Env> {
         await response.text();
         if (!response.ok) throw new Error(`Index start returned HTTP ${response.status}.`);
       } catch (error) {
+        if (started) {
+          try {
+            await this.stop();
+          } catch {}
+        }
         await this.ctx.storage.delete("index-watch");
         console.warn("Observation indexing deferred; the next cron will retry from its retained checkpoint.", {
           reason: containerFailure(error).reason,
@@ -283,15 +290,15 @@ export function spectrumWorker() {
   return workers.get(workers.idFromName("spectrum"));
 }
 
-export async function refreshIndex(): Promise<void> {
+export async function refreshIndex(database = Database.layer): Promise<void> {
   const [state] = await Effect.runPromise(
     query(
       sql`SELECT
-    (SELECT count(*) FROM spherex_releases WHERE listed_at>now()-interval '1 day')<2
+    (SELECT count(*) FROM spherex_releases WHERE listed_at>now()-interval '6 days')<2
     OR EXISTS(SELECT 1 FROM spherex_partitions WHERE published_scan IS NULL OR scanning IS NOT NULL
-      OR updated_at<now()-interval '1 day') AS needed`,
+      OR updated_at<now()-interval '6 days') AS needed`,
       Schema.Struct({ needed: Schema.Boolean }),
-    ).pipe(Effect.provide(Database.layer)),
+    ).pipe(Effect.provide(database)),
   );
   if (!state?.needed) return;
   const workers = env.WORKER as DurableObjectNamespace<Worker>;
