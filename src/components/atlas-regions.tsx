@@ -151,24 +151,36 @@ export function AtlasRegions({
   const [cachedMessage, setCachedMessage] = useState("");
   const [cachedKey, setCachedKey] = useState("");
   const [exactResult, setExactResult] = useState<{ key: string; region: RegionRequest | null } | null>(null);
+  const [pinnedDates, setPinnedDates] = useState(false);
   const currentCacheKey = JSON.stringify([ra, dec, width, freq]);
   const selection = observationSelection(coverage, freq, start, end);
+  const holdPinnedDates = pinnedDates && Boolean(start && end);
+  const activeStart = holdPinnedDates ? start : selection.start || start;
+  const activeEnd = holdPinnedDates ? end : selection.end || end;
   const exactInput = Schema.decodeUnknownOption(RegionInput)({
     ra: ra === "" ? Number.NaN : Number(ra),
     dec: dec === "" ? Number.NaN : Number(dec),
     size_deg: width === "" ? Number.NaN : Number(width),
-    start_date: selection.start || start,
-    end_date: selection.end || end,
+    start_date: activeStart,
+    end_date: activeEnd,
     freq,
   });
   const exactKey = Option.isSome(exactInput) ? JSON.stringify(exactInput.value) : "";
   const exactRegion = exactResult?.key === exactKey ? exactResult.region : null;
   useEffect(() => {
+    if (holdPinnedDates) {
+      if (exactResult?.key === exactKey && !exactResult.region && selection.start && selection.end) {
+        setPinnedDates(false);
+        setStart(selection.start);
+        setEnd(selection.end);
+      }
+      return;
+    }
     if (selection.start && selection.end) {
       setStart(selection.start);
       setEnd(selection.end);
     }
-  }, [selection.start, selection.end]);
+  }, [holdPinnedDates, exactResult, exactKey, selection.start, selection.end]);
   const estimate = coverage ? estimateText(selection.photos) : "";
   const [coverageIndex, setCoverageIndex] = useState(0);
   const [refreshIndex, setRefreshIndex] = useState(0);
@@ -318,39 +330,37 @@ export function AtlasRegions({
     setCachedResults(null);
     setCachedMessage("");
     setCachedKey(currentCacheKey);
-    if (!open || tab !== "new" || selecting || coverage || !coverageMessage || coverageMessage.startsWith("Finding"))
-      return;
+    if (!open || tab !== "new" || selecting) return;
     const input = Schema.decodeUnknownOption(RegionSelection)({
       ra: ra === "" ? Number.NaN : Number(ra),
       dec: dec === "" ? Number.NaN : Number(dec),
       size_deg: width === "" ? Number.NaN : Number(width),
     });
-    if (Option.isNone(input)) return;
-    const controller = new AbortController();
+    if (Option.isNone(input) || Option.isNone(Schema.decodeUnknownOption(RegionInput.fields.freq)(freq))) return;
     const params = new URLSearchParams(Object.entries(input.value).map(([key, value]) => [key, String(value)]));
     params.set("coverage", "1");
     params.set("cached", "1");
     params.set("freq", freq);
     setCachedMessage("Finding cached results…");
-    fetch(`/api/sky/region-estimate?${params}`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Cached results are unavailable.");
-        return Schema.decodeUnknownSync(CachedRegionResults)(await response.json());
-      })
-      .then((value) => {
-        if (!controller.signal.aborted) {
-          setCachedResults(value);
-          setCachedMessage("");
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted)
-          setCachedMessage("Cached results could not be checked. Try again or open Regions.");
-      });
-    return () => controller.abort();
-  }, [open, selecting, tab, ra, dec, width, freq, coverage, coverageMessage, currentCacheKey]);
+    return Effect.runCallback(
+      Effect.sleep("350 millis").pipe(
+        Effect.andThen(
+          getJson(CachedRegionResults, `/api/sky/region-estimate?${params}`, "Cached results are unavailable."),
+        ),
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            setCachedResults(value);
+            setCachedMessage("");
+          }),
+        ),
+        Effect.catch(() =>
+          Effect.sync(() => {
+            setCachedMessage("Cached results could not be checked. Try again or open Regions.");
+          }),
+        ),
+      ),
+    );
+  }, [open, selecting, tab, ra, dec, width, freq, currentCacheKey, coverageIndex, refreshIndex]);
 
   useEffect(() => {
     if (!open || tab !== "new" || selecting || !exactKey) return;
@@ -372,6 +382,7 @@ export function AtlasRegions({
   }, [open, tab, selecting, exactKey, refreshIndex]);
 
   const place = (nextRa: number, nextDec: number, nextWidth = Number(width)) => {
+    setPinnedDates(false);
     setViewMessage("");
     walkthroughAction("region-selected");
     setRa(String(nextRa));
@@ -380,6 +391,7 @@ export function AtlasRegions({
   };
   const selectTarget = (target: Benchmark) => {
     cancelFind();
+    setPinnedDates(false);
     setCoverage(null);
     setCoverageMessage("Finding available DR1 and QR3 dates and wavelengths…");
     setCoverageIndex((value) => value + 1);
@@ -465,20 +477,31 @@ export function AtlasRegions({
           ra: Number(ra),
           dec: Number(dec),
           size_deg: Number(width),
-          start_date: selection.start,
-          end_date: selection.end,
+          start_date: activeStart,
+          end_date: activeEnd,
           freq: selection.freq,
         },
       );
     } catch {
       setMessage(
-        `${regionInputProblem({ ra, dec, width, start: selection.start, end: selection.end }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
+        `${regionInputProblem({ ra, dec, width, start: activeStart, end: activeEnd }) ?? "Check the region and dates."} Fix it, then press Load Region again.`,
       );
       return;
     }
     setBusy(true);
     try {
-      const result = exactRegion ?? (await submitRequest("/api/sky/regions", input));
+      let cached = exactRegion;
+      if (!cached && exactResult?.key !== exactKey) {
+        const matchParams = new URLSearchParams(Object.entries(input).map(([key, value]) => [key, String(value)]));
+        const checked = await Effect.runPromise(
+          getJson(ExactRegion, `/api/sky/region-match?${matchParams}`, "Cached imagery could not be checked.").pipe(
+            Effect.catch(() => Effect.succeed({ region: null })),
+          ),
+        );
+        cached = checked.region;
+        if (mounted.current && exactKey) setExactResult({ key: exactKey, region: cached });
+      }
+      const result = cached ?? (await submitRequest("/api/sky/regions", input));
       if (!mounted.current) {
         onDetached(result, requestId);
         return;
@@ -614,19 +637,31 @@ export function AtlasRegions({
                   freq,
                   setRa: (value) => {
                     cancelFind();
+                    setPinnedDates(false);
                     setRa(value);
                   },
                   setDec: (value) => {
                     cancelFind();
+                    setPinnedDates(false);
                     setDec(value);
                   },
                   setWidth: (value) => {
                     cancelFind();
+                    setPinnedDates(false);
                     setWidth(value);
                   },
-                  setStart,
-                  setEnd,
-                  setFreq,
+                  setStart: (value) => {
+                    setPinnedDates(false);
+                    setStart(value);
+                  },
+                  setEnd: (value) => {
+                    setPinnedDates(false);
+                    setEnd(value);
+                  },
+                  setFreq: (value) => {
+                    setPinnedDates(false);
+                    setFreq(value);
+                  },
                   preview,
                 }}
                 message={message}
@@ -682,6 +717,7 @@ export function AtlasRegions({
                     if (!job) return;
                     cancelFind();
                     const parameters = job.parameters;
+                    setPinnedDates(Boolean(parameters.start_date && parameters.end_date));
                     setRa(String(parameters.ra));
                     setDec(String(parameters.dec));
                     setWidth(String(parameters.size_deg));

@@ -131,7 +131,7 @@ test("cached results remain distinct from unavailable live coverage", () => {
           {
             id: "00000000-0000-5000-8000-000000000001",
             request_id: "00000000-0000-5000-8000-000000000002",
-            geometry: { ra: 331, dec: -56, size_deg: 0.3, pixel_scale_arcsec: 6.2, footprint: [] },
+            geometry: { ra: 331, dec: -56, size_deg: 0.3, pixel_scale_arcsec: 6.2 as const, footprint: [] },
             parameters: {
               ra: 331,
               dec: -56,
@@ -180,4 +180,59 @@ test("indexed fallback is disclosed even when its catalog is complete", () => {
   );
   expect(markup).toContain("Live IRSA availability is unavailable. Showing indexed observations.");
   expect(markup).not.toContain("more dates may become available");
+});
+
+test("same-field cached results appear alongside live availability and omit the active exact match", () => {
+  const cachedA = {
+    id: "00000000-0000-5000-8000-000000000001",
+    request_id: "00000000-0000-5000-8000-000000000002",
+    geometry: { ra: 331, dec: -56, size_deg: 0.3, pixel_scale_arcsec: 6.2 as const, footprint: [] },
+    parameters: {
+      ra: 331,
+      dec: -56,
+      size_deg: 0.3,
+      start_date: "2026-07-01",
+      end_date: "2026-07-02",
+      freq: "0.910um" as const,
+      collection: "spherex_dr1_qr3" as const,
+      pixel_scale_arcsec: 6.2 as const,
+      processing_version: "13",
+    },
+    state: "ready" as const,
+    created_at: "2026-07-03T00:00:00Z",
+    published_at: "2026-07-03T00:01:00Z",
+    snapshots: [
+      { id: "00000000-0000-5000-8000-000000000003", freq: "0.910um", cutoff_at: "2026-07-02T18:00:00Z", coverage: 0.4 },
+    ],
+  };
+  const cachedB = {
+    ...cachedA,
+    request_id: "00000000-0000-5000-8000-000000000004",
+    parameters: { ...cachedA.parameters, start_date: "2026-06-01", end_date: "2026-06-05" },
+  };
+  const markup = renderToStaticMarkup(
+    createElement(AtlasRegionForm, {
+      ...props,
+      coverage: {
+        freq: "0.910um",
+        dates: [{ date: "2026-07-01", wavelengths: [{ freq: "0.910um", photos: 2 }] }],
+      },
+      cachedResults: { cached: true, has_more: false, regions: [cachedA, cachedB] },
+      exactRegion: {
+        id: cachedA.request_id,
+        region_id: cachedA.id,
+        parameters: cachedA.parameters,
+        state: "ready",
+        counts: {},
+        error: null,
+        created_at: "",
+        updated_at: "",
+        published_generation_id: cachedA.id,
+        snapshots: cachedA.snapshots,
+      },
+    }),
+  );
+  expect(markup).toContain("Open Cached Region");
+  expect(markup).toContain("2026-06-01 – 2026-06-05");
+  expect(markup).not.toContain("2026-07-01 – 2026-07-02");
 });

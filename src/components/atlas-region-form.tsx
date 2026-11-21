@@ -86,6 +86,22 @@ export function AtlasRegionForm({
   const selection = observationSelection(coverage ?? null, fields.freq, fields.start, fields.end);
   const dates = coverage?.dates ?? [];
   const cacheSearchAvailable = Boolean(coverageMessage && !coverageMessage.startsWith("Finding"));
+  const visibleCachedRegions = cachedResults
+    ? cachedResults.regions.filter((region) => !exactRegion || region.request_id !== exactRegion.id)
+    : [];
+  const showCachedBlock = Boolean(
+    cachedResults && (cacheSearchAvailable || visibleCachedRegions.length > 0),
+  );
+  const selectedStart = exactRegion ? fields.start || selection.start : selection.start;
+  const selectedEnd = exactRegion ? fields.end || selection.end : selection.end;
+  const startOptions =
+    selectedStart && !selection.dates.some((day) => day.date === selectedStart)
+      ? [{ date: selectedStart }, ...selection.dates]
+      : selection.dates;
+  const endOptions =
+    selectedEnd && !selection.ends.some((day) => day.date === selectedEnd)
+      ? [{ date: selectedEnd }, ...selection.ends]
+      : selection.ends;
   const datePlaceholder = coverage
     ? "No Dates Available"
     : coverageMessage?.startsWith("Finding")
@@ -271,17 +287,17 @@ export function AtlasRegionForm({
                   {cachedMessage}
                 </p>
               )}
-              {cacheSearchAvailable && cachedResults && (
+              {showCachedBlock && cachedResults && (
                 <div className="space-y-2 rounded-lg border bg-background/40 p-3">
                   <p className="text-sm font-medium">Cached Results</p>
                   <p className="text-xs leading-5 text-muted-foreground">
                     Saved results for this field and wavelength; they do not describe all current archive observations.
                   </p>
-                  {cachedResults.regions.length === 0 ? (
+                  {visibleCachedRegions.length === 0 ? (
                     <p className="text-xs">No cached results match this field and wavelength.</p>
                   ) : (
                     <div className="space-y-2">
-                      {cachedResults.regions.map((region) => (
+                      {visibleCachedRegions.map((region) => (
                         <button
                           key={region.request_id}
                           type="button"
@@ -343,7 +359,7 @@ export function AtlasRegionForm({
                   <select
                     id="region-start"
                     className={fieldClass}
-                    value={selection.start}
+                    value={selectedStart}
                     disabled={!selection.dates.length}
                     required
                     onChange={(event) => {
@@ -352,8 +368,8 @@ export function AtlasRegionForm({
                       walkthroughAction("dates-selected");
                     }}
                   >
-                    {!selection.dates.length && <option value="">{datePlaceholder}</option>}
-                    {selection.dates.map((day) => (
+                    {!startOptions.length && <option value="">{datePlaceholder}</option>}
+                    {startOptions.map((day) => (
                       <option key={day.date} value={day.date}>
                         {day.date}
                       </option>
@@ -367,7 +383,7 @@ export function AtlasRegionForm({
                   <select
                     id="region-end"
                     className={fieldClass}
-                    value={selection.end}
+                    value={selectedEnd}
                     disabled={!selection.ends.length}
                     required
                     onChange={(event) => {
@@ -375,8 +391,8 @@ export function AtlasRegionForm({
                       walkthroughAction("dates-selected");
                     }}
                   >
-                    {!selection.ends.length && <option value="">{datePlaceholder}</option>}
-                    {selection.ends.map((day) => (
+                    {!endOptions.length && <option value="">{datePlaceholder}</option>}
+                    {endOptions.map((day) => (
                       <option key={day.date} value={day.date}>
                         {day.date}
                       </option>
