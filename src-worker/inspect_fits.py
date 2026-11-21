@@ -2,6 +2,7 @@
 
 import json
 import os
+import threading
 import time
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -21,15 +22,23 @@ from wavelength import spectral_wcs
 source_blocks: ContextVar[OrderedDict | None] = ContextVar(
     "source_blocks", default=None
 )
+source_filesystem: ContextVar[dict | None] = ContextVar(
+    "source_filesystem", default=None
+)
+source_lock: ContextVar[threading.Lock | None] = ContextVar("source_lock", default=None)
 
 
 @contextmanager
 def shared_reads():
-    token = source_blocks.set(OrderedDict())
+    block_token = source_blocks.set(OrderedDict())
+    fs_token = source_filesystem.set({"fs": None})
+    lock_token = source_lock.set(threading.Lock())
     try:
         yield
     finally:
-        source_blocks.reset(token)
+        source_blocks.reset(block_token)
+        source_filesystem.reset(fs_token)
+        source_lock.reset(lock_token)
 
 
 QUALITY_BAD_MASK = sum(
@@ -145,10 +154,7 @@ def crop_fits(hdul, region, destination):
     fits.HDUList(output).writeto(destination, overwrite=True, checksum=True)
 
 
-def fetch_fits(product, destination, region):
-    uri = cloud_location(
-        product["source_metadata"].get("cloud_access"), product["source_url"]
-    )
+def _make_filesystem():
     client_kwargs = {"region_name": "us-east-1"}
     if os.environ.get("AWS_CA_BUNDLE"):
         client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
@@ -159,12 +165,36 @@ def fetch_fits(product, destination, region):
         config_kwargs={
             "connect_timeout": 15,
             "read_timeout": 120,
+            "max_pool_connections": 16,
             "retries": {"total_max_attempts": 1},
         },
         default_block_size=1 << 20,
         default_cache_type="blockcache",
     )
     filesystem.retries = 1
+    return filesystem
+
+
+def _get_filesystem():
+    holder = source_filesystem.get()
+    if holder is None:
+        return _make_filesystem()
+    lock = source_lock.get()
+    if lock is not None:
+        with lock:
+            if holder["fs"] is None:
+                holder["fs"] = _make_filesystem()
+            return holder["fs"]
+    if holder["fs"] is None:
+        holder["fs"] = _make_filesystem()
+    return holder["fs"]
+
+
+def fetch_fits(product, destination, region):
+    uri = cloud_location(
+        product["source_metadata"].get("cloud_access"), product["source_url"]
+    )
+    filesystem = _get_filesystem()
     partial = destination.with_suffix(".fits.part")
     for attempt in range(3):
         try:
@@ -187,18 +217,32 @@ def fetch_fits(product, destination, region):
                     remote.cache.fetcher = fetch_range
                 blocks = source_blocks.get()
                 if blocks is not None:
+                    lock = source_lock.get()
                     identity = (uri, remote.size, remote.details.get("ETag"))
-                    if identity in blocks:
-                        remote.cache = blocks.pop(identity)
-                        remote.cache.fetcher = (
-                            fetch_range
-                            if budget.get() is not None
-                            else remote._fetch_range
-                        )
-                    blocks[identity] = remote.cache
-                    # Four sources with four 1 MiB blocks bound shared memory to 16 MiB.
-                    while len(blocks) > 4:
-                        blocks.popitem(last=False)
+                    if lock is not None:
+                        with lock:
+                            if identity in blocks:
+                                remote.cache = blocks.pop(identity)
+                                remote.cache.fetcher = (
+                                    fetch_range
+                                    if budget.get() is not None
+                                    else remote._fetch_range
+                                )
+                            blocks[identity] = remote.cache
+                            # Four sources with four 1 MiB blocks bound shared memory to 16 MiB.
+                            while len(blocks) > 4:
+                                blocks.popitem(last=False)
+                    else:
+                        if identity in blocks:
+                            remote.cache = blocks.pop(identity)
+                            remote.cache.fetcher = (
+                                fetch_range
+                                if budget.get() is not None
+                                else remote._fetch_range
+                            )
+                        blocks[identity] = remote.cache
+                        while len(blocks) > 4:
+                            blocks.popitem(last=False)
                 with fits.open(remote, memmap=False) as hdul:
                     try:
                         crop_fits(hdul, region, partial)

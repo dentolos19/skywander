@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC
+from functools import lru_cache
 from uuid import NAMESPACE_URL, uuid5
 
 import numpy as np
@@ -12,11 +13,27 @@ from astropy.time import Time
 from astropy.wcs import WCS
 from config import QUALITY_LIMIT
 from inspect_fits import QUALITY_BAD_MASK
-from scipy.ndimage import map_coordinates
 from wavelength import wavelength_maps
 
 ATLAS_VERSION = "1"
 ARRAYS = ("image", "weight", "observed", "count", "wavelength", "bandwidth")
+
+
+@lru_cache(maxsize=8)
+def _output_grid(ra, dec, size_deg, pixel_scale_arcsec):
+    target, shape = make_output_wcs(
+        {
+            "ra": ra,
+            "dec": dec,
+            "size_deg": size_deg,
+            "pixel_scale_arcsec": pixel_scale_arcsec,
+        }
+    )
+    oy, ox = np.indices(shape, dtype=np.int32)
+    ora, odec = target.all_pix2world(ox, oy, 0)
+    ora.setflags(write=False)
+    odec.setflags(write=False)
+    return target, shape, ora, odec
 
 
 def brightness_scale(images):
@@ -66,9 +83,14 @@ def prepare_source(path, atlas):
             if not atlas["start"] <= observed_at < atlas["end"]:
                 raise Rejected("Observation timestamp outside configured dates")
             waves, widths = wavelength_maps(hdul)
-            y, x = np.indices(data.shape)
+            y, x = np.indices(data.shape, dtype=np.int32)
             ra, dec = wcs.all_pix2world(x, y, 0)
-            target, shape = make_output_wcs(atlas)
+            target, shape, ora, odec = _output_grid(
+                atlas["ra"],
+                atlas["dec"],
+                atlas["size_deg"],
+                atlas["pixel_scale_arcsec"],
+            )
             tx, ty = target.all_world2pix(ra, dec, 0)
             inside = (
                 (tx >= -0.5)
@@ -87,8 +109,6 @@ def prepare_source(path, atlas):
                 h.name: [[c.keyword, c.value, c.comment] for c in h.header.cards]
                 for h in hdul
             }
-            oy, ox = np.indices(shape)
-            ora, odec = target.all_pix2world(ox, oy, 0)
             sx, sy = wcs.all_world2pix(ora, odec, 0, quiet=True)
             sx = np.where(np.isfinite(sx) & (np.abs(sx) < 1e6), sx, -2)
             sy = np.where(np.isfinite(sy) & (np.abs(sy) < 1e6), sy, -2)
@@ -126,31 +146,34 @@ def fragment(source, wavelength, quality_limit=QUALITY_LIMIT):
         raise Rejected(f"Unusable wavelength-selected pixels: {bad_fraction:.1%}")
     valid = selected & ~source["bad"]
 
-    coordinates = source["coordinates"]
+    sy, sx = source["coordinates"]
+    height, width = valid.shape
+    shape = source["shape"]
 
-    def sample(values, order=1):
-        return map_coordinates(
-            values, coordinates, order=order, mode="grid-constant", cval=0
-        )
+    # Nearest-neighbor validity and observation mask (matches map_coordinates order=0, grid-constant).
+    rx = np.floor(sx + 0.5).astype(np.intp)
+    ry = np.floor(sy + 0.5).astype(np.intp)
+    in_nearest = (rx >= 0) & (rx < width) & (ry >= 0) & (ry < height)
+    rx_c = np.clip(rx, 0, width - 1)
+    ry_c = np.clip(ry, 0, height - 1)
+    nearest = in_nearest & valid[ry_c, rx_c]
+    observed = (in_nearest & selected[ry_c, rx_c]).astype(np.uint8)
 
-    norm = sample(valid.astype(np.float32))
-    nearest = sample(valid.astype(np.float32), order=0) > 0.5
-
-    def align(values):
-        numerator = sample(np.where(valid, values, 0))
-        return np.divide(
-            numerator,
-            norm,
-            out=np.full(source["shape"], np.nan, dtype=np.float32),
-            where=nearest & (norm > 0),
-        )
-
-    image = align(source["data"])
-    sy, sx = coordinates
+    # Single-pass bilinear interpolation for image, variance, wavelength, and bandwidth.
     # Variance of bilinear interpolation is sum(a_i² sigma_i²), not its arithmetic mean.
-    left, bottom = np.floor(sx).astype(int), np.floor(sy).astype(int)
-    dx, dy = sx - left, sy - bottom
-    numerator, norm = np.zeros(source["shape"]), np.zeros(source["shape"])
+    left = np.floor(sx).astype(np.intp)
+    bottom = np.floor(sy).astype(np.intp)
+    dx = sx - left
+    dy = sy - bottom
+    norm = np.zeros(shape, dtype=np.float64)
+    image_num = np.zeros(shape, dtype=np.float64)
+    var_num = np.zeros(shape, dtype=np.float64)
+    wave_num = np.zeros(shape, dtype=np.float64)
+    bw_num = np.zeros(shape, dtype=np.float64)
+    data = source["data"]
+    variance_src = source["variance"]
+    waves = source["waves"]
+    widths = source["widths"]
     for ox, oy, coefficient in (
         (0, 0, (1 - dx) * (1 - dy)),
         (1, 0, dx * (1 - dy)),
@@ -158,31 +181,56 @@ def fragment(source, wavelength, quality_limit=QUALITY_LIMIT):
         (1, 1, dx * dy),
     ):
         xx, yy = left + ox, bottom + oy
-        inside = (xx >= 0) & (xx < valid.shape[1]) & (yy >= 0) & (yy < valid.shape[0])
-        xx, yy = np.clip(xx, 0, valid.shape[1] - 1), np.clip(yy, 0, valid.shape[0] - 1)
+        inside = (xx >= 0) & (xx < width) & (yy >= 0) & (yy < height)
+        xx = np.clip(xx, 0, width - 1)
+        yy = np.clip(yy, 0, height - 1)
         usable = inside & valid[yy, xx]
-        norm += np.where(usable, coefficient, 0)
-        numerator += np.where(usable, coefficient**2 * source["variance"][yy, xx], 0)
+        weight = np.where(usable, coefficient, 0.0)
+        norm += weight
+        image_num += weight * np.where(usable, data[yy, xx], 0.0)
+        var_num += (weight**2) * np.where(usable, variance_src[yy, xx], 0.0)
+        wave_num += weight * np.where(usable, waves[yy, xx], 0.0)
+        bw_num += weight * np.where(usable, widths[yy, xx], 0.0)
+    mask = nearest & (norm > 0)
+    image = np.divide(
+        image_num,
+        norm,
+        out=np.full(shape, np.nan, dtype=np.float32),
+        where=mask,
+        casting="unsafe",
+    )
     variance = np.divide(
-        numerator,
+        var_num,
         norm**2,
-        out=np.full(source["shape"], np.nan),
-        where=(norm > 0) & nearest,
+        out=np.full(shape, np.nan),
+        where=mask,
     )
     usable = np.isfinite(image) & np.isfinite(variance) & (variance > 0)
     if not usable.any():
         raise Rejected("No valid wavelength-selected pixels on the atlas grid")
+    wavelength_out = np.divide(
+        wave_num,
+        norm,
+        out=np.full(shape, np.nan, dtype=np.float32),
+        where=usable,
+        casting="unsafe",
+    )
+    bandwidth_out = np.divide(
+        bw_num,
+        norm,
+        out=np.full(shape, np.nan, dtype=np.float32),
+        where=usable,
+        casting="unsafe",
+    )
     return {
         "image": np.where(usable, image, np.nan),
-        "weight": np.divide(
-            1, variance, out=np.zeros(source["shape"]), where=usable
-        ).astype(np.float32),
-        "observed": (sample(selected.astype(np.float32), order=0) > 0.5).astype(
-            np.uint8
+        "weight": np.divide(1, variance, out=np.zeros(shape), where=usable).astype(
+            np.float32
         ),
+        "observed": observed,
         "count": usable.astype(np.uint16),
-        "wavelength": np.where(usable, align(source["waves"]), np.nan),
-        "bandwidth": np.where(usable, align(source["widths"]), np.nan),
+        "wavelength": wavelength_out,
+        "bandwidth": bandwidth_out,
     }
 
 

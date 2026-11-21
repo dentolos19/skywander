@@ -5,6 +5,7 @@ import json
 import logging
 import shutil
 import sys
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -17,6 +18,8 @@ else:
     import fcntl
 
 MAX_CACHE_BYTES = 2 * 1024**3
+_active_lock = threading.Lock()
+_active_partials: set[Path] = set()
 
 
 @contextmanager
@@ -61,14 +64,23 @@ def digest(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def prune(directory):
-    files = sorted(directory.glob("*.fits"), key=lambda path: path.stat().st_mtime_ns)
-    total = sum(path.stat().st_size for path in files)
-    for path in files:
+def prune(directory, *, protected=None):
+    entries = []
+    for path in directory.glob("*.fits"):
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            continue
+        entries.append((stat.st_mtime_ns, stat.st_size, path))
+    entries.sort(key=lambda item: item[0])
+    total = sum(size for _, size, _ in entries)
+    for _, size, path in entries:
         if total <= MAX_CACHE_BYTES:
             break
-        total -= path.stat().st_size
-        path.unlink()
+        if protected is not None and path == protected:
+            continue
+        total -= size
+        path.unlink(missing_ok=True)
         path.with_suffix(".sha256").unlink(missing_ok=True)
 
 
@@ -78,13 +90,21 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
     )
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    cached = directory / f"{cutout_key(product, region)}.fits"
+    key = cutout_key(product, region)
+    cached = directory / f"{key}.fits"
     checksum = cached.with_suffix(".sha256")
-    # Separate local runs may share the cache while holding different catalog locks.
+    partial = cached.with_suffix(".part")
+    nested_partial = partial.with_suffix(".fits.part")
+    # Global lock covers only fast metadata cleanup and LRU pruning; per-key lock allows
+    # distinct sources to download concurrently while deduplicating identical keys.
     with exclusive_lock(directory / ".lock"):
-        for partial in directory.glob("*.part"):
-            partial.unlink()
-        prune(directory)
+        with _active_lock:
+            active = set(_active_partials)
+        for stale in directory.glob("*.part"):
+            if stale.resolve() not in active:
+                stale.unlink(missing_ok=True)
+        prune(directory, protected=cached)
+    with exclusive_lock(directory / f"{key}.lock"):
         hit = (
             cached.is_file()
             and 0 < cached.stat().st_size <= MAX_FITS_BYTES
@@ -95,7 +115,9 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
         if not hit:
             cached.unlink(missing_ok=True)
             checksum.unlink(missing_ok=True)
-            partial = cached.with_suffix(".part")
+            tracked = {partial.resolve(), nested_partial.resolve()}
+            with _active_lock:
+                _active_partials.update(tracked)
             try:
                 fetch(product, partial, region)
                 if not 0 < partial.stat().st_size <= MAX_FITS_BYTES:
@@ -107,10 +129,13 @@ def fetch_cached_fits(product, destination, region, directory, fetch):
                 checksum.write_text(content_hash)
             finally:
                 partial.unlink(missing_ok=True)
-                partial.with_suffix(".fits.part").unlink(missing_ok=True)
+                nested_partial.unlink(missing_ok=True)
+                with _active_lock:
+                    _active_partials.difference_update(tracked)
         cached.touch()
         shutil.copyfile(cached, destination)
-        prune(directory)
+    with exclusive_lock(directory / ".lock"):
+        prune(directory, protected=cached)
     logging.getLogger(__name__).info(
         "Source cache %s: %s", "hit" if hit else "miss", product["source_id"]
     )

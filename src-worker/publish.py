@@ -3,6 +3,7 @@
 import hashlib
 import os
 import re
+import threading
 import time
 from contextlib import closing
 from urllib.parse import urlparse
@@ -30,6 +31,22 @@ CONTENT_TYPES = {
 }
 
 
+class TileRegistry:
+    """Thread-safe set of shared tile keys already verified in private storage."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._keys: set[str] = set()
+
+    def has(self, key: str) -> bool:
+        with self._lock:
+            return key in self._keys
+
+    def add(self, key: str) -> None:
+        with self._lock:
+            self._keys.add(key)
+
+
 def storage_client():
     endpoint = os.environ["AWS_ENDPOINT_URL_S3"]
     key = os.environ["AWS_ACCESS_KEY_ID"]
@@ -52,6 +69,7 @@ def storage_client():
             signature_version="s3v4",
             connect_timeout=15,
             read_timeout=120,
+            max_pool_connections=16,
             retries={"total_max_attempts": 1, "mode": "standard"},
         ),
     )
@@ -101,10 +119,12 @@ def asset_prefix(atlas, version):
     return f"regions/{region}/{version}"
 
 
-def upload_tile(client, path, prefix):
+def upload_tile(client, path, prefix, uploaded=None):
     """Immutable shared tiles can be reused across daily snapshot manifests."""
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     key = f"{prefix}/tiles/{digest}.png"
+    if uploaded is not None and uploaded.has(key):
+        return key
     try:
         response = retry_storage(lambda: client.head_object(Bucket="main", Key=key))
         if response["ContentLength"] != path.stat().st_size:
@@ -113,6 +133,8 @@ def upload_tile(client, path, prefix):
         if error.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
             raise
         upload_file(client, path, key)
+    if uploaded is not None:
+        uploaded.add(key)
     return key
 
 

@@ -318,6 +318,20 @@ class WorkerTest(unittest.TestCase):
                             product["source_metadata"],
                         )
 
+    def test_buffered_budget_batches_small_charges_and_flushes_on_exit(self):
+        connection = MagicMock()
+        connection.execute.return_value.fetchone.return_value = {"id": "req"}
+        quota = Budget(connection, "req", "tok")
+        with quota.buffered():
+            quota.charge("input_bytes", 1024)
+            quota.charge("input_bytes", 2048)
+            quota.charge("output_bytes", 512)
+            self.assertEqual(connection.execute.call_count, 0)
+        # Flushed once for input_bytes (3072) and once for output_bytes (512).
+        self.assertEqual(connection.execute.call_count, 2)
+        amounts = [call.args[1][2] for call in connection.execute.call_args_list]
+        self.assertEqual(amounts, [3072, 512])
+
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class WorkerIntegration(unittest.TestCase):

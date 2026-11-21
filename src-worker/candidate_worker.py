@@ -1,6 +1,7 @@
 """Search one committed region generation in an independent, fenced product job."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from uuid import UUID
 
@@ -9,7 +10,7 @@ from database import finite_json, save_candidate_run
 from detect_candidates import detect_region, detection_sources
 from inspect_fits import shared_reads
 from psycopg.types.json import Jsonb
-from worker import region_config, source_head, validate_inventory
+from worker import HEAD_WORKERS, region_config, source_head, validate_inventory
 
 
 def run_candidates(connection, storage, job, quota, directory):
@@ -41,11 +42,22 @@ def run_candidates(connection, storage, job, quota, directory):
     validate_inventory(products)
     used = detection_sources(version, products)[:DETECTION_MAX_FRAMES]
     quota.stage("reading", {"discovered": len(used), "processed": 0})
-    for source in used:
+    if used:
         quota.check()
-        if source_head(source) != source["etag"]:
-            raise ValueError("Source FITS changed after the generation was published")
-    with shared_reads():
+        if len(used) == 1:
+            etags = [source_head(used[0])]
+        else:
+            with ThreadPoolExecutor(max_workers=min(HEAD_WORKERS, len(used))) as pool:
+                etags = list(pool.map(source_head, used))
+        for source, etag in zip(used, etags, strict=True):
+            if etag != source["etag"]:
+                raise ValueError(
+                    "Source FITS changed after the generation was published"
+                )
+    from contextlib import nullcontext
+
+    buffer_ctx = quota.buffered() if hasattr(quota, "buffered") else nullcontext()
+    with buffer_ctx, shared_reads():
         result = detect_region(
             atlas, version, products, directory, quota, storage=storage, previews=False
         )

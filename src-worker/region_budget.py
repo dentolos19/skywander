@@ -1,5 +1,6 @@
 """Per-request limits enforced alongside durable job state."""
 
+import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -11,6 +12,8 @@ SOURCE_LIMIT = 1_000
 INPUT_LIMIT = 8 * 1024**3
 OUTPUT_LIMIT = 2 * 1024**3
 TIME_LIMIT = 1_800
+CHARGE_FLUSH_BYTES = 16 * 1024**2
+CHARGE_FLUSH_SECONDS = 5.0
 
 
 class WorkLimit(Exception):
@@ -38,10 +41,17 @@ class Budget:
         self.token = token
         self.table = "atlas_product_requests" if product else "atlas_region_requests"
         self.deadline = time.monotonic() + TIME_LIMIT
+        self._lock = threading.Lock()
+        self._buffer_depth = 0
+        self._pending = {"input_bytes": 0, "output_bytes": 0}
+        self._last_flush = time.monotonic()
 
-    def check(self):
+    def _check_deadline(self):
         if time.monotonic() >= self.deadline:
             raise WorkLimit("time")
+
+    def _check_locked(self):
+        self._check_deadline()
         row = self.connection.execute(
             f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
             AND lease_expires_at > now()""",
@@ -50,10 +60,10 @@ class Budget:
         if not row:
             raise LeaseLost("Request lease expired")
 
-    def charge(self, key, amount):
+    def _charge_locked(self, key, amount):
         if amount <= 0:
             return
-        self.check()
+        self._check_deadline()
         limit = INPUT_LIMIT if key == "input_bytes" else OUTPUT_LIMIT
         row = self.connection.execute(
             f"""UPDATE {self.table}
@@ -64,29 +74,79 @@ class Budget:
             (key, key, amount, self.request_id, self.token, key, amount, limit),
         ).fetchone()
         if not row:
-            self.check()
+            self._check_locked()
             raise WorkLimit(key)
 
+    def _flush_locked(self):
+        for key in ("input_bytes", "output_bytes"):
+            pending = self._pending[key]
+            if pending > 0:
+                self._pending[key] = 0
+                self._charge_locked(key, pending)
+        self._last_flush = time.monotonic()
+
+    def flush(self):
+        with self._lock:
+            self._flush_locked()
+
+    @contextmanager
+    def buffered(self):
+        with self._lock:
+            self._buffer_depth += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._buffer_depth -= 1
+                if self._buffer_depth == 0:
+                    self._flush_locked()
+
+    def check(self):
+        with self._lock:
+            self._flush_locked()
+            self._check_locked()
+
+    def charge(self, key, amount):
+        if amount <= 0:
+            return
+        with self._lock:
+            self._check_deadline()
+            if self._buffer_depth > 0:
+                self._pending[key] += amount
+                limit = INPUT_LIMIT if key == "input_bytes" else OUTPUT_LIMIT
+                if (
+                    self._pending[key] >= CHARGE_FLUSH_BYTES
+                    or self._pending[key] > limit
+                    or time.monotonic() - self._last_flush >= CHARGE_FLUSH_SECONDS
+                ):
+                    self._flush_locked()
+                return
+            self._charge_locked(key, amount)
+
     def stage(self, state, counts=None, inventory=None, error=None):
-        self.check()
-        row = self.connection.execute(
-            f"""UPDATE {self.table} SET state=%s,counts=counts || %s::jsonb,
-                inventory=coalesce(%s::jsonb,inventory),error=%s,updated_at=now()
-            WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
-            (
-                state,
-                Jsonb(counts or {}),
-                Jsonb(inventory) if inventory is not None else None,
-                error,
-                self.request_id,
-                self.token,
-            ),
-        ).fetchone()
-        if not row:
-            raise LeaseLost("Request lease expired")
+        with self._lock:
+            self._flush_locked()
+            self._check_deadline()
+            row = self.connection.execute(
+                f"""UPDATE {self.table} SET state=%s,counts=counts || %s::jsonb,
+                    inventory=coalesce(%s::jsonb,inventory),error=%s,updated_at=now()
+                WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
+                (
+                    state,
+                    Jsonb(counts or {}),
+                    Jsonb(inventory) if inventory is not None else None,
+                    error,
+                    self.request_id,
+                    self.token,
+                ),
+            ).fetchone()
+            if not row:
+                raise LeaseLost("Request lease expired")
 
     def fence(self, connection):
-        self.check()
+        with self._lock:
+            self._flush_locked()
+            self._check_deadline()
         row = connection.execute(
             f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
             AND lease_expires_at>now() FOR UPDATE""",

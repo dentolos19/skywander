@@ -74,6 +74,49 @@ class SnapshotTest(unittest.TestCase):
             all(call.args[-1] == [0, 200] for call in publish.call_args_list)
         )
 
+    def test_build_snapshots_reuses_local_fragments_without_s3_download(self):
+        from atlas_run import local_fragment_path
+
+        atlas = atlas_config()["atlas"]
+        wave_id = atlas["wavelengths"][0]["id"]
+        row_id = str(uuid4())
+        local = local_fragment_path(self.directory, row_id, wave_id)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        write_arrays(local, self.part, self.source["target"])
+        rows = [
+            {
+                "id": row_id,
+                "source_id": "0",
+                "observed_at": atlas["start"],
+                "metadata": {
+                    "revision": [1],
+                    "groups": {
+                        wave_id: {
+                            "status": "accepted",
+                            "key": "remote/fragment.fits",
+                            "display_range": [0, 10],
+                        }
+                    },
+                },
+            }
+        ]
+        connection = MagicMock()
+        connection.execute.side_effect = [
+            MagicMock(fetchall=lambda: rows),
+            MagicMock(fetchall=list),
+            MagicMock(fetchall=lambda: [{"n": 1}]),
+        ]
+        counts = {"snapshots": 0}
+        with (
+            patch("snapshots.download_reference") as download,
+            patch("snapshots.publish_snapshot") as publish,
+        ):
+            build_snapshots(
+                connection, None, atlas, "version", [], self.directory, counts
+            )
+        download.assert_not_called()
+        publish.assert_called_once()
+
     def test_latest_valid_pixels_preserve_holes_and_exact_times(self):
         old = copy.deepcopy(self.part)
         old["image"][:] = 10

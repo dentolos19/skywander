@@ -9,4 +9,4 @@ RUN uv sync --locked
 COPY src-worker/ ./src-worker/
 
 EXPOSE 8080
-CMD ["uv", "run", "--locked", "python", "src-worker/worker.py", "--serve"]
+CMD ["/app/.venv/bin/python", "src-worker/worker.py", "--serve"]

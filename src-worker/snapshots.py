@@ -1,6 +1,8 @@
 """Cumulative daily maps with the newest valid source at each sky position."""
 
+import contextvars
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -9,16 +11,29 @@ import numpy as np
 from align import make_output_wcs
 from astropy.wcs import WCS
 from atlas import ARRAYS, brightness_scale, read_arrays, revision_id, write_arrays
+from atlas_run import local_fragment_path
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
 from psycopg import Connection
 from psycopg.types.json import Jsonb
-from publish import asset_prefix, download_reference, upload_file, upload_tile
+from publish import (
+    TileRegistry,
+    asset_prefix,
+    download_reference,
+    upload_file,
+    upload_tile,
+)
 
 SNAPSHOT_VERSION = 1
+UPLOAD_WORKERS = 8
 logger = logging.getLogger("run")
 
 
-def update_latest(result: dict | None, part: dict, timestamp: float) -> dict:
+def update_latest(
+    result: dict | None,
+    part: dict,
+    timestamp: float,
+    changed: np.ndarray | None = None,
+) -> dict:
     """Keep older valid pixels when the new exposure has a hole."""
     if result is None:
         result = {key: np.zeros_like(part[key]) for key in ARRAYS}
@@ -34,6 +49,8 @@ def update_latest(result: dict | None, part: dict, timestamp: float) -> dict:
     for key in ARRAYS:
         result[key][newer] = part[key][newer]
     result["observed_at"][newer] = timestamp
+    if changed is not None:
+        changed |= newer
     return result
 
 
@@ -125,10 +142,14 @@ def build_snapshots(
         result = None
         applied = set()
         previous = None
+        uploaded_tiles = TileRegistry()
+        coord_cache: dict[int, Any] = {}
+        previous_tiles: dict[str, Any] = {}
         for identity, inputs, existing in plans:
             if existing:
                 previous = existing
                 continue
+            changed = None
             if result is None and previous:
                 path = directory / "previous-snapshot.fits"
                 download_reference(
@@ -140,15 +161,21 @@ def build_snapshots(
                 with fits.open(path, memmap=False) as hdul:
                     result["observed_at"] = hdul["OBSERVED_AT"].data.copy()
                 applied = set(previous["metadata"]["input_revisions"])
+            elif result is not None:
+                changed = np.zeros(result["image"].shape, dtype=bool)
             for row in inputs:
                 if str(row["id"]) in applied:
                     continue
-                path = directory / "snapshot-input.fits"
-                download_reference(
-                    storage, row["metadata"]["groups"][wave["id"]]["key"], path
-                )
+                local = local_fragment_path(directory, str(row["id"]), wave["id"])
+                if local.is_file():
+                    path = local
+                else:
+                    path = directory / "snapshot-input.fits"
+                    download_reference(
+                        storage, row["metadata"]["groups"][wave["id"]]["key"], path
+                    )
                 result = update_latest(
-                    result, read_arrays(path), row["observed_at"].timestamp()
+                    result, read_arrays(path), row["observed_at"].timestamp(), changed
                 )
                 applied.add(str(row["id"]))
             if result is None:
@@ -165,6 +192,10 @@ def build_snapshots(
                 wcs,
                 directory,
                 scale,
+                uploaded_tiles=uploaded_tiles,
+                coord_cache=coord_cache,
+                previous_tiles=previous_tiles,
+                changed_mask=changed,
             )
             counts["snapshots"] += 1
             logger.info(
@@ -190,41 +221,78 @@ def publish_snapshot(
     wcs: WCS,
     directory: Path,
     scale: list[float] | None = None,
+    *,
+    uploaded_tiles: TileRegistry | None = None,
+    coord_cache: dict[int, Any] | None = None,
+    previous_tiles: dict[str, Any] | None = None,
+    changed_mask: np.ndarray | None = None,
 ) -> None:
     mask = np.isfinite(arrays["image"]) & (arrays["weight"] > 0)
-    if atlas.get("request_id"):
-        baseline = connection.execute(
-            """SELECT metadata FROM atlas_snapshots s WHERE freq=%s AND (
-              atlas_version=%s OR (metadata->'geometry'->>'parent_id'=%s AND EXISTS (
-                SELECT 1 FROM atlas_region_generations g WHERE g.snapshot_ids ? s.id::text
-              ))) ORDER BY created_at,id LIMIT 1""",
-            (wave["id"], version, atlas["id"]),
-        ).fetchone()
-    else:
-        baseline = connection.execute(
-            "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
-            (wave["id"], version, atlas.get("parent_id", atlas["id"])),
-        ).fetchone()
-    scale = scale or (
-        baseline["metadata"]["brightness_scale"]
-        if baseline
-        else brightness_scale([arrays["image"][mask]])
-    )
+    if scale is None:
+        if atlas.get("request_id"):
+            baseline = connection.execute(
+                """SELECT metadata FROM atlas_snapshots s WHERE freq=%s AND (
+                  atlas_version=%s OR (metadata->'geometry'->>'parent_id'=%s AND EXISTS (
+                    SELECT 1 FROM atlas_region_generations g WHERE g.snapshot_ids ? s.id::text
+                  ))) ORDER BY created_at,id LIMIT 1""",
+                (wave["id"], version, atlas["id"]),
+            ).fetchone()
+        else:
+            baseline = connection.execute(
+                "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
+                (wave["id"], version, atlas.get("parent_id", atlas["id"])),
+            ).fetchone()
+        scale = (
+            baseline["metadata"]["brightness_scale"]
+            if baseline
+            else brightness_scale([arrays["image"][mask]])
+        )
     root = directory / identity
     root.mkdir(parents=True, exist_ok=True)
     aligned = root / "aligned.fits"
     write_arrays(aligned, arrays, wcs)
-    paths, tiles = export_hips(arrays["image"], mask, wcs, scale, root, identity)
+    cov = coverage(mask, wcs)
+    paths, tiles = export_hips(
+        arrays["image"],
+        mask,
+        wcs,
+        scale,
+        root,
+        identity,
+        coverage_data=cov,
+        coord_cache=coord_cache,
+        previous_tiles=previous_tiles,
+        changed_mask=changed_mask,
+    )
     files = [aligned, *paths["a"]]
     storage_root = asset_prefix(atlas, version)
     prefix = f"{storage_root}/snapshots/{identity}"
     asset_keys = {}
-    for path in files:
+
+    def upload_one(path: Path) -> tuple[str, str | None]:
         relative = path.relative_to(root).as_posix()
         if path.suffix == ".png":
-            asset_keys[relative] = upload_tile(storage, path, storage_root)
-        else:
-            upload_file(storage, path, f"{prefix}/{relative}")
+            return relative, upload_tile(storage, path, storage_root, uploaded_tiles)
+        upload_file(storage, path, f"{prefix}/{relative}")
+        return relative, None
+
+    if len(files) > 1:
+
+        def submit_upload(pool: ThreadPoolExecutor, target: Path) -> Any:
+            ctx = contextvars.copy_context()
+            return pool.submit(ctx.run, upload_one, target)
+
+        with ThreadPoolExecutor(max_workers=min(UPLOAD_WORKERS, len(files))) as pool:
+            futures = [submit_upload(pool, path) for path in files]
+            for future in futures:
+                relative, key = future.result()
+                if key is not None:
+                    asset_keys[relative] = key
+    else:
+        for path in files:
+            relative, key = upload_one(path)
+            if key is not None:
+                asset_keys[relative] = key
     metadata = {
         "cutoff_at": inputs[-1]["observed_at"].isoformat(),
         "first_observed_at": inputs[0]["observed_at"].isoformat(),
@@ -239,7 +307,7 @@ def publish_snapshot(
             for row in inputs
         ],
         "brightness_scale": scale,
-        "coverage": coverage(mask, wcs),
+        "coverage": cov,
         "tiles": tiles,
         "wavelength_limits_um": [wave["min_um"], wave["max_um"]],
         "wavelength_range_um": [

@@ -191,3 +191,35 @@ class AtlasTest(unittest.TestCase):
             fine = HEALPix(nside=64 * 512, order="nested")
             indices = fine.lonlat_to_healpix(lon, lat)
             np.testing.assert_array_equal(indices // 512**2, pixel)
+
+    def test_hips_coord_cache_and_unchanged_tile_reuse_match_fresh_export(self):
+        wcs, shape = make_output_wcs(self.atlas)
+        mask = np.ones(shape, dtype=bool)
+        coord_cache = {}
+        previous_tiles = {}
+        first_paths, first_tiles = export_hips(
+            self.part["image"],
+            mask,
+            wcs,
+            [10, 100],
+            self.directory / "hips-1",
+            "day-1",
+            coord_cache=coord_cache,
+            previous_tiles=previous_tiles,
+        )
+        self.assertTrue(coord_cache)
+        second_paths, second_tiles = export_hips(
+            self.part["image"],
+            mask,
+            wcs,
+            [10, 100],
+            self.directory / "hips-2",
+            "day-2",
+            coord_cache=coord_cache,
+            previous_tiles=previous_tiles,
+            changed_mask=np.zeros(shape, dtype=bool),
+        )
+        self.assertEqual(first_tiles, second_tiles)
+        for p1, p2 in zip(first_paths["a"], second_paths["a"], strict=True):
+            if p1.suffix == ".png":
+                self.assertEqual(p1.read_bytes(), p2.read_bytes())
