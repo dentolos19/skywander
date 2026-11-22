@@ -1,16 +1,30 @@
 # Agent Instructions
 
-## Documentation and specifications
+Space Tekong is a public Sky Viewer for exploring known celestial objects and requesting on-demand NASA SPHEREx imagery, built by Team Tekong for the NASA Space Apps Challenge 2026.
 
-- Read relevant docs before changing behavior. Use the current code, configuration, and tests as evidence of what is implemented.
-- Update affected docs and specs alongside implementation changes as the task progresses. Do not leave documentation for a separate follow-up task.
-- When changing a feature or workflow, update the affected guided walkthrough in the same task, including its steps, simple explanations, action-completion events, targets, and unavailable-data paths. Keep both mode tours accurate, interactive, and reachable from the getting-started cards and menu; do not leave walkthrough updates for a follow-up task.
-- Keep ADRs focused on what was decided and why that approach fits better than the alternatives, including tradeoffs. Keep specs focused on how to implement and verify the chosen approach, including behavior, components, interfaces, data flow, and tests. Link the spec to its ADR instead of duplicating the rationale.
-- Update `docs/specs.md` for product behavior, implementation plans, and acceptance checks, `docs/development.md` for setup and viewer usage, `src-worker/README.md` for pipeline configuration and operations, and `docs/standards.md` for contracts and workflow rules. Keep `CONTEXT.md` terminology and `docs/challenge.md` product direction consistent.
-- Write an ADR during any task that introduces or changes a significant architecture decision, including system boundaries, dependencies, data/storage models, public contracts, deployment, security, or reliability. Follow [the ADR guide](docs/adr/README.md) and [template](docs/adr/template.md), based on [adr.github.io](https://adr.github.io/). Keep one decision per sequentially numbered record. Include status, date, context, decision and rationale, real alternatives, and consequences.
-- Read related ADRs first. Keep proposed decisions proposed until chosen within the task's authorized scope; do not invent approval or rationale. When replacing an accepted decision, create a new ADR and link both records as superseding/superseded. Preserve the old decision and rationale. Ordinary fixes or styling changes that retain the architecture need only the affected docs/specs.
-- Distinguish implemented behavior, planned work, and verified rollout status. Date validation results and name their environment. Do not claim production publication, deployment, or checks that were not verified.
-- Before finishing, check documentation links, commands, paths, API and URL parameters, and cross-document consistency against the final change. If no docs need updating, state why in the task summary.
+## Stack
+
+TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Cloudflare Workers; a Python worker in Cloudflare Containers (`src-worker/`); Postgres with Drizzle; and private S3-compatible storage (Neon in production, S3Mock locally).
+
+## Commands
+
+- `just setup`: Install dependencies and apply migrations to local services.
+- `just start`: Run the app with local Postgres and S3Mock.
+- `just check`: Lint, format, and type-check TypeScript and Python.
+- `just test`: Run the TypeScript test suites.
+- `just build`: Build the production output.
+- `just migrate`: Apply database migrations.
+- `just worker`: Drain queued region and product requests.
+- `just index [pages]`: Run a bounded observation metadata batch.
+- `just deploy`: Build, migrate, and deploy to production.
+
+## Rules
+
+- Use **Sky** names and `src/lib/sky/` for the general viewer, and reserve **Atlas** names and `src/lib/atlas/` for SPHEREx imagery, requests, processing, and storage.
+- Never present visual changes, cumulative snapshots, or candidates as confirmed discoveries, and never label failed, partial, or unknown coverage as empty.
+- When changing a feature or workflow, update its guided walkthrough lessons, completion events, targets, and unavailable-data paths in the same change.
+- Keep downloads, generated products, logs, and temporary scripts under the gitignored `.tmp/` directory.
+- Branch names use `feature/<thing>`, `fix/<thing>`, or `chore/<thing>`.
 
 ## Effect
 
@@ -21,3 +35,13 @@ Before writing any Effect code, first read `node_modules/effect/AGENTS.md`
 
 If you need to learn more about particular Effect apis and concepts that the
 guide doesn't cover, search through the source code in `node_modules/effect/src`.
+
+## Documents
+
+- [`PRODUCT.md`](PRODUCT.md): Purpose, users, features, and scope.
+- [`DESIGN.md`](DESIGN.md): Design system and UI rules.
+- [`docs/README.md`](docs/README.md): Documentation guidelines and decision template.
+- [Development Guide](docs/guides/development.md): Local setup, services, worker, and checks.
+- [Deployment Guide](docs/guides/deployment.md): Production deployment and version cutovers.
+- [Worker Operations](src-worker/README.md): Processing, storage, indexing, and recovery.
+- [Feature Specifications](docs/references/specifications.md) and [Engineering Standards](docs/references/standards.md): Detailed contracts.

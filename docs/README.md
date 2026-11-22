@@ -1,28 +1,60 @@
-# Tekong Documentation
+# Documentation Guidelines
 
-This directory records the shared context for Tekong's 2026 NASA International Space Apps Challenge entry.
+Write documentation for the next agent or engineer. Keep each file short, factual, and current. Link to code instead of duplicating it.
 
-## Repository documentation
+## Root Files
 
-- [Specifications](specs.md) define implemented product behavior, interfaces, and acceptance work.
-- [On-Demand SPHEREx Plan](on-demand-spherex-plan.md) records the November 9 research and region-selection, processing, cache, and execution contracts.
-- [Local development](development.md) covers setup, viewer controls, object exploration, checks, and deployment.
-- [Worker guide](../src-worker/README.md) covers on-demand processing, storage, caching, and dated rollout history.
-- [Standards](standards.md) define coding, contract, and workflow rules.
-- [Architectural decision records](adr/README.md) explain significant choices and how agents record new ones.
-- [Product terminology](../CONTEXT.md) keeps observation, mosaic, comparison, catalog, and object meanings consistent.
+- [`AGENTS.md`](../AGENTS.md): The index. Holds general instructions, commands, and links to the other documents. Read first, so keep it brief.
+- [`PRODUCT.md`](../PRODUCT.md): What is being built and why. Covers the purpose, users, core features, and scope, including what is out of scope.
+- [`DESIGN.md`](../DESIGN.md): How it should look and feel. Covers the design system, tokens, components, and UI framework rules.
 
-## Project Context
+## Docs Folder
 
-- **Team**: [Tekong](team.md).
-- **Challenge**: [Planet X and SPHEREx](challenge.md).
-- **Event**: NASA International Space Apps Challenge 2026, Singapore.
-- **Hackathon Dates**: November 14–15, 2026.
-- **Format**: A 48-hour virtual hackathon, preceded by a Singapore networking event on November 13, 2026.
+```text
+docs/
+|-- README.md
+|-- decisions/
+|   `-- 0001-<title>.md
+|-- guides/
+|   `-- <topic>.md
+|-- plans/
+|   `-- <yyyy-mm-dd>-<title>.md
+`-- references/
+    `-- <topic>.md
+```
 
-## Primary Sources
+- `decisions/`: Architecture decision records. One decision per file, numbered in order with kebab-case titles.
+- `guides/`: How-to documents for recurring tasks, such as setup, deployment, and runbooks.
+- `plans/`: Specs and plans for work in progress. Delete when the work lands; record any lasting choice as a decision.
+- `references/`: Reference material that is not a decision, guide, or plan, such as the official challenge text, team profile, research records, and detailed specifications. See [decision 0110](decisions/0110-reference-material.md).
 
-- [Tekong Team Page](https://www.spaceappschallenge.org/2026/find-a-team/tekong/).
-- [Planet X and SPHEREx Challenge](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/).
+## Decisions
 
-The public pages are the source of truth for official challenge and team information. These notes capture Tekong's working interpretation and may evolve as the project develops.
+- Record a decision when choosing between options, adding or removing a dependency or service, changing architecture, data, or APIs, or deviating from these guidelines.
+- Do not rewrite accepted decisions. Supersede them with a new record and update the old status to `Superseded by 0007`.
+- Use the template below.
+
+```markdown
+# 0001. <Title>
+
+- Status: Proposed | Accepted | Superseded by 0000
+- Date: <yyyy-mm-dd>
+
+## Context
+
+The problem and constraints.
+
+## Decision
+
+What was chosen and the alternatives considered.
+
+## Consequences
+
+Trade-offs and follow-up work.
+```
+
+## Rules
+
+- Put each document in one place only. Product goes in `PRODUCT.md`, design in `DESIGN.md`, decisions in `docs/decisions/`, how-tos in `docs/guides/`, and everything else is linked from `AGENTS.md`.
+- Update the relevant document in the same change as the code it describes.
+- Do not add other top-level documents or `docs/` folders without recording a decision.
