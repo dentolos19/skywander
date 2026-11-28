@@ -10,8 +10,8 @@ Tekong deploys only to production: Worker `tekong`, Container application `tekon
 
 ## What `just deploy` Does
 
-1. Rejects any environment other than production and checks that each allowlisted secret is set and present in the environment file.
-2. Builds the production output with `just build`.
+1. Installs dependencies with `just install` and builds the production output with `just build`.
+2. Rejects any environment other than production and checks that each allowlisted secret is set and present in the environment file.
 3. Applies migrations with `CI=true just migrate`. A failure stops the deployment; a failure after migration does not roll back the database.
 4. Writes the allowlisted secrets to an owner-only temporary file under `.tmp/`, uploads the prebuilt output with `cf deploy --prebuilt --mode production`, and removes the file on exit.
 
@@ -37,7 +37,7 @@ Committed generations from older versions stay readable. Older or untagged reque
 
 Renaming Container instances follows the same pattern: drain queued and active jobs, let old supervisors retire their pending watches, and stop the old named instances before starting the new names. Stopped identities can stay listed in Cloudflare without consuming capacity. Do not delete database jobs or cached imagery. See [ADR 0101](../decisions/0101-eight-region-slots-in-ten-container-pool.md).
 
-## Storage And Data
+## Storage and Data
 
 - On-demand assets live in the private `main` bucket under `regions/<region-id>/<version>/`. Before any bucket cleanup or migration, preserve objects referenced by committed generations and verify copies at unchanged keys.
 - A production data reset truncates application tables and removes private `main` objects while workers are quiescent. It keeps the schema, migration history, credentials, and bucket binding. See [ADR 0095](../decisions/0095-retire-historical-data-adapters.md).

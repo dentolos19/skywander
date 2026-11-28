@@ -10,9 +10,9 @@ import {
   resolveStep,
   sawWalkthrough,
   walkthroughBox,
-  walkthroughPlacement,
   type WalkthroughLesson,
   type WalkthroughMode as Mode,
+  walkthroughPlacement,
 } from "#/lib/sky/walkthrough";
 
 const LESSONS: Record<Mode, readonly WalkthroughLesson[]> = { explore: exploreLessons, spherex: spherexLessons };

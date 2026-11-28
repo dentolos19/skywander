@@ -159,7 +159,7 @@ for (const options of [{mode:'preview',isPreview:false},{mode:'production',isPre
                 with self.subTest(environment=selected, migration_exit=migration_exit):
                     log.write_text("")
                     result = subprocess.run(
-                        ["just", "--no-deps", f"environment={selected}", "deploy"],
+                        ["just", f"environment={selected}", "deploy"],
                         cwd=directory,
                         check=False,
                         env={
@@ -179,7 +179,15 @@ for (const options of [{mode:'preview',isPreview:false},{mode:'production',isPre
                     self.assertFalse(
                         any(line.startswith("docker ") for line in commands)
                     )
-                    self.assertEqual(commands.pop(0), "bun run build")
+                    self.assertEqual(
+                        commands[:3],
+                        [
+                            "bun install --frozen-lockfile",
+                            "uv sync --frozen",
+                            "bun run build",
+                        ],
+                    )
+                    del commands[:3]
                     self.assertEqual(commands[0], "bun run db:migrate")
                     if migration_exit:
                         self.assertNotEqual(result.returncode, 0)

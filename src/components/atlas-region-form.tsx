@@ -89,9 +89,7 @@ export function AtlasRegionForm({
   const visibleCachedRegions = cachedResults
     ? cachedResults.regions.filter((region) => !exactRegion || region.request_id !== exactRegion.id)
     : [];
-  const showCachedBlock = Boolean(
-    cachedResults && (cacheSearchAvailable || visibleCachedRegions.length > 0),
-  );
+  const showCachedBlock = Boolean(cachedResults && (cacheSearchAvailable || visibleCachedRegions.length > 0));
   const selectedStart = exactRegion ? fields.start || selection.start : selection.start;
   const selectedEnd = exactRegion ? fields.end || selection.end : selection.end;
   const startOptions =

@@ -1940,10 +1940,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         </TooltipProvider>
       </header>
       {initialized && guide && !tour && !viewingRegion && !object && !objectBusy && !pointer && !selectingRegion && (
-        <aside
-          className="sky-guide"
-          aria-label="Getting Started"
-        >
+        <aside className="sky-guide" aria-label="Getting Started">
           <div className="sky-guide-intro flex items-start justify-between gap-4">
             <div className="sky-guide-copy">
               <h2 className="text-lg font-medium tracking-tight">

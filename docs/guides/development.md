@@ -4,13 +4,7 @@ This guide covers local setup, services, the processing worker, and checks. Prod
 
 ## Setup
 
-Install Bun, uv, Docker with Compose, and `just`. Python uses the version in `.python-version`.
-
-```sh
-cp .env.template .env
-just setup
-just start
-```
+Follow the [README Setup](../../README.md#setup) for prerequisites and the first run. Python uses the version in `.python-version`.
 
 - `just setup` installs dependencies, starts Compose, applies migrations, and stops Compose again. Pass `mode=prerun` to leave the services running.
 - `just start` starts Compose, runs `bun run dev` (`cf dev`), and stops Compose when the dev server exits.
@@ -40,7 +34,7 @@ just start
 
 ### Brightness Without Local Containers
 
-Brightness uses the `spectrum` Container by default. On systems without local Containers, start `uv run --locked python src-worker/spectrum_server.py 8765`, then run `VITE_SPECTRUM_PORT=8765 bun run dev`. This fallback is development-only.
+Brightness uses the `spectrum` Container by default. On systems without local Containers, start `uv run --locked python src-worker/spectrum_server.py 8765`, then run `VITE_SPECTRUM_PORT=8765 bun run dev`, or set that port in `.env` before `just start`. This fallback is development-only.
 
 ### Gateway Certificates
 
@@ -75,7 +69,7 @@ Rendering changes must bump the route version while keeping the `images` namespa
 
 To repeat the detector study in the [accuracy research](../references/motion-candidate-accuracy.md), place a checksummed native-FITS manifest under `.tmp`, freeze cases with `uv run --locked python tests/benchmark_candidates.py --prepare .tmp/manifest.json .tmp/cases.json`, and run both detector versions on the same archive. Keep inputs and reports under `.tmp`, and do not commit raw images.
 
-## Dependencies And Catalog Data
+## Dependencies and Catalog Data
 
 - Aladin Lite stays on stable 3.8.2 because its registry `latest` tag points to a beta. Drizzle uses the v1 release candidate and its migration format.
 - d3-celestial data is pinned to commit `7e720a3de062059d4c5400a379146a601d9010e0`. Deep-sky categories follow its [type codes](https://github.com/ofrohn/d3-celestial/blob/7e720a3de062059d4c5400a379146a601d9010e0/data/readme.md), with local overrides for M24, M40, M73, Collinder 399, and NGC 2244 in `src/lib/sky/labels.ts`.

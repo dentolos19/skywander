@@ -14,16 +14,16 @@ Space Tekong is a full-screen, dark map interface. The sky stays visible and nav
 
 The viewer root applies the `.dark` class, and portaled popovers, menus, and tooltips repeat it so they render dark. The light `:root` values are shadcn defaults and are not used by the viewer. The map background is `#030816`.
 
-| Token                  | Dark Value                 | Use                                         |
-| ---------------------- | -------------------------- | ------------------------------------------- |
-| `--background`         | `oklch(0.16 0.009 260)`    | Floating cards, guide, and mode switch.     |
-| `--card`, `--popover`  | `oklch(0.205 0.012 260)`   | Panels, object details, and dialogs.        |
-| `--primary`            | `oklch(0.83 0.09 220)`     | Cyan accent for active modes and actions.   |
-| `--ring`               | `oklch(0.77 0.09 220)`     | Focus rings.                                |
-| `--muted-foreground`   | `oklch(0.75 0.012 260)`    | Secondary text and icons.                   |
-| `--destructive`        | `oklch(0.704 0.191 22.216)`| Errors and destructive actions.             |
-| `--border`, `--input`  | White at 10% and 15%       | Hairline borders and inputs.                |
-| `--radius`             | `0.625rem`                 | Base radius; `sm` to `4xl` scale from it.   |
+| Token                 | Dark Value                  | Use                                       |
+| --------------------- | --------------------------- | ----------------------------------------- |
+| `--background`        | `oklch(0.16 0.009 260)`     | Floating cards, guide, and mode switch.   |
+| `--card`, `--popover` | `oklch(0.205 0.012 260)`    | Panels, object details, and dialogs.      |
+| `--primary`           | `oklch(0.83 0.09 220)`      | Cyan accent for active modes and actions. |
+| `--ring`              | `oklch(0.77 0.09 220)`      | Focus rings.                              |
+| `--muted-foreground`  | `oklch(0.75 0.012 260)`     | Secondary text and icons.                 |
+| `--destructive`       | `oklch(0.704 0.191 22.216)` | Errors and destructive actions.           |
+| `--border`, `--input` | White at 10% and 15%        | Hairline borders and inputs.              |
+| `--radius`            | `0.625rem`                  | Base radius; `sm` to `4xl` scale from it. |
 
 Keep the restrained cyan accent for active modes and primary actions. Amber marks full quotas and warnings, and emerald marks success.
 

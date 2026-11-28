@@ -18,6 +18,9 @@ start: compose
     bun run dev && wait
     just environment={{ quote(environment) }} decompose
 
+worker: compose
+    uv run --locked python src-worker/worker.py
+
 compose:
     if [ "${CI:-false}" != "true" ]; then docker compose up --detach --wait; fi
 
@@ -39,7 +42,11 @@ migrate: compose
     bun run db:migrate
     just environment={{ quote(environment) }} decompose
 
-deploy: install
+# Synchronize metadata only. No images are prepared by this command.
+index pages="10": compose
+    uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
+
+deploy: install build
     #!/usr/bin/env bash
     set -euo pipefail
     if [[ {{ quote(environment) }} != "" && {{ quote(environment) }} != production ]]; then echo "Only production deployments are supported" >&2; exit 1; fi
@@ -53,17 +60,9 @@ deploy: install
     )
     test -f {{ quote(dotenv_file) }}
     for secret in "${secrets[@]}"; do if [[ -z "${!secret:-}" ]] || ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${secret}[[:space:]]*=" {{ quote(dotenv_file) }}; then echo "Missing secret value: $secret" >&2; exit 1; fi; done
-    just environment={{ quote(environment) }} build
     CI=true just environment={{ quote(environment) }} migrate
     mkdir -p .tmp
     secrets_file=$(mktemp .tmp/worker-secrets.XXXXXX)
     trap 'rm -f "$secrets_file"' EXIT
     python3 -c 'import json, os, sys; print("\n".join(f"{key}={json.dumps(os.environ[key])}" for key in sys.argv[1:]))' "${secrets[@]}" > "$secrets_file"
     bun run deploy --prebuilt --mode production --secrets-file "$secrets_file"
-
-worker: compose
-    uv run --locked python src-worker/worker.py
-
-# Synchronize metadata only. No images are prepared by this command.
-index pages="10": compose
-    uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
