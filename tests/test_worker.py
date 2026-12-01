@@ -36,6 +36,7 @@ from worker import (
     claim,
     configure_ca,
     execute,
+    exit_on_sigterm,
     finish,
     prepare_inventory,
     publish_generation,
@@ -46,6 +47,16 @@ from worker import (
 
 
 class WorkerTest(unittest.TestCase):
+    def test_serve_process_exits_on_container_stop_signal(self):
+        previous = signal.getsignal(signal.SIGTERM)
+        try:
+            exit_on_sigterm()
+            with self.assertRaises(SystemExit) as stopped:
+                signal.raise_signal(signal.SIGTERM)
+            self.assertEqual(stopped.exception.code, 143)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
+
     def test_worker_terminates_child_after_lease_revocation(self):
         connection = MagicMock()
         connection.execute.return_value.fetchone.return_value = None

@@ -943,6 +943,14 @@ def queue_health(connection):
     )
 
 
+def exit_on_sigterm():
+    # As container PID 1, Python ignores SIGTERM without a handler, so the Container SDK's stop() never ends it.
+    def stop(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, stop)
+
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -1099,6 +1107,7 @@ def main():
 
         return execute_product(*args.execute_product)
     if args.serve:
+        exit_on_sigterm()
         with Server() as server:
             server.serve_forever()
     else:
