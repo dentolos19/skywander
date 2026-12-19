@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { end, execute, run } from "./database";
+import { execute, run } from "./database";
 const { getRegionExposures, getExposureImage } = await import("../src/lib/atlas/exposures.server");
 
 const request = "00000000-0000-4000-8000-000000000001";
@@ -37,7 +37,6 @@ const row = {
 
 afterEach(() => {
   execute.mockReset();
-  end.mockClear();
 });
 
 test("metadata strips private keys and returns a generation-scoped two-frame sequence", async () => {

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 // Timestamps are UTC ISO 8601 text with milliseconds, the format of `Date.prototype.toISOString`, so they sort and
 // compare as text. Raw SQL writes the same format with this expression.
@@ -25,11 +25,12 @@ export const spherexPartition = sqliteTable("spherex_partitions", {
   error: text(),
 });
 
-// The sky bounds live in the `spherex_observation_bounds` R*Tree, keyed by this table's rowid and kept in step by
-// triggers. See the observation index migration.
+// The sky bounds live in the `spherex_observation_bounds` R*Tree, keyed by `id` and kept in step by triggers. `id`
+// is an explicit integer primary key because SQLite may renumber an implicit rowid. See the bounds migration.
 export const spherexObservation = sqliteTable(
   "spherex_observations",
   {
+    id: integer().primaryKey(),
     scan: text().notNull(),
     key: text().notNull(),
     partition: text()
@@ -49,7 +50,7 @@ export const spherexObservation = sqliteTable(
     metadata: json("metadata").notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.scan, t.key] }),
+    uniqueIndex("spherex_observations_scan_key_idx").on(t.scan, t.key),
     index("spherex_observations_time_idx").on(t.observedAt, t.detector),
     index("spherex_observations_partition_idx").on(t.partition, t.scan),
     check(
@@ -104,7 +105,9 @@ export const atlasRegionRequest = sqliteTable(
     requestHash: text("request_hash").notNull().unique(),
     parameters: json("parameters").notNull(),
     state: text().default("queued").notNull(),
-    counts: json("counts").default(sql`'{}'`).notNull(),
+    counts: json("counts")
+      .default(sql`'{}'`)
+      .notNull(),
     inventory: json("inventory"),
     leaseToken: text("lease_token"),
     leaseExpiresAt: timestamp("lease_expires_at"),
@@ -113,7 +116,9 @@ export const atlasRegionRequest = sqliteTable(
     createdAt: timestamp("created_at").default(now).notNull(),
     updatedAt: timestamp("updated_at").default(now).notNull(),
     publishedGenerationId: text("published_generation_id"),
-    attemptHistory: json("attempt_history").default(sql`'[]'`).notNull(),
+    attemptHistory: json("attempt_history")
+      .default(sql`'[]'`)
+      .notNull(),
   },
   (table) => [
     index("atlas_region_requests_queue_idx").on(table.state, table.createdAt),
@@ -129,10 +134,14 @@ export const atlasRegionGeneration = sqliteTable("atlas_region_generations", {
   requestId: text("request_id")
     .notNull()
     .references(() => atlasRegionRequest.id),
-  snapshotIds: json("snapshot_ids").default(sql`'[]'`).notNull(),
+  snapshotIds: json("snapshot_ids")
+    .default(sql`'[]'`)
+    .notNull(),
   inventoryFingerprint: text("inventory_fingerprint").notNull(),
   inventory: json("inventory"),
-  evidence: json("evidence").default(sql`'[]'`).notNull(),
+  evidence: json("evidence")
+    .default(sql`'[]'`)
+    .notNull(),
   createdAt: timestamp("created_at").default(now).notNull(),
 });
 
@@ -145,16 +154,22 @@ export const atlasProductRequest = sqliteTable(
     version: text().notNull(),
     parameters: json("parameters").notNull(),
     state: text().default("queued").notNull(),
-    counts: json("counts").default(sql`'{}'`).notNull(),
+    counts: json("counts")
+      .default(sql`'{}'`)
+      .notNull(),
     inventory: json("inventory"),
     result: json("result"),
     objectPrefix: text("object_prefix"),
-    assets: json("assets").default(sql`'[]'`).notNull(),
+    assets: json("assets")
+      .default(sql`'[]'`)
+      .notNull(),
     leaseToken: text("lease_token"),
     leaseExpiresAt: timestamp("lease_expires_at"),
     attempts: integer().default(0).notNull(),
     error: text(),
-    attemptHistory: json("attempt_history").default(sql`'[]'`).notNull(),
+    attemptHistory: json("attempt_history")
+      .default(sql`'[]'`)
+      .notNull(),
     createdAt: timestamp("created_at").default(now).notNull(),
     updatedAt: timestamp("updated_at").default(now).notNull(),
   },

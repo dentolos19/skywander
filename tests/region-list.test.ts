@@ -1,12 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
 import "./container";
 import { execute, run } from "./database";
 
-const { cancelRegion, createRegion, listRegions, requeueRegion } = await import("../src/lib/atlas/regions.server");
+const { cancelRegion, createRegion, listRegions, quotaPolicy, requeueRegion } =
+  await import("../src/lib/atlas/regions.server");
 const { PROCESSING_VERSION } = await import("../src/lib/atlas/regions");
 
 const id = "67492453-5123-59c7-9634-7862b563242b";
@@ -45,7 +46,7 @@ const canceled = {
 afterEach(() => execute.mockReset());
 
 test("region list includes active jobs without exposing internal request fields", async () => {
-  const dialect = new PgDialect();
+  const dialect = new SQLiteDialect();
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
     if (text.includes("WHERE r.state IN ('queued'")) return [active];
@@ -64,7 +65,7 @@ test("region list includes active jobs without exposing internal request fields"
 });
 
 test("cancel revokes an active lease and is idempotent for terminal requests", async () => {
-  const dialect = new PgDialect();
+  const dialect = new SQLiteDialect();
   let state = "processing";
   let lease: string | null = id;
   let updates = 0;
@@ -104,9 +105,8 @@ test("cancel revokes an active lease and is idempotent for terminal requests", a
 });
 
 test("retrying a limited request retains work and enforces attempt quotas", async () => {
-  const dialect = new PgDialect();
-  const originalDev = process.env.DEV;
-  delete process.env.DEV;
+  const dialect = new SQLiteDialect();
+  quotaPolicy.enforced = true;
   let state = "limited";
   let attempts = 1;
   let quotaBlocked = false;
@@ -115,7 +115,7 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
   execute.mockImplementation(async (statement: SQL) => {
     const query = dialect.sqlToQuery(statement);
     if (query.sql.includes("SELECT id,state,attempts"))
-      return [{ id, state, attempts, processing_version: PROCESSING_VERSION, inventory_compatible: true }];
+      return [{ id, state, attempts, processing_version: PROCESSING_VERSION, inventory_compatible: 1 }];
     if (query.sql.includes("WITH events AS MATERIALIZED")) {
       quotaChecks += 1;
       const now = Date.now();
@@ -133,13 +133,13 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
       expect(query.sql).toContain("THEN 0 ELSE attempts END");
-      expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts - 'detecting' END");
+      expect(query.sql).toContain("THEN '{}' ELSE json_remove(counts,'$.detecting') END");
       expect(query.params.filter((parameter) => parameter === false)).toHaveLength(3);
       state = "queued";
       updates += 1;
       return [];
     }
-    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("SELECT min(")) return [{ slots: 0 }];
     if (query.sql.includes("FROM atlas_region_requests r WHERE r.id=")) return [{ ...active, state }];
     return [];
   });
@@ -165,13 +165,12 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
     expect(quotaChecks).toBe(2);
     expect(updates).toBe(1);
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
 });
 
 test("retry and refresh reject old or unverifiable processing checkpoints", async () => {
-  const dialect = new PgDialect();
+  const dialect = new SQLiteDialect();
   let version: string | null = null;
   let inventoryCompatible = true;
   let state = "failed";
@@ -179,8 +178,10 @@ test("retry and refresh reject old or unverifiable processing checkpoints", asyn
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
     if (text.includes("SELECT id,state,attempts"))
-      return [{ id, state, attempts: 1, processing_version: version, inventory_compatible: inventoryCompatible }];
-    if (text.includes("SET state='queued'") || text.includes("SET updated_at=now()")) mutations += 1;
+      return [
+        { id, state, attempts: 1, processing_version: version, inventory_compatible: Number(inventoryCompatible) },
+      ];
+    if (text.includes("SET state='queued'") || text.includes("SET updated_at=strftime(")) mutations += 1;
     return [];
   });
   const request = new Request("https://example.com/api/sky/region-requests/retry", {
@@ -206,9 +207,8 @@ test("retry and refresh reject old or unverifiable processing checkpoints", asyn
 });
 
 test("new requests persist their version and repeated submissions reuse the request", async () => {
-  const dialect = new PgDialect();
-  const originalDev = process.env.DEV;
-  process.env.DEV = "true";
+  const dialect = new SQLiteDialect();
+  quotaPolicy.enforced = false;
   let inserted: typeof parameters | undefined;
   let requestHash: unknown;
   let inserts = 0;
@@ -225,7 +225,7 @@ test("new requests persist their version and repeated submissions reuse the requ
       inserts += 1;
       return [{ id }];
     }
-    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("SELECT min(")) return [{ slots: 0 }];
     if (query.sql.includes("FROM atlas_region_requests r WHERE r.id="))
       return [{ ...active, parameters: inserted, state: "queued" }];
     return [];
@@ -242,7 +242,6 @@ test("new requests persist their version and repeated submissions reuse the requ
     expect((await run(createRegion(request()))).status).toBe(202);
     expect(inserts).toBe(1);
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
 });

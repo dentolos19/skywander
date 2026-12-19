@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { candidateLabel, knownLabel } from "../src/lib/atlas/candidates";
-import { end, execute, run } from "./database";
+import { execute, run } from "./database";
 const { getRegionCandidates, getCandidateCutouts } = await import("../src/lib/atlas/candidates.server");
 
 const request = "00000000-0000-4000-8000-000000000001";
@@ -83,7 +83,6 @@ const runRow = {
 
 afterEach(() => {
   execute.mockReset();
-  end.mockClear();
 });
 
 test("cutout images require the exact request, committed generation and candidate with a run-owned key", async () => {
@@ -140,7 +139,6 @@ test("candidates come from the selected region's generation with scores, evidenc
   expect(candidate.scores).toEqual({ iforest: 0.7, lof: 1.2, robust: 9 });
   expect(candidate.evidence.fit.path[0].ra).toBe(237.5);
   expect(knownLabel(candidate)).toBe("Matches 29 Amphitrite");
-  expect(end).toHaveBeenCalledTimes(3);
 });
 
 test("a generation without a detection run is reported as not searched", async () => {

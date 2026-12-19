@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { Effect, Option, Schema } from "effect";
 
 import { query } from "#/lib/database/database.server";
+import { contains } from "#/lib/database/sqlite";
 import { DataError } from "#/lib/errors";
 
 import { ExposureSequence } from "./exposures";
@@ -24,16 +25,17 @@ const exposureRow = Effect.fn("exposureRow")(function* (requestId: string, snaps
   const selectedSnapshot = parsed.snapshot ?? null;
   const selectedGeneration = parsed.generation ?? null;
   const [row] = yield* query(
-    sql`SELECT g.id AS generation, q.region_id AS region, s.atlas_version AS version, r.id AS run,
+    sql`SELECT g.id AS generation, q.region_id AS region, r.id AS run,
+      (SELECT s.atlas_version FROM json_each(g.snapshot_ids) member
+        JOIN atlas_snapshots s ON s.id=member.value LIMIT 1) AS version,
       r.summary->'exposures'->>'key' AS key,
-      jsonb_build_object('generation',g.id) || coalesce(r.summary->'exposures','{"available":false}'::jsonb) AS metadata
+      json_insert(coalesce(r.summary->'exposures','{"available":false}'),'$.generation',g.id) AS metadata
       FROM atlas_region_requests q JOIN atlas_region_generations g ON g.request_id=q.id
       LEFT JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=q.id AND r.product_id IS NULL
-      LEFT JOIN LATERAL (SELECT atlas_version FROM atlas_snapshots s WHERE g.snapshot_ids ? s.id::text LIMIT 1) s ON true
-      WHERE q.id=${parsed.requestId}::uuid AND (
-        (${selectedGeneration}::text IS NOT NULL AND g.id=${selectedGeneration}::uuid)
-        OR (${selectedSnapshot}::text IS NOT NULL AND g.snapshot_ids ? lower(${selectedSnapshot}::text))
-        OR (${selectedGeneration}::text IS NULL AND ${selectedSnapshot}::text IS NULL AND g.id=q.published_generation_id))
+      WHERE q.id=lower(${parsed.requestId}) AND (
+        (${selectedGeneration} IS NOT NULL AND g.id=lower(${selectedGeneration}))
+        OR (${selectedSnapshot} IS NOT NULL AND ${contains(sql`g.snapshot_ids`, sql`lower(${selectedSnapshot})`)})
+        OR (${selectedGeneration} IS NULL AND ${selectedSnapshot} IS NULL AND g.id=q.published_generation_id))
       ORDER BY (g.id=q.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
     Schema.Struct({
       generation: Uuid,

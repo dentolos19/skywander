@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { type SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
 import "./container";
 import { PROCESSING_VERSION, regionParameters, regionRequestKey } from "../src/lib/atlas/regions";
@@ -32,7 +32,7 @@ const ready = {
 };
 const params = (value = input) =>
   new URLSearchParams(Object.entries(value).map(([key, value]) => [key, String(value)]));
-const dialect = new PgDialect();
+const dialect = new SQLiteDialect();
 afterEach(() => execute.mockReset());
 
 test("exact cached matches require committed imagery and the full current request identity", async () => {
@@ -42,7 +42,7 @@ test("exact cached matches require committed imagery and the full current reques
     expect(sql).not.toMatch(/INSERT|UPDATE|DELETE/);
     if (sql.includes("r.request_hash=")) {
       expect(sql).toContain("g.id=r.published_generation_id AND g.request_id=r.id");
-      expect(sql).toContain("g.snapshot_ids ? s.id::text");
+      expect(sql).toContain("FROM json_each(g.snapshot_ids) member JOIN atlas_snapshots s ON s.id=member.value");
       expect(params).toContain(PROCESSING_VERSION);
       return params[0] === expected ? [{ id }] : [];
     }

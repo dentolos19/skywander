@@ -2,13 +2,14 @@ import { sql } from "drizzle-orm";
 import { DateTime, Effect, Option, Schema } from "effect";
 
 import { query } from "#/lib/database/database.server";
+import { at, currentTimestamp } from "#/lib/database/sqlite";
 import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 
 import { DataError } from "../errors";
 import { CANDIDATE_VERSION } from "./candidates";
 import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
 import { PROCESSING_VERSION } from "./regions";
-import { enforceQuota, rows, startWorkers, transaction } from "./regions.server";
+import { appendAttempt, enforceQuota, exclusive, rows, startWorkers } from "./regions.server";
 import { decodeId, Uuid } from "./selection";
 
 const VERSION = "2";
@@ -37,9 +38,7 @@ const columns = (detail = true) => sql`id,parameters,state,counts,
        WHEN state='canceled' THEN 'Processing was canceled.'
        WHEN state IN ('limited','empty') THEN coalesce(error,'This product could not be prepared.')
        ELSE NULL END AS error,
-  to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
-  to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at,
-  ${detail ? sql`result,assets` : sql`NULL::jsonb AS result,'[]'::jsonb AS assets`}`;
+  created_at,updated_at,${detail ? sql`result,assets` : sql`NULL AS result,'[]' AS assets`}`;
 
 function publicProduct(row: typeof Row.Type): typeof ProductRequest.Type {
   const { assets, result, ...product } = row;
@@ -96,7 +95,7 @@ function publicProduct(row: typeof Row.Type): typeof ProductRequest.Type {
 
 export const getProduct = Effect.fn("getProduct")(function* (id: string) {
   yield* decodeId(id, "Invalid product ID.");
-  const [row] = yield* query(sql`SELECT ${columns()} FROM atlas_product_requests WHERE id=${id}::uuid`, Row);
+  const [row] = yield* query(sql`SELECT ${columns()} FROM atlas_product_requests WHERE id=lower(${id})`, Row);
   if (!row) return yield* new DataError({ message: "This product is not available.", status: 404 });
   return yield* Effect.try({
     try: () => publicProduct(row),
@@ -141,7 +140,7 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       ]),
     catch: () => new DataError({ message: "Products are temporarily unavailable.", status: 503 }),
   });
-  const result = yield* transaction(async (connection) => {
+  const result = yield* exclusive(async (connection) => {
     const [existing] = await rows(
       connection,
       sql`SELECT id,state,attempts FROM atlas_product_requests WHERE request_hash=${hash}`,
@@ -151,14 +150,13 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       if (existing.state === "queued") {
         const [wake] = await rows(
           connection,
-          sql`UPDATE atlas_product_requests SET updated_at=now()
-          WHERE id=${existing.id}::uuid AND updated_at<now()-interval '30 seconds' RETURNING id`,
+          sql`SELECT id FROM atlas_product_requests WHERE id=${existing.id} AND updated_at<${at("-30 seconds")}`,
           Id,
         );
         if (wake) {
           await enforceQuota(connection, client, true);
-          await connection.execute(sql`UPDATE atlas_product_requests SET attempt_history=attempt_history ||
-            jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text,'kind','wake')) WHERE id=${existing.id}::uuid`);
+          await connection.all(sql`UPDATE atlas_product_requests SET updated_at=${currentTimestamp},${appendAttempt(client, "wake")}
+            WHERE id=${existing.id}`);
         }
         return { id: existing.id, wake: Boolean(wake) };
       }
@@ -168,7 +166,7 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       const [parent] = await rows(
         connection,
         sql`SELECT id,result,assets FROM atlas_product_requests
-        WHERE id=${parameters.cube_id}::uuid AND kind='cube' AND state='ready'`,
+        WHERE id=${parameters.cube_id} AND kind='cube' AND state='ready'`,
         Parent,
       );
       const cube = parent && Schema.decodeUnknownOption(Cube)(parent.result);
@@ -189,8 +187,8 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
         connection,
         sql`SELECT g.inventory,q.parameters->>'processing_version' AS version
         FROM atlas_region_generations g JOIN atlas_region_requests q ON q.id=g.request_id
-        WHERE g.id=${parameters.generation_id}::uuid AND q.id=${parameters.request_id}::uuid
-          AND jsonb_array_length(g.snapshot_ids)>0
+        WHERE g.id=${parameters.generation_id} AND q.id=${parameters.request_id}
+          AND json_array_length(g.snapshot_ids)>0
           AND g.inventory->>'fingerprint'=g.inventory_fingerprint`,
         Schema.Struct({ inventory: Schema.Unknown, version: Schema.String }),
       );
@@ -206,8 +204,8 @@ export const createProduct = Effect.fn("createProduct")(function* (request: Requ
       connection,
       sql`INSERT INTO atlas_product_requests
       (id,request_hash,kind,version,parameters,inventory,attempt_history)
-      VALUES (${crypto.randomUUID()}::uuid,${hash},${parameters.kind},${versionFor(parameters.kind)},${JSON.stringify(parameters)}::jsonb,${JSON.stringify(inventory)}::jsonb,
-        jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text))) RETURNING id`,
+      VALUES (${crypto.randomUUID()},${hash},${parameters.kind},${versionFor(parameters.kind)},${JSON.stringify(parameters)},
+        ${inventory === null ? null : JSON.stringify(inventory)},json_array(json_object('at',${currentTimestamp},'client',${client}))) RETURNING id`,
       Id,
     );
     return { id: created.id, wake: true };
@@ -225,10 +223,10 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
     try: () => clientKey(request, now),
     catch: () => new DataError({ message: "Products are temporarily unavailable.", status: 503 }),
   });
-  const wake = yield* transaction(async (connection) => {
+  const wake = yield* exclusive(async (connection) => {
     const [current] = await rows(
       connection,
-      sql`SELECT id,state,attempts,version,kind FROM atlas_product_requests WHERE id=${id}::uuid`,
+      sql`SELECT id,state,attempts,version,kind FROM atlas_product_requests WHERE id=lower(${id})`,
       Recoverable,
     );
     if (!current) throw new DataError({ message: "This product is not available.", status: 404 });
@@ -237,29 +235,28 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
     if (current.state === "ready") throw new DataError({ message: "Completed products are immutable.", status: 409 });
     if (active.includes(current.state)) {
       if (refresh) throw new DataError({ message: "Cancel processing before starting again.", status: 409 });
-      const [updated] = await rows(
+      const [stale] = await rows(
         connection,
-        sql`UPDATE atlas_product_requests SET updated_at=now()
-        WHERE id=${id}::uuid AND (state='queued' OR lease_expires_at<now())
-          AND updated_at<now()-interval '30 seconds' RETURNING id`,
+        sql`SELECT id FROM atlas_product_requests WHERE id=${current.id}
+          AND (state='queued' OR lease_expires_at<${currentTimestamp}) AND updated_at<${at("-30 seconds")}`,
         Id,
       );
-      if (!updated) return false;
+      if (!stale) return false;
       await enforceQuota(connection, client, true);
-      await connection.execute(sql`UPDATE atlas_product_requests SET attempt_history=attempt_history ||
-        jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text,'kind','wake')) WHERE id=${id}::uuid`);
+      await connection.all(sql`UPDATE atlas_product_requests SET updated_at=${currentTimestamp},${appendAttempt(client, "wake")}
+        WHERE id=${current.id}`);
       return true;
     }
     if (!["failed", "canceled", "limited", "empty"].includes(current.state) || (!refresh && current.attempts >= 3))
       throw new DataError({ message: "This product cannot be retried.", status: 409 });
     await enforceQuota(connection, client);
-    await connection.execute(sql`UPDATE atlas_product_requests SET state='queued',error=NULL,lease_token=NULL,lease_expires_at=NULL,
+    await connection.all(sql`UPDATE atlas_product_requests SET state='queued',error=NULL,lease_token=NULL,lease_expires_at=NULL,
       inventory=CASE WHEN ${refresh} AND kind<>'candidates' THEN NULL ELSE inventory END,
-      counts=CASE WHEN ${refresh} THEN '{}'::jsonb ELSE counts END,
+      counts=CASE WHEN ${refresh} THEN '{}' ELSE counts END,
       attempts=CASE WHEN ${refresh} THEN 0 ELSE attempts END,
       result=CASE WHEN ${refresh} THEN NULL ELSE result END,
-      attempt_history=attempt_history || jsonb_build_array(jsonb_build_object('at',now(),'client',${client}::text)),updated_at=now()
-      WHERE id=${id}::uuid`);
+      ${appendAttempt(client)},updated_at=${currentTimestamp}
+      WHERE id=${current.id}`);
     return true;
   });
   if (wake) yield* startWorkers();
@@ -269,16 +266,16 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
 export const cancelProduct = Effect.fn("cancelProduct")(function* (request: Request, id: string) {
   yield* requireOrigin(request, "Product");
   yield* decodeId(id, "Invalid product ID.");
-  yield* transaction(async (connection) => {
+  yield* exclusive(async (connection) => {
     const [updated] = await rows(
       connection,
       sql`UPDATE atlas_product_requests SET state='canceled',error='Processing was canceled.',
-      lease_token=NULL,lease_expires_at=NULL,updated_at=now() WHERE id=${id}::uuid
+      lease_token=NULL,lease_expires_at=NULL,updated_at=${currentTimestamp} WHERE id=lower(${id})
       AND state IN ('queued','discovering','reading','processing','publishing') RETURNING id`,
       Id,
     );
     if (!updated) {
-      const [existing] = await rows(connection, sql`SELECT id FROM atlas_product_requests WHERE id=${id}::uuid`, Id);
+      const [existing] = await rows(connection, sql`SELECT id FROM atlas_product_requests WHERE id=lower(${id})`, Id);
       if (!existing) throw new DataError({ message: "This product is not available.", status: 404 });
     }
   });
@@ -290,7 +287,7 @@ export const productAsset = Effect.fn("productAsset")(function* (id: string, nam
   if (!assetName.test(name)) return yield* new DataError({ message: "Invalid product asset.", status: 404 });
   const [row] = yield* query(
     sql`SELECT id,object_prefix,assets FROM atlas_product_requests
-    WHERE id=${id}::uuid AND state='ready'`,
+    WHERE id=lower(${id}) AND state='ready'`,
     Schema.Struct({ id: Uuid, object_prefix: Schema.String, assets: Schema.Array(Schema.String) }),
   );
   if (!row || !row.assets.includes(name))

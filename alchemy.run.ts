@@ -64,8 +64,9 @@ export const App = Cloudflare.Website.Vite(
       },
       env: {
         // Forwards an extra trusted gateway certificate to the local container. Deployed stages never read it.
-        ATLAS_DEV_CA_PEM:
-          development && existsSync(gatewayCertificate) ? readFileSync(gatewayCertificate, "utf8") : undefined,
+        ...(development && existsSync(gatewayCertificate)
+          ? { ATLAS_DEV_CA_PEM: readFileSync(gatewayCertificate, "utf8") }
+          : {}),
         DATABASE: yield* Database,
         BUCKET: yield* Bucket,
         // Region processing, products, indexing, and spectra share one image. Eight region slots leave capacity for

@@ -133,6 +133,7 @@ CREATE TABLE `atlas_sources` (
 );
 --> statement-breakpoint
 CREATE TABLE `spherex_observations` (
+	`id` integer PRIMARY KEY,
 	`scan` text NOT NULL,
 	`key` text NOT NULL,
 	`partition` text NOT NULL,
@@ -148,7 +149,6 @@ CREATE TABLE `spherex_observations` (
 	`radius` real NOT NULL,
 	`chord` real NOT NULL,
 	`metadata` text NOT NULL,
-	CONSTRAINT `spherex_observations_pk` PRIMARY KEY(`scan`, `key`),
 	CONSTRAINT `fk_spherex_observations_partition_spherex_partitions_prefix_fk` FOREIGN KEY (`partition`) REFERENCES `spherex_partitions`(`prefix`),
 	CONSTRAINT "spherex_observations_bounds" CHECK("radius" between 0 and 5 and "x" between -1 and 1 and "y" between -1 and 1 and "z" between -1 and 1 and "em_min">0 and "em_max">="em_min" and "detector" between 1 and 6)
 );
@@ -178,5 +178,6 @@ CREATE INDEX `atlas_product_requests_candidate_idx` ON `atlas_product_requests` 
 CREATE INDEX `atlas_region_requests_queue_idx` ON `atlas_region_requests` (`state`,`created_at`);--> statement-breakpoint
 CREATE INDEX `atlas_snapshot_catalog_idx` ON `atlas_snapshots` (`atlas_version`,`freq`,`cutoff_at`);--> statement-breakpoint
 CREATE UNIQUE INDEX `atlas_source_revision_idx` ON `atlas_sources` (`atlas_version`,`source_id`,`processing_version`);--> statement-breakpoint
+CREATE UNIQUE INDEX `spherex_observations_scan_key_idx` ON `spherex_observations` (`scan`,`key`);--> statement-breakpoint
 CREATE INDEX `spherex_observations_time_idx` ON `spherex_observations` (`observed_at`,`detector`);--> statement-breakpoint
 CREATE INDEX `spherex_observations_partition_idx` ON `spherex_observations` (`partition`,`scan`);

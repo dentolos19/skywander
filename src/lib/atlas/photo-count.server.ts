@@ -1,8 +1,9 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
 
 import { query } from "#/lib/database/database.server";
+import { at } from "#/lib/database/sqlite";
 
 import { DataError } from "../errors";
 import { imageBytes } from "../images.server";
@@ -10,8 +11,18 @@ import { COVERAGE_LIMIT, IndexStatus, parseCoverage } from "./region-guide";
 import type { RegionInput, RegionSelection } from "./regions";
 import { wavelengthLimits } from "./wavelengths";
 
+const IndexStatusRow = Schema.Struct({ ...IndexStatus.fields, complete: Schema.BooleanFromBit });
+
 const status = Effect.fn("observationIndexStatus")(function* () {
-  const [value] = yield* query(sql`SELECT * FROM spherex_index_status()`, IndexStatus);
+  const [value] = yield* query(
+    sql`SELECT (SELECT count(*)=2 FROM spherex_releases WHERE listed_at>${at("-7 days")})
+        AND count(*)>0 AND coalesce(min(published_scan IS NOT NULL AND scanning IS NULL
+          AND updated_at>${at("-7 days")}),0) AS complete,
+      coalesce(sum(published_scan IS NOT NULL),0) AS published,count(*) AS partitions,
+      strftime('%Y-%m-%dT%H:%M:%SZ',min(updated_at)) AS updated_at
+      FROM spherex_partitions`,
+    IndexStatusRow,
+  );
   if (!value || value.published === 0)
     return yield* new DataError({
       message: "The observation index is still building. Retry shortly or open an existing cached region.",
@@ -28,14 +39,46 @@ const missing = () =>
     retry_after_seconds: 30,
   });
 
+type Search = {
+  ra: number;
+  dec: number;
+  radius: number;
+  start?: string;
+  end?: string;
+  low: number;
+  high: number;
+};
+
+// Inlines the former `spherex_search` Postgres function: the R*Tree prefilters 3D bounding boxes of unit-sphere
+// footprints and the dot product keeps observations whose footprint circle meets the query circle.
+export function observationSearch({ ra, dec, radius, start, end, low, high }: Search): SQL {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const x = Math.cos(radians(dec)) * Math.cos(radians(ra));
+  const y = Math.cos(radians(dec)) * Math.sin(radians(ra));
+  const z = Math.sin(radians(dec));
+  const chord = 2 * Math.sin(radians(radius) / 2);
+  return sql`spherex_observations o
+    JOIN spherex_observation_bounds b ON b.id=o.id
+    JOIN spherex_partitions p ON p.prefix=o.partition AND p.published_scan=o.scan
+    WHERE p.release IN ('dr1','qr3') AND ${radius} BETWEEN 0 AND 2
+    AND b.min_x<=${x + chord} AND b.max_x>=${x - chord}
+    AND b.min_y<=${y + chord} AND b.max_y>=${y - chord}
+    AND b.min_z<=${z + chord} AND b.max_z>=${z - chord}
+    AND o.x*${x}+o.y*${y}+o.z*${z}>=cos(radians(o.radius+${radius}))-1e-12
+    ${start ? sql`AND o.observed_at>=${start}` : sql``} ${end ? sql`AND o.observed_at<${end}` : sql``}
+    AND o.em_min<=${high} AND o.em_max>=${low}`;
+}
+
+const nextDay = (date: string) =>
+  DateTime.formatIso(DateTime.add(DateTime.makeUnsafe(`${date}T00:00:00Z`), { days: 1 }));
+
 const indexedCoverage = Effect.fn("getRegionCoverage")(function* (input: RegionSelection, freq?: string) {
   const index = yield* status();
   const [low, high] = freq ? wavelengthLimits(freq) : [0.75, 5];
   const rows = yield* query(
-    sql`SELECT (extract(epoch FROM observed_at)/86400+40587)::float8 AS t_min,
-    em_min*1e-6 AS em_min,em_max*1e-6 AS em_max
-    FROM spherex_search(${input.ra},${input.dec},${input.size_deg / Math.SQRT2},NULL,NULL,${low},${high},ARRAY['dr1','qr3'])
-    ORDER BY observed_at DESC,key LIMIT ${COVERAGE_LIMIT + 1}`,
+    sql`SELECT julianday(o.observed_at)-2400000.5 AS t_min,o.em_min*1e-6 AS em_min,o.em_max*1e-6 AS em_max
+    FROM ${observationSearch({ ra: input.ra, dec: input.dec, radius: input.size_deg / Math.SQRT2, low, high })}
+    ORDER BY o.observed_at DESC,o.key LIMIT ${COVERAGE_LIMIT + 1}`,
     Schema.Struct({ t_min: Schema.Finite, em_min: Schema.Finite, em_max: Schema.Finite }),
   );
   if (!rows.length && !index.complete) return yield* missing();
@@ -55,9 +98,15 @@ const indexedCount = Effect.fn("countRegionPhotos")(function* (input: RegionInpu
   const index = yield* status();
   const [low, high] = wavelengthLimits(input.freq);
   const [result] = yield* query(
-    sql`SELECT count(*)::float8 AS n FROM spherex_search(
-    ${input.ra},${input.dec},${input.size_deg / Math.SQRT2},${input.start_date}::date,
-    ${input.end_date}::date+interval '1 day',${low},${high},ARRAY['dr1','qr3'])`,
+    sql`SELECT count(*) AS n FROM ${observationSearch({
+      ra: input.ra,
+      dec: input.dec,
+      radius: input.size_deg / Math.SQRT2,
+      start: `${input.start_date}T00:00:00.000Z`,
+      end: nextDay(input.end_date),
+      low,
+      high,
+    })}`,
     Schema.Struct({ n: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) }),
   );
   if (!result?.n && !index.complete) return yield* missing();

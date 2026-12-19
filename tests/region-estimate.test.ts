@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 import { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 import "./container";
@@ -12,7 +12,7 @@ import { mockFetch } from "./http";
 
 const { estimateRegion } = await import("../src/lib/atlas/regions.server");
 const params = () => new URLSearchParams({ ra: "331", dec: "-56", size_deg: "0.3", coverage: "1" });
-const dialect = new PgDialect();
+const dialect = new SQLiteDialect();
 const index = { complete: false, published: 1, partitions: 50, updated_at: "2026-11-15T00:00:00Z" };
 const sample = { t_min: 61279.25, em_min: 7.0e-7, em_max: 1.12e-6 };
 const originalFetch = globalThis.fetch;
@@ -24,11 +24,11 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function answer(status = index, observations: unknown[] = [sample]) {
+function answer(status = index, observations: Record<string, unknown>[] = [sample]) {
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
-    if (text.includes("spherex_index_status")) return [status];
-    if (text.includes("spherex_search")) return observations;
+    if (text.includes("FROM spherex_partitions")) return [{ ...status, complete: Number(status.complete) }];
+    if (text.includes("spherex_observation_bounds")) return observations;
     return [];
   });
 }
@@ -44,7 +44,7 @@ test("availability reads indexed metadata and discloses incomplete coverage", as
   const result = await run(estimateRegion(params()));
   expect(result).toMatchObject({ coverage: { source: "index", index, dates: [{ date: "2026-08-27" }] } });
   const statements = execute.mock.calls.map(([statement]) => dialect.sqlToQuery(statement));
-  expect(statements.some((s) => s.sql.includes("spherex_search"))).toBe(true);
+  expect(statements.some((s) => s.sql.includes("spherex_observation_bounds"))).toBe(true);
   expect(statements.some((s) => s.sql.includes("advisory"))).toBe(false);
 });
 test("an unfinished index never reports no observations", async () => {
@@ -114,7 +114,7 @@ test("scoped availability validates custom ranges and queries matching detectors
     coverage: { freq: "4.420-5.000um", source: "index", dates: [{ date: "2026-08-27" }] },
   });
   const statements = execute.mock.calls.map(([statement]) => dialect.sqlToQuery(statement));
-  const search = statements.find((statement) => statement.sql.includes("spherex_search"));
+  const search = statements.find((statement) => statement.sql.includes("spherex_observation_bounds"));
   expect(search?.sql).not.toContain("detector=1");
   expect(search?.params).toContain(4.42);
   expect(search?.params).toContain(5);

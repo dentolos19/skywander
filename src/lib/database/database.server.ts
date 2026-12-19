@@ -1,32 +1,25 @@
 import { env } from "cloudflare:workers";
 import { type SQL } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
 import { Context, Effect, Layer, Schema } from "effect";
-import postgres from "postgres";
 
 import { DataError } from "#/lib/errors";
 
-function getDatabase() {
-  const databaseUrl = Schema.decodeUnknownSync(Schema.NonEmptyString)(env.DATABASE_URL);
-  return drizzle({ client: postgres(databaseUrl, { connect_timeout: 10, max: 1, prepare: false }) });
-}
-
-type QueryConnection = {
-  execute: (statement: SQL) => PromiseLike<Iterable<unknown>>;
-  $client: { end: (options: { timeout: number }) => PromiseLike<void> };
-};
+import { type Connection, connection, d1Executor } from "./sqlite";
 
 export class Database extends Context.Service<
   Database,
   {
-    connect: Effect.Effect<QueryConnection, DataError>;
+    connect: Effect.Effect<Connection, DataError>;
   }
 >()("tekong/database/Database") {
   static readonly layer = Layer.succeed(
     Database,
     Database.of({
       connect: Effect.try({
-        try: getDatabase,
+        try: () => {
+          if (!env.DATABASE) throw new Error("Missing D1 binding.");
+          return connection(d1Executor(env.DATABASE));
+        },
         catch: () =>
           new DataError({
             message:
@@ -38,44 +31,41 @@ export class Database extends Context.Service<
   );
 }
 
+const unavailable = () =>
+  new DataError({
+    message:
+      "The observation database did not respond. Wait a minute and retry availability or Regions. Coverage is unknown while the catalog is unreachable.",
+    status: 503,
+    retry_after_seconds: 60,
+  });
+
+const invalid = () =>
+  new DataError({
+    message:
+      "The observation catalog is invalid or incomplete. Retry in a minute; if this continues, report the selected region and time to the site maintainer.",
+    status: 502,
+    retry_after_seconds: 60,
+  });
+
 export const query = Effect.fn("query")(function* <S extends Schema.ConstraintDecoder<unknown>>(
   statement: SQL,
   schema: S,
 ) {
   const database = yield* Database;
-  // Worker sockets belong to one query and must close before its request ends.
-  const rows = yield* Effect.acquireUseRelease(
-    database.connect,
-    (connection) =>
-      Effect.tryPromise(() => connection.execute(statement)).pipe(
-        Effect.timeout("15 seconds"),
-        Effect.mapError(
-          () =>
-            new DataError({
-              message:
-                "The observation database did not respond. Wait a minute and retry availability or Regions. Coverage is unknown while the catalog is unreachable.",
-              status: 503,
-              retry_after_seconds: 60,
-            }),
-        ),
-        Effect.map((rows) => Array.from(rows)),
-      ),
-    (connection) =>
-      Effect.tryPromise(() => connection.$client.end({ timeout: 5 })).pipe(
-        Effect.catch(() =>
-          Effect.logWarning("Observation database connection cleanup failed; the query outcome was retained."),
-        ),
-      ),
+  const connection = yield* database.connect;
+  const rows = yield* Effect.tryPromise(() => connection.all(statement)).pipe(
+    Effect.timeout("15 seconds"),
+    Effect.mapError(unavailable),
   );
-  return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(
-    Effect.mapError(
-      () =>
-        new DataError({
-          message:
-            "The observation catalog is invalid or incomplete. Retry in a minute; if this continues, report the selected region and time to the site maintainer.",
-          status: 502,
-          retry_after_seconds: 60,
-        }),
-    ),
+  return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(Effect.mapError(invalid));
+});
+
+/** Runs statements atomically, in order; D1 has no interactive transactions. */
+export const batch = Effect.fn("batch")(function* (statements: readonly SQL[]) {
+  const database = yield* Database;
+  const connection = yield* database.connect;
+  return yield* Effect.tryPromise(() => connection.batch(statements)).pipe(
+    Effect.timeout("15 seconds"),
+    Effect.mapError(unavailable),
   );
 });

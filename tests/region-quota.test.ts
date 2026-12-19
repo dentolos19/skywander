@@ -3,20 +3,19 @@ import { afterEach, expect, test } from "bun:test";
 import "./container";
 import "./database";
 import { type SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
 import { PROCESSING_QUOTAS, quotaStatus } from "../src/lib/atlas/quotas";
 import { execute, run } from "./database";
 
-const { enforceQuota, getProcessingQuota, quotaError } = await import("../src/lib/atlas/regions.server");
+const { enforceQuota, getProcessingQuota, quotaError, quotaPolicy } = await import("../src/lib/atlas/regions.server");
 const { DataError } = await import("../src/lib/errors");
 const { errorResponse: atlasErrorResponse } = await import("../src/lib/http.server");
-const originalDev = process.env.DEV;
+const enforced = quotaPolicy.enforced;
 
 afterEach(() => {
   execute.mockReset();
-  if (originalDev === undefined) delete process.env.DEV;
-  else process.env.DEV = originalDev;
+  quotaPolicy.enforced = enforced;
 });
 
 const now = Date.parse("2026-11-09T12:00:00Z");
@@ -52,7 +51,7 @@ test("processing and recovery quotas retain separate shared and connection windo
 });
 
 test("quota reads are private summaries and do not mutate or reveal admission history", async () => {
-  const dialect = new PgDialect();
+  const dialect = new SQLiteDialect();
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
     expect(text).not.toMatch(/INSERT|UPDATE|DELETE/);
@@ -106,11 +105,15 @@ test("hourly connection quotas respect UTC digest rotation and wake limits", () 
 });
 
 test("development bypasses quotas while ordinary errors retain their response shape", async () => {
-  process.env.DEV = "true";
+  quotaPolicy.enforced = false;
   let executed = false;
   await enforceQuota(
     {
-      execute: async () => {
+      all: async () => {
+        executed = true;
+        throw new Error("unexpected query");
+      },
+      batch: async () => {
         executed = true;
         throw new Error("unexpected query");
       },
@@ -119,7 +122,11 @@ test("development bypasses quotas while ordinary errors retain their response sh
   );
   await enforceQuota(
     {
-      execute: async () => {
+      all: async () => {
+        executed = true;
+        throw new Error("unexpected query");
+      },
+      batch: async () => {
         executed = true;
         throw new Error("unexpected query");
       },

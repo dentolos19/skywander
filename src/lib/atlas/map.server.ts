@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
 import { query } from "#/lib/database/database.server";
+import { contains } from "#/lib/database/sqlite";
 
 import { DataError } from "../errors";
 import { type MapSnapshot, resourcePath, SnapshotMetadata, SnapshotSummary } from "./map";
@@ -16,14 +17,14 @@ const SnapshotRow = Schema.Struct({
 
 const visibleSnapshot = sql`EXISTS (
   SELECT 1 FROM atlas_region_generations g
-  WHERE g.request_id::text=s.metadata->>'region_request_id' AND g.snapshot_ids ? s.id::text
+  WHERE g.request_id=s.metadata->>'region_request_id' AND ${contains(sql`g.snapshot_ids`, sql`s.id`)}
 )`;
 
 export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: string, snapshotId?: string) {
   if (!requestId) return yield* new DataError({ message: "A region request is required.", status: 400 });
   yield* decodeId(requestId, "Invalid region request ID.");
   const [exists] = yield* query(
-    sql`SELECT id FROM atlas_region_requests WHERE id=${requestId}::uuid`,
+    sql`SELECT id FROM atlas_region_requests WHERE id=lower(${requestId})`,
     Schema.Struct({ id: Uuid }),
   );
   if (!exists) return yield* new DataError({ message: "This region request is not available.", status: 404 });
@@ -32,7 +33,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
     yield* decodeId(snapshotId, "Invalid snapshot ID.");
     const [member] = yield* query(
       sql`SELECT g.id FROM atlas_region_generations g JOIN atlas_region_requests r ON r.id=g.request_id
-      WHERE g.request_id=${requestId}::uuid AND g.snapshot_ids ? lower(${snapshotId}::text)
+      WHERE g.request_id=lower(${requestId}) AND ${contains(sql`g.snapshot_ids`, sql`lower(${snapshotId})`)}
       ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
       Schema.Struct({ id: Uuid }),
     );
@@ -40,11 +41,10 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
     generationId = member.id;
   }
   const snapshots = yield* query(
-    sql`SELECT s.id,s.freq,to_char(s.cutoff_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff_at,
-      (s.metadata->'coverage'->>'atlas_fraction')::float8 AS coverage FROM atlas_snapshots s
+    sql`SELECT s.id,s.freq,s.cutoff_at,s.metadata->>'$.coverage.atlas_fraction' AS coverage FROM atlas_snapshots s
       WHERE EXISTS (SELECT 1 FROM atlas_region_requests r JOIN atlas_region_generations g
-        ON g.id=coalesce(${generationId}::uuid,r.published_generation_id)
-        WHERE r.id=${requestId}::uuid AND g.request_id=r.id AND g.snapshot_ids ? s.id::text)`,
+        ON g.id=coalesce(${generationId},r.published_generation_id)
+        WHERE r.id=lower(${requestId}) AND g.request_id=r.id AND ${contains(sql`g.snapshot_ids`, sql`s.id`)})`,
     SnapshotSummary,
   );
   return { snapshots: snapshots.sort((a, b) => b.cutoff_at.localeCompare(a.cutoff_at)) };
@@ -53,7 +53,7 @@ export const getMapCatalog = Effect.fn("getMapCatalog")(function* (requestId?: s
 const snapshotRow = Effect.fn("snapshotRow")(function* (id: string) {
   yield* decodeId(id, "Invalid snapshot ID.");
   const [row] = yield* query(
-    sql`SELECT s.id,s.freq,s.object_prefix,s.metadata FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
+    sql`SELECT s.id,s.freq,s.object_prefix,s.metadata FROM atlas_snapshots s WHERE s.id=lower(${id}) AND ${visibleSnapshot}`,
     SnapshotRow,
   );
   if (!row) return yield* new DataError({ message: "This atlas snapshot is not available.", status: 404 });
@@ -75,9 +75,9 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
   if (!resourcePath(path)) return yield* new DataError({ message: "Invalid map resource.", status: 404 });
   yield* decodeId(id, "Invalid snapshot ID.");
   const [row] = yield* query(
-    sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}'::jsonb) AS asset_keys,
-      (SELECT r.region_id FROM atlas_region_requests r WHERE r.id::text=s.metadata->>'region_request_id') AS region_id
-      FROM atlas_snapshots s WHERE s.id=${id}::uuid AND ${visibleSnapshot}`,
+    sql`SELECT s.id,s.object_prefix,s.metadata->'assets' AS assets,coalesce(s.metadata->'asset_keys','{}') AS asset_keys,
+      (SELECT r.region_id FROM atlas_region_requests r WHERE r.id=s.metadata->>'region_request_id') AS region_id
+      FROM atlas_snapshots s WHERE s.id=lower(${id}) AND ${visibleSnapshot}`,
     Schema.Struct({
       id: Uuid,
       object_prefix: Schema.String,

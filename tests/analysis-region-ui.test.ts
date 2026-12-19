@@ -42,6 +42,6 @@ test("analysis tools use the selected region without coordinate or map selection
 
 test("spectral products require a selected region before creating a new cube", () => {
   const markup = renderToStaticMarkup(createElement(AtlasProducts, { active: false, region: null, onView: () => {} }));
-  expect(markup).toContain("Choose a region in Regions before creating a product.");
+  expect(markup).toContain("Choose a region before creating a product.");
   expect(markup).toMatch(/<button[^>]* disabled=""[^>]*>Create Cube/);
 });

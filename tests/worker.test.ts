@@ -1,7 +1,6 @@
 import { expect, mock, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
 import { Effect, Layer } from "effect";
 
 import "./container";
@@ -11,6 +10,7 @@ const runtime: { WORKER?: unknown } = {};
 mock.module("cloudflare:workers", () => ({ env: runtime }));
 const { Database } = await import("../src/lib/database/database.server");
 const { Worker, refreshIndex, wakeWorker } = await import("../src/lib/atlas/worker");
+const { compile } = await import("../src/lib/database/sqlite");
 
 test("the container supervisor drains outstanding work and stops after idle", async () => {
   const values = new Map<string, unknown>();
@@ -28,21 +28,10 @@ test("the container supervisor drains outstanding work and stops after idle", as
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "http://127.0.0.1:9090",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      ATLAS_DEV_CA_PEM: "local-ca",
-      DATABASE_URL: "postgresql://test:test@localhost:5433/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
   const fake = worker as unknown as FakeContainer;
-  expect(worker.envVars.AWS_ENDPOINT_URL_S3).toBe("http://host.docker.internal:9090/");
-  expect(worker.envVars.DATABASE_URL).toBe("postgresql://test:test@host.docker.internal:5433/main");
-  expect("ATLAS_DEV_CA_PEM" in worker.envVars).toBe(false);
+  // Bun's test runner builds with `import.meta.env.DEV`, so the development certificate is forwarded.
+  expect(worker.envVars).toEqual({ TEKONG_DATA_URL: "http://data.tekong.internal", ATLAS_DEV_CA_PEM: "local-ca" });
 
   await worker.wake();
   expect(values.get("region-watch")).toBe(fake.schedules[0].token);
@@ -81,16 +70,7 @@ test("the supervisor bounds retries and ignores stale schedules", async () => {
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "https://example.com",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      DATABASE_URL: "postgresql://user:pass@example.com/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.unavailable = true;
   await worker.wake();
@@ -115,16 +95,7 @@ test("a legacy watch continues supervising busy work after its old deadline", as
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "https://example.com",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      DATABASE_URL: "postgresql://user:pass@example.com/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   fake.health = { busy: true, outstanding: true, next_expiry: null };
@@ -151,16 +122,7 @@ test("a crash schedules a bounded lease-expiry check and stops the idle containe
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "https://example.com",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      DATABASE_URL: "postgresql://user:pass@example.com/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   expect(fake.schedules[0].recoveryUntil).toBeGreaterThan(Date.now() + 140_000);
@@ -191,16 +153,7 @@ test("a stale health response cannot stop a newly awakened slot", async () => {
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "https://example.com",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      DATABASE_URL: "postgresql://user:pass@example.com/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   fake.health = { busy: false, outstanding: false, next_expiry: null };
@@ -225,16 +178,7 @@ test("a failed worker health response is consumed before retry", async () => {
       },
     },
   };
-  const worker = new Worker(
-    ctx as never,
-    {
-      AWS_ACCESS_KEY_ID: "mock",
-      AWS_ENDPOINT_URL_S3: "https://example.com",
-      AWS_REGION: "us-east-1",
-      AWS_SECRET_ACCESS_KEY: "mock",
-      DATABASE_URL: "postgresql://user:pass@example.com/main",
-    } as never,
-  );
+  const worker = new Worker(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.healthStatus = 503;
   await worker.wake();
@@ -313,10 +257,7 @@ test("index supervision coalesces cron calls and releases its container slot", a
         },
       },
     } as never,
-    {
-      AWS_ENDPOINT_URL_S3: "http://localhost:9090",
-      DATABASE_URL: "postgresql://test:test@localhost:5433/main",
-    } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   await worker.index();
@@ -346,7 +287,7 @@ test("capacity deferral backs off beyond three attempts and recovers without new
         },
       },
     } as never,
-    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   fake.startError = new Error("Maximum number of running container instances exceeded.");
@@ -381,7 +322,7 @@ test("index startup is coalesced, pre-arms recovery, and never blocks Durable Ob
         },
       },
     } as never,
-    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   fake.onStart = async () => {
@@ -423,7 +364,7 @@ test("a busy processor remains supervised during a queue health outage", async (
         },
       },
     } as never,
-    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
@@ -448,7 +389,7 @@ test("failed wake scheduling retains the previous recovery watch", async () => {
         },
       },
     } as never,
-    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
@@ -475,7 +416,7 @@ test("index startup failure after container start stops the container and clears
         },
       },
     } as never,
-    { AWS_ENDPOINT_URL_S3: "https://example.com", DATABASE_URL: "postgresql://example.com/db" } as never,
+    {} as never,
   );
   const fake = worker as unknown as FakeContainer;
   fake.containerFetch = async (url: string) => {
@@ -489,16 +430,15 @@ test("index startup failure after container start stops the container and clears
 });
 
 test("refreshIndex checks a six-day window before starting the index container", async () => {
-  const dialect = new PgDialect();
   const statements: string[] = [];
   let needed = false;
   const database = Layer.succeed(Database, {
     connect: Effect.succeed({
-      execute: async (statement: SQL) => {
-        statements.push(dialect.sqlToQuery(statement).sql);
-        return [{ needed }];
+      all: async (statement: SQL) => {
+        statements.push(compile(statement).sql);
+        return [{ needed: Number(needed) }];
       },
-      $client: { end: async () => {} },
+      batch: async () => [],
     }),
   });
   const calls: string[] = [];
@@ -515,8 +455,8 @@ test("refreshIndex checks a six-day window before starting the index container",
     await refreshIndex(database);
     expect(calls).toEqual([]);
     expect(statements).toHaveLength(1);
-    expect(statements[0]).toContain("interval '6 days'");
-    expect(statements[0]).not.toContain("interval '1 day'");
+    expect(statements[0]).toContain("'now','-6 days'");
+    expect(statements[0]).not.toContain("'-1 days'");
 
     needed = true;
     await refreshIndex(database);

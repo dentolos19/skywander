@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { Effect, Option, Schema } from "effect";
 
 import { type Database, query } from "#/lib/database/database.server";
+import { contains } from "#/lib/database/sqlite";
 import { DataError } from "#/lib/errors";
 import { Timestamp } from "#/lib/manifest";
 
@@ -19,7 +20,6 @@ import {
 import { decodeId, Uuid } from "./selection";
 
 const LIMIT = 200;
-const stamp = (column: string) => sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
 
 const RunRow = Schema.Struct({
   id: Uuid,
@@ -61,9 +61,9 @@ export const getCandidateCutouts = Effect.fn("getCandidateCutouts")(function* (
       JOIN atlas_candidate_runs r ON r.generation_id=g.id AND r.request_id=g.request_id
       JOIN atlas_product_requests p ON p.id=r.product_id
       JOIN atlas_candidates c ON c.run_id=r.id
-      JOIN atlas_snapshots s ON g.snapshot_ids ? s.id::text
-      WHERE g.id=${generation}::uuid AND g.request_id=${requestId}::uuid AND jsonb_array_length(g.snapshot_ids)>0
-        AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->>'available'='true'
+      JOIN json_each(g.snapshot_ids) member JOIN atlas_snapshots s ON s.id=member.value
+      WHERE g.id=lower(${generation}) AND g.request_id=lower(${requestId}) AND json_array_length(g.snapshot_ids)>0
+        AND c.candidate_key=${candidateId} AND c.evidence->'cutouts'->'available'='true'
         AND p.state='ready'
       ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
     Schema.Struct({
@@ -110,24 +110,24 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
   if (snapshotId) yield* decodeId(snapshotId, "Invalid snapshot ID.");
   const snapshot = snapshotId || null;
   const [generation] = yield* query(
-    sql`SELECT g.id, (SELECT jsonb_build_object('id',p.id,'version',p.version,'state',p.state,'counts',p.counts,
+    sql`SELECT g.id, (SELECT json_object('id',p.id,'version',p.version,'state',p.state,'counts',json(p.counts),
         'error',CASE WHEN p.state='failed' THEN 'Candidate processing failed. Try again.' ELSE p.error END)
         FROM atlas_product_requests p WHERE p.kind='candidates'
-          AND p.parameters->>'request_id'=r.id::text AND p.parameters->>'generation_id'=g.id::text
+          AND json_extract(p.parameters,'$.request_id')=r.id AND json_extract(p.parameters,'$.generation_id')=g.id
         ORDER BY p.created_at DESC,p.id DESC LIMIT 1) AS job
       FROM atlas_region_requests r JOIN atlas_region_generations g ON g.request_id=r.id
-      WHERE r.id=${requestId}::uuid AND (
-        (${snapshot}::text IS NULL AND g.id=r.published_generation_id)
-        OR (${snapshot}::text IS NOT NULL AND g.snapshot_ids ? lower(${snapshot}::text)))
+      WHERE r.id=lower(${requestId}) AND (
+        (${snapshot} IS NULL AND g.id=r.published_generation_id)
+        OR (${snapshot} IS NOT NULL AND ${contains(sql`g.snapshot_ids`, sql`lower(${snapshot})`)}))
       ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
     Schema.Struct({ id: Uuid, job: Schema.optionalKey(Schema.NullOr(CandidateJob)) }),
   );
   if (!generation) return yield* new DataError({ message: "This region has no published analysis.", status: 404 });
   const [run] = yield* query(
     sql`SELECT r.id, r.generation_id AS generation, r.status, r.algorithm_version AS "algorithmVersion", r.ranker,
-      r.frame_count AS "frameCount", ${stamp("r.created_at")} AS "createdAt", r.summary
+      r.frame_count AS "frameCount", r.created_at AS "createdAt", r.summary
       FROM atlas_candidate_runs r JOIN atlas_product_requests p ON p.id=r.product_id
-      WHERE r.generation_id=${generation.id}::uuid AND r.request_id=${requestId}::uuid
+      WHERE r.generation_id=${generation.id} AND r.request_id=lower(${requestId})
         AND p.state='ready'
       ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
     RunRow,
@@ -139,8 +139,8 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
       rank_percentile AS "rankPercentile", score_iforest AS "scoreIforest", score_lof AS "scoreLof",
       score_robust AS "scoreRobust", motion_significance AS "motionSignificance", chi2_dof AS "chi2Dof",
       detection_count AS "detectionCount", reference_ra AS ra, reference_dec AS dec,
-      ${stamp("reference_epoch")} AS "referenceEpoch", speed_arcsec_hr AS "speedArcsecHr", evidence
-      FROM atlas_candidates WHERE run_id=${run.id}::uuid
+      reference_epoch AS "referenceEpoch", speed_arcsec_hr AS "speedArcsecHr", evidence
+      FROM atlas_candidates WHERE run_id=${run.id}
       ORDER BY CASE priority WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, anomaly_score DESC, candidate_key
       LIMIT ${LIMIT}`,
     CandidateRow,

@@ -1,52 +1,45 @@
-import { afterAll, afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
-import { AwsClient } from "aws4fetch";
 import { Effect } from "effect";
+
+import { MemoryBucket } from "./bucket";
 
 await import("./database");
 const { env } = await import("cloudflare:workers");
 const { readAtlasObject, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
-const original = { ...env };
-const fetch = spyOn(AwsClient.prototype, "fetch");
-afterAll(() => fetch.mockRestore());
+let bucket = new MemoryBucket();
 
 afterEach(() => {
-  fetch.mockReset();
-  for (const key of Object.keys(env)) Reflect.deleteProperty(env, key);
-  Object.assign(env, original);
+  bucket = new MemoryBucket();
+  Reflect.deleteProperty(env, "BUCKET");
 });
 
 const read = (key: string) => {
-  Object.assign(env, {
-    AWS_ACCESS_KEY_ID: "test",
-    AWS_ENDPOINT_URL_S3: "https://storage.example/",
-    AWS_REGION: "us-east-1",
-    AWS_SECRET_ACCESS_KEY: "test",
-  });
+  Object.assign(env, { BUCKET: bucket.binding() });
   return Effect.runPromise(readAtlasObject(key).pipe(Effect.provide(AtlasStorage.layer)));
 };
 
-test("atlas reads use the main bucket and retain encoded object keys", async () => {
-  fetch.mockResolvedValueOnce(new Response("image"));
-  expect(await (await read("version/a file.png")).text()).toBe("image");
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch.mock.calls[0][0]).toBe("https://storage.example/main/version/a%20file.png");
+test("atlas reads come from the bucket with their stored metadata", async () => {
+  await bucket.put("version/a file.png", "image", { httpMetadata: { contentType: "image/png" } });
+  const response = await read("version/a file.png");
+  expect(await response.text()).toBe("image");
+  expect(response.headers.get("Content-Type")).toBe("image/png");
+  expect(response.headers.get("ETag")).toMatch(/^"[0-9a-f]{32}"$/);
+  expect(bucket.reads).toEqual(["version/a file.png"]);
 });
 
-test("missing atlas assets return 404 without trying another bucket", async () => {
-  fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+test("missing atlas assets return 404", async () => {
   const error = await read("version/properties").catch((error) => error);
   expect(error.status).toBe(404);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch.mock.calls[0][0]).toBe("https://storage.example/main/version/properties");
+  expect(bucket.reads).toEqual(["version/properties"]);
 });
 
-test("observation assets only read from main", async () => {
-  fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
-  const error = await read("sky/date/preview.png").catch((error) => error);
-  expect(error.status).toBe(404);
-  expect(fetch).toHaveBeenCalledTimes(1);
-  expect(fetch.mock.calls[0][0]).toBe("https://storage.example/main/sky/date/preview.png");
+test("a missing bucket binding is a configuration error", async () => {
+  const error = await Effect.runPromise(
+    readAtlasObject("version/properties").pipe(Effect.provide(AtlasStorage.layer)),
+  ).catch((error) => error);
+  expect(error.status).toBe(503);
+  expect(error.message).toContain("not configured");
 });
 
 test("published storage images use images without exposing a signed storage URL", async () => {
@@ -67,29 +60,22 @@ test("published storage images use images without exposing a signed storage URL"
     },
   });
   try {
-    fetch.mockResolvedValueOnce(new Response("pixels", { headers: { "Content-Type": "image/png" } }));
+    await bucket.put("version/exposures/sprite.png", "pixels", { httpMetadata: { contentType: "image/png" } });
     const first = await read("version/exposures/sprite.png");
     expect(first.headers.get("X-Image-Cache")).toBe("MISS");
     const second = await read("version/exposures/sprite.png");
     expect(second.headers.get("X-Image-Cache")).toBe("HIT");
     expect(await second.text()).toBe("pixels");
     expect(namespaces).toEqual(["images", "images"]);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(bucket.reads).toEqual(["version/exposures/sprite.png"]);
   } finally {
     Object.assign(globalThis, { caches: originalCaches });
   }
 });
 
-test("authorization, service and network failures never fall back", async () => {
-  for (const status of [403, 503]) {
-    fetch.mockReset().mockResolvedValueOnce(new Response(null, { status }));
-    const error = await read("version/properties").catch((error) => error);
-    expect(error.status).toBe(503);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  }
-  fetch.mockReset().mockRejectedValueOnce(new Error("private storage details"));
+test("storage failures hide their cause", async () => {
+  bucket.failure = new Error("private storage details");
   const error = await read("version/properties").catch((error) => error);
   expect(error.status).toBe(503);
   expect(error.message).not.toContain("private storage details");
-  expect(fetch).toHaveBeenCalledTimes(1);
 });

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
 import { CANDIDATE_VERSION } from "../src/lib/atlas/candidates";
 import { PROCESSING_VERSION } from "../src/lib/atlas/regions";
@@ -10,7 +10,8 @@ import "./container";
 import { execute, run } from "./database";
 
 const { createProduct, getProduct, productAsset, retryProduct } = await import("../src/lib/atlas/products.server");
-const dialect = new PgDialect();
+const { quotaPolicy } = await import("../src/lib/atlas/regions.server");
+const dialect = new SQLiteDialect();
 const id = "67492453-5123-59c7-9634-7862b563242b";
 const lease = "67492453-5123-59c7-9634-7862b563242c";
 const product = {
@@ -138,8 +139,7 @@ test("completed product IDs are immutable and cannot be retried", async () => {
 });
 
 test("starting again resets only terminal work while keeping the rolling attempt ledger", async () => {
-  const originalDev = process.env.DEV;
-  process.env.DEV = "true";
+  quotaPolicy.enforced = false;
   let state = "limited";
   let resets = 0;
   execute.mockImplementation(async (statement: SQL) => {
@@ -147,13 +147,13 @@ test("starting again resets only terminal work while keeping the rolling attempt
     if (query.sql.includes("SELECT id,state,attempts")) return [{ id, state, attempts: 3, version: "2", kind: "cube" }];
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
-      expect(query.sql).toContain("THEN '{}'::jsonb ELSE counts END");
-      expect(query.sql).toContain("attempt_history=attempt_history ||");
+      expect(query.sql).toContain("THEN '{}' ELSE counts END");
+      expect(query.sql).toContain("attempt_history=json_insert(attempt_history");
       expect(query.params.filter((value) => value === true)).toHaveLength(4);
       resets += 1;
       state = "queued";
     }
-    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("SELECT min(")) return [{ slots: 0 }];
     if (query.sql.includes("FROM atlas_product_requests WHERE id="))
       return [{ ...product, state, result: null, assets: [] }];
     return [];
@@ -166,14 +166,12 @@ test("starting again resets only terminal work while keeping the rolling attempt
     state = "ready";
     await expect(run(retryProduct(submit({}), id, true))).rejects.toMatchObject({ status: 409 });
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
 });
 
 test("candidate retries use their detector version independently of image products", async () => {
-  const originalDev = process.env.DEV;
-  process.env.DEV = "true";
+  quotaPolicy.enforced = false;
   try {
     for (const version of ["2", CANDIDATE_VERSION]) {
       let queued = false;
@@ -182,7 +180,7 @@ test("candidate retries use their detector version independently of image produc
         if (query.sql.includes("SELECT id,state,attempts"))
           return [{ id, state: "failed", attempts: 1, kind: "candidates", version }];
         if (query.sql.includes("SET state='queued'")) queued = true;
-        if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+        if (query.sql.includes("SELECT min(")) return [{ slots: 0 }];
         if (query.sql.includes("FROM atlas_product_requests WHERE id="))
           return [{ ...product, state: "queued", result: null, assets: [] }];
         return [];
@@ -192,14 +190,12 @@ test("candidate retries use their detector version independently of image produc
       expect(queued).toBe(version === CANDIDATE_VERSION);
     }
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
 });
 
 test("product admission uses the shared region and product attempt quota", async () => {
-  const originalDev = process.env.DEV;
-  delete process.env.DEV;
+  quotaPolicy.enforced = true;
   let quotaRead = false;
   execute.mockImplementation(async (statement: SQL) => {
     const text = dialect.sqlToQuery(statement).sql;
@@ -233,8 +229,7 @@ test("product admission uses the shared region and product attempt quota", async
       ),
     ).toBe(false);
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
 });
 
@@ -262,8 +257,7 @@ test("candidate jobs require a committed matching inventory before admission", a
 });
 
 test("candidate admission freezes the selected generation and returns only a public reference", async () => {
-  const originalDev = process.env.DEV;
-  process.env.DEV = "true";
+  quotaPolicy.enforced = false;
   const inventory = { fingerprint: "frozen", products: [{ secret: "private source" }] };
   const parameters = { kind: "candidates", request_id: id, generation_id: lease };
   execute.mockImplementation(async (statement: SQL) => {
@@ -274,7 +268,7 @@ test("candidate admission freezes the selected generation and returns only a pub
       expect(query.params).toContain(CANDIDATE_VERSION);
       return [{ id }];
     }
-    if (query.sql.includes("SELECT least(")) return [{ slots: 0 }];
+    if (query.sql.includes("SELECT min(")) return [{ slots: 0 }];
     if (query.sql.includes("FROM atlas_product_requests WHERE id="))
       return [{ ...product, parameters, state: "queued", result: null, assets: [] }];
     return [];
@@ -287,8 +281,7 @@ test("candidate admission freezes the selected generation and returns only a pub
     expect(JSON.stringify(body)).not.toContain("private source");
     expect(body).not.toHaveProperty("inventory");
   } finally {
-    if (originalDev === undefined) delete process.env.DEV;
-    else process.env.DEV = originalDev;
+    quotaPolicy.enforced = false;
   }
   execute.mockImplementation(async () => [
     { ...product, parameters, result: { ...parameters, run_id: id }, assets: [] },

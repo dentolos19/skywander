@@ -18,21 +18,21 @@ These parts are already in place:
 - **Lists**: Bind a list as one JSON string and expand it with `json_each(?)` instead of `ANY(...)` or `ARRAY[...]`. D1 allows at most 100 bound parameters and 100 KB per statement, so chunk bulk inserts.
 - **Casts and Math**: Use `CAST(x AS REAL)` or `CAST(x AS INTEGER)`. SQLite's math functions (`cos`, `sin`, `radians`, `sqrt`) are available. Booleans are `0` and `1`.
 - **Locking**: D1 runs one statement at a time and has no row locks, advisory locks, or interactive transactions. Claim work with one conditional `UPDATE ... WHERE id=(SELECT ... LIMIT 1) RETURNING *`. Replace `pg_advisory_lock` with a lease row in `atlas_locks` (insert, or take over an expired lease, with the caller's token, then renew and release with the same token). Write several statements atomically as one batch.
-- **Sky Search**: `spherex_search` and `spherex_index_status` were Postgres functions and are now inline SQL. Join `spherex_observation_bounds` on `id=o.rowid`, filter it with the query box `min_x<=qx+qc AND max_x>=qx-qc` (and the same for `y` and `z`), then keep the exact dot-product, time, wavelength, release, and published-scan conditions from the old function in [the observation index migration](https://github.com/dentolos19/tekong/blob/63382f1/migrations/20261115030947_observation_index/migration.sql).
+- **Sky Search**: `spherex_search` and `spherex_index_status` were Postgres functions and are now inline SQL. Join `spherex_observation_bounds` on `id=o.id`, filter it with the query box `min_x<=qx+qc AND max_x>=qx-qc` (and the same for `y` and `z`), then keep the exact dot-product, time, wavelength, release, and published-scan conditions from the old function in [the observation index migration](https://github.com/dentolos19/tekong/blob/63382f1/migrations/20261115030947_observation_index/migration.sql).
 
 ## Data Bridge
 
 The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. `Worker` in [`worker.ts`](../../src/lib/atlas/worker.ts) intercepts the container's plain HTTP requests to `data.tekong.internal` with `outboundByHost` and serves them with `env.DATABASE` and `env.BUCKET`. The container receives `TEKONG_DATA_URL=http://data.tekong.internal`. Host-run Python (`just worker`, `just index`) uses the same protocol at `http://localhost:3000/api/internal/data`, a route that exists only in development builds.
 
-| Request | Body | Response |
-| --- | --- | --- |
-| `POST /query` | `{"sql": "...", "params": [...]}` | `{"rows": [{...}], "changes": 0}` |
-| `POST /batch` | `{"statements": [{"sql": "...", "params": [...]}]}` | `{"results": [{"rows": [...], "changes": 0}]}`, applied atomically |
-| `GET /objects/<key>` | | Object bytes with `ETag`, `Content-Type`, and `Content-Length`; honors `Range` and `If-Match`; `404` when missing |
-| `HEAD /objects/<key>` | | The same headers, plus `Last-Modified` |
-| `PUT /objects/<key>` | Object bytes with `Content-Type` | `{"etag": "..."}` |
-| `DELETE /objects/<key>` | | `204` |
-| `GET /objects?prefix=&cursor=` | | `{"objects": [{"key", "size", "etag", "uploaded"}], "cursor": "...", "truncated": false}` |
+| Request                        | Body                                                | Response                                                                                                          |
+| ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /query`                  | `{"sql": "...", "params": [...]}`                   | `{"rows": [{...}], "changes": 0}`                                                                                 |
+| `POST /batch`                  | `{"statements": [{"sql": "...", "params": [...]}]}` | `{"results": [{"rows": [...], "changes": 0}]}`, applied atomically                                                |
+| `GET /objects/<key>`           |                                                     | Object bytes with `ETag`, `Content-Type`, and `Content-Length`; honors `Range` and `If-Match`; `404` when missing |
+| `HEAD /objects/<key>`          |                                                     | The same headers, plus `Last-Modified`                                                                            |
+| `PUT /objects/<key>`           | Object bytes with `Content-Type`                    | `{"etag": "..."}`                                                                                                 |
+| `DELETE /objects/<key>`        |                                                     | `204`                                                                                                             |
+| `GET /objects?prefix=&cursor=` |                                                     | `{"objects": [{"key", "size", "etag", "uploaded"}], "cursor": "...", "truncated": false}`                         |
 
 Parameters are JSON values: strings, numbers, `null`, and booleans (bound as `0` and `1`). Keys are percent-encoded path segments under `objects/`. Errors return a non-2xx status with `{"error": "..."}`. The public SPHEREx archive (`nasa-irsa-spherex`) is still read anonymously over S3; only Tekong's own bucket moves behind the bridge.
 

@@ -4,8 +4,10 @@ import { sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
 import { Database, query } from "#/lib/database/database.server";
+import { at } from "#/lib/database/sqlite";
 
 import { containerFailure } from "./container-errors";
+import { DATA_HOST, serveBindings } from "./data-bridge.server";
 import { WORKER_LIMIT } from "./worker-pool";
 
 type Watch = { token: string; failures: number; recoveryUntil?: number; deferredUntil?: number };
@@ -16,16 +18,10 @@ const Health = Schema.Struct({
   next_expiry: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-function containerUrl(value: string): string {
-  const url = new URL(value);
-  if (["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
-    url.hostname = "host.docker.internal";
-    return url.toString();
-  }
-  return value;
-}
+// A narrow environment keeps the Worker class out of the `Cloudflare.Env` type it is part of.
+type WorkerEnv = { DATABASE: D1Database; BUCKET: R2Bucket; ATLAS_DEV_CA_PEM?: string };
 
-export class Worker extends Container<Cloudflare.Env> {
+export class Worker extends Container<WorkerEnv> {
   // Serialize lifecycle changes without Cloudflare's 30-second concurrency-block timeout.
   private lifecycle: Promise<unknown> = Promise.resolve();
 
@@ -35,17 +31,17 @@ export class Worker extends Container<Cloudflare.Env> {
     return pending;
   }
 
+  // The container reaches D1 and R2 through the Worker; see `data-bridge.server.ts`.
+  static outboundByHost = {
+    [DATA_HOST]: (request: Request, env: WorkerEnv) =>
+      serveBindings(request, new URL(request.url).pathname.slice(1), env),
+  };
+
   defaultPort = 8080;
   sleepAfter = "2m";
   envVars = {
-    AWS_ACCESS_KEY_ID: this.env.AWS_ACCESS_KEY_ID,
-    AWS_ENDPOINT_URL_S3: containerUrl(this.env.AWS_ENDPOINT_URL_S3),
-    AWS_REGION: this.env.AWS_REGION,
-    AWS_SECRET_ACCESS_KEY: this.env.AWS_SECRET_ACCESS_KEY,
-    DATABASE_URL: containerUrl(this.env.DATABASE_URL),
-    ...(import.meta.env.DEV
-      ? { ATLAS_DEV_CA_PEM: (this.env as Cloudflare.Env & { ATLAS_DEV_CA_PEM?: string }).ATLAS_DEV_CA_PEM ?? "" }
-      : {}),
+    TEKONG_DATA_URL: `http://${DATA_HOST}`,
+    ...(import.meta.env.DEV ? { ATLAS_DEV_CA_PEM: this.env.ATLAS_DEV_CA_PEM ?? "" } : {}),
   };
 
   onError(error: unknown) {
@@ -294,10 +290,10 @@ export async function refreshIndex(database = Database.layer): Promise<void> {
   const [state] = await Effect.runPromise(
     query(
       sql`SELECT
-    (SELECT count(*) FROM spherex_releases WHERE listed_at>now()-interval '6 days')<2
+    (SELECT count(*) FROM spherex_releases WHERE listed_at>${at("-6 days")})<2
     OR EXISTS(SELECT 1 FROM spherex_partitions WHERE published_scan IS NULL OR scanning IS NOT NULL
-      OR updated_at<now()-interval '6 days') AS needed`,
-      Schema.Struct({ needed: Schema.Boolean }),
+      OR updated_at<${at("-6 days")}) AS needed`,
+      Schema.Struct({ needed: Schema.BooleanFromBit }),
     ).pipe(Effect.provide(database)),
   );
   if (!state?.needed) return;

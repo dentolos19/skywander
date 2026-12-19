@@ -2,7 +2,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 import type { MapCatalog } from "../src/lib/atlas/map";
 import type { MapSearch } from "../src/lib/sky/map";
-import { end, execute, run } from "./database";
+import { execute, run } from "./database";
 const { resourcePath, timelineIndex } = await import("../src/lib/atlas/map");
 const { LABEL_KINDS, parseMapSearch, worldAt } = await import("../src/lib/sky/map");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
@@ -40,7 +40,6 @@ const snapshot = {
 };
 afterEach(() => {
   execute.mockReset();
-  end.mockClear();
 });
 
 test("map URLs wrap longitude and validate camera and immutable IDs", () => {
