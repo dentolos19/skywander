@@ -30,4 +30,4 @@ Bucket routing is superseded by [ADR 0052](0052-private-main-bucket.md); the no-
 ### References
 
 - [Storage contract](../references/specifications.md#atlas-storage-buckets).
-- [Python storage](../../src-worker/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.ts).
+- [Python storage](../../src/backend/publish.py), [app reader](../../src/lib/atlas/manifest.server.ts), and [reader tests](../../tests/storage.test.ts).

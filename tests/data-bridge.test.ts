@@ -9,7 +9,7 @@ function bridge() {
   const database = sqlite();
   const bucket = new MemoryBucket();
   const send = (path: string, init?: RequestInit) =>
-    serveData(new Request(`http://data.tekong.internal/${path}`, init), path.split("?")[0], {
+    serveData(new Request(`http://192.0.2.1/${path}`, init), path.split("?")[0], {
       executor: executor(database),
       bucket: bucket.binding(),
     });

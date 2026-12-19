@@ -34,4 +34,4 @@ Implemented locally; not deployed.
 
 - [Scientific Product Jobs](0087-on-demand-scientific-product-jobs.md).
 - [Candidate Detection Specification](../references/specifications.md#candidate-detection).
-- [Worker Operations](../../src-worker/README.md#candidate-detection).
+- [Worker Operations](../../src/backend/README.md#candidate-detection).

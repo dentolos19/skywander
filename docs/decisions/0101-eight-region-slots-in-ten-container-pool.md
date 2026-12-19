@@ -33,4 +33,4 @@ Deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/
 - [Worker Pool](../../src/lib/atlas/worker-pool.ts).
 - [Container Configuration](../../cloudflare.config.ts).
 - [Instance Routing](../../src/lib/atlas/worker.ts).
-- [Worker Operations](../../src-worker/README.md#on-demand-spectrum).
+- [Worker Operations](../../src/backend/README.md#on-demand-spectrum).

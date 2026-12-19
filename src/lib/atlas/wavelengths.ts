@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 
-import processing from "../../../src-worker/processing-version.json";
+import processing from "../../backend/processing-version.json";
 
 export const WAVELENGTHS = Object.keys(processing.wavelengths);
 

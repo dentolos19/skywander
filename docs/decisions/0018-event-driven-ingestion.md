@@ -30,6 +30,6 @@ Ingestion workflow triggers and dispatch superseded by [0037](0037-remove-action
 ### References
 
 - [Workflow specification](../references/specifications.md#deployment-and-generation-workflows).
-- [Pipeline cache operations](../../src-worker/README.md#source-cache).
+- [Pipeline cache operations](../../src/backend/README.md#source-cache).
 - [Workflow tests](../../tests/test_workflow.py) and [source cache tests](../../tests/test_cache.py).
 - [GitHub cache action examples](https://github.com/actions/cache/blob/main/examples.md#bun).

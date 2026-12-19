@@ -32,5 +32,5 @@ Local implementation; production rollout is not yet verified.
 ### References
 
 - [Snapshot specification](../references/specifications.md#latest-valid-atlas-snapshots).
-- [Pipeline operations](../../src-worker/README.md#latest-valid-snapshots).
+- [Pipeline operations](../../src/backend/README.md#latest-valid-snapshots).
 - [Viewer usage](../guides/development.md).

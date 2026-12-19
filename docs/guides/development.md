@@ -1,14 +1,14 @@
 # Local Development
 
-This guide covers local setup, the data layer, the processing worker, and checks. Product behavior is in [`PRODUCT.md`](../../PRODUCT.md), and detailed contracts are in the [feature specifications](../references/specifications.md).
+This guide covers local setup, the data layer, the backend, and checks. Product behavior is in [`PRODUCT.md`](../../PRODUCT.md), and detailed contracts are in the [feature specifications](../references/specifications.md).
 
 ## Setup
 
-Follow the [README Setup](../../README.md#setup) for prerequisites and the first run. Python uses the version in `requires-python` in [`pyproject.toml`](../../pyproject.toml).
+Follow the [README Setup](../../README.md#setup) for prerequisites and the first run. Python uses the version in [`.python-version`](../../.python-version).
 
-- `just start` runs `alchemy dev` from [`alchemy.run.ts`](../../alchemy.run.ts). D1, R2, the Durable Objects, and the processing container run on this machine, and the stage's state stays in `.alchemy/`. Nothing is created in Cloudflare.
+- `just start` runs `alchemy dev` from [`alchemy.run.ts`](../../alchemy.run.ts). D1, R2, the Durable Objects, and the backend container run on this machine, and the stage's state stays in `.alchemy/`. Nothing is created in Cloudflare.
 - The local D1 database applies every migration in `migrations/` when `just start` begins. Local data persists between runs.
-- Local development has no cron. Run `just index` to build the observation index instead of waiting for the weekly schedule.
+- Local development has no cron. To build the observation index, trigger the scheduled handler while `just start` runs: `curl http://localhost:3000/cdn-cgi/handler/scheduled`. Repeat it to resume from the saved checkpoint.
 
 ## Secrets
 
@@ -26,7 +26,7 @@ The Worker and the container hold no data credentials. D1 and R2 are bindings, a
 
 ## Data Bridge
 
-The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. `Worker` in [`worker.ts`](../../src/lib/atlas/worker.ts) intercepts the container's requests to `http://data.tekong.internal` and serves them with `env.DATABASE` and `env.BUCKET`. Host-run Python (`just worker`, `just index`) uses the same protocol at `http://localhost:3000/api/internal/data`, a route that exists only in development builds and accepts only local requests. Set `TEKONG_DATA_URL` to point either recipe somewhere else.
+The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. When the container starts, `Backend` in [`backend.ts`](../../src/lib/atlas/backend.ts) intercepts its requests to `http://192.0.2.1`, the `TEKONG_DATA_URL` it receives, and hands them to the `DataBridge` entrypoint, which serves them with `env.DATABASE` and `env.BUCKET`. The address is reserved for documentation, so the requests never reach a real host. Python runs only inside the container; there is no host data route.
 
 | Request                        | Body                                                | Response                                                                                  |
 | ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -38,20 +38,20 @@ The Python container cannot use Worker bindings, so it reaches D1 and R2 through
 | `DELETE /objects/<key>`        |                                                     | `204`                                                                                     |
 | `GET /objects?prefix=&cursor=` |                                                     | `{"objects": [{"key", "size", "etag", "uploaded"}], "cursor": "...", "truncated": false}` |
 
-Parameters are JSON values: strings, numbers, `null`, and booleans (bound as `0` and `1`). Errors return a non-2xx status with `{"error": "..."}`. `src-worker/database.py` and the `Storage` client in `src-worker/publish.py` speak this protocol. The public SPHEREx archive (`nasa-irsa-spherex`) is still read anonymously over S3.
+Parameters are JSON values: strings, numbers, `null`, and booleans (bound as `0` and `1`). Errors return a non-2xx status with `{"error": "..."}`. `src/backend/database.py` and the `Storage` client in `src/backend/publish.py` speak this protocol. The public SPHEREx archive (`nasa-irsa-spherex`) is still read anonymously over S3.
 
-## Processing Worker
+## Backend
 
-- `just worker` drains queued region and product requests with `src-worker/worker.py` and exits. It needs `just start` running.
-- `just index [pages]` runs a bounded observation metadata batch (default 10 pages). Repeat it to resume from the saved checkpoint. See [index operations](../../src-worker/README.md#observation-metadata-index).
+- The app wakes the backend container when a region or product request is queued, and the container drains the queue. See [backend operations](../../src/backend/README.md).
+- The scheduled handler starts a bounded observation metadata batch in the container. See [index operations](../../src/backend/README.md#observation-metadata-index).
 - The trusted development build bypasses the rolling admission and wake quotas. Per-request source, byte, time, and attempt limits still apply.
-- After changing Python worker code or `src-worker/processing-version.json`, restart `just start` so the development container image is rebuilt. Frontend hot reload alone can leave an older Python image running.
+- After changing Python code or `src/backend/processing-version.json`, restart `just start` so the development container image is rebuilt. Frontend hot reload alone can leave an older Python image running.
 - Requests recorded under an older scientific version cannot Retry or Refresh. Create a new request from Regions → New Region → Load Region; cached generations stay readable.
 - Source cutouts can persist in `.tmp/atlas-cache/` with verified hashes and a 2 GiB least-recently-used limit.
 
 ### Brightness Without Local Containers
 
-Brightness uses the `spectrum` container by default. On systems without Docker, start `uv run --locked python src-worker/spectrum_server.py 8765`, then set `VITE_SPECTRUM_PORT=8765` in the shell or `.env` before `just start`. This fallback is development-only.
+Brightness uses the backend container by default. On systems without Docker, start `uv run --locked python src/backend/spectrum_server.py 8765`, then set `VITE_SPECTRUM_PORT=8765` in the shell or `.env` before `just start`. This fallback is development-only. It uses live IRSA discovery only, because host Python has no data bridge for the observation index fallback.
 
 ### Gateway Certificates
 

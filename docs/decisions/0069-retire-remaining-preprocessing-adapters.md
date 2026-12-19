@@ -30,5 +30,5 @@ Implemented locally on November 13, 2026; not deployed.
 ### References
 
 - [Snapshot API And Resource Checks](../../tests/map.test.ts).
-- [HiPS Publication](../../src-worker/hips.py).
+- [HiPS Publication](../../src/backend/hips.py).
 - [Production Rollout](../guides/deployment.md).

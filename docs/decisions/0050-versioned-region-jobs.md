@@ -32,4 +32,4 @@ Deployed on November 10, 2026; see the [cutover record](../guides/deployment.md)
 
 - [Processing Specification](../references/specifications.md#data-pipeline).
 - [Request Contracts](../references/standards.md#region-request-contracts).
-- [Worker Operations](../../src-worker/README.md#on-demand-worker).
+- [Worker Operations](../../src/backend/README.md#on-demand-worker).

@@ -5,16 +5,16 @@ import { execute, run } from "./database";
 
 const { env } = await import("cloudflare:workers");
 const { startWorkers } = await import("../src/lib/atlas/regions.server");
-const previous = env.WORKER;
+const previous = env.BACKEND;
 
 afterEach(() => {
-  env.WORKER = previous;
+  env.BACKEND = previous;
   execute.mockReset();
 });
 
 test("queue admission wakes one slot per outstanding request and none for a drained queue", async () => {
   const names: string[] = [];
-  env.WORKER = {
+  env.BACKEND = {
     idFromName: (name: string) => name,
     get: (name: string) => ({ wake: async () => names.push(name) }),
   } as never;

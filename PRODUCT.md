@@ -89,5 +89,5 @@ Out of scope:
 
 - [Feature specifications](docs/references/specifications.md) define behavior, interfaces, data flow, and acceptance checks.
 - [Engineering standards](docs/references/standards.md) define contracts and coding rules.
-- [Worker operations](src-worker/README.md) cover processing, storage, indexing, and recovery.
+- [Worker operations](src/backend/README.md) cover processing, storage, indexing, and recovery.
 - [Decisions](docs/decisions/) record why each approach was chosen.

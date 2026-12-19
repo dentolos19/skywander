@@ -1,6 +1,5 @@
 """Worker packaging and deployment safeguards."""
 
-import re
 import unittest
 from pathlib import Path
 
@@ -49,26 +48,17 @@ class WorkflowTests(unittest.TestCase):
             for job in load(path).get("jobs", {}).values():
                 for step in job.get("steps", []):
                     command = step.get("run", "")
-                    self.assertNotIn("src-worker/worker.py", command, path.name)
+                    self.assertNotIn("src/backend/worker.py", command, path.name)
                     self.assertNotIn("just worker", command, path.name)
                     self.assertNotIn("just index", command, path.name)
 
-    def test_local_recipes_use_the_development_data_bridge(self):
+    def test_python_runs_only_in_the_backend_container(self):
         justfile = (ROOT / "Justfile").read_text()
         self.assertNotIn("docker compose", justfile)
-        self.assertIn(
-            'env("TEKONG_DATA_URL", "http://localhost:3000/api/internal/data")',
-            justfile,
-        )
+        self.assertNotIn("TEKONG_DATA_URL", justfile)
         for recipe in ("worker", "index"):
-            body = re.search(
-                rf"^{recipe}\b.*?:\n((?:    .*\n)+)", justfile, re.MULTILINE
-            )
-            self.assertIsNotNone(body, recipe)
-            assert body is not None
-            self.assertIn(
-                "TEKONG_DATA_URL={{ quote(data_url) }}", body.group(1), recipe
-            )
+            self.assertNotRegex(justfile, rf"(?m)^{recipe}\b")
+        self.assertFalse((ROOT / "src/routes/api/internal").exists())
         self.assertRegex(justfile, r"(?m)^deploy \*args: install$")
 
     def test_development_certificate_never_reaches_deployed_stages(self):

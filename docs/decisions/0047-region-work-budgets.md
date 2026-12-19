@@ -29,5 +29,5 @@ Implemented locally; production rollout pending.
 ### References
 
 - [Region Specifications](../references/specifications.md#on-demand-spherex-regions).
-- [Worker Operations](../../src-worker/README.md#on-demand-worker).
+- [Worker Operations](../../src/backend/README.md#on-demand-worker).
 - [Implementation Plan](../references/on-demand-spherex-plan.md#public-work-limits).

@@ -27,5 +27,5 @@ Reset and rollout are recorded in the deployment log.
 ### References
 
 - [Fresh Data Contract](../references/specifications.md#fresh-data-contract).
-- [Worker Operations](../../src-worker/README.md#atlas-products).
+- [Worker Operations](../../src/backend/README.md#atlas-products).
 - [Map Resource Contract](../../src/lib/atlas/map.server.ts).

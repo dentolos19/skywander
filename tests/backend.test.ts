@@ -6,10 +6,10 @@ import { Effect, Layer } from "effect";
 import "./container";
 import type { FakeContainer } from "./container";
 
-const runtime: { WORKER?: unknown } = {};
-mock.module("cloudflare:workers", () => ({ env: runtime }));
+const runtime: { BACKEND?: unknown } = {};
+mock.module("cloudflare:workers", () => ({ env: runtime, WorkerEntrypoint: class {} }));
 const { Database } = await import("../src/lib/database/database.server");
-const { Worker, refreshIndex, wakeWorker } = await import("../src/lib/atlas/worker");
+const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend");
 const { compile } = await import("../src/lib/database/sqlite");
 
 test("the container supervisor drains outstanding work and stops after idle", async () => {
@@ -28,10 +28,10 @@ test("the container supervisor drains outstanding work and stops after idle", as
       },
     },
   };
-  const worker = new Worker(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
+  const worker = new Backend(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
   const fake = worker as unknown as FakeContainer;
   // Bun's test runner builds with `import.meta.env.DEV`, so the development certificate is forwarded.
-  expect(worker.envVars).toEqual({ TEKONG_DATA_URL: "http://data.tekong.internal", ATLAS_DEV_CA_PEM: "local-ca" });
+  expect(worker.envVars).toEqual({ TEKONG_DATA_URL: "http://192.0.2.1", ATLAS_DEV_CA_PEM: "local-ca" });
 
   await worker.wake();
   expect(values.get("region-watch")).toBe(fake.schedules[0].token);
@@ -54,6 +54,27 @@ test("the container supervisor drains outstanding work and stops after idle", as
   ]);
 });
 
+test("the container's data requests are intercepted by the data bridge on start", async () => {
+  const bridge = {} as Fetcher;
+  const calls: unknown[][] = [];
+  const DataBridge = (options: unknown) => {
+    calls.push(["DataBridge", options]);
+    return bridge;
+  };
+  const container = {
+    async interceptOutboundHttp(host: string, fetcher: Fetcher) {
+      calls.push(["intercept", host, fetcher]);
+    },
+  };
+  const worker = new Backend({ exports: { DataBridge }, container } as never, {} as never);
+  // The fake container's `onStart` field shadows the method, so call it from the prototype.
+  await Backend.prototype.onStart.call(worker);
+  expect(calls).toEqual([
+    ["DataBridge", { props: {} }],
+    ["intercept", "192.0.2.1", bridge],
+  ]);
+});
+
 test("the supervisor bounds retries and ignores stale schedules", async () => {
   const values = new Map<string, unknown>();
   const ctx = {
@@ -70,7 +91,7 @@ test("the supervisor bounds retries and ignores stale schedules", async () => {
       },
     },
   };
-  const worker = new Worker(ctx as never, {} as never);
+  const worker = new Backend(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.unavailable = true;
   await worker.wake();
@@ -95,7 +116,7 @@ test("a legacy watch continues supervising busy work after its old deadline", as
       },
     },
   };
-  const worker = new Worker(ctx as never, {} as never);
+  const worker = new Backend(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   fake.health = { busy: true, outstanding: true, next_expiry: null };
@@ -122,7 +143,7 @@ test("a crash schedules a bounded lease-expiry check and stops the idle containe
       },
     },
   };
-  const worker = new Worker(ctx as never, {} as never);
+  const worker = new Backend(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   expect(fake.schedules[0].recoveryUntil).toBeGreaterThan(Date.now() + 140_000);
@@ -153,7 +174,7 @@ test("a stale health response cannot stop a newly awakened slot", async () => {
       },
     },
   };
-  const worker = new Worker(ctx as never, {} as never);
+  const worker = new Backend(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   fake.health = { busy: false, outstanding: false, next_expiry: null };
@@ -178,7 +199,7 @@ test("a failed worker health response is consumed before retry", async () => {
       },
     },
   };
-  const worker = new Worker(ctx as never, {} as never);
+  const worker = new Backend(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.healthStatus = 503;
   await worker.wake();
@@ -190,7 +211,7 @@ test("a failed worker health response is consumed before retry", async () => {
 test("the pool wakes at most eight stable slots and tolerates partial failures", async () => {
   const woken: string[] = [];
   const failed = new Set<string>();
-  runtime.WORKER = {
+  runtime.BACKEND = {
     idFromName: (name: string) => name,
     get: (name: string) => ({
       async wake() {
@@ -244,7 +265,7 @@ test("the pool wakes at most eight stable slots and tolerates partial failures",
 
 test("index supervision coalesces cron calls and releases its container slot", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       blockConcurrencyWhile: async <T>(fn: () => Promise<T>) => fn(),
       storage: {
@@ -278,7 +299,7 @@ test("index supervision coalesces cron calls and releases its container slot", a
 
 test("capacity deferral backs off beyond three attempts and recovers without new slots", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -307,7 +328,7 @@ test("capacity deferral backs off beyond three attempts and recovers without new
 
 test("index startup is coalesced, pre-arms recovery, and never blocks Durable Object events", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       blockConcurrencyWhile: () => {
         throw new Error("Slow lifecycle IO must not use a concurrency block");
@@ -355,7 +376,7 @@ test("index startup is coalesced, pre-arms recovery, and never blocks Durable Ob
 
 test("a busy processor remains supervised during a queue health outage", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -377,7 +398,7 @@ test("a busy processor remains supervised during a queue health outage", async (
 
 test("failed wake scheduling retains the previous recovery watch", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -404,7 +425,7 @@ test("failed wake scheduling retains the previous recovery watch", async () => {
 
 test("index startup failure after container start stops the container and clears the claim", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Worker(
+  const worker = new Backend(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -442,8 +463,8 @@ test("refreshIndex checks a six-day window before starting the index container",
     }),
   });
   const calls: string[] = [];
-  const previous = runtime.WORKER;
-  runtime.WORKER = {
+  const previous = runtime.BACKEND;
+  runtime.BACKEND = {
     idFromName: (name: string) => name,
     get: (name: string) => ({
       async index() {
@@ -462,6 +483,6 @@ test("refreshIndex checks a six-day window before starting the index container",
     await refreshIndex(database);
     expect(calls).toEqual(["index"]);
   } finally {
-    runtime.WORKER = previous;
+    runtime.BACKEND = previous;
   }
 });

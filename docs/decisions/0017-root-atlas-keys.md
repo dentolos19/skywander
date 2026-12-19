@@ -29,5 +29,5 @@ Superseded by [0063](0063-region-storage-prefixes.md) for current on-demand asse
 ### References
 
 - [Storage specification](../references/specifications.md#atlas-storage-buckets).
-- [Pipeline operations](../../src-worker/README.md#atlas-products).
+- [Pipeline operations](../../src/backend/README.md#atlas-products).
 - [Storage reader tests](../../tests/storage.test.ts) and [atlas integration tests](../../tests/test_atlas.py).

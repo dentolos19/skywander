@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
+import { spectrumWorker } from "#/lib/atlas/backend";
 import { containerFailure } from "#/lib/atlas/container-errors";
 import { isCacheableSpectrum } from "#/lib/atlas/spectrum";
 import { localSpectrumUrl, normalizeSpectrumQuery, readSpectrumReply } from "#/lib/atlas/spectrum.server";
-import { spectrumWorker } from "#/lib/atlas/worker";
 import { DataError } from "#/lib/errors";
 import { cacheMatch, cachePut, edgeCache, runPublic } from "#/lib/http.server";
 

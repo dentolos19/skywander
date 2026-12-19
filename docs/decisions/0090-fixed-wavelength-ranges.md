@@ -34,4 +34,4 @@ Implemented locally; not deployed.
 
 - [Official Detector And Spectral Data Description](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-products/).
 - [Request Wavelength Validation](../../src/lib/atlas/wavelengths.ts).
-- [Worker Range Validation](../../src-worker/config.py).
+- [Worker Range Validation](../../src/backend/config.py).

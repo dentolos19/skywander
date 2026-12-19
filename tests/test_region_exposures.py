@@ -13,7 +13,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 from detect_candidates import detect_region
 from region_budget import LeaseLost
 

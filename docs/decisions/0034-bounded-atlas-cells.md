@@ -31,4 +31,4 @@ Implemented locally; production publication pending.
 
 ### References
 
-- Cell orchestration was retired by [0044](0044-retire-preprocessing-paths.md). Shared [snapshots](../../src-worker/snapshots.py) and the [viewer](../../src/components/sky-viewer.tsx) remain; see the [historical specification](../references/specifications.md#resumable-atlas-processing).
+- Cell orchestration was retired by [0044](0044-retire-preprocessing-paths.md). Shared [snapshots](../../src/backend/snapshots.py) and the [viewer](../../src/components/sky-viewer.tsx) remain; see the [historical specification](../references/specifications.md#resumable-atlas-processing).

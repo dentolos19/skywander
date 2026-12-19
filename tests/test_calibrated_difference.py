@@ -10,7 +10,7 @@ import numpy as np
 from astropy.wcs import WCS
 from scipy import ndimage, sparse
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 from calibrated_difference import (
     UnusableSource,
     convolution,

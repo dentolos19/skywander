@@ -1,5 +1,5 @@
 import { Container, type StopParams } from "@cloudflare/containers";
-import { env } from "cloudflare:workers";
+import { env, WorkerEntrypoint } from "cloudflare:workers";
 import { sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
@@ -18,10 +18,10 @@ const Health = Schema.Struct({
   next_expiry: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-// A narrow environment keeps the Worker class out of the `Cloudflare.Env` type it is part of.
-type WorkerEnv = { DATABASE: D1Database; BUCKET: R2Bucket; ATLAS_DEV_CA_PEM?: string };
+// A narrow environment keeps the Backend class out of the `Cloudflare.Env` type it is part of.
+type BackendEnv = { DATABASE: D1Database; BUCKET: R2Bucket; ATLAS_DEV_CA_PEM?: string };
 
-export class Worker extends Container<WorkerEnv> {
+export class Backend extends Container<BackendEnv> {
   // Serialize lifecycle changes without Cloudflare's 30-second concurrency-block timeout.
   private lifecycle: Promise<unknown> = Promise.resolve();
 
@@ -31,11 +31,12 @@ export class Worker extends Container<WorkerEnv> {
     return pending;
   }
 
-  // The container reaches D1 and R2 through the Worker; see `data-bridge.server.ts`.
-  static outboundByHost = {
-    [DATA_HOST]: (request: Request, env: WorkerEnv) =>
-      serveBindings(request, new URL(request.url).pathname.slice(1), env),
-  };
+  // The container reaches D1 and R2 through `DataBridge`. It is registered here instead of with `outboundByHost`, whose
+  // handlers live in module state that the library's proxy entrypoint cannot see under `alchemy dev`.
+  override async onStart() {
+    const exports = this.ctx.exports as unknown as { DataBridge: (options: { props: object }) => Fetcher };
+    await this.ctx.container?.interceptOutboundHttp(DATA_HOST, exports.DataBridge({ props: {} }));
+  }
 
   defaultPort = 8080;
   sleepAfter = "2m";
@@ -192,7 +193,7 @@ export class Worker extends Container<WorkerEnv> {
       const response = await this.containerFetch("http://localhost/health", { signal: AbortSignal.timeout(10_000) });
       const body = await response.text();
       const health = Schema.decodeUnknownSync(Health)(JSON.parse(body));
-      if (!response.ok && !health.busy) throw new Error(`Worker health returned HTTP ${response.status}.`);
+      if (!response.ok && !health.busy) throw new Error(`Backend health returned HTTP ${response.status}.`);
       if ((await this.ctx.storage.get("region-watch")) !== watch.token) return;
       if (!health.busy && !health.outstanding) {
         const expiry =
@@ -260,7 +261,7 @@ export class Worker extends Container<WorkerEnv> {
 export async function wakeWorker(count: number): Promise<void> {
   const size = Number.isNaN(count) ? 0 : Math.min(WORKER_LIMIT, Math.max(0, Math.trunc(count)));
   if (!size) return;
-  const workers = env.WORKER as DurableObjectNamespace<Worker>;
+  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
   let next = 0;
   let started = 0;
   while (started < size && next < WORKER_LIMIT) {
@@ -282,7 +283,7 @@ export async function wakeWorker(count: number): Promise<void> {
 
 /** Spectra have their own container instance, separate from the region pool. */
 export function spectrumWorker() {
-  const workers = env.WORKER as DurableObjectNamespace<Worker>;
+  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
   return workers.get(workers.idFromName("spectrum"));
 }
 
@@ -297,6 +298,13 @@ export async function refreshIndex(database = Database.layer): Promise<void> {
     ).pipe(Effect.provide(database)),
   );
   if (!state?.needed) return;
-  const workers = env.WORKER as DurableObjectNamespace<Worker>;
+  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
   await workers.get(workers.idFromName("index")).index();
+}
+
+/** Serves the container's data requests with this Worker's D1 and R2 bindings (decision 0112). */
+export class DataBridge extends WorkerEntrypoint<BackendEnv> {
+  override fetch(request: Request) {
+    return serveBindings(request, new URL(request.url).pathname.slice(1), this.env);
+  }
 }

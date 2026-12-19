@@ -31,6 +31,6 @@ Dedicated bucket placement is superseded by [ADR 0052](0052-private-main-bucket.
 ### References
 
 - [Storage specification](../references/specifications.md#atlas-storage-buckets).
-- [Pipeline operations](../../src-worker/README.md#atlas-products).
+- [Pipeline operations](../../src/backend/README.md#atlas-products).
 - [Neon S3 compatibility](https://neon.com/docs/storage/s3-compatibility).
-- [Python storage](../../src-worker/publish.py) and [authenticated reader](../../src/lib/atlas/manifest.server.ts).
+- [Python storage](../../src/backend/publish.py) and [authenticated reader](../../src/lib/atlas/manifest.server.ts).

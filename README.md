@@ -4,7 +4,7 @@
 
 Space Tekong is a public Sky Viewer for exploring known celestial objects and comparing NASA SPHEREx observations of a chosen patch of sky over time, without an account. It is Team Tekong's entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md).
 
-Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx region. A Python worker in Cloudflare Containers fetches the exposures on demand, aligns them into cumulative daily snapshots, and publishes them for comparison, brightness measurement, and motion-candidate review.
+Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx region. A Python backend in Cloudflare Containers fetches the exposures on demand, aligns them into cumulative daily snapshots, and publishes them for comparison, brightness measurement, and motion-candidate review.
 
 ## Features
 
@@ -24,7 +24,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 - [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) and [Tailwind CSS](https://tailwindcss.com) for the interface.
 - [Drizzle ORM](https://orm.drizzle.team) with [Cloudflare D1](https://developers.cloudflare.com/d1/) for requests, catalogs, and job state, and [R2](https://developers.cloudflare.com/r2/) for processed imagery.
 - [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [Containers](https://developers.cloudflare.com/containers/) for hosting and the processing worker, deployed with [Alchemy](https://alchemy.run) and secrets from [Infisical](https://infisical.com).
-- [Astropy](https://www.astropy.org) and [NumPy](https://numpy.org) in the Python worker for FITS processing, reprojection, and photometry.
+- [Astropy](https://www.astropy.org) and [NumPy](https://numpy.org) in the Python backend for FITS processing, reprojection, and photometry.
 - [Bun](https://bun.sh) and [uv](https://docs.astral.sh/uv) for dependencies, checks, and tests.
 
 ## Getting Started
@@ -33,7 +33,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 
 - [Bun](https://bun.sh) 1.5 or newer
 - [uv](https://docs.astral.sh/uv) with Python 3.13
-- [Docker](https://docs.docker.com/get-docker/) for the local processing container
+- [Docker](https://docs.docker.com/get-docker/) for the local backend container
 - [Just](https://just.systems)
 
 ### Setup
@@ -50,7 +50,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
    bunx alchemy profile edit --add Infisical
    ```
 
-3. Start the app and open `http://localhost:3000`. D1, R2, and the processing container all run on this machine.
+3. Start the app and open `http://localhost:3000`. D1, R2, and the backend container all run on this machine.
 
    ```sh
    just start
@@ -61,7 +61,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
 - [Security Checks](docs/guides/security-checks.md)
-- [Worker Operations](src-worker/README.md)
+- [Backend Operations](src/backend/README.md)
 
 ## License
 

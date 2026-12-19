@@ -29,5 +29,5 @@ Implemented locally on November 15, 2026; not deployed.
 ### References
 
 - [Playback Specification](../references/specifications.md#region-exposure-playback).
-- [Preview Preparation](../../src-worker/detect_candidates.py).
-- [Exposure Serialization](../../src-worker/region_exposures.py).
+- [Preview Preparation](../../src/backend/detect_candidates.py).
+- [Exposure Serialization](../../src/backend/region_exposures.py).

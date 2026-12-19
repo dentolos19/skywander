@@ -41,7 +41,7 @@ For the local app during the authorized branch integration on November 14, 2026.
 ### References
 
 - [Specification: On-Demand Spectrum](../references/specifications.md#on-demand-spectrum)
-- [Worker guide](../../src-worker/README.md#on-demand-spectrum)
+- [Worker guide](../../src/backend/README.md#on-demand-spectrum)
 - [ADR 0046: bounded worker pool](0046-bounded-worker-pool.md)
 - [ADR 0068: region exposure playback](0068-region-exposure-playback.md)
 - [ADR 0072: shared image cache](0072-shared-image-cache.md)

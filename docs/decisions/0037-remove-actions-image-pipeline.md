@@ -30,5 +30,5 @@ Local workflow and runner integration removed; hosted Atlas Generation workflow 
 ### References
 
 - [On-Demand Plan](../references/on-demand-spherex-plan.md).
-- [Pipeline Operations](../../src-worker/README.md).
+- [Pipeline Operations](../../src/backend/README.md).
 - [Cloudflare Deployment](../../.github/workflows/deploy.yml).

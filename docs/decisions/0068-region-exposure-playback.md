@@ -35,6 +35,6 @@ Included in the November 13, 2026 production deployment; the first version-7 req
 ### References
 
 - [Specification](../references/specifications.md#region-exposure-playback).
-- [Operations](../../src-worker/README.md#integrated-candidate-and-exposure-work).
+- [Operations](../../src/backend/README.md#integrated-candidate-and-exposure-work).
 - [Generation Timelines](0051-generation-scoped-timelines.md).
 - [Region Storage](0063-region-storage-prefixes.md).

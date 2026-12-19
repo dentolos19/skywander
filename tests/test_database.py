@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import database
 from database import NOW, Database, DataError, SqlError, connect, lease, merge

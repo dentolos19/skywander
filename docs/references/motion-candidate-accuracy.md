@@ -85,7 +85,7 @@ Supply at least three independent real exposure files. Keep their observations w
 ```sh
 uv run --locked python tests/benchmark_candidates.py --prepare .tmp/manifest.json .tmp/cases.json
 uv run --locked python tests/benchmark_candidates.py .tmp/cases.json .tmp/current-results.json
-PYTHONPATH=.tmp/baseline/src-worker uv run --locked python tests/benchmark_candidates.py .tmp/cases.json .tmp/baseline-results.json
+PYTHONPATH=.tmp/baseline/src/backend uv run --locked python tests/benchmark_candidates.py .tmp/cases.json .tmp/baseline-results.json
 ```
 
 An isolated baseline checkout can be read from Git without changing branches. Keep its code under `.tmp/baseline`; the `PYTHONPATH` invocation selects that detector while retaining the same benchmark and truth criteria. Do not compare results generated from different injected-image archives.

@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import numpy as np
 from align import make_output_wcs

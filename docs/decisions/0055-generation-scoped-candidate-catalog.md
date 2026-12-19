@@ -40,5 +40,5 @@ The candidate migrations and application deployed to production on November 13, 
 ### References
 
 - [Specification](../references/specifications.md#candidate-detection), [schema](../../src/lib/database/schema.ts), [migration](../../migrations/20261112044258_request_candidates/migration.sql).
-- [Queries](../../src/lib/atlas/candidates.server.ts), [tests](../../tests/candidates.test.ts), [storage](../../src-worker/database.py).
+- [Queries](../../src/lib/atlas/candidates.server.ts), [tests](../../tests/candidates.test.ts), [storage](../../src/backend/database.py).
 - Detection: [0054](0054-request-scoped-candidate-detection.md).

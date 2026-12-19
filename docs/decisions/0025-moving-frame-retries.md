@@ -30,5 +30,5 @@ Implemented locally; production migration and catch-up are unverified.
 
 ### References
 
-- [Specification](../references/specifications.md#moving-object-regions) and [pipeline operations](../../src-worker/README.md#moving-object-regions).
+- [Specification](../references/specifications.md#moving-object-regions) and [pipeline operations](../../src/backend/README.md#moving-object-regions).
 - Historical retry selection and processing code were retired by [0044](0044-retire-preprocessing-paths.md); the additive retry migration and stored rows remain.

@@ -6,6 +6,7 @@ import { at, type Connection, contains, currentTimestamp } from "#/lib/database/
 import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 
 import { DataError } from "../errors";
+import { wakeWorker } from "./backend";
 import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
 import { PROCESSING_QUOTAS, QuotaState, quotaStatus } from "./quotas";
 import {
@@ -20,7 +21,6 @@ import {
   RegionSelection,
 } from "./regions";
 import { decodeId, Uuid } from "./selection";
-import { wakeWorker } from "./worker";
 import { WORKER_LIMIT } from "./worker-pool";
 
 const Id = Schema.Struct({ id: Uuid });

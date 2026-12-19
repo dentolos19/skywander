@@ -42,7 +42,7 @@ Implemented locally on November 15, 2026; additive migration and initial metadat
 ### References
 
 - [Observation Metadata Index Specification](../references/specifications.md#observation-metadata-index).
-- [Index Operations](../../src-worker/README.md#observation-metadata-index).
+- [Index Operations](../../src/backend/README.md#observation-metadata-index).
 - [IRSA Cloud Access](https://irsa.ipac.caltech.edu/cloud_access/).
 - [Cloudflare Scheduled Containers](https://developers.cloudflare.com/containers/examples/cron/).
 - [Migration](../../migrations/20261115030947_observation_index/migration.sql).

@@ -31,5 +31,5 @@ Accepted for active cancellation and publication safeguards. The concurrency gro
 
 - [Workflow](../../.github/workflows/deploy.yml).
 - [Release specification](../references/specifications.md#deployment-and-generation-workflows).
-- [Operations and CLI examples](../../src-worker/README.md#automation-and-rollout).
+- [Operations and CLI examples](../../src/backend/README.md#automation-and-rollout).
 - [Workflow checks](../../tests/test_workflow.py).

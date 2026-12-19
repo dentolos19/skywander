@@ -1,6 +1,6 @@
 # Deployment
 
-[Alchemy](https://alchemy.run) deploys every Cloudflare resource from [`alchemy.run.ts`](../../alchemy.run.ts): the Worker on `tekong.dennise.me`, the D1 database, the R2 bucket, and the `tekong-worker` container on the `Worker` Durable Object class. It builds the Vite app, applies the migrations in `migrations/` to D1, and creates or updates everything in one step. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
+[Alchemy](https://alchemy.run) deploys every Cloudflare resource from [`alchemy.run.ts`](../../alchemy.run.ts): the Worker on `tekong.dennise.me`, the D1 database, the R2 bucket, and the `tekong-backend` container on the `Backend` Durable Object class. It builds the Vite app, applies the migrations in `migrations/` to D1, and creates or updates everything in one step. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
 
 | Command                           | Action                                                               |
 | --------------------------------- | -------------------------------------------------------------------- |
@@ -11,7 +11,7 @@
 
 ## Stages
 
-`environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. The `production` stage keeps the names deployed before Alchemy, `tekong` and `tekong-worker`, and adopts them. Every other stage appends its name, so the `staging` stage's Worker, database, and bucket are `tekong-staging` and its container `tekong-worker-staging`. Only `production` is served on `tekong.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
+`environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. The `production` stage keeps the Worker name deployed before Alchemy, `tekong`, and adopts it. Every other stage appends its name, so the `staging` stage's Worker, database, and bucket are `tekong-staging` and its container `tekong-backend-staging`. Only `production` is served on `tekong.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
 
 Deployed stages keep their state in Cloudflare, in the `tekong-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `tekong.dennise.me` zone's Workers routes.
 
@@ -27,7 +27,7 @@ A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/
 
 ## Runtime Configuration
 
-The `tekong-worker` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
+The `tekong-backend` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
 
 - `region-0` through `region-7` are the reusable region and product slots.
 - `index` runs observation metadata maintenance.
@@ -35,7 +35,7 @@ The `tekong-worker` container runs `basic` instances, at most ten at a time, and
 
 ## Scientific Version Cutovers
 
-The queue does not route between mixed scientific versions, so the application and Container image must change together when `src-worker/processing-version.json` changes.
+The queue does not route between mixed scientific versions, so the application and Container image must change together when `src/backend/processing-version.json` changes.
 
 1. Block new admissions by holding the `atlas/requests` lease in `atlas_locks`, drain metadata work and hold the `spherex/index` lease, and let queued and active jobs finish. Insert each lease with an expiry past the cutover, and delete it to reopen.
 2. Deploy the matching application and Container image.
@@ -52,4 +52,4 @@ Renaming Container instances follows the same pattern: drain queued and active j
 
 ## Failure Recovery
 
-Container capacity, restart, and health failures recover through bounded backoff without consuming scientific attempts or public quotas. The [worker recovery table](../../src-worker/README.md#container-failure-recovery) lists symptoms and operator actions. Record the environment and date of any rollout verification in the pull request or commit, not in these documents.
+Container capacity, restart, and health failures recover through bounded backoff without consuming scientific attempts or public quotas. The [worker recovery table](../../src/backend/README.md#container-failure-recovery) lists symptoms and operator actions. Record the environment and date of any rollout verification in the pull request or commit, not in these documents.

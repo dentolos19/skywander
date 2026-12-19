@@ -36,5 +36,5 @@ Included in the November 13, 2026 production deployment; the first version-7 req
 
 ### References
 
-- [Specification](../references/specifications.md#candidate-detection), [worker operations](../../src-worker/README.md#candidate-detection), and [development results](../guides/development.md).
-- [Worker](../../src-worker/worker.py), [frame preparation](../../src-worker/detection_frames.py), [known objects](../../src-worker/known_objects.py), and [focused regressions](../../tests/test_candidates.py).
+- [Specification](../references/specifications.md#candidate-detection), [worker operations](../../src/backend/README.md#candidate-detection), and [development results](../guides/development.md).
+- [Worker](../../src/backend/worker.py), [frame preparation](../../src/backend/detection_frames.py), [known objects](../../src/backend/known_objects.py), and [focused regressions](../../tests/test_candidates.py).

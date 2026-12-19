@@ -41,5 +41,5 @@ Included in the November 13, 2026 production deployment; the first version-7 req
 ### References
 
 - [Specification](../references/specifications.md#candidate-detection).
-- Code: [known_objects.py](../../src-worker/known_objects.py), [detect_candidates.py](../../src-worker/detect_candidates.py), [candidate_validation.py](../../src-worker/candidate_validation.py).
+- Code: [known_objects.py](../../src/backend/known_objects.py), [detect_candidates.py](../../src/backend/detect_candidates.py), [candidate_validation.py](../../src/backend/candidate_validation.py).
 - [JPL Small-Body Identification API](https://ssd-api.jpl.nasa.gov/doc/sb_ident.html).

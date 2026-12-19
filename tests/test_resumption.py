@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from fixtures import ROOT, configuration, observation
 from fsspec.caching import BlockCache

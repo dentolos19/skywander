@@ -38,8 +38,8 @@ Implemented locally on November 20, 2026; deployment pending.
 ### References
 
 - [Observation Metadata Index Specification](../references/specifications.md#observation-metadata-index).
-- [Index Operations](../../src-worker/README.md#observation-metadata-index).
+- [Index Operations](../../src/backend/README.md#observation-metadata-index).
 - [Cron Configuration](../../cloudflare.config.ts).
 - [Container Supervisor](../../src/lib/atlas/worker.ts).
-- [Observation Indexer](../../src-worker/observation_index.py).
+- [Observation Indexer](../../src/backend/observation_index.py).
 - [Cloudflare Workers Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/).

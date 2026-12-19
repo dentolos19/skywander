@@ -5,7 +5,6 @@ set dotenv-override
 environment := ""
 dotenv_file := if environment == "" { ".env" } else { ".env." + environment }
 stage := if environment == "" { "production" } else { environment }
-data_url := env("TEKONG_DATA_URL", "http://localhost:3000/api/internal/data")
 
 setup: install
 
@@ -16,14 +15,6 @@ install:
 
 start:
     bun x alchemy dev
-
-# Drains queued region and product requests against the running `just start`.
-worker:
-    TEKONG_DATA_URL={{ quote(data_url) }} uv run --locked python src-worker/worker.py
-
-# Synchronizes observation metadata against the running `just start`. No images are prepared by this command.
-index pages="10":
-    TEKONG_DATA_URL={{ quote(data_url) }} uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
 
 check:
     bun lint --fix && bun fmt && bun check --no-script

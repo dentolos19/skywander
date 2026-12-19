@@ -1,6 +1,6 @@
 # 0112. Store the Catalog in D1 and Objects in R2
 
-- Status: Accepted
+- Status: Superseded in part by 0114
 - Date: 2026-12-19
 - Supersedes: The Neon Postgres catalog and private Neon `main` bucket of [0052](0052-private-main-bucket.md) and [0082](0082-s3-observation-index.md), and the Postgres session handling of [0010](0010-session-bound-pipeline-publication.md).
 

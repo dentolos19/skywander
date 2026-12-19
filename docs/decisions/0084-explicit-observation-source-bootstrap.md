@@ -31,7 +31,7 @@ Implemented and exercised locally on November 15, 2026; not deployed to producti
 ### References
 
 - [Metadata Index Specification](../references/specifications.md#observation-metadata-index).
-- [Index Operations](../../src-worker/README.md#observation-metadata-index).
+- [Index Operations](../../src/backend/README.md#observation-metadata-index).
 - [Navigator Guidance On Multi-Epoch Data](https://github.com/nasa/spaceapps/discussions/2165) and [Wavelength And Alignment](https://github.com/nasa/spaceapps/discussions/1847).
 - [IRSA SIA Reports](https://github.com/nasa/spaceapps/discussions/2218) and [TAP Reports](https://github.com/nasa/spaceapps/discussions/2183).
 - [Official SPHEREx Data Access](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-access/).

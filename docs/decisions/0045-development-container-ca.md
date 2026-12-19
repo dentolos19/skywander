@@ -32,4 +32,4 @@ Implemented locally; production keeps its existing runtime trust setup.
 
 - [Cloudflare Programmatic Configuration](https://developers.cloudflare.com/cf/projects/cloudflare-config/).
 - [Cloudflare Container Local Development](https://developers.cloudflare.com/containers/guides/local-dev/).
-- [Worker Configuration](../../src-worker/README.md#configuration).
+- [Worker Configuration](../../src/backend/README.md#configuration).

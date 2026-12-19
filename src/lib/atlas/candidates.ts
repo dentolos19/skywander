@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 import { Timestamp } from "#/lib/manifest";
 
-import processing from "../../../src-worker/processing-version.json";
+import processing from "../../backend/processing-version.json";
 import { RegionState } from "./regions";
 import { Uuid } from "./selection";
 

@@ -50,6 +50,6 @@ Accepted. The moving-object-region scope and entry point are superseded by [0054
 
 ### References
 
-- [Candidate detection specification](../references/specifications.md#candidate-detection) and [worker guide](../../src-worker/README.md#candidate-detection).
+- [Candidate detection specification](../references/specifications.md#candidate-detection) and [worker guide](../../src/backend/README.md#candidate-detection).
 - Catalog and API: [0067](0067-run-scoped-candidate-catalog.md).
-- Code: [source_detection.py](../../src-worker/source_detection.py), [track_association.py](../../src-worker/track_association.py), [anomaly_detection.py](../../src-worker/anomaly_detection.py), [candidate_validation.py](../../src-worker/candidate_validation.py), [detect_candidates.py](../../src-worker/detect_candidates.py), tests in [test_candidates.py](../../tests/test_candidates.py).
+- Code: [source_detection.py](../../src/backend/source_detection.py), [track_association.py](../../src/backend/track_association.py), [anomaly_detection.py](../../src/backend/anomaly_detection.py), [candidate_validation.py](../../src/backend/candidate_validation.py), [detect_candidates.py](../../src/backend/detect_candidates.py), tests in [test_candidates.py](../../tests/test_candidates.py).

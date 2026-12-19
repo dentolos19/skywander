@@ -9,7 +9,7 @@ from threading import Barrier
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from config import DETECTION_VERSION
 from database import at

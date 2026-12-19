@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 from astropy.time import Time
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 from spectrum import (
     BAD_BITS,
     HALF,

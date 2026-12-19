@@ -36,5 +36,5 @@ Deployed to production on November 15, 2026; fresh candidate processing deferred
 
 - [Research And Measurement Protocol](../references/motion-candidate-accuracy.md).
 - [Candidate Specification](../references/specifications.md#candidate-detection).
-- [Source Fitting](../../src-worker/source_detection.py), [Association](../../src-worker/track_association.py), [Validation](../../src-worker/candidate_validation.py).
+- [Source Fitting](../../src/backend/source_detection.py), [Association](../../src/backend/track_association.py), [Validation](../../src/backend/candidate_validation.py).
 - [Offline Benchmark](../../tests/benchmark_candidates.py), [Accuracy Controls](../../tests/test_candidate_accuracy.py).

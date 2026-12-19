@@ -28,5 +28,5 @@ Implemented locally; production rollout pending.
 ### References
 
 - [Worker Recovery Specification](../references/specifications.md#data-pipeline).
-- [Worker Operations](../../src-worker/README.md#configuration).
+- [Worker Operations](../../src/backend/README.md#configuration).
 - [Cloudflare Container Class](https://developers.cloudflare.com/containers/api/container-class/).

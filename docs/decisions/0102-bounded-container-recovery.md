@@ -14,7 +14,7 @@ Serialize application lifecycle changes with an instance-local promise chain, ke
 
 Treat recognized capacity and runtime-restart errors as bounded deferrals: region alarms back off for at most 15 minutes, then require explicit retry of the saved request. Preserve the three-consecutive-failure cutoff for other startup or health failures, token fencing, database leases, scientific attempt limits, and public quotas. Valid health reporting busy work remains supervised during queue-database outages. Return sanitized, actionable service errors with retry guidance, while retaining meaningful operator warnings and terminal errors.
 
-See the [execution specification](../references/on-demand-spherex-plan.md#background-execution-and-recovery) and [recovery operations](../../src-worker/README.md#container-failure-recovery).
+See the [execution specification](../references/on-demand-spherex-plan.md#background-execution-and-recovery) and [recovery operations](../../src/backend/README.md#container-failure-recovery).
 
 ### Alternatives Considered
 

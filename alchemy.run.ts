@@ -10,7 +10,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { Worker } from "./src/lib/atlas/worker.ts";
+import type { Backend } from "./src/lib/atlas/backend.ts";
 
 const workerName = "tekong";
 const productionStage = "production";
@@ -19,9 +19,9 @@ const domain = "tekong.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
- * Derives every resource name from `workerName`. Production keeps the names deployed before Alchemy, so adopting them
- * keeps the live Worker and its container, and every other stage appends its own name, so `tekong-worker` becomes
- * `tekong-worker-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
+ * Derives every resource name from `workerName`. Production keeps the Worker name deployed before Alchemy, so adopting
+ * it keeps the live Worker, and every other stage appends its own name, so `tekong-backend` becomes
+ * `tekong-backend-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
  * `dev-dennise`.
  */
 const names = Effect.gen(function* () {
@@ -54,7 +54,7 @@ export const App = Cloudflare.Website.Vite(
       // Production is served only on its custom domain; other stages use their workers.dev URL.
       domain: production ? domain : undefined,
       workersDev: !production,
-      // Local development indexes on demand with `just index` instead of the weekly schedule.
+      // Local development has no schedule; trigger the index by hand. See the development guide.
       crons: development ? [] : ["0 0 * * mon"],
       dev: { port: 3000 },
       observability: {
@@ -71,11 +71,11 @@ export const App = Cloudflare.Website.Vite(
         BUCKET: yield* Bucket,
         // Region processing, products, indexing, and spectra share one image. Eight region slots leave capacity for
         // indexing and spectra. See decision 0101.
-        WORKER: Cloudflare.Container<Worker>("Worker", {
-          name: name("worker"),
-          className: "Worker",
+        BACKEND: Cloudflare.Container<Backend>("Backend", {
+          name: name("backend"),
+          className: "Backend",
           context: import.meta.dirname,
-          dockerfile: "./src-worker/Dockerfile",
+          dockerfile: "./src/backend/Dockerfile",
           instanceType: "basic",
           maxInstances: 10,
         }),
@@ -117,8 +117,7 @@ export default Alchemy.Stack(
     const app = yield* App;
     return { url: app.url };
   }).pipe(
-    // Takes over resources deployed before Alchemy, keeping the live Worker and container, instead of failing on the
-    // conflict.
+    // Takes over resources deployed before Alchemy, keeping the live Worker, instead of failing on the conflict.
     Alchemy.AdoptPolicy.adopt(true),
   ),
 );

@@ -35,6 +35,6 @@ Implementation is local; not deployed.
 ### References
 
 - [Spectrum Specification](../references/specifications.md#on-demand-spectrum).
-- [Worker Operations](../../src-worker/README.md#on-demand-spectrum).
+- [Worker Operations](../../src/backend/README.md#on-demand-spectrum).
 - [Official Spectral Image And Wavelength Products](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-products/).
 - [Live Discovery With Indexed Fallback](0083-live-irsa-with-index-fallback.md).

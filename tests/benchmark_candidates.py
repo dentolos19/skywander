@@ -1,6 +1,6 @@
 """Compare detector versions on identical frozen real-image injections and stationary replays.
 
-Run with PYTHONPATH pointing to an isolated baseline src-worker checkout for the old detector.
+Run with PYTHONPATH pointing to an isolated baseline src/backend checkout for the old detector.
 The cases manifest records the input archives and the injection truth; no discovery or jobs run.
 """
 
@@ -15,7 +15,7 @@ from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import numpy as np
 from astropy.wcs import WCS

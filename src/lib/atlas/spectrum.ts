@@ -20,7 +20,7 @@ export const SpectrumPoint = Schema.Struct({
 });
 export type SpectrumPoint = typeof SpectrumPoint.Type;
 
-/** The measurement version the site accepts; keep equal to ENGINE in src-worker/spectrum.py. */
+/** The measurement version the site accepts; keep equal to ENGINE in src/backend/spectrum.py. */
 export const SPECTRUM_ENGINE = 9;
 
 export const SpectrumResult = Schema.Struct({

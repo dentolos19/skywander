@@ -10,7 +10,7 @@ from pathlib import Path
 import truststore
 
 truststore.inject_into_ssl()
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import numpy as np
 from align import Rejected, make_output_wcs

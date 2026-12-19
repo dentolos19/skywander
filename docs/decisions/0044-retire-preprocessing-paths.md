@@ -30,5 +30,5 @@ Accepted for retired paths. Retention of obsolete fixed-field tables is supersed
 ### References
 
 - [Region Specifications](../references/specifications.md#on-demand-spherex-regions).
-- [Worker Operations](../../src-worker/README.md#on-demand-worker).
+- [Worker Operations](../../src/backend/README.md#on-demand-worker).
 - [Development Guide](../guides/development.md).

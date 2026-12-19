@@ -36,4 +36,4 @@ Implementation and rollout status are recorded in the specification.
 - [Region Work Budgets](0047-region-work-budgets.md).
 - [Active Worker Supervision](0049-active-worker-supervision.md).
 - [Public Quotas](0043-region-quota-scope-and-reset.md).
-- [Worker Operations](../../src-worker/README.md).
+- [Worker Operations](../../src/backend/README.md).

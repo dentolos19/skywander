@@ -5,7 +5,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from candidate_worker import run_candidates
 from region_budget import LeaseLost

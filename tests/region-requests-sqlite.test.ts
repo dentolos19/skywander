@@ -12,7 +12,7 @@ const { PROCESSING_VERSION } = await import("../src/lib/atlas/regions");
 
 const wakes: string[] = [];
 Object.assign(env, {
-  WORKER: {
+  BACKEND: {
     idFromName: (name: string) => name,
     get: (name: string) => ({ wake: async () => void wakes.push(name) }),
   },

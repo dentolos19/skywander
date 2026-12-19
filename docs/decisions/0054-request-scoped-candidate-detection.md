@@ -40,6 +40,6 @@ Accepted. The inline execution and stored detection-frame design are superseded 
 
 ### References
 
-- [Specification](../references/specifications.md#candidate-detection), [worker guide](../../src-worker/README.md#candidate-detection).
+- [Specification](../references/specifications.md#candidate-detection), [worker guide](../../src/backend/README.md#candidate-detection).
 - Storage and API: [0055](0055-generation-scoped-candidate-catalog.md). Known objects: [0056](0056-time-boxed-known-object-lookup.md).
-- Code: [detect_candidates.py](../../src-worker/detect_candidates.py), [detection_frames.py](../../src-worker/detection_frames.py), [atlas_run.py](../../src-worker/atlas_run.py), [worker.py](../../src-worker/worker.py); tests in [test_candidates.py](../../tests/test_candidates.py).
+- Code: [detect_candidates.py](../../src/backend/detect_candidates.py), [detection_frames.py](../../src/backend/detection_frames.py), [atlas_run.py](../../src/backend/atlas_run.py), [worker.py](../../src/backend/worker.py); tests in [test_candidates.py](../../tests/test_candidates.py).

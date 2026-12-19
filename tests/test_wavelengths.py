@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from atlas import ARRAYS, fragment, revision_id
 from config import PIPELINE_VERSION, WAVELENGTHS, wavelength_limits

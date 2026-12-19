@@ -12,7 +12,7 @@ import numpy as np
 from astropy.io import fits
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 from align import make_output_wcs
 from spectral_products import PIXEL_SCALE_ARCSEC, _tile_key, run_cube, run_rgb
 

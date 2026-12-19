@@ -3,9 +3,11 @@ import { Schema } from "effect";
 import { bind, d1Executor, type Executor } from "#/lib/database/sqlite";
 
 // The Python container cannot use Worker bindings, so it reaches D1 and R2 through this protocol (decision 0112).
-// Production serves it to the container through `outboundByHost`; development builds also serve it to host-run Python.
+// `DataBridge` in `backend.ts` serves it to the container.
 
-export const DATA_HOST = "data.tekong.internal";
+// An IP address, not a hostname: local workerd resolves an intercepted hostname through DNS and fails to start the
+// container when it doesn't exist. 192.0.2.1 is reserved for documentation (RFC 5737), so it never reaches a real host.
+export const DATA_HOST = "192.0.2.1";
 
 type Bindings = { executor: Executor; bucket: R2Bucket };
 
