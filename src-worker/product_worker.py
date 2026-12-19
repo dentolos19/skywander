@@ -1,16 +1,14 @@
 """Run and publish a single lease-fenced scientific product."""
 
 import logging
-import os
 import re
 import tempfile
 from pathlib import Path
 from uuid import UUID
 
 from config import DETECTION_VERSION
-from database import connect, finite_json, keep_alive
+from database import NOW, connect, finite_json
 from inspect_fits import MAX_FITS_BYTES
-from psycopg.types.json import Jsonb
 from publish import download_reference, storage_client, upload_file
 from region_budget import Budget, LeaseLost, WorkLimit, limit_work
 
@@ -21,9 +19,9 @@ VERSION = "2"
 
 def finish(connection, request_id, token, state, error):
     connection.execute(
-        """UPDATE atlas_product_requests SET state=%s,error=%s,lease_token=NULL,
-        lease_expires_at=NULL,updated_at=now()
-        WHERE id=%s AND lease_token=%s AND lease_expires_at>now()""",
+        f"""UPDATE atlas_product_requests SET state=?,error=?,lease_token=NULL,
+        lease_expires_at=NULL,updated_at={NOW}
+        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW}""",
         (state, error, request_id, token),
     )
 
@@ -32,7 +30,7 @@ def parent_cube(connection, storage, cube_id, directory):
     cube_id = str(UUID(cube_id))
     parent = connection.execute(
         """SELECT id,kind,state,result,assets,object_prefix FROM atlas_product_requests
-        WHERE id=%s""",
+        WHERE id=?""",
         (cube_id,),
     ).fetchone()
     if not parent or parent["kind"] != "cube" or parent["state"] != "ready":
@@ -78,15 +76,12 @@ def output_files(manifest, kind, directory):
 
 def execute_product(request_id, token):
     request_id, token = str(UUID(request_id)), str(UUID(token))
-    with (
-        connect(os.environ["DATABASE_URL"]) as connection,
-        connect(os.environ["DATABASE_URL"]) as ledger,
-    ):
+    with connect() as connection, connect() as ledger:
         quota = Budget(ledger, request_id, token, product=True)
         try:
             quota.check()
             job = connection.execute(
-                "SELECT * FROM atlas_product_requests WHERE id=%s AND lease_token=%s",
+                "SELECT * FROM atlas_product_requests WHERE id=? AND lease_token=?",
                 (request_id, token),
             ).fetchone()
             if not job:
@@ -97,7 +92,7 @@ def execute_product(request_id, token):
             if job["version"] != expected_version:
                 raise ValueError("Unsupported product version")
             params = {**job["parameters"], "_inventory": job["inventory"]}
-            with limit_work(quota), keep_alive(connection):
+            with limit_work(quota):
                 Path(".tmp").mkdir(exist_ok=True)
                 with tempfile.TemporaryDirectory(
                     prefix="product-", dir=".tmp"
@@ -142,13 +137,13 @@ def execute_product(request_id, token):
                             {**manifest, "reason": reason, "assets": {}}
                         )
                         quota.stage("publishing")
-                        with connection.transaction():
-                            quota.fence(connection)
-                            connection.execute(
-                                """UPDATE atlas_product_requests SET state='empty',result=%s,assets='[]'::jsonb,
-                                object_prefix=NULL,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-                                WHERE id=%s AND lease_token=%s""",
-                                (Jsonb(result), reason, request_id, token),
+                        with connection.batch() as batch:
+                            quota.fence(batch)
+                            batch.execute(
+                                f"""UPDATE atlas_product_requests SET state='empty',result=?,assets='[]',
+                                object_prefix=NULL,error=?,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+                                WHERE id=? AND lease_token=?""",
+                                (result, reason, request_id, token),
                             )
                         return 0
                     files = output_files(manifest, job["kind"], directory)
@@ -160,15 +155,15 @@ def execute_product(request_id, token):
                     result = finite_json(
                         {**manifest, "assets": {name: name for name in files}}
                     )
-                    with connection.transaction():
-                        quota.fence(connection)
-                        connection.execute(
-                            """UPDATE atlas_product_requests SET state='ready',result=%s,assets=%s,object_prefix=%s,
-                            error=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-                            WHERE id=%s AND lease_token=%s""",
+                    with connection.batch() as batch:
+                        quota.fence(batch)
+                        batch.execute(
+                            f"""UPDATE atlas_product_requests SET state='ready',result=?,assets=?,object_prefix=?,
+                            error=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+                            WHERE id=? AND lease_token=?""",
                             (
-                                Jsonb(result),
-                                Jsonb(list(files)),
+                                result,
+                                list(files),
                                 prefix,
                                 request_id,
                                 token,

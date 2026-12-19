@@ -9,7 +9,6 @@ import io
 import json
 import logging
 import math
-import os
 import re
 import time
 import uuid
@@ -29,8 +28,7 @@ from astropy.time import Time
 from astropy.wcs import WCS
 from botocore import UNSIGNED
 from botocore.config import Config
-from database import connect, keep_alive
-from psycopg.types.json import Jsonb
+from database import NOW, at, connect, lease
 
 BUCKET = "nasa-irsa-spherex"
 RELEASES = ("dr1", "qr3")
@@ -164,65 +162,72 @@ def list_partitions(client, connection):
             prefixes.extend(p["Prefix"] for p in page.get("CommonPrefixes", []))
         if not prefixes:
             raise ValueError(f"No planning periods returned for {release}")
-        with connection.transaction():
-            connection.execute(
-                "INSERT INTO spherex_releases(release) VALUES (%s) ON CONFLICT DO NOTHING",
+        with connection.batch() as batch:
+            batch.execute(
+                "INSERT INTO spherex_releases(release) VALUES (?) ON CONFLICT DO NOTHING",
                 (release,),
             )
-            for prefix in prefixes:
-                connection.execute(
-                    "INSERT INTO spherex_partitions(prefix,release) VALUES (%s,%s) ON CONFLICT DO NOTHING",
-                    (prefix, release),
-                )
-            connection.execute(
-                "UPDATE spherex_releases SET listed_at=now() WHERE release=%s",
+            batch.execute(
+                """INSERT INTO spherex_partitions(prefix,release)
+                SELECT value,? FROM json_each(?) WHERE true ON CONFLICT DO NOTHING""",
+                (release, prefixes),
+            )
+            batch.execute(
+                f"UPDATE spherex_releases SET listed_at={NOW} WHERE release=?",
                 (release,),
             )
 
 
-def save_records(connection, prefix, scan, records):
-    names = (
-        "key",
-        "etag",
-        "bytes",
-        "detector",
-        "observed_at",
-        "em_min",
-        "em_max",
-        "x",
-        "y",
-        "z",
-        "radius",
-        "chord",
+RECORD_COLUMNS = (
+    "key",
+    "etag",
+    "bytes",
+    "detector",
+    "observed_at",
+    "em_min",
+    "em_max",
+    "x",
+    "y",
+    "z",
+    "radius",
+    "chord",
+)
+# Upserts one JSON array of records. A plain upsert, never `INSERT OR REPLACE`: replacing deletes the row without
+# firing its delete trigger, which would leave a stale R*Tree entry.
+SAVE_RECORDS = f"""INSERT INTO spherex_observations(scan,partition,{",".join(RECORD_COLUMNS)},metadata)
+    SELECT target.scan,target.partition,{",".join(f"r.value->>'{name}'" for name in RECORD_COLUMNS)},
+      json(r.value->'metadata')
+    FROM json_each(?) r, (SELECT ? AS scan,? AS partition) target WHERE true
+    ON CONFLICT(scan,key) DO UPDATE SET
+    etag=excluded.etag,bytes=excluded.bytes,detector=excluded.detector,observed_at=excluded.observed_at,
+    em_min=excluded.em_min,em_max=excluded.em_max,x=excluded.x,y=excluded.y,z=excluded.z,
+    radius=excluded.radius,chord=excluded.chord,metadata=CASE
+    WHEN json_extract(excluded.metadata,'$.index_seeded')=1
+    AND json_type(spherex_observations.metadata,'$.index_seeded') IS NULL
+    AND spherex_observations.etag=excluded.etag THEN json_remove(excluded.metadata,'$.index_seeded')
+    ELSE excluded.metadata END"""
+
+
+def save_records(batch, prefix, scan, records):
+    batch.insert_json(
+        SAVE_RECORDS,
+        [
+            {
+                **{name: record[name] for name in RECORD_COLUMNS},
+                "metadata": record["metadata"],
+            }
+            for record in records
+        ],
+        (scan, prefix),
     )
-    with connection.cursor() as cursor:
-        cursor.executemany(
-            """INSERT INTO spherex_observations(scan,partition,key,etag,bytes,detector,observed_at,em_min,em_max,x,y,z,radius,chord,metadata)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(scan,key) DO UPDATE SET
-            etag=excluded.etag,bytes=excluded.bytes,detector=excluded.detector,observed_at=excluded.observed_at,
-            em_min=excluded.em_min,em_max=excluded.em_max,x=excluded.x,y=excluded.y,z=excluded.z,
-            radius=excluded.radius,chord=excluded.chord,metadata=CASE
-            WHEN excluded.metadata->>'index_seeded'='true' AND NOT (spherex_observations.metadata ? 'index_seeded')
-            AND spherex_observations.etag=excluded.etag THEN excluded.metadata-'index_seeded'
-            ELSE excluded.metadata END""",
-            [
-                (
-                    scan,
-                    prefix,
-                    *(record[n] for n in names),
-                    Jsonb(record["metadata"]),
-                )
-                for record in records
-            ],
-        )
 
 
 def sync_page(client, connection, partition, workers=8):
     prefix = partition["prefix"]
-    scan = partition["scanning"] or uuid.uuid4()
+    scan = partition["scanning"] or str(uuid.uuid4())
     if not partition["scanning"]:
         connection.execute(
-            "UPDATE spherex_partitions SET scanning=%s,cursor=NULL,error=NULL WHERE prefix=%s",
+            "UPDATE spherex_partitions SET scanning=?,cursor=NULL,error=NULL WHERE prefix=?",
             (scan, prefix),
         )
     options = {"Bucket": BUCKET, "Prefix": prefix, "MaxKeys": 250}
@@ -235,7 +240,8 @@ def sync_page(client, connection, partition, workers=8):
     records = []
     fresh = []
     previous = connection.execute(
-        "SELECT * FROM spherex_observations WHERE partition=%s AND key=ANY(%s) ORDER BY (scan=%s) DESC",
+        """SELECT * FROM spherex_observations WHERE partition=? AND key IN (SELECT value FROM json_each(?))
+        ORDER BY (scan=?) DESC""",
         (prefix, [item["Key"] for item in items], scan),
     ).fetchall()
     known = {}
@@ -263,20 +269,23 @@ def sync_page(client, connection, partition, workers=8):
         }
         for record in records
     ]
-    with connection.transaction():
-        save_records(connection, prefix, scan, records)
+    with connection.batch() as batch:
+        save_records(batch, prefix, scan, records)
         if page.get("IsTruncated"):
-            connection.execute(
-                "UPDATE spherex_partitions SET cursor=%s,published_scan=coalesce(published_scan,scanning),updated_at=now(),error=NULL WHERE prefix=%s",
+            batch.execute(
+                f"""UPDATE spherex_partitions SET cursor=?,published_scan=coalesce(published_scan,scanning),
+                updated_at={NOW},error=NULL WHERE prefix=?""",
                 (page["NextContinuationToken"], prefix),
             )
         else:
-            connection.execute(
-                "UPDATE spherex_partitions SET published_scan=%s,scanning=NULL,cursor=NULL,updated_at=now(),error=NULL WHERE prefix=%s",
+            batch.execute(
+                f"""UPDATE spherex_partitions SET published_scan=?,scanning=NULL,cursor=NULL,updated_at={NOW},
+                error=NULL WHERE prefix=?""",
                 (scan, prefix),
             )
-            connection.execute(
-                "DELETE FROM spherex_observations WHERE partition=%s AND (scan<>%s OR metadata->>'index_seeded'='true')",
+            batch.execute(
+                """DELETE FROM spherex_observations WHERE partition=?
+                AND (scan<>? OR json_extract(metadata,'$.index_seeded')=1)""",
                 (prefix, scan),
             )
     LOG.info(
@@ -309,29 +318,35 @@ def seed_sources(client, connection, keys, workers=8):
     for record in records:
         prefix = "/".join(record["key"].split("/")[:3]) + "/"
         grouped.setdefault(prefix, []).append(record)
-    with connection.transaction():
-        for prefix, rows in grouped.items():
-            partition = connection.execute(
-                "SELECT * FROM spherex_partitions WHERE prefix=%s FOR UPDATE", (prefix,)
-            ).fetchone()
-            if not partition:
-                raise ValueError("Source planning period has not been listed")
-            if (
-                partition["published_scan"]
-                and partition["published_scan"] != partition["scanning"]
-            ):
-                raise ValueError(
-                    "Use a full refresh for an already published partition"
-                )
-            scan = partition["scanning"] or uuid.uuid4()
-            rows = [
-                {**row, "metadata": {**row["metadata"], "index_seeded": True}}
-                for row in rows
-            ]
-            save_records(connection, prefix, scan, rows)
+    plans = []
+    for prefix, rows in grouped.items():
+        partition = connection.execute(
+            "SELECT * FROM spherex_partitions WHERE prefix=?", (prefix,)
+        ).fetchone()
+        if not partition:
+            raise ValueError("Source planning period has not been listed")
+        if (
+            partition["published_scan"]
+            and partition["published_scan"] != partition["scanning"]
+        ):
+            raise ValueError("Use a full refresh for an already published partition")
+        plans.append((prefix, partition, rows))
+    for prefix, partition, rows in plans:
+        scan = partition["scanning"] or str(uuid.uuid4())
+        rows = [
+            {**row, "metadata": {**row["metadata"], "index_seeded": True}}
+            for row in rows
+        ]
+        with connection.batch() as batch:
+            # The partition must be as read: this replaces the `FOR UPDATE` row lock.
+            batch.guard(
+                "EXISTS (SELECT 1 FROM spherex_partitions WHERE prefix=? AND published_scan IS ? AND scanning IS ?)",
+                (prefix, partition["published_scan"], partition["scanning"]),
+            )
+            save_records(batch, prefix, scan, rows)
             # A selected subset is never a completed scan; normal enumeration keeps its cursor.
-            connection.execute(
-                "UPDATE spherex_partitions SET published_scan=%s,scanning=%s,updated_at=now(),error=NULL WHERE prefix=%s",
+            batch.execute(
+                f"UPDATE spherex_partitions SET published_scan=?,scanning=?,updated_at={NOW},error=NULL WHERE prefix=?",
                 (scan, scan, prefix),
             )
     LOG.info(
@@ -341,10 +356,10 @@ def seed_sources(client, connection, keys, workers=8):
 
 def next_partition(connection, preferred=None):
     return connection.execute(
-        """SELECT * FROM spherex_partitions
-        WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<now()-interval '6 days')
-        AND (error IS NULL OR updated_at IS NULL OR updated_at<now()-interval '5 minutes' OR prefix=%s)
-        ORDER BY (prefix=%s) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
+        f"""SELECT * FROM spherex_partitions
+        WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<{at("-6 days")})
+        AND (error IS NULL OR updated_at IS NULL OR updated_at<{at("-5 minutes")} OR prefix=?)
+        ORDER BY (prefix=?) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
         (preferred or "", preferred or ""),
     ).fetchone()
 
@@ -363,7 +378,8 @@ def bootstrap_sources(client, connection, workers=8):
         row["key"]
         for row in connection.execute(
             """SELECT o.key FROM spherex_observations o JOIN spherex_partitions p
-            ON p.prefix=o.partition AND p.published_scan=o.scan WHERE o.key=ANY(%s)""",
+            ON p.prefix=o.partition AND p.published_scan=o.scan
+            WHERE o.key IN (SELECT value FROM json_each(?))""",
             (keys,),
         )
     }
@@ -403,11 +419,12 @@ def main():
     logging.basicConfig(level=logging.INFO)
     client = public_s3()
     while True:
-        with connect(os.environ["DATABASE_URL"]) as connection, keep_alive(connection):
-            # Session lock excludes overlapping indexers, not public read requests.
-            if not connection.execute(
-                "SELECT pg_try_advisory_lock(620372030) AS acquired"
-            ).fetchone()["acquired"]:
+        with (
+            connect() as connection,
+            lease(connection, "spherex/index", wait=False) as acquired,
+        ):
+            # The lease excludes overlapping indexers, not public read requests.
+            if not acquired:
                 raise RuntimeError("Another observation indexer is running")
             list_partitions(client, connection)
             if args.sources:
@@ -432,7 +449,7 @@ def main():
                     sync_page(client, connection, partition, args.workers)
                 except Exception as error:
                     connection.execute(
-                        "UPDATE spherex_partitions SET error=%s,updated_at=now() WHERE prefix=%s",
+                        f"UPDATE spherex_partitions SET error=?,updated_at={NOW} WHERE prefix=?",
                         (str(error)[:500], partition["prefix"]),
                     )
                     if not args.loop:

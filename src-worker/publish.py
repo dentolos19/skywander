@@ -1,4 +1,4 @@
-"""Private S3 assets; the database is updated only after all uploads."""
+"""Private R2 assets through the data bridge; the database is updated only after all uploads."""
 
 import hashlib
 import os
@@ -6,20 +6,11 @@ import re
 import threading
 import time
 from contextlib import closing
-from urllib.parse import urlparse
+from urllib.parse import quote
 from uuid import UUID
 
-import boto3
-from botocore.config import Config
-from botocore.exceptions import (
-    ClientError,
-    ConnectionClosedError,
-    ConnectTimeoutError,
-    EndpointConnectionError,
-    IncompleteReadError,
-    ReadTimeoutError,
-    ResponseStreamingError,
-)
+import requests
+from database import Bridge, DataError
 from inspect_fits import MAX_FITS_BYTES
 from region_budget import charge
 
@@ -47,52 +38,59 @@ class TileRegistry:
             self._keys.add(key)
 
 
+class StorageError(DataError):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+class Storage:
+    """The private bucket, reached through the Worker's data bridge (`/objects/<key>`)."""
+
+    def __init__(self, bridge: Bridge):
+        self.bridge = bridge
+
+    def _request(self, method: str, key: str, **kwargs):
+        response = self.bridge.request(
+            method, f"objects/{quote(key, safe='/')}", **kwargs
+        )
+        if response.status_code == 404 and method in ("GET", "HEAD"):
+            return None
+        if not response.ok:
+            response.close()
+            raise StorageError(
+                response.status_code,
+                f"Storage answered HTTP {response.status_code} for {method}",
+            )
+        return response
+
+    def put(self, key: str, body, content_type: str) -> None:
+        self._request("PUT", key, data=body, headers={"Content-Type": content_type})
+
+    def head(self, key: str) -> dict | None:
+        response = self._request("HEAD", key)
+        if response is None:
+            return None
+        return {
+            "ContentLength": int(response.headers["Content-Length"]),
+            "ETag": response.headers.get("ETag"),
+        }
+
+    def get(self, key: str):
+        """The streaming response for `key`, or None when it does not exist."""
+        return self._request("GET", key, stream=True)
+
+
 def storage_client():
-    endpoint = os.environ["AWS_ENDPOINT_URL_S3"]
-    key = os.environ["AWS_ACCESS_KEY_ID"]
-    secret = os.environ["AWS_SECRET_ACCESS_KEY"]
-    parsed = urlparse(endpoint)
-    local_mock = parsed.scheme == "http" and (
-        parsed.hostname in ("127.0.0.1", "localhost")
-        or (parsed.hostname == "host.docker.internal" and parsed.port == 9090)
-    )
-    if not local_mock and (key == "tekong" or secret == "tekong"):
-        raise ValueError("Production storage requires real AWS credentials")
-    return boto3.client(
-        "s3",
-        endpoint_url=endpoint,
-        aws_access_key_id=key,
-        aws_secret_access_key=secret,
-        region_name=os.environ.get("AWS_REGION", "us-east-1"),
-        config=Config(
-            s3={"addressing_style": "path"},
-            signature_version="s3v4",
-            connect_timeout=15,
-            read_timeout=120,
-            max_pool_connections=16,
-            retries={"total_max_attempts": 1, "mode": "standard"},
-        ),
-    )
+    return Storage(Bridge(os.environ["TEKONG_DATA_URL"]))
 
 
 def retry_storage(operation):
     for attempt in range(3):
         try:
             return operation()
-        except (
-            ClientError,
-            ConnectionClosedError,
-            EndpointConnectionError,
-            ReadTimeoutError,
-            ResponseStreamingError,
-            IncompleteReadError,
-            ConnectTimeoutError,
-        ) as error:
-            status = (
-                error.response["ResponseMetadata"]["HTTPStatusCode"]
-                if isinstance(error, ClientError)
-                else None
-            )
+        except DataError as error:
+            status = error.status if isinstance(error, StorageError) else None
             if attempt == 2 or (status is not None and status < 500 and status != 429):
                 raise
             time.sleep(2**attempt)
@@ -102,12 +100,7 @@ def upload_file(client, path, key):
     def upload():
         charge("output_bytes", path.stat().st_size)
         with open(path, "rb") as file:
-            client.put_object(
-                Bucket="main",
-                Key=key,
-                Body=file,
-                ContentType=CONTENT_TYPES[path.suffix],
-            )
+            client.put(key, file, CONTENT_TYPES[path.suffix])
 
     retry_storage(upload)
 
@@ -125,14 +118,11 @@ def upload_tile(client, path, prefix, uploaded=None):
     key = f"{prefix}/tiles/{digest}.png"
     if uploaded is not None and uploaded.has(key):
         return key
-    try:
-        response = retry_storage(lambda: client.head_object(Bucket="main", Key=key))
-        if response["ContentLength"] != path.stat().st_size:
-            raise ValueError("Shared tile size mismatch")
-    except ClientError as error:
-        if error.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
-            raise
+    response = retry_storage(lambda: client.head(key))
+    if response is None:
         upload_file(client, path, key)
+    elif response["ContentLength"] != path.stat().st_size:
+        raise ValueError("Shared tile size mismatch")
     if uploaded is not None:
         uploaded.add(key)
     return key
@@ -140,14 +130,21 @@ def upload_tile(client, path, prefix, uploaded=None):
 
 def download_reference(client, key, path):
     def download():
-        response = client.get_object(Bucket="main", Key=key)
-        with closing(response["Body"]) as body, path.open("wb") as file:
+        response = client.get(key)
+        if response is None:
+            raise FileNotFoundError(f"Stored reference {key} does not exist")
+        with closing(response), path.open("wb") as file:
             total = 0
-            for chunk in body.iter_chunks(1 << 20):
-                total += len(chunk)
-                charge("input_bytes", len(chunk))
-                if total > MAX_FITS_BYTES:
-                    raise ValueError("Stored reference exceeds the FITS size limit")
-                file.write(chunk)
+            try:
+                for chunk in response.iter_content(1 << 20):
+                    total += len(chunk)
+                    charge("input_bytes", len(chunk))
+                    if total > MAX_FITS_BYTES:
+                        raise ValueError("Stored reference exceeds the FITS size limit")
+                    file.write(chunk)
+            except requests.RequestException as error:
+                raise DataError(
+                    f"The stored reference download failed ({type(error).__name__})"
+                ) from error
 
     retry_storage(download)

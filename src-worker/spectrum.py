@@ -299,8 +299,7 @@ def spectrum(ra, dec, start, end, workers=6):
                 "release": urlparse(uri).path.lstrip("/").split("/", 1)[0],
             }
         )
-    # The container's environment holds the private bucket's endpoint (AWS_ENDPOINT_URL_S3), so name
-    # NASA's public AWS endpoint explicitly, as region processing does.
+    # Name NASA's public AWS endpoint explicitly, as region processing does, so ambient AWS settings never apply.
     client_kwargs = {"region_name": "us-east-1"}
     if os.environ.get("AWS_CA_BUNDLE"):
         client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]

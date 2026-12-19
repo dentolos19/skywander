@@ -8,7 +8,7 @@ import unittest
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
@@ -23,7 +23,7 @@ from astropy import log
 from astropy.io import fits
 from astropy.time import Time
 from atlas import fragment, prepare_source
-from botocore.exceptions import ClientError, EndpointConnectionError
+from database import Bridge, DataError
 from discover import discover, indexed_window, live_window, query_window
 from fixtures import configuration, make_fits, observation
 from inspect_fits import (
@@ -33,6 +33,8 @@ from inspect_fits import (
     validate_url,
 )
 from publish import (
+    Storage,
+    StorageError,
     download_reference,
     retry_storage,
     upload_file,
@@ -161,7 +163,6 @@ class PipelineTests(PipelineCase):
         connection.execute.return_value = result
         start, end = self.region["start"], self.region["end"]
         with (
-            patch.dict("os.environ", {"DATABASE_URL": "postgresql://local"}),
             patch("database.connect", return_value=connection),
         ):
             connection.__enter__.return_value = connection
@@ -618,80 +619,125 @@ class PipelineTests(PipelineCase):
             fetch_fits(observation(), self.directory / "wrong-band.fits", other_band)
 
     def test_storage_retries_and_reference_bound(self):
-        operation = MagicMock(
-            side_effect=[EndpointConnectionError(endpoint_url="test"), None]
-        )
+        operation = MagicMock(side_effect=[DataError("unreachable"), None])
         with patch("publish.time.sleep"):
             retry_storage(operation)
         self.assertEqual(operation.call_count, 2)
-        body = MagicMock()
-        body.__enter__.return_value = body
-        body.iter_chunks.return_value = [b"too large"]
-        client = MagicMock()
-        client.get_object.return_value = {"Body": body}
-        with (
-            patch("publish.MAX_FITS_BYTES", 2),
-            self.assertRaisesRegex(ValueError, "size limit"),
-        ):
-            download_reference(
-                client, "aligned.fits", self.directory / "reference.fits"
-            )
+        with BucketServer() as server:
+            storage = server.storage()
+            server.objects["aligned.fits"] = (b"too large", "application/fits")
+            with (
+                patch("publish.MAX_FITS_BYTES", 2),
+                self.assertRaisesRegex(ValueError, "size limit"),
+            ):
+                download_reference(
+                    storage, "aligned.fits", self.directory / "reference.fits"
+                )
 
     def test_main_bucket_reads_writes_and_missing_references(self):
         path = self.directory / "source.fits"
         path.write_bytes(b"fits")
-        for key in ["version/source.fits", "sky/date/source.fits"]:
-            client = MagicMock()
-            upload_file(client, path, key)
-            self.assertEqual(client.put_object.call_args.kwargs["Bucket"], "main")
-            self.assertEqual(client.put_object.call_args.kwargs["Key"], key)
-            body = MagicMock()
-            body.iter_chunks.return_value = [b"reference"]
-            client.get_object.return_value = {"Body": body}
-            download_reference(client, key, path)
-            client.get_object.assert_called_once_with(Bucket="main", Key=key)
-            self.assertEqual(path.read_bytes(), b"reference")
-            body.close.assert_called_once()
+        with BucketServer() as server:
+            storage = server.storage()
+            for key in [
+                "version/source.fits",
+                "sky/date/source.fits",
+                "regions/a b/source.fits",
+            ]:
+                path.write_bytes(b"fits")
+                upload_file(storage, path, key)
+                self.assertEqual(server.objects[key], (b"fits", "application/fits"))
+                server.objects[key] = (b"reference", "application/fits")
+                download_reference(storage, key, path)
+                self.assertEqual(path.read_bytes(), b"reference")
 
-        client = MagicMock()
-        client.head_object.return_value = {"ContentLength": path.stat().st_size}
-        tile_key = upload_tile(client, path, "version")
-        client.head_object.assert_called_once_with(Bucket="main", Key=tile_key)
-        client.put_object.assert_not_called()
+            server.requests.clear()
+            tile_key = upload_tile(storage, path, "version")
+            self.assertEqual(server.requests, [("HEAD", tile_key), ("PUT", tile_key)])
+            server.requests.clear()
+            self.assertEqual(upload_tile(storage, path, "version"), tile_key)
+            self.assertEqual(server.requests, [("HEAD", tile_key)])
 
-        missing = ClientError(
-            {
-                "Error": {"Code": "NoSuchKey"},
-                "ResponseMetadata": {"HTTPStatusCode": 404},
-            },
-            "GetObject",
-        )
-        client = MagicMock()
-        client.get_object.side_effect = [missing, {"Body": body}]
-        key = "version/fragment.fits"
-        with self.assertRaises(ClientError):
-            download_reference(client, key, path)
-        client.get_object.assert_called_once_with(Bucket="main", Key=key)
+            server.requests.clear()
+            with self.assertRaises(FileNotFoundError):
+                download_reference(storage, "version/fragment.fits", path)
+            self.assertEqual(server.requests, [("GET", "version/fragment.fits")])
 
     def test_storage_errors_do_not_fall_back(self):
         path = self.directory / "reference.fits"
         for status, attempts in [(403, 1), (500, 3)]:
-            with self.subTest(status=status), patch("publish.time.sleep"):
-                error = ClientError(
-                    {
-                        "Error": {"Code": "Failed"},
-                        "ResponseMetadata": {"HTTPStatusCode": status},
-                    },
-                    "GetObject",
-                )
-                client = MagicMock()
-                client.get_object.side_effect = error
-                with self.assertRaises(ClientError):
-                    download_reference(client, "version/fragment.fits", path)
+            with (
+                self.subTest(status=status),
+                patch("publish.time.sleep"),
+                BucketServer() as server,
+            ):
+                server.failure = status
+                with self.assertRaises(StorageError) as caught:
+                    download_reference(server.storage(), "version/fragment.fits", path)
+                self.assertEqual(caught.exception.status, status)
                 self.assertEqual(
-                    client.get_object.call_args_list,
-                    [call(Bucket="main", Key="version/fragment.fits")] * attempts,
+                    server.requests, [("GET", "version/fragment.fits")] * attempts
                 )
+
+
+class BucketServer:
+    """The data bridge's object routes, served from memory."""
+
+    def __init__(self):
+        from urllib.parse import unquote
+
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.requests: list[tuple[str, str]] = []
+        self.failure: int | None = None
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def handle_object(self):
+                key = unquote(self.path.removeprefix("/data/objects/"))
+                outer.requests.append((self.command, key))
+                if outer.failure:
+                    self.send_response(outer.failure)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if self.command == "PUT":
+                    body = self.rfile.read(int(self.headers["Content-Length"]))
+                    outer.objects[key] = (body, self.headers["Content-Type"])
+                    self.send_response(200)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                if key not in outer.objects:
+                    self.send_response(404)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                body, content_type = outer.objects[key]
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                if self.command == "GET":
+                    self.wfile.write(body)
+
+            do_GET = do_HEAD = do_PUT = handle_object
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+
+    def storage(self):
+        return Storage(Bridge(f"http://127.0.0.1:{self.server.server_address[1]}/data"))
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.server.shutdown()
+        self.server.server_close()
 
 
 if __name__ == "__main__":

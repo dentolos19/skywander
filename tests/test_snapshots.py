@@ -1,7 +1,6 @@
 """Newest-valid-pixel composition and atomic daily snapshot publication."""
 
 import copy
-import os
 import tempfile
 import unittest
 from datetime import timedelta
@@ -14,10 +13,9 @@ import test_atlas
 from astropy.io import fits
 from atlas import write_arrays
 from atlas_run import assess
-from database import connect
-from fixtures import ROOT, observation
-from psycopg.errors import RaiseException
-from publish import asset_prefix, download_reference, storage_client
+from database import SqlError
+from fixtures import ROOT, MemoryStorage, catalog, observation
+from publish import asset_prefix, download_reference
 from snapshots import build_snapshots, update_latest
 
 atlas_config = test_atlas.atlas_config
@@ -144,25 +142,15 @@ class SnapshotTest(unittest.TestCase):
             self.assertEqual(hdul["OBSERVED_AT"].header["TIMESYS"], "UTC")
 
 
-@unittest.skipUnless(
-    os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres and S3Mock"
-)
 class SnapshotIntegration(unittest.TestCase):
     def test_complete_days_late_revisions_idempotency_and_failures(self):
-        self.assertIn("127.0.0.1:", os.environ["DATABASE_URL"])
-        storage = storage_client()
-        self.assertTrue(storage.meta.endpoint_url.startswith("http://127.0.0.1:"))
-        with (
-            connect(os.environ["DATABASE_URL"]) as connection,
-            tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp,
-        ):
+        storage = MemoryStorage()
+        connection = catalog(self)
+        (ROOT / ".tmp").mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp:
             directory = Path(temp)
             atlas = atlas_config()["atlas"]
             version = uuid4().hex[:24]
-            for table in ("atlas_sources", "atlas_snapshots"):
-                connection.execute(
-                    f"CREATE TEMP TABLE {table} (LIKE public.{table} INCLUDING ALL)"
-                )
             products = [observation(0), observation(1)]
             counts = {
                 "cache_hits": 0,
@@ -250,12 +238,12 @@ class SnapshotIntegration(unittest.TestCase):
                         f"{asset_prefix(atlas, version)}/snapshots/{row['id']}",
                     )
                     for asset in row["metadata"]["assets"]:
-                        storage.head_object(
-                            Bucket="main",
-                            Key=row["metadata"]
+                        key = (
+                            row["metadata"]
                             .get("asset_keys", {})
-                            .get(asset, f"{row['object_prefix']}/{asset}"),
+                            .get(asset, f"{row['object_prefix']}/{asset}")
                         )
+                        self.assertIsNotNone(storage.head(key), key)
                 late = observation(0, version=28)
                 assess(
                     connection,
@@ -290,12 +278,10 @@ class SnapshotIntegration(unittest.TestCase):
                     2,
                 )
                 connection.execute(
-                    "CREATE FUNCTION pg_temp.fail_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Simulated database failure'; END $$"
+                    """CREATE TEMP TRIGGER fail_snapshot BEFORE INSERT ON atlas_snapshots
+                    BEGIN SELECT RAISE(ABORT, 'Simulated database failure'); END"""
                 )
-                connection.execute(
-                    "CREATE TRIGGER fail_snapshot BEFORE INSERT ON atlas_snapshots FOR EACH ROW EXECUTE FUNCTION pg_temp.fail_snapshot()"
-                )
-                with self.assertRaises(RaiseException):
+                with self.assertRaises(SqlError):
                     build_snapshots(
                         connection,
                         storage,
@@ -311,7 +297,7 @@ class SnapshotIntegration(unittest.TestCase):
                     ).fetchone()["n"],
                     2,
                 )
-                connection.execute("DROP TRIGGER fail_snapshot ON atlas_snapshots")
+                connection.execute("DROP TRIGGER fail_snapshot")
                 build_snapshots(
                     connection,
                     storage,
@@ -338,9 +324,7 @@ class SnapshotIntegration(unittest.TestCase):
                     ),
                     2,
                 )
-            prefix = f"{asset_prefix(atlas, version)}/"
-            for page in storage.get_paginator("list_objects_v2").paginate(
-                Bucket="main", Prefix=prefix
-            ):
-                for item in page.get("Contents", []):
-                    storage.delete_object(Bucket="main", Key=item["Key"])
+
+
+if __name__ == "__main__":
+    unittest.main()

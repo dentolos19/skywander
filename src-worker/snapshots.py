@@ -12,9 +12,8 @@ from align import make_output_wcs
 from astropy.wcs import WCS
 from atlas import ARRAYS, brightness_scale, read_arrays, revision_id, write_arrays
 from atlas_run import local_fragment_path
+from database import Database
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
-from psycopg import Connection
-from psycopg.types.json import Jsonb
 from publish import (
     TileRegistry,
     asset_prefix,
@@ -55,7 +54,7 @@ def update_latest(
 
 
 def build_snapshots(
-    connection: Connection[dict[str, Any]],
+    connection: Database,
     storage: Any,
     atlas: dict,
     version: str,
@@ -64,7 +63,7 @@ def build_snapshots(
     counts: dict,
 ) -> None:
     rows = connection.execute(
-        "SELECT id,source_id,processing_version,observed_at,metadata - 'fits_headers' - 'source_metadata' AS metadata FROM atlas_sources WHERE atlas_version=%s",
+        "SELECT id,source_id,processing_version,observed_at,json_remove(metadata,'$.fits_headers','$.source_metadata') AS metadata FROM atlas_sources WHERE atlas_version=?",
         (version,),
     ).fetchall()
     if atlas.get("request_id"):
@@ -91,7 +90,7 @@ def build_snapshots(
     existing_rows = {
         str(row["id"]): row
         for row in connection.execute(
-            "SELECT id,object_prefix,metadata FROM atlas_snapshots WHERE atlas_version=%s",
+            "SELECT id,object_prefix,metadata FROM atlas_snapshots WHERE atlas_version=?",
             (version,),
         )
     }
@@ -205,12 +204,12 @@ def build_snapshots(
                 inputs[-1]["observed_at"],
             )
     counts["snapshots_ready"] = connection.execute(
-        "SELECT count(*) AS n FROM atlas_snapshots WHERE atlas_version=%s", (version,)
+        "SELECT count(*) AS n FROM atlas_snapshots WHERE atlas_version=?", (version,)
     ).fetchall()[0]["n"]
 
 
 def publish_snapshot(
-    connection: Connection[dict[str, Any]],
+    connection: Database,
     storage: Any,
     atlas: dict,
     version: str,
@@ -231,15 +230,15 @@ def publish_snapshot(
     if scale is None:
         if atlas.get("request_id"):
             baseline = connection.execute(
-                """SELECT metadata FROM atlas_snapshots s WHERE freq=%s AND (
-                  atlas_version=%s OR (metadata->'geometry'->>'parent_id'=%s AND EXISTS (
-                    SELECT 1 FROM atlas_region_generations g WHERE g.snapshot_ids ? s.id::text
+                """SELECT metadata FROM atlas_snapshots s WHERE freq=? AND (
+                  atlas_version=? OR (metadata->>'$.geometry.parent_id'=? AND EXISTS (
+                    SELECT 1 FROM atlas_region_generations g, json_each(g.snapshot_ids) i WHERE i.value=s.id
                   ))) ORDER BY created_at,id LIMIT 1""",
                 (wave["id"], version, atlas["id"]),
             ).fetchone()
         else:
             baseline = connection.execute(
-                "SELECT metadata FROM atlas_snapshots WHERE freq=%s AND (atlas_version=%s OR metadata->'geometry'->>'parent_id'=%s) ORDER BY created_at,id LIMIT 1",
+                "SELECT metadata FROM atlas_snapshots WHERE freq=? AND (atlas_version=? OR metadata->>'$.geometry.parent_id'=?) ORDER BY created_at,id LIMIT 1",
                 (wave["id"], version, atlas.get("parent_id", atlas["id"])),
             ).fetchone()
         scale = (
@@ -336,17 +335,17 @@ def publish_snapshot(
     }
     if atlas.get("request_id"):
         metadata["region_request_id"] = atlas["request_id"]
-    with connection.transaction():
+    with connection.batch() as batch:
         if atlas.get("fence"):
-            atlas["fence"](connection)
-        connection.execute(
-            "INSERT INTO atlas_snapshots (id,atlas_version,freq,cutoff_at,object_prefix,metadata) VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+            atlas["fence"](batch)
+        batch.execute(
+            "INSERT INTO atlas_snapshots (id,atlas_version,freq,cutoff_at,object_prefix,metadata) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
             (
                 identity,
                 version,
                 wave["id"],
                 inputs[-1]["observed_at"],
                 prefix,
-                Jsonb(metadata),
+                metadata,
             ),
         )

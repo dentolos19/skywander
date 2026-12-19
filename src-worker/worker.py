@@ -36,8 +36,7 @@ from config import (
     RANKER_DEFAULT,
     wavelength_limits,
 )
-from database import connect
-from psycopg.types.json import Jsonb
+from database import NOW, at, connect
 from region_budget import (
     SOURCE_LIMIT,
     TIME_LIMIT,
@@ -291,7 +290,7 @@ def source_evidence(connection, version, products, wave):
     rows = {
         (row["source_id"], row["processing_version"]): row
         for row in connection.execute(
-            "SELECT source_id,processing_version,observed_at,metadata FROM atlas_sources WHERE atlas_version=%s",
+            "SELECT source_id,processing_version,observed_at,metadata FROM atlas_sources WHERE atlas_version=?",
             (version,),
         )
     }
@@ -337,52 +336,65 @@ def publish_generation(
             else "No observations had usable pixels at this wavelength."
         )
     )
-    with connection.transaction():
-        quota.fence(connection)
-        connection.execute(
-            """INSERT INTO atlas_region_generations
-            (id,request_id,snapshot_ids,inventory_fingerprint,evidence,inventory)
-            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING""",
-            (
-                generation,
-                request_id,
-                Jsonb(snapshots),
-                fingerprint,
-                Jsonb(evidence),
-                Jsonb(inventory) if inventory is not None else None,
-            ),
-        )
-        if detection:
-            from database import save_candidate_run
+    from database import SqlError, failed_run, merge, queue_candidate_run
 
-            save_candidate_run(
-                connection, detection["run"], detection["candidates"], generation
+    counts, counts_params = merge(
+        "counts",
+        {
+            "discovered": discovered,
+            "processed": discovered,
+            "snapshots": len(snapshots),
+        },
+    )
+
+    def publish(candidate_error: Exception | None = None):
+        with connection.batch() as batch:
+            quota.fence(batch)
+            batch.execute(
+                """INSERT INTO atlas_region_generations
+                (id,request_id,snapshot_ids,inventory_fingerprint,evidence,inventory)
+                VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING""",
+                (generation, request_id, snapshots, fingerprint, evidence, inventory),
             )
-        connection.execute(
-            """UPDATE atlas_region_requests SET state=%s,
-            published_generation_id=CASE WHEN NOT %s AND EXISTS (
-              SELECT 1 FROM atlas_region_generations previous
-              WHERE previous.id=atlas_region_requests.published_generation_id
-              AND jsonb_array_length(previous.snapshot_ids)>0
-            ) THEN published_generation_id ELSE %s END,
-            counts=counts || %s::jsonb,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-            WHERE id=%s AND lease_token=%s""",
-            (
-                "ready" if snapshots else "empty",
-                bool(snapshots),
-                generation,
-                Jsonb(
-                    {
-                        "discovered": discovered,
-                        "processed": discovered,
-                        "snapshots": len(snapshots),
-                    }
+            if detection:
+                if candidate_error is None:
+                    queue_candidate_run(
+                        batch, detection["run"], detection["candidates"], generation
+                    )
+                else:
+                    batch.execute(
+                        *failed_run(detection["run"], generation, candidate_error)
+                    )
+            batch.execute(
+                f"""UPDATE atlas_region_requests SET state=?,
+                published_generation_id=CASE WHEN NOT ? AND EXISTS (
+                  SELECT 1 FROM atlas_region_generations previous
+                  WHERE previous.id=atlas_region_requests.published_generation_id
+                  AND json_array_length(previous.snapshot_ids)>0
+                ) THEN published_generation_id ELSE ? END,
+                counts={counts},error=?,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+                WHERE id=? AND lease_token=?""",
+                (
+                    "ready" if snapshots else "empty",
+                    bool(snapshots),
+                    generation,
+                    *counts_params,
+                    error,
+                    request_id,
+                    token,
                 ),
-                error,
-                request_id,
-                token,
-            ),
+            )
+
+    try:
+        publish()
+    except SqlError as failure:
+        # Candidates that cannot be stored must not block the imagery: publish again with a failed run instead.
+        if not detection:
+            raise
+        logger.warning(
+            "Candidates for request %s could not be stored: %s", request_id, failure
         )
+        publish(failure)
 
 
 def execute(request_id, token):
@@ -390,18 +402,17 @@ def execute(request_id, token):
 
     from atlas import revision_id
     from atlas_run import prepare_assessment, record_assessment
-    from database import group_lock, keep_alive
+    from database import lease
     from inspect_fits import shared_reads
     from publish import storage_client
     from snapshots import build_snapshots
 
-    url = os.environ["DATABASE_URL"]
-    with connect(url) as connection, connect(url) as ledger:
+    with connect() as connection, connect() as ledger:
         quota = Budget(ledger, request_id, token)
         try:
             quota.check()
             job = connection.execute(
-                "SELECT * FROM atlas_region_requests WHERE id=%s AND lease_token=%s",
+                "SELECT * FROM atlas_region_requests WHERE id=? AND lease_token=?",
                 (request_id, token),
             ).fetchone()
             if not job:
@@ -411,7 +422,7 @@ def execute(request_id, token):
             buffer_ctx = (
                 quota.buffered() if hasattr(quota, "buffered") else nullcontext()
             )
-            with limit_work(quota), buffer_ctx, keep_alive(connection):
+            with limit_work(quota), buffer_ctx:
                 products, fingerprint, version = prepare_inventory(
                     connection, job, atlas, quota
                 )
@@ -454,11 +465,11 @@ def execute(request_id, token):
                 ) as temporary:
                     directory = Path(temporary)
                     storage = storage_client()
-                    with group_lock(connection, f"atlas/{version}"), shared_reads():
+                    with lease(connection, f"atlas/{version}"), shared_reads():
                         known = {
                             str(row["id"])
                             for row in connection.execute(
-                                "SELECT id FROM atlas_sources WHERE atlas_version=%s",
+                                "SELECT id FROM atlas_sources WHERE atlas_version=?",
                                 (version,),
                             )
                         }
@@ -611,7 +622,7 @@ def execute(request_id, token):
                         if hasattr(quota, "flush"):
                             quota.flush()
                         rows = connection.execute(
-                            "SELECT id FROM atlas_snapshots WHERE atlas_version=%s ORDER BY cutoff_at,id",
+                            "SELECT id FROM atlas_snapshots WHERE atlas_version=? ORDER BY cutoff_at,id",
                             (version,),
                         ).fetchall()
                         snapshots = [str(row["id"]) for row in rows]
@@ -753,18 +764,18 @@ def run_previews(quota: Budget, directory: Path, available: int) -> dict[str, An
 def prepare_previews(
     request_id: str, token: str, deadline: str, output: str, detection_deadline: str
 ) -> int:
-    from database import finite_json, keep_alive
+    from database import finite_json
     from detect_candidates import detect_region
     from discover import json_value
     from inspect_fits import shared_reads
     from publish import storage_client
 
-    with connect(os.environ["DATABASE_URL"]) as ledger, keep_alive(ledger):
+    with connect() as ledger:
         quota = Budget(ledger, request_id, token)
         quota.deadline = float(deadline)
         quota.check()
         job = ledger.execute(
-            "SELECT * FROM atlas_region_requests WHERE id=%s AND lease_token=%s",
+            "SELECT * FROM atlas_region_requests WHERE id=? AND lease_token=?",
             (request_id, token),
         ).fetchone()
         if not job:
@@ -801,51 +812,56 @@ def prepare_previews(
 def finish(connection, request_id, token, state, error, *, product=False):
     table = "atlas_product_requests" if product else "atlas_region_requests"
     connection.execute(
-        f"""UPDATE {table} SET state=%s,error=%s,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-        WHERE id=%s AND lease_token=%s AND lease_expires_at>now()""",
+        f"""UPDATE {table} SET state=?,error=?,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW}""",
         (state, error, request_id, token),
     )
 
 
+# The request is runnable: queued, or active with an expired lease. Binds the `ACTIVE` states as a JSON array.
+RUNNABLE = f"""attempts<3 AND (state='queued' OR (state IN (SELECT value FROM json_each(?))
+    AND lease_expires_at<={NOW}))"""
+
+
 # shortcut: Drain older workers before new-version admission; use version-aware claims for rolling upgrades.
 def claim(connection):
-    with connection.transaction():
+    active = list(ACTIVE)
+    with connection.batch() as batch:
         for table in ("atlas_region_requests", "atlas_product_requests"):
-            connection.execute(
+            batch.execute(
                 f"""UPDATE {table} SET state='failed',error='The worker stopped repeatedly. Retry the request.',
-                lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-                WHERE state = ANY(%s) AND lease_expires_at<=now() AND attempts>=3""",
-                (list(ACTIVE),),
+                lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+                WHERE state IN (SELECT value FROM json_each(?)) AND lease_expires_at<={NOW} AND attempts>=3""",
+                (active,),
             )
-        queues = connection.execute(
-            """SELECT 'region' AS kind,min(created_at) AS oldest FROM atlas_region_requests
-              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now())) HAVING count(*)>0
-            UNION ALL SELECT 'product' AS kind,min(created_at) AS oldest FROM atlas_product_requests
-              WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now())) HAVING count(*)>0
-            ORDER BY oldest,kind""",
-            (list(ACTIVE), list(ACTIVE)),
-        ).fetchall()
-        for queue in queues:
-            product = queue["kind"] == "product"
-            table = "atlas_product_requests" if product else "atlas_region_requests"
-            token = uuid4()
-            row = connection.execute(
-                f"""WITH next AS (
-                  SELECT id FROM {table}
-                  WHERE attempts<3 AND (state='queued' OR (state = ANY(%s) AND lease_expires_at<=now()))
-                  ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1
-                ) UPDATE {table} r SET state='discovering',lease_token=%s,
-                  lease_expires_at=now()+interval '90 seconds',attempts=attempts+1,error=NULL,
-                  counts=counts-'detecting',updated_at=now()
-                  FROM next WHERE r.id=next.id RETURNING r.id""",
-                (list(ACTIVE), token),
-            ).fetchone()
-            if row:
-                return (
-                    (str(row["id"]), str(token), "product")
-                    if product
-                    else (str(row["id"]), str(token))
-                )
+    queues = connection.execute(
+        f"""SELECT 'region' AS kind,min(created_at) AS oldest FROM atlas_region_requests
+          WHERE {RUNNABLE} HAVING count(*)>0
+        UNION ALL SELECT 'product' AS kind,min(created_at) AS oldest FROM atlas_product_requests
+          WHERE {RUNNABLE} HAVING count(*)>0
+        ORDER BY oldest,kind""",
+        (active, active),
+    ).fetchall()
+    for queue in queues:
+        product = queue["kind"] == "product"
+        table = "atlas_product_requests" if product else "atlas_region_requests"
+        token = str(uuid4())
+        # One statement claims atomically: D1 applies writes one at a time, so no other worker sees the row
+        # between the subquery and the update. This replaces `FOR UPDATE SKIP LOCKED`.
+        row = connection.execute(
+            f"""UPDATE {table} SET state='discovering',lease_token=?,
+              lease_expires_at={at("+90 seconds")},attempts=attempts+1,error=NULL,
+              counts=json_remove(counts,'$.detecting'),updated_at={NOW}
+              WHERE id=(SELECT id FROM {table} WHERE {RUNNABLE} ORDER BY created_at,id LIMIT 1)
+              AND {RUNNABLE} RETURNING id""",
+            (token, active, active),
+        ).fetchone()
+        if row:
+            return (
+                (str(row["id"]), token, "product")
+                if product
+                else (str(row["id"]), token)
+            )
     return None
 
 
@@ -879,8 +895,8 @@ def run_one(connection, job):
                         )
                         return
                     row = connection.execute(
-                        f"""UPDATE {table} SET lease_expires_at=now()+interval '90 seconds',updated_at=now()
-                        WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
+                        f"""UPDATE {table} SET lease_expires_at={at("+90 seconds")},updated_at={NOW}
+                        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW} RETURNING id""",
                         (request_id, token),
                     ).fetchone()
                     if not row:
@@ -917,7 +933,7 @@ def run_one(connection, job):
 
 
 def drain(once=False):
-    with connect(os.environ["DATABASE_URL"]) as connection:
+    with connect() as connection:
         while job := claim(connection):
             run_one(connection, job)
             if once:
@@ -925,20 +941,21 @@ def drain(once=False):
 
 
 def queue_health(connection):
+    active = list(ACTIVE)
     row = connection.execute(
-        """WITH jobs AS (
+        f"""WITH jobs AS (
           SELECT state,attempts,lease_expires_at FROM atlas_region_requests
           UNION ALL SELECT state,attempts,lease_expires_at FROM atlas_product_requests
         ) SELECT
-          coalesce(bool_or((state='queued' AND attempts<3) OR
-            (state = ANY(%s) AND lease_expires_at<=now())),false) AS outstanding,
+          coalesce(max((state='queued' AND attempts<3) OR
+            (state IN (SELECT value FROM json_each(?)) AND lease_expires_at<={NOW})),0) AS outstanding,
           min(lease_expires_at) FILTER (
-            WHERE state = ANY(%s) AND lease_expires_at>now()
+            WHERE state IN (SELECT value FROM json_each(?)) AND lease_expires_at>{NOW}
           ) AS next_expiry
         FROM jobs""",
-        (list(ACTIVE), list(ACTIVE)),
+        (active, active),
     ).fetchone()
-    return row["outstanding"], (
+    return bool(row["outstanding"]), (
         row["next_expiry"].astimezone(UTC).isoformat() if row["next_expiry"] else None
     )
 
@@ -1034,7 +1051,7 @@ class Handler(JsonHandler):
             self.respond(404, {"error": "Not found"})
             return
         try:
-            with connect(os.environ["DATABASE_URL"]) as connection:
+            with connect() as connection:
                 outstanding, next_expiry = queue_health(connection)
             self.respond(
                 200,

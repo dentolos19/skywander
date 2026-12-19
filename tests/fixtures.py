@@ -10,6 +10,20 @@ from astropy.io import fits
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def catalog(case=None):
+    """An in-memory SQLite catalog with every migration applied, standing in for D1; `case` closes it."""
+    from database import connect
+
+    connection = connect("sqlite::memory:")
+    if case is not None:
+        case.addCleanup(connection.close)
+    for migration in sorted((ROOT / "migrations").glob("*/migration.sql")):
+        for statement in migration.read_text().split("--> statement-breakpoint"):
+            if statement.strip():
+                connection.execute(statement)
+    return connection
+
+
 def configuration():
     return {
         "regions": [
@@ -120,3 +134,73 @@ def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shif
         ]
     ).writeto(path, overwrite=True)
     return path
+
+
+def region_request(
+    connection,
+    *,
+    state="queued",
+    parameters=None,
+    token=None,
+    lease="+90 seconds",
+    **fields,
+):
+    """Insert a region and one request for it; returns the request ID."""
+    from uuid import uuid4
+
+    from database import at
+
+    region, request = str(uuid4()), str(uuid4())
+    connection.execute(
+        "INSERT INTO atlas_regions (id,geometry_hash,geometry) VALUES (?,?,?)",
+        (region, region, {"ra": 270.0, "dec": 66.56, "size_deg": 0.1}),
+    )
+    values = {
+        "id": request,
+        "region_id": region,
+        "request_hash": request,
+        "parameters": parameters or {},
+        "state": state,
+        "lease_token": token,
+        **fields,
+    }
+    columns = ",".join(values)
+    expiry = f",{at(lease)}" if token else ""
+    connection.execute(
+        f"INSERT INTO atlas_region_requests ({columns}{',lease_expires_at' if token else ''}) "
+        f"VALUES ({','.join('?' * len(values))}{expiry})",
+        tuple(values.values()),
+    )
+    return request
+
+
+class MemoryStorage:
+    """The private bucket in memory, with the bridge storage client's interface."""
+
+    class Body:
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def iter_content(self, size):
+            for start in range(0, len(self.data), size):
+                yield self.data[start : start + size]
+
+        def close(self):
+            pass
+
+    def __init__(self):
+        self.objects: dict[str, tuple[bytes, str]] = {}
+
+    def put(self, key, body, content_type):
+        self.objects[key] = (
+            body.read() if hasattr(body, "read") else bytes(body),
+            content_type,
+        )
+
+    def head(self, key):
+        if key not in self.objects:
+            return None
+        return {"ContentLength": len(self.objects[key][0]), "ETag": None}
+
+    def get(self, key):
+        return self.Body(self.objects[key][0]) if key in self.objects else None

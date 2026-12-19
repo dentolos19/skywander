@@ -55,7 +55,7 @@ class CandidateJobTests(unittest.TestCase):
             patch("candidate_worker.shared_reads"),
             patch("candidate_worker.source_head", return_value="revision") as head,
             patch("candidate_worker.detect_region", return_value=self.result) as detect,
-            patch("candidate_worker.save_candidate_run") as save,
+            patch("candidate_worker.queue_candidate_run") as save,
         ):
             run_candidates(
                 self.connection, MagicMock(), self.job, self.quota, Path(".tmp")
@@ -66,15 +66,15 @@ class CandidateJobTests(unittest.TestCase):
         _, detect, save = self.execute()
         self.assertFalse(detect.call_args.kwargs["previews"])
         self.assertEqual(detect.call_args.args[2][0]["etag"], "revision")
-        self.quota.fence.assert_called_once_with(self.connection)
+        batch = self.connection.batch.return_value.__enter__.return_value
+        self.quota.fence.assert_called_once_with(batch)
+        self.assertIs(save.call_args.args[0], batch)
         self.assertEqual(save.call_args.args[3], self.generation)
         self.assertEqual(save.call_args.kwargs["product_id"], self.quota.request_id)
         publication = next(
-            c
-            for c in self.connection.execute.call_args_list
-            if "SET state='ready'" in c.args[0]
+            c for c in batch.execute.call_args_list if "SET state='ready'" in c.args[0]
         )
-        self.assertEqual(publication.args[1][0].obj["generation_id"], self.generation)
+        self.assertEqual(publication.args[1][0]["generation_id"], self.generation)
 
     def test_mismatched_generation_inventory_cannot_search(self):
         self.job["inventory"]["fingerprint"] = "different"
@@ -90,16 +90,16 @@ class CandidateJobTests(unittest.TestCase):
 
     def test_cancellation_cannot_publish(self):
         self.quota.fence.side_effect = LeaseLost("canceled")
-        with (
-            patch("candidate_worker.save_candidate_run") as save,
-            self.assertRaises(LeaseLost),
-        ):
+        with self.assertRaises(LeaseLost):
             self.execute()
-        save.assert_not_called()
+        batch = self.connection.batch.return_value.__enter__.return_value
         self.assertFalse(
             any(
                 "SET state='ready'" in c.args[0]
-                for c in self.connection.execute.call_args_list
+                for c in (
+                    *self.connection.execute.call_args_list,
+                    *batch.execute.call_args_list,
+                )
             )
         )
 

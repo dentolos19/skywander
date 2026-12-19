@@ -1,6 +1,5 @@
 """Candidate detection on synthetic scenes: stars, movers, noise, masks, artifacts and uneven timing."""
 
-import os
 import sys
 import tempfile
 import time
@@ -861,7 +860,9 @@ class RegionDetectionTests(unittest.TestCase):
             patch.object(atlas_run, "fetch_cached_fits", return_value=False),
             patch.object(atlas_run, "prepare_source", return_value=source),
             patch.object(atlas_run, "fragment", return_value=arrays),
-            patch.object(atlas_run, "write_arrays"),
+            patch.object(
+                atlas_run, "write_arrays", side_effect=lambda path, *_: path.touch()
+            ),
             patch.object(atlas_run, "upload_file") as upload,
         ):
             atlas_run.assess(
@@ -882,7 +883,7 @@ class RegionDetectionTests(unittest.TestCase):
         self.assertFalse(
             any("/detection/" in call.args[2] for call in upload.call_args_list)
         )
-        connection.execute.assert_called_once()
+        connection.batch.return_value.__enter__.return_value.execute.assert_called_once()
 
 
 class DetectionFrameTests(unittest.TestCase):
@@ -934,77 +935,60 @@ class DetectionFrameTests(unittest.TestCase):
             self.assertTrue(frame.retained_flags.any())
 
 
-@unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
 class CandidateStorageTests(unittest.TestCase):
     def test_run_is_stored_with_its_generation_and_bad_rows_become_a_failed_run(self):
         from uuid import uuid4
 
-        from database import connect, save_candidate_run
-        from psycopg.types.json import Jsonb
+        from database import SqlError, failed_run, queue_candidate_run
+        from fixtures import catalog, region_request
 
         result = detect(scene(), REGION, "grid", ranker="robust")
-        with connect(os.environ["DATABASE_URL"]) as connection:
-            region, request = str(uuid4()), str(uuid4())
-            connection.execute(
-                "INSERT INTO atlas_regions (id,geometry_hash,geometry) VALUES (%s,%s,'{}')",
-                (region, region),
-            )
-            connection.execute(
-                "INSERT INTO atlas_region_requests (id,region_id,request_hash,parameters) VALUES (%s,%s,%s,'{}')",
-                (request, region, request),
+        connection = catalog(self)
+        request = region_request(connection)
+        outcomes = {}
+        for name, candidates in (
+            ("good", result["candidates"]),
+            ("bad", [dict(result["candidates"][0], status="bogus")]),
+        ):
+            generation = str(uuid4())
+            run = {
+                "id": str(uuid4()),
+                "request_id": request,
+                "algorithm_version": "test",
+                "ranker": "robust",
+                "frame_hash": "x",
+                "frame_count": 12,
+                "status": "complete",
+                "summary": result["summary"],
+            }
+            insert = (
+                "INSERT INTO atlas_region_generations (id,request_id,snapshot_ids,inventory_fingerprint) VALUES (?,?,'[]','x')",
+                (generation, request),
             )
             try:
-                outcomes = {}
-                for name, candidates in (
-                    ("good", result["candidates"]),
-                    ("bad", [dict(result["candidates"][0], status="bogus")]),
-                ):
-                    generation = str(uuid4())
-                    run = {
-                        "id": str(uuid4()),
-                        "request_id": request,
-                        "algorithm_version": "test",
-                        "ranker": "robust",
-                        "frame_hash": "x",
-                        "frame_count": 12,
-                        "status": "complete",
-                        "summary": result["summary"],
-                    }
-                    with connection.transaction():
-                        connection.execute(
-                            "INSERT INTO atlas_region_generations (id,request_id,snapshot_ids,inventory_fingerprint,evidence) VALUES (%s,%s,%s,'x',%s)",
-                            (generation, request, Jsonb([]), Jsonb([])),
-                        )
-                        stored = save_candidate_run(
-                            connection, run, candidates, generation
-                        )
-                    row = connection.execute(
-                        """SELECT r.status, r.summary, count(c.id) AS n FROM atlas_candidate_runs r
-                           LEFT JOIN atlas_candidates c ON c.run_id=r.id
-                           WHERE r.generation_id=%s GROUP BY r.id""",
-                        (generation,),
-                    ).fetchone()
-                    outcomes[name] = (stored, row)
-                stored, row = outcomes["good"]
-                self.assertEqual(row["status"], "complete")
-                self.assertEqual(row["n"], stored)
-                self.assertGreater(stored, 0)
-                stored, row = outcomes["bad"]
-                # The generation committed; the run says why it has no candidates.
-                self.assertEqual((stored, row["n"], row["status"]), (0, 0, "failed"))
-                self.assertIn("could not be stored", row["summary"]["message"])
-            finally:
-                connection.execute(
-                    "DELETE FROM atlas_candidate_runs WHERE request_id=%s", (request,)
-                )
-                connection.execute(
-                    "DELETE FROM atlas_region_generations WHERE request_id=%s",
-                    (request,),
-                )
-                connection.execute(
-                    "DELETE FROM atlas_region_requests WHERE id=%s", (request,)
-                )
-                connection.execute("DELETE FROM atlas_regions WHERE id=%s", (region,))
+                with connection.batch() as batch:
+                    batch.execute(*insert)
+                    stored = queue_candidate_run(batch, run, candidates, generation)
+            except SqlError as error:
+                # As in publication: the generation still commits and the run says why it has no candidates.
+                stored = 0
+                with connection.batch() as batch:
+                    batch.execute(*insert)
+                    batch.execute(*failed_run(run, generation, error))
+            row = connection.execute(
+                """SELECT r.status, r.summary, count(c.id) AS n FROM atlas_candidate_runs r
+                   LEFT JOIN atlas_candidates c ON c.run_id=r.id
+                   WHERE r.generation_id=? GROUP BY r.id""",
+                (generation,),
+            ).fetchone()
+            outcomes[name] = (stored, row)
+        stored, row = outcomes["good"]
+        self.assertEqual(row["status"], "complete")
+        self.assertEqual(row["n"], stored)
+        self.assertGreater(stored, 0)
+        stored, row = outcomes["bad"]
+        self.assertEqual((stored, row["n"], row["status"]), (0, 0, "failed"))
+        self.assertIn("could not be stored", row["summary"]["message"])
 
 
 if __name__ == "__main__":

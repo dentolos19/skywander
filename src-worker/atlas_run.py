@@ -12,7 +12,6 @@ from atlas import fragment, prepare_source, revision_id, write_arrays
 from cache import fetch_cached_fits
 from discover import json_value
 from inspect_fits import fetch_fits
-from psycopg.types.json import Jsonb
 from publish import asset_prefix, upload_file
 
 logger = logging.getLogger(__name__)
@@ -125,19 +124,19 @@ def record_assessment(
     fence=None,
 ):
     counts["cache_hits" if hit else "cache_misses"] += 1
-    with connection.transaction():
+    with connection.batch() as batch:
         if fence:
-            fence(connection)
-        connection.execute(
+            fence(batch)
+        batch.execute(
             """INSERT INTO atlas_sources (id, atlas_version, source_id, processing_version, observed_at, metadata)
-                              VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING""",
+                              VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING""",
             (
                 identity,
                 version,
                 product["source_id"],
                 product["processing_version"],
                 observed_at,
-                Jsonb(metadata),
+                metadata,
             ),
         )
     if any(group["status"] == "accepted" for group in metadata["groups"].values()):

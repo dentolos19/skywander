@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from psycopg.types.json import Jsonb
+from database import NOW, merge
 
 budget = ContextVar("region_budget", default=None)
 SOURCE_LIMIT = 1_000
@@ -52,26 +52,24 @@ class Budget:
 
     def _check_locked(self):
         self._check_deadline()
-        row = self.connection.execute(
-            f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
-            AND lease_expires_at > now()""",
-            (self.request_id, self.token),
-        ).fetchone()
-        if not row:
-            raise LeaseLost("Request lease expired")
+        self._check_lease()
+
+    @property
+    def held(self):
+        """SQL that holds while this worker owns the request; binds the request ID and lease token."""
+        return f"id=? AND lease_token=? AND lease_expires_at>{NOW}"
 
     def _charge_locked(self, key, amount):
         if amount <= 0:
             return
         self._check_deadline()
         limit = INPUT_LIMIT if key == "input_bytes" else OUTPUT_LIMIT
+        path = f"$.{key}"
         row = self.connection.execute(
             f"""UPDATE {self.table}
-            SET counts=jsonb_set(counts,ARRAY[%s],to_jsonb(coalesce((counts->>%s)::bigint,0)+%s),true),
-                updated_at=now()
-            WHERE id=%s AND lease_token=%s AND lease_expires_at>now()
-              AND coalesce((counts->>%s)::bigint,0)+%s<=%s RETURNING id""",
-            (key, key, amount, self.request_id, self.token, key, amount, limit),
+            SET counts=json_set(counts,?,coalesce(json_extract(counts,?),0)+?),updated_at={NOW}
+            WHERE {self.held} AND coalesce(json_extract(counts,?),0)+?<=? RETURNING id""",
+            (path, path, amount, self.request_id, self.token, path, amount, limit),
         ).fetchone()
         if not row:
             self._check_locked()
@@ -127,33 +125,34 @@ class Budget:
         with self._lock:
             self._flush_locked()
             self._check_deadline()
+            merged, values = merge("counts", counts or {})
             row = self.connection.execute(
-                f"""UPDATE {self.table} SET state=%s,counts=counts || %s::jsonb,
-                    inventory=coalesce(%s::jsonb,inventory),error=%s,updated_at=now()
-                WHERE id=%s AND lease_token=%s AND lease_expires_at>now() RETURNING id""",
-                (
-                    state,
-                    Jsonb(counts or {}),
-                    Jsonb(inventory) if inventory is not None else None,
-                    error,
-                    self.request_id,
-                    self.token,
-                ),
+                f"""UPDATE {self.table} SET state=?,counts={merged},
+                    inventory=coalesce(?,inventory),error=?,updated_at={NOW}
+                WHERE {self.held} RETURNING id""",
+                (state, *values, inventory, error, self.request_id, self.token),
             ).fetchone()
             if not row:
                 raise LeaseLost("Request lease expired")
 
-    def fence(self, connection):
-        with self._lock:
-            self._flush_locked()
-            self._check_deadline()
-        row = connection.execute(
-            f"""SELECT id FROM {self.table} WHERE id=%s AND lease_token=%s
-            AND lease_expires_at>now() FOR UPDATE""",
+    def _check_lease(self):
+        row = self.connection.execute(
+            f"SELECT id FROM {self.table} WHERE {self.held}",
             (self.request_id, self.token),
         ).fetchone()
         if not row:
             raise LeaseLost("Request lease expired")
+
+    def fence(self, batch):
+        """Make `batch` apply only while this worker still owns the request, replacing `FOR UPDATE`."""
+        with self._lock:
+            self._flush_locked()
+            self._check_deadline()
+        batch.guard(
+            f"EXISTS (SELECT 1 FROM {self.table} WHERE {self.held})",
+            (self.request_id, self.token),
+        )
+        batch.explain.append(self._check_lease)
 
 
 @contextmanager

@@ -11,17 +11,14 @@ from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
-from urllib.parse import urlparse
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src-worker"))
 
 from cache import cutout_key
 from config import PIPELINE_VERSION
-from database import connect
-from fixtures import observation
-from psycopg import sql
-from psycopg.types.json import Jsonb
+from database import at
+from fixtures import catalog, observation, region_request
 from region_budget import (
     INPUT_LIMIT,
     OUTPUT_LIMIT,
@@ -257,7 +254,6 @@ class WorkerTest(unittest.TestCase):
         connection.execute.return_value.fetchone.return_value = {"parameters": {}}
         ledger.execute.return_value.fetchone.return_value = {"id": request_id}
         with (
-            patch.dict(os.environ, {"DATABASE_URL": "postgresql://localhost/test"}),
             patch("worker.connect", side_effect=[connection, ledger]),
             patch("worker.prepare_inventory") as prepare,
             patch("worker.finish") as finish_request,
@@ -299,16 +295,12 @@ class WorkerTest(unittest.TestCase):
 
                     quota.stage.side_effect = stop_at_reading
                     with (
-                        patch.dict(
-                            os.environ, {"DATABASE_URL": "postgresql://localhost/test"}
-                        ),
                         patch("worker.connect", side_effect=[connection, ledger]),
                         patch("worker.Budget", return_value=quota),
                         patch(
                             "worker.region_config", return_value={"wavelengths": [{}]}
                         ),
                         patch("worker.limit_work"),
-                        patch("database.keep_alive"),
                         patch("worker.source_head", return_value='"revision"'),
                         patch("discover.discover", return_value=[product]) as discover,
                         patch("worker.logger.warning"),
@@ -344,12 +336,19 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(amounts, [3072, 512])
 
 
-@unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "Requires local Postgres")
+def generation(connection, request_id, snapshots):
+    generation_id = str(uuid4())
+    connection.execute(
+        "INSERT INTO atlas_region_generations (id,request_id,snapshot_ids,inventory_fingerprint) VALUES (?,?,?,?)",
+        (generation_id, request_id, snapshots, "old"),
+    )
+    return generation_id
+
+
 class WorkerIntegration(unittest.TestCase):
     def test_reclaim_clears_detection_phase_and_preserves_budget(self):
-        url = os.environ["DATABASE_URL"]
-        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
-        request_id, token = uuid4(), uuid4()
+        connection = catalog(self)
+        token = str(uuid4())
         inventory = {"products": ["source"], "fingerprint": "saved"}
         counts = {
             "detecting": 1,
@@ -357,208 +356,218 @@ class WorkerIntegration(unittest.TestCase):
             "output_bytes": 456,
             "processed": 7,
         }
-        with connect(url) as connection:
-            connection.execute("""CREATE TEMP TABLE atlas_region_requests (
-                id uuid PRIMARY KEY, state text NOT NULL, lease_token uuid,
-                lease_expires_at timestamptz, attempts integer NOT NULL,
-                counts jsonb NOT NULL, inventory jsonb, error text,
-                created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
-            connection.execute(
-                "CREATE TEMP TABLE atlas_product_requests (LIKE atlas_region_requests)"
-            )
-            connection.execute(
-                """INSERT INTO atlas_region_requests
-                (id,state,lease_token,lease_expires_at,attempts,counts,inventory,created_at,updated_at)
-                VALUES (%s,'publishing',%s,now()-interval '1 second',1,%s,%s,now(),now())""",
-                (request_id, token, Jsonb(counts), Jsonb(inventory)),
-            )
-            recovered = claim(connection)
-            self.assertEqual(recovered[0], str(request_id))
-            self.assertNotEqual(recovered[1], str(token))
-            row = connection.execute(
-                "SELECT state,counts,inventory,attempts FROM atlas_region_requests WHERE id=%s",
-                (request_id,),
-            ).fetchone()
-            self.assertEqual(row["state"], "discovering")
-            self.assertEqual(row["attempts"], 2)
-            self.assertEqual(
-                row["counts"], {"input_bytes": 123, "output_bytes": 456, "processed": 7}
-            )
-            self.assertEqual(row["inventory"], inventory)
+        request_id = region_request(
+            connection,
+            state="publishing",
+            token=token,
+            lease="-1 seconds",
+            attempts=1,
+            counts=counts,
+            inventory=inventory,
+        )
+        recovered = claim(connection)
+        self.assertEqual(recovered[0], request_id)
+        self.assertNotEqual(recovered[1], token)
+        row = connection.execute(
+            "SELECT state,counts,inventory,attempts FROM atlas_region_requests WHERE id=?",
+            (request_id,),
+        ).fetchone()
+        self.assertEqual(row["state"], "discovering")
+        self.assertEqual(row["attempts"], 2)
+        self.assertEqual(
+            row["counts"], {"input_bytes": 123, "output_bytes": 456, "processed": 7}
+        )
+        self.assertEqual(row["inventory"], inventory)
 
     def test_five_workers_claim_distinct_jobs_and_recover_expired_leases(self):
-        url = os.environ["DATABASE_URL"]
-        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
-        schema = f"worker_claim_{uuid4().hex}"
-        schema_id = sql.Identifier(schema)
+        control = catalog(self)
+        for _ in range(6):
+            region_request(control)
         barrier = Barrier(5)
-        with connect(url) as control:
-            control.execute(sql.SQL("CREATE SCHEMA {}").format(schema_id))
-            try:
-                control.execute(sql.SQL("SET search_path TO {}").format(schema_id))
-                control.execute("""CREATE TABLE atlas_region_requests (
-                    id uuid PRIMARY KEY, state text NOT NULL, lease_token uuid,
-                    lease_expires_at timestamptz, attempts integer NOT NULL,
-                    error text, counts jsonb NOT NULL DEFAULT '{}'::jsonb,
-                    created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL)""")
-                control.execute(
-                    "CREATE TABLE atlas_product_requests (LIKE atlas_region_requests INCLUDING ALL)"
-                )
-                jobs = [uuid4() for _ in range(6)]
-                for job in jobs:
-                    control.execute(
-                        """INSERT INTO atlas_region_requests
-                        (id,state,attempts,created_at,updated_at) VALUES (%s,'queued',0,now(),now())""",
-                        (job,),
-                    )
 
-                def take_job():
-                    with connect(url) as connection:
-                        connection.execute(
-                            sql.SQL("SET search_path TO {}").format(schema_id)
-                        )
-                        barrier.wait(timeout=10)
-                        return claim(connection)
+        def take_job():
+            barrier.wait(timeout=10)
+            return claim(control)
 
-                with ThreadPoolExecutor(max_workers=5) as pool:
-                    claimed = list(pool.map(lambda _: take_job(), range(5)))
-                self.assertTrue(all(claimed))
-                self.assertEqual(len({job[0] for job in claimed}), 5)
-                self.assertEqual(len({job[1] for job in claimed}), 5)
-                counts = control.execute(
-                    "SELECT state,count(*) AS n FROM atlas_region_requests GROUP BY state"
-                ).fetchall()
-                self.assertEqual(
-                    {row["state"]: row["n"] for row in counts},
-                    {"queued": 1, "discovering": 5},
-                )
-                self.assertTrue(queue_health(control)[0])
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            claimed = list(pool.map(lambda _: take_job(), range(5)))
+        self.assertTrue(all(claimed))
+        self.assertEqual(len({job[0] for job in claimed}), 5)
+        self.assertEqual(len({job[1] for job in claimed}), 5)
+        counts = control.execute(
+            "SELECT state,count(*) AS n FROM atlas_region_requests GROUP BY state"
+        ).fetchall()
+        self.assertEqual(
+            {row["state"]: row["n"] for row in counts}, {"queued": 1, "discovering": 5}
+        )
+        self.assertTrue(queue_health(control)[0])
 
-                control.execute(
-                    "UPDATE atlas_region_requests SET state='ready',lease_token=NULL,lease_expires_at=NULL WHERE id=%s",
-                    (claimed[0][0],),
-                )
-                sixth = claim(control)
-                self.assertIsNotNone(sixth)
-                self.assertNotIn(sixth[0], {job[0] for job in claimed})
-                outstanding, next_expiry = queue_health(control)
-                self.assertFalse(outstanding)
-                self.assertIsNotNone(next_expiry)
+        control.execute(
+            "UPDATE atlas_region_requests SET state='ready',lease_token=NULL,lease_expires_at=NULL WHERE id=?",
+            (claimed[0][0],),
+        )
+        sixth = claim(control)
+        self.assertIsNotNone(sixth)
+        assert sixth is not None
+        self.assertNotIn(sixth[0], {job[0] for job in claimed})
+        outstanding, next_expiry = queue_health(control)
+        self.assertFalse(outstanding)
+        self.assertIsNotNone(next_expiry)
 
-                control.execute(
-                    "UPDATE atlas_region_requests SET lease_expires_at=now()-interval '1 second' WHERE id=%s",
-                    (sixth[0],),
-                )
-                self.assertTrue(queue_health(control)[0])
-                recovered = claim(control)
-                self.assertEqual(recovered[0], sixth[0])
-                self.assertNotEqual(recovered[1], sixth[1])
+        control.execute(
+            f"UPDATE atlas_region_requests SET lease_expires_at={at('-1 seconds')} WHERE id=?",
+            (sixth[0],),
+        )
+        self.assertTrue(queue_health(control)[0])
+        recovered = claim(control)
+        assert recovered is not None
+        self.assertEqual(recovered[0], sixth[0])
+        self.assertNotEqual(recovered[1], sixth[1])
 
-                control.execute(
-                    "UPDATE atlas_region_requests SET attempts=3,lease_expires_at=now()-interval '1 second' WHERE id=%s",
-                    (claimed[1][0],),
-                )
-                self.assertTrue(queue_health(control)[0])
-                self.assertIsNone(claim(control))
-                self.assertEqual(
-                    control.execute(
-                        "SELECT state FROM atlas_region_requests WHERE id=%s",
-                        (claimed[1][0],),
-                    ).fetchone()["state"],
-                    "failed",
-                )
-                self.assertFalse(queue_health(control)[0])
-            finally:
-                control.execute("SET search_path TO public")
-                control.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(schema_id))
+        control.execute(
+            f"UPDATE atlas_region_requests SET attempts=3,lease_expires_at={at('-1 seconds')} WHERE id=?",
+            (claimed[1][0],),
+        )
+        self.assertTrue(queue_health(control)[0])
+        self.assertIsNone(claim(control))
+        self.assertEqual(
+            control.execute(
+                "SELECT state FROM atlas_region_requests WHERE id=?", (claimed[1][0],)
+            ).fetchone()["state"],
+            "failed",
+        )
+        self.assertFalse(queue_health(control)[0])
 
     def test_canceled_lease_cannot_publish_or_restart(self):
-        url = os.environ["DATABASE_URL"]
-        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
-        request_id, token, previous = uuid4(), uuid4(), uuid4()
-        with connect(url) as connection:
-            connection.execute("""CREATE TEMP TABLE atlas_region_requests (
-                id uuid PRIMARY KEY, state text, lease_token uuid, lease_expires_at timestamptz,
-                counts jsonb, error text, updated_at timestamptz, published_generation_id uuid,
-                attempts integer, created_at timestamptz)""")
-            connection.execute("""CREATE TEMP TABLE atlas_region_generations (
-                id uuid PRIMARY KEY, request_id uuid, snapshot_ids jsonb,
-                inventory_fingerprint text, evidence jsonb)""")
+        connection = catalog(self)
+        token = str(uuid4())
+        request_id = region_request(
+            connection,
+            state="processing",
+            token=token,
+            lease="+1 minutes",
+            attempts=1,
+            counts={"input_bytes": 10},
+        )
+        previous = generation(connection, request_id, [str(uuid4())])
+        connection.execute(
+            "UPDATE atlas_region_requests SET published_generation_id=? WHERE id=?",
+            (previous, request_id),
+        )
+        quota = Budget(connection, request_id, token)
+        connection.execute(
+            "UPDATE atlas_region_requests SET state='canceled',lease_token=NULL,lease_expires_at=NULL WHERE id=?",
+            (request_id,),
+        )
+        for operation in (
+            quota.check,
+            lambda: quota.charge("input_bytes", 1),
+            lambda: quota.stage("publishing"),
+            lambda: publish_generation(
+                connection, quota, request_id, token, "new", [], [str(uuid4())], 1
+            ),
+        ):
+            with self.assertRaises(LeaseLost):
+                operation()
+        finish(connection, request_id, token, "failed", "Stopped")
+        self.assertIsNone(claim(connection))
+        row = connection.execute(
+            "SELECT state,counts,published_generation_id,attempts FROM atlas_region_requests WHERE id=?",
+            (request_id,),
+        ).fetchone()
+        self.assertEqual(row["state"], "canceled")
+        self.assertEqual(row["published_generation_id"], previous)
+        self.assertEqual(row["counts"]["input_bytes"], 10)
+        self.assertEqual(row["attempts"], 1)
+        self.assertEqual(
             connection.execute(
-                "INSERT INTO atlas_region_generations VALUES (%s,%s,%s,%s,%s)",
-                (previous, request_id, Jsonb([str(uuid4())]), "old", Jsonb([])),
-            )
-            connection.execute(
-                "INSERT INTO atlas_region_requests VALUES (%s,'processing',%s,now()+interval '1 minute',%s,NULL,now(),%s,1,now())",
-                (request_id, token, Jsonb({"input_bytes": 10}), previous),
-            )
-            quota = Budget(connection, request_id, token)
-            connection.execute(
-                "UPDATE atlas_region_requests SET state='canceled',lease_token=NULL,lease_expires_at=NULL WHERE id=%s",
-                (request_id,),
-            )
-            for operation in (
-                quota.check,
-                lambda: quota.charge("input_bytes", 1),
-                lambda: quota.stage("publishing"),
-                lambda: publish_generation(
-                    connection, quota, request_id, token, "new", [], [str(uuid4())], 1
-                ),
-            ):
-                with self.assertRaises(LeaseLost):
-                    operation()
-            finish(connection, request_id, token, "failed", "Stopped")
-            self.assertIsNone(claim(connection))
-            row = connection.execute(
-                "SELECT state,counts,published_generation_id,attempts FROM atlas_region_requests WHERE id=%s",
-                (request_id,),
-            ).fetchone()
-            self.assertEqual(row["state"], "canceled")
-            self.assertEqual(row["published_generation_id"], previous)
-            self.assertEqual(row["counts"]["input_bytes"], 10)
-            self.assertEqual(row["attempts"], 1)
-            self.assertEqual(
-                connection.execute(
-                    "SELECT count(*) AS n FROM atlas_region_generations"
-                ).fetchone()["n"],
-                1,
-            )
+                "SELECT count(*) AS n FROM atlas_region_generations"
+            ).fetchone()["n"],
+            1,
+        )
 
     def test_empty_refresh_keeps_last_good_generation_and_enforces_budget(self):
-        url = os.environ["DATABASE_URL"]
-        self.assertIn(urlparse(url).hostname, ("localhost", "127.0.0.1"))
-        request_id, token, previous = uuid4(), uuid4(), uuid4()
-        with connect(url) as connection:
-            connection.execute("""CREATE TEMP TABLE atlas_region_requests (
-                id uuid PRIMARY KEY, state text, lease_token uuid, lease_expires_at timestamptz,
-                counts jsonb, error text, updated_at timestamptz, published_generation_id uuid)""")
-            connection.execute("""CREATE TEMP TABLE atlas_region_generations (
-                id uuid PRIMARY KEY, request_id uuid, snapshot_ids jsonb,
-                inventory_fingerprint text, evidence jsonb)""")
-            connection.execute(
-                "INSERT INTO atlas_region_generations VALUES (%s,%s,%s,%s,%s)",
-                (previous, request_id, Jsonb([str(uuid4())]), "old", Jsonb([])),
+        connection = catalog(self)
+        token = str(uuid4())
+        request_id = region_request(
+            connection, state="publishing", token=token, lease="+1 minutes"
+        )
+        previous = generation(connection, request_id, [str(uuid4())])
+        connection.execute(
+            "UPDATE atlas_region_requests SET published_generation_id=? WHERE id=?",
+            (previous, request_id),
+        )
+        quota = Budget(connection, request_id, token)
+        quota.charge("input_bytes", 512 * 1024**2 + 10)
+        with self.assertRaises(WorkLimit):
+            quota.charge("input_bytes", INPUT_LIMIT)
+        quota.charge("output_bytes", OUTPUT_LIMIT)
+        with self.assertRaises(WorkLimit):
+            quota.charge("output_bytes", 1)
+        publish_generation(connection, quota, request_id, token, "new", [], [], 0)
+        row = connection.execute(
+            "SELECT * FROM atlas_region_requests WHERE id=?", (request_id,)
+        ).fetchone()
+        self.assertEqual(row["state"], "empty")
+        self.assertEqual(row["published_generation_id"], previous)
+        self.assertEqual(row["counts"]["input_bytes"], 512 * 1024**2 + 10)
+        self.assertEqual(row["counts"]["snapshots"], 0)
+        with self.assertRaises(LeaseLost):
+            quota.check()
+
+    def test_unstorable_candidates_publish_the_imagery_with_a_failed_run(self):
+        connection = catalog(self)
+        token = str(uuid4())
+        request_id = region_request(
+            connection, state="publishing", token=token, lease="+1 minutes"
+        )
+        quota = Budget(connection, request_id, token)
+        run = {
+            "id": str(uuid4()),
+            "request_id": request_id,
+            "algorithm_version": "test",
+            "ranker": "test",
+            "frame_hash": "frames",
+            "frame_count": 2,
+            "status": "complete",
+            "summary": {"candidates": 1},
+        }
+        # A candidate without required fields fails its insert, which rolls back the whole first batch.
+        detection = {"run": run, "candidates": [{"candidate_key": "a", "evidence": {}}]}
+        snapshot = str(uuid4())
+        with (
+            patch("database.CANDIDATE_COLUMNS", ("candidate_key",)),
+            patch("worker.logger.warning"),
+        ):
+            publish_generation(
+                connection,
+                quota,
+                request_id,
+                token,
+                "new",
+                [],
+                [snapshot],
+                1,
+                detection=detection,
             )
-            connection.execute(
-                "INSERT INTO atlas_region_requests VALUES (%s,'publishing',%s,now()+interval '1 minute',%s,NULL,now(),%s)",
-                (request_id, token, Jsonb({}), previous),
-            )
-            quota = Budget(connection, request_id, token)
-            quota.charge("input_bytes", 512 * 1024**2 + 10)
-            with self.assertRaises(WorkLimit):
-                quota.charge("input_bytes", INPUT_LIMIT)
-            quota.charge("output_bytes", OUTPUT_LIMIT)
-            with self.assertRaises(WorkLimit):
-                quota.charge("output_bytes", 1)
-            publish_generation(connection, quota, request_id, token, "new", [], [], 0)
-            row = connection.execute(
-                "SELECT * FROM atlas_region_requests WHERE id=%s", (request_id,)
-            ).fetchone()
-            self.assertEqual(row["state"], "empty")
-            self.assertEqual(row["published_generation_id"], previous)
-            self.assertEqual(row["counts"]["input_bytes"], 512 * 1024**2 + 10)
-            with self.assertRaises(LeaseLost):
-                quota.check()
+        row = connection.execute(
+            "SELECT state,published_generation_id FROM atlas_region_requests WHERE id=?",
+            (request_id,),
+        ).fetchone()
+        self.assertEqual(row["state"], "ready")
+        stored = connection.execute(
+            "SELECT status,summary,generation_id FROM atlas_candidate_runs"
+        ).fetchall()
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0]["status"], "failed")
+        self.assertEqual(stored[0]["generation_id"], row["published_generation_id"])
+        self.assertEqual(stored[0]["summary"]["reason"], "error")
+        self.assertEqual(
+            connection.execute("SELECT count(*) AS n FROM atlas_candidates").fetchone()[
+                "n"
+            ],
+            0,
+        )
 
 
 if __name__ == "__main__":

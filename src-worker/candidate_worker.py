@@ -6,10 +6,9 @@ from datetime import datetime
 from uuid import UUID
 
 from config import DETECTION_MAX_FRAMES
-from database import finite_json, save_candidate_run
+from database import NOW, finite_json, queue_candidate_run
 from detect_candidates import detect_region, detection_sources
 from inspect_fits import shared_reads
-from psycopg.types.json import Jsonb
 from worker import HEAD_WORKERS, region_config, source_head, validate_inventory
 
 
@@ -20,7 +19,7 @@ def run_candidates(connection, storage, job, quota, directory):
     parent = connection.execute(
         """SELECT q.parameters,q.region_id,g.inventory_fingerprint
         FROM atlas_region_generations g JOIN atlas_region_requests q ON q.id=g.request_id
-        WHERE g.id=%s AND q.id=%s AND jsonb_array_length(g.snapshot_ids)>0""",
+        WHERE g.id=? AND q.id=? AND json_array_length(g.snapshot_ids)>0""",
         (generation, request_id),
     ).fetchone()
     stored = job["inventory"]
@@ -79,10 +78,10 @@ def run_candidates(connection, storage, job, quota, directory):
             run["summary"]["message"],
         )
         return
-    with connection.transaction():
-        quota.fence(connection)
-        save_candidate_run(
-            connection,
+    with connection.batch() as batch:
+        quota.fence(batch)
+        queue_candidate_run(
+            batch,
             run,
             result["candidates"],
             generation,
@@ -94,12 +93,12 @@ def run_candidates(connection, storage, job, quota, directory):
             "generation_id": generation,
             "run_id": run["id"],
         }
-        connection.execute(
-            """UPDATE atlas_product_requests SET state='ready',result=%s,assets='[]'::jsonb,
-            object_prefix=%s,error=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at=now()
-            WHERE id=%s AND lease_token=%s""",
+        batch.execute(
+            f"""UPDATE atlas_product_requests SET state='ready',result=?,assets='[]',
+            object_prefix=?,error=NULL,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+            WHERE id=? AND lease_token=?""",
             (
-                Jsonb(finite_json(manifest)),
+                finite_json(manifest),
                 f"products/{quota.request_id}/{quota.token}",
                 quota.request_id,
                 quota.token,

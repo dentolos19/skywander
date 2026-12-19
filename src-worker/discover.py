@@ -43,9 +43,8 @@ def json_value(value):
 
 def indexed_window(region, wavelength, start, end):
     """Read only published S3 metadata from our database, never a live IRSA service."""
-    import os
-
     from database import connect
+    from sky_index import index_status, search
 
     collection = region["collection"]
     releases = (
@@ -56,22 +55,21 @@ def indexed_window(region, wavelength, start, end):
     if not releases or any(release not in ("dr1", "qr3") for release in releases):
         raise ValueError("Unsupported observation release")
     limit = region.get("_request_limit", SOURCE_LIMIT)
-    with connect(os.environ["DATABASE_URL"]) as connection:
-        status = connection.execute("SELECT * FROM spherex_index_status()").fetchone()
+    clause, params = search(
+        region["ra"],
+        region["dec"],
+        region["size_deg"] / 2**0.5,
+        start,
+        end,
+        wavelength["min_um"],
+        wavelength["max_um"],
+        releases,
+    )
+    with connect() as connection:
+        status = index_status(connection)
         rows = connection.execute(
-            """SELECT metadata,etag,scan FROM spherex_search(%s,%s,%s,%s,%s,%s,%s,%s)
-            ORDER BY observed_at,key LIMIT %s""",
-            (
-                region["ra"],
-                region["dec"],
-                region["size_deg"] / 2**0.5,
-                start,
-                end,
-                wavelength["min_um"],
-                wavelength["max_um"],
-                releases,
-                limit + 1,
-            ),
+            f"SELECT o.metadata,o.etag,o.scan FROM {clause} ORDER BY o.observed_at,o.key LIMIT ?",
+            (*params, limit + 1),
         ).fetchall()
     if len(rows) > limit:
         raise WorkLimit("observations")
