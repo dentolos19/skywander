@@ -1,6 +1,6 @@
 # 0027. Migrate inside the deploy recipe before uploading
 
-- Status: Accepted
+- Status: Superseded by 0111
 - Date: 2026-11-01
 - Supersedes: Deployment migration ordering in [0015](0015-combined-release-workflow.md), migration placement in [0023](0023-separate-generation-workflow.md), and the deploy-before-migrate requirement in [0026](0026-cloudflare-cli.md).
 

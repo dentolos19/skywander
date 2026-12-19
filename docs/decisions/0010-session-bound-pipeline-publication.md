@@ -1,6 +1,6 @@
 # 0010. Session-bound pipeline publication
 
-- Status: Accepted
+- Status: Superseded in part by 0112
 - Date: 2026-10-11
 - Supersedes: None. Refines publication locks in ADRs 0007 and 0008.
 

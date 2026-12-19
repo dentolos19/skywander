@@ -1,6 +1,6 @@
 # 0060. Allowlist Deployment Secrets
 
-- Status: Accepted
+- Status: Superseded by 0111
 - Date: 2026-11-13
 - Preview amendment: [0061](0061-native-worker-previews.md) uses native encrypted upload bindings for Preview deployments. Production keeps the private temporary secrets file, and both paths retain the five-setting allowlist.
 - Supersedes: Uploading the complete selected environment file and rejecting Cloudflare credentials in that file in [0026](0026-cloudflare-cli.md).

@@ -1,6 +1,6 @@
 # 0107. Allow Manual Production Deploys From Any Branch
 
-- Status: Accepted
+- Status: Superseded in part by 0111
 - Date: 2026-11-17
 - Supersedes: The `main`-only manual dispatch restriction in [0094](0094-production-only-deployments.md). Its preview removal, single production identity, and push trigger remain.
 

@@ -5,7 +5,7 @@ Space Tekong is a full-screen, dark map interface. The sky stays visible and nav
 ## Stack
 
 - **UI framework**: React 19 with TanStack Start, rendered by [`src/components/sky-viewer.tsx`](src/components/sky-viewer.tsx) around an Aladin Lite 3.8.2 map.
-- **Components**: shadcn/ui in the `radix-nova` style on Radix primitives ([`components.json`](components.json)). Primitives in [`src/components/ui/`](src/components/ui/) are Button, Button Group, Dropdown Menu, Field, Label, Popover, Scroll Area, Skeleton, Slider, and Tooltip. Add new primitives with the shadcn CLI rather than writing them by hand.
+- **Components**: shadcn/ui in the `base-nova` style on Base UI primitives ([`components.json`](components.json)). Primitives in [`src/components/ui/`](src/components/ui/) are Button, Button Group, Dropdown Menu, Field, Label, Popover, Scroll Area, Separator, Skeleton, Slider, and Tooltip. Add new primitives with the shadcn CLI rather than writing them by hand.
 - **Icons**: Lucide (`lucide-react`).
 - **Styling**: Tailwind CSS 4 utilities with tokens in [`src/styles.css`](src/styles.css), plus `sky-` and `map-` classes in the same file for map overlays that need fixed geometry. `tw-animate-css` provides animations.
 - **Font**: Geist Variable for both body and headings.

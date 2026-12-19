@@ -1,25 +1,33 @@
 # Deployment
 
-Tekong deploys only to production: Worker `tekong`, Container application `tekong-worker`, and the custom domain `tekong.dennise.me`. Previews and workers.dev routing are disabled. See [ADR 0073](../decisions/0073-custom-domains-only.md), [ADR 0094](../decisions/0094-production-only-deployments.md), and [ADR 0107](../decisions/0107-manual-deploys-from-any-branch.md).
+[Alchemy](https://alchemy.run) deploys every Cloudflare resource from [`alchemy.run.ts`](../../alchemy.run.ts): the Worker on `tekong.dennise.me`, the D1 database, the R2 bucket, and the `tekong-worker` container on the `Worker` Durable Object class. It builds the Vite app, applies the migrations in `migrations/` to D1, and creates or updates everything in one step. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
+
+| Command                           | Action                                                               |
+| --------------------------------- | -------------------------------------------------------------------- |
+| `just plan`                       | Preview the changes `just deploy` would make, with the same options. |
+| `just deploy`                     | Deploy the `production` stage with Infisical's `prod` secrets.       |
+| `just environment=staging deploy` | Deploy a separate `staging` stage with Infisical's `dev` secrets.    |
+| `just environment=<name> destroy` | Delete every resource of a stage. Without `environment`, it refuses. |
+
+## Stages
+
+`environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. The `production` stage keeps the names deployed before Alchemy, `tekong` and `tekong-worker`, and adopts them. Every other stage appends its name, so the `staging` stage's Worker, database, and bucket are `tekong-staging` and its container `tekong-worker-staging`. Only `production` is served on `tekong.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
+
+Deployed stages keep their state in Cloudflare, in the `tekong-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `tekong.dennise.me` zone's Workers routes.
+
+## Secrets
+
+Application secrets live in the `tekong` project in [Infisical](https://infisical.com): the `production` stage reads the `prod` environment, and every other stage reads `dev` unless a local `.env` exists. `production` never reads `.env`. The app currently needs no secrets of its own, because D1 and R2 are bindings and the container reaches them through the Worker. Add any new key to the Worker's `env` in `alchemy.run.ts` and to both Infisical environments.
+
+Supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `ALCHEMY_PASSWORD` through the process environment. Locally, connect a machine identity once with `bunx alchemy profile edit --add Infisical`.
 
 ## Automatic Deployment
 
-- A push to `main` runs [`deploy.yml`](../../.github/workflows/deploy.yml). A manual workflow run deploys the selected branch to the same production identity.
-- The workflow uses the GitHub `Production` environment. It writes the five application secrets (`AWS_ACCESS_KEY_ID`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_SECRET_ACCESS_KEY`, and `DATABASE_URL`) to an environment file and runs `just deploy`.
-- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are separate repository secrets. Keep them out of the Worker secrets file, because every key in that file becomes a Worker secret.
-
-## What `just deploy` Does
-
-1. Installs dependencies with `just install` and builds the production output with `just build`.
-2. Rejects any environment other than production and checks that each allowlisted secret is set and present in the environment file.
-3. Applies migrations with `CI=true just migrate`. A failure stops the deployment; a failure after migration does not roll back the database.
-4. Writes the allowlisted secrets to an owner-only temporary file under `.tmp/`, uploads the prebuilt output with `cf deploy --prebuilt --mode production`, and removes the file on exit.
-
-To deploy from a workstation, create `.env.production` with the same five settings and run `just environment=production deploy`.
+A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/deploy.yml) after the [Quality Gate](../../.github/workflows/test.yml) passes. It uses the GitHub `Production` environment, sets the deployment credentials from repository secrets, logs into Infisical with its OIDC token through the machine identity in `INFISICAL_IDENTITY_ID`, and runs `just deploy --yes`, since a push to `main` approves the plan printed in the log. A manual run deploys the selected branch, but the Infisical identity trusts only `main`, so a manual run from another branch fails before deploying. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
 
 ## Runtime Configuration
 
-[`cloudflare.config.ts`](../../cloudflare.config.ts) defines the production Worker, the `tekong-worker` Container (`basic` instances, at most ten running), the `Worker` Durable Object, and the weekly metadata cron (`0 0 * * mon`). Development has no cron. Container instance names are routing identities:
+The `tekong-worker` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
 
 - `region-0` through `region-7` are the reusable region and product slots.
 - `index` runs observation metadata maintenance.
@@ -29,7 +37,7 @@ To deploy from a workstation, create `.env.production` with the same five settin
 
 The queue does not route between mixed scientific versions, so the application and Container image must change together when `src-worker/processing-version.json` changes.
 
-1. Block new admissions by holding the admission advisory lock `620372028`, drain metadata work and hold the indexer lock `620372030`, and let queued and active jobs finish.
+1. Block new admissions by holding the `atlas/requests` lease in `atlas_locks`, drain metadata work and hold the `spherex/index` lease, and let queued and active jobs finish. Insert each lease with an expiry past the cutover, and delete it to reopen.
 2. Deploy the matching application and Container image.
 3. Wait until the new Container version serves 100% and older instances are inactive, then reopen admissions.
 
@@ -39,8 +47,8 @@ Renaming Container instances follows the same pattern: drain queued and active j
 
 ## Storage and Data
 
-- On-demand assets live in the private `main` bucket under `regions/<region-id>/<version>/`. Before any bucket cleanup or migration, preserve objects referenced by committed generations and verify copies at unchanged keys.
-- A production data reset truncates application tables and removes private `main` objects while workers are quiescent. It keeps the schema, migration history, credentials, and bucket binding. See [ADR 0095](../decisions/0095-retire-historical-data-adapters.md).
+- On-demand assets live in the private R2 bucket under `regions/<region-id>/<version>/`. Before any bucket cleanup or migration, preserve objects referenced by committed generations and verify copies at unchanged keys.
+- A production data reset truncates application tables and removes the bucket's objects while workers are quiescent. It keeps the schema, migration history, and bindings. See [ADR 0095](../decisions/0095-retire-historical-data-adapters.md).
 
 ## Failure Recovery
 

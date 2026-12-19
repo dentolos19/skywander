@@ -1,6 +1,6 @@
 # 0052. Store On-Demand Products In The Private Main Bucket
 
-- Status: Accepted
+- Status: Superseded in part by 0112
 - Date: 2026-11-10
 - Amendment: Region key placement is superseded by [0063](0063-region-storage-prefixes.md); the private `main` bucket and no-fallback decision remain.
 - Supersedes: Dedicated `atlas` bucket placement in [0013](0013-dedicated-atlas-bucket.md), product-type bucket routing in [0016](0016-strict-storage-buckets.md), and the bucket choice in [0035](0035-on-demand-spherex-regions.md). Root-level keys from [0017](0017-root-atlas-keys.md), private access, and the no-fallback policy remain.

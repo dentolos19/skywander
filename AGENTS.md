@@ -4,22 +4,21 @@ Space Tekong is a public Sky Viewer for exploring known celestial objects and re
 
 ## Commands
 
-- `just setup`: Install dependencies and apply migrations to local services. Pass `mode=prerun` to leave the services running.
-- `just install`: Install Bun and uv dependencies from the lockfiles.
-- `just start`: Run the app with local Postgres and S3Mock.
-- `just worker`: Drain queued region and product requests.
-- `just compose`: Start local Postgres and S3Mock. Skipped when `CI=true`.
-- `just decompose`: Stop local Postgres and S3Mock. Skipped when `CI=true`.
-- `just build`: Build the production output.
+- `just setup`: Install dependencies.
+- `just install`: Install Bun and uv dependencies from the lockfiles and generate the route tree.
+- `just start`: Run the app, D1, R2, and the processing container locally with `alchemy dev` on port 3000.
+- `just worker`: Drain queued region and product requests against the running `just start`.
+- `just index [pages]`: Run a bounded observation metadata batch against the running `just start`.
 - `just check`: Lint, format, and type-check TypeScript and Python.
-- `just test`: Run the TypeScript test suites.
-- `just migrate`: Apply database migrations.
-- `just index [pages]`: Run a bounded observation metadata batch.
-- `just deploy`: Build, migrate, and deploy to production.
+- `just test`: Run the TypeScript and Python test suites.
+- `just secure`: Scan for leaked secrets, vulnerable dependencies, unsafe workflows, and risky code. See [Security Checks](docs/guides/security-checks.md).
+- `just plan`: Preview what `just deploy` would create, adopt, or change.
+- `just deploy`: Create or update every resource, apply migrations, and deploy with Alchemy, using secrets from Infisical. Set `environment=<name>` to deploy another stage.
+- `just destroy`: Delete every resource of a stage. Refuses to run without an explicit `environment`.
 
 ## Stack
 
-TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Cloudflare Workers; a Python worker in Cloudflare Containers (`src-worker/`); Postgres with Drizzle; private S3-compatible storage (Neon in production, S3Mock locally); and Bun, uv, and Just for tooling.
+TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Base UI, running on Cloudflare Workers and deployed with Alchemy and Infisical; a Python worker in Cloudflare Containers (`src-worker/`) that reaches the data through the Worker; D1 with Drizzle; a private R2 bucket; and Bun, uv, and Just for tooling.
 
 ## Rules
 
@@ -45,3 +44,4 @@ This repository uses the Effect TypeScript library.
 - [Documentation Guidelines](docs/README.md)
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
+- [Security Checks](docs/guides/security-checks.md)

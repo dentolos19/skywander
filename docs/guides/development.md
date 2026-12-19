@@ -1,52 +1,68 @@
 # Local Development
 
-This guide covers local setup, services, the processing worker, and checks. Product behavior is in [`PRODUCT.md`](../../PRODUCT.md), and detailed contracts are in the [feature specifications](../references/specifications.md).
+This guide covers local setup, the data layer, the processing worker, and checks. Product behavior is in [`PRODUCT.md`](../../PRODUCT.md), and detailed contracts are in the [feature specifications](../references/specifications.md).
 
 ## Setup
 
-Follow the [README Setup](../../README.md#setup) for prerequisites and the first run. Python uses the version in `.python-version`.
+Follow the [README Setup](../../README.md#setup) for prerequisites and the first run. Python uses the version in `requires-python` in [`pyproject.toml`](../../pyproject.toml).
 
-- `just setup` installs dependencies, starts Compose, applies migrations, and stops Compose again. Pass `mode=prerun` to leave the services running.
-- `just start` starts Compose, runs `bun run dev` (`cf dev`), and stops Compose when the dev server exits.
-- `just compose` and `just decompose` start and stop Postgres and S3Mock manually. When `CI=true`, both skip Docker and commands use the configured endpoints.
+- `just start` runs `alchemy dev` from [`alchemy.run.ts`](../../alchemy.run.ts). D1, R2, the Durable Objects, and the processing container run on this machine, and the stage's state stays in `.alchemy/`. Nothing is created in Cloudflare.
+- The local D1 database applies every migration in `migrations/` when `just start` begins. Local data persists between runs.
+- Local development has no cron. Run `just index` to build the observation index instead of waiting for the weekly schedule.
 
-## Environments
+## Secrets
 
-- `just` loads `.env` by default and `.env.<environment>` when called as `just environment=<name> <recipe>`.
-- The development `.env` points to Postgres at `127.0.0.1:5433` and the S3Mock API at `http://127.0.0.1:9090`. S3Mock requires path-style requests and initializes the private `main` bucket.
-- `.env.production` selects the Neon database and private Neon S3-compatible `main` bucket. Confirm the selected environment before migrations, `just worker`, or `just index`, because all of them write to the configured services.
-- Changing the Compose defaults does not remove existing volumes. Reset persistent local data that uses a retired layout before reusing it.
+The app reads its secrets from the `tekong` project in [Infisical](https://infisical.com): `just start` and every stage other than `production` use the `dev` environment. A local `.env` replaces Infisical for every stage except `production`, so someone without Infisical access can write the keys to `.env` and run `just start`. Connect a machine identity once with `bunx alchemy profile edit --add Infisical`.
+
+The Worker and the container hold no data credentials. D1 and R2 are bindings, and the container reaches them through the [data bridge](#data-bridge).
 
 ## Database
 
-- Define tables in `src/lib/database/schema.ts`, run `bun run db:generate` to write SQL migrations to `migrations/`, then run `just migrate`.
-- `just migrate` applies every pending migration. Coordinate destructive migrations with deployment when the database still serves an older application.
-- `Database` in `src/lib/database/database.server.ts` provides the Drizzle connection as an Effect service. `query(statement, schema)` closes each connection on success, failure, or interruption and validates rows with Effect Schema.
+- Define tables in `src/lib/database/schema.ts`, then run `bun x drizzle-kit generate` to write a SQL migration to `migrations/`. Alchemy applies pending migrations on the next `just start` or `just deploy`.
+- D1 is SQLite. Follow the SQLite conventions in the [Engineering Standards](../references/standards.md#d1-and-sqlite): lowercase text UUIDs, ISO 8601 timestamps with milliseconds, JSON stored as text, and lists bound as one JSON value for `json_each(?)`.
+- D1 has no interactive transactions or row locks. Write related statements as one batch, claim work with one conditional `UPDATE ... RETURNING`, and serialize with a lease row in `atlas_locks`.
+- `Database` in `src/lib/database/database.server.ts` provides the Drizzle connection to `env.DATABASE` as an Effect service. `query(statement, schema)` validates rows with Effect Schema.
+- TypeScript tests run against an in-memory `bun:sqlite` database with the migrations applied, and Python tests against an in-memory SQLite database, so neither needs `just start`.
+
+## Data Bridge
+
+The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. `Worker` in [`worker.ts`](../../src/lib/atlas/worker.ts) intercepts the container's requests to `http://data.tekong.internal` and serves them with `env.DATABASE` and `env.BUCKET`. Host-run Python (`just worker`, `just index`) uses the same protocol at `http://localhost:3000/api/internal/data`, a route that exists only in development builds and accepts only local requests. Set `TEKONG_DATA_URL` to point either recipe somewhere else.
+
+| Request                        | Body                                                | Response                                                                                  |
+| ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `POST /query`                  | `{"sql": "...", "params": [...]}`                   | `{"rows": [{...}], "changes": 0}`                                                         |
+| `POST /batch`                  | `{"statements": [{"sql": "...", "params": [...]}]}` | `{"results": [{"rows": [...], "changes": 0}]}`, applied atomically                        |
+| `GET /objects/<key>`           |                                                     | Object bytes with `ETag`, `Content-Type`, and `Content-Length`; `404` when missing        |
+| `HEAD /objects/<key>`          |                                                     | The same headers                                                                          |
+| `PUT /objects/<key>`           | Object bytes with `Content-Type`                    | `{"etag": "..."}`                                                                         |
+| `DELETE /objects/<key>`        |                                                     | `204`                                                                                     |
+| `GET /objects?prefix=&cursor=` |                                                     | `{"objects": [{"key", "size", "etag", "uploaded"}], "cursor": "...", "truncated": false}` |
+
+Parameters are JSON values: strings, numbers, `null`, and booleans (bound as `0` and `1`). Errors return a non-2xx status with `{"error": "..."}`. `src-worker/database.py` and the `Storage` client in `src-worker/publish.py` speak this protocol. The public SPHEREx archive (`nasa-irsa-spherex`) is still read anonymously over S3.
 
 ## Processing Worker
 
-- `just worker` drains queued region and product requests with `src-worker/worker.py` and exits. It starts Compose without stopping it, so run `just decompose` afterward.
+- `just worker` drains queued region and product requests with `src-worker/worker.py` and exits. It needs `just start` running.
 - `just index [pages]` runs a bounded observation metadata batch (default 10 pages). Repeat it to resume from the saved checkpoint. See [index operations](../../src-worker/README.md#observation-metadata-index).
 - The trusted development build bypasses the rolling admission and wake quotas. Per-request source, byte, time, and attempt limits still apply.
-- After changing Python worker code or `src-worker/processing-version.json`, restart `bun run dev` so Cloudflare rebuilds the development Container image. Frontend hot reload alone can leave an older Python image running.
+- After changing Python worker code or `src-worker/processing-version.json`, restart `just start` so the development container image is rebuilt. Frontend hot reload alone can leave an older Python image running.
 - Requests recorded under an older scientific version cannot Retry or Refresh. Create a new request from Regions → New Region → Load Region; cached generations stay readable.
 - Source cutouts can persist in `.tmp/atlas-cache/` with verified hashes and a 2 GiB least-recently-used limit.
 
 ### Brightness Without Local Containers
 
-Brightness uses the `spectrum` Container by default. On systems without local Containers, start `uv run --locked python src-worker/spectrum_server.py 8765`, then run `VITE_SPECTRUM_PORT=8765 bun run dev`, or set that port in `.env` before `just start`. This fallback is development-only.
+Brightness uses the `spectrum` container by default. On systems without Docker, start `uv run --locked python src-worker/spectrum_server.py 8765`, then set `VITE_SPECTRUM_PORT=8765` in the shell or `.env` before `just start`. This fallback is development-only.
 
 ### Gateway Certificates
 
-If local network inspection requires an extra trusted gateway CA, place its public PEM at the ignored path `.tmp/gateway-local-ca.crt` before starting `cf dev`. Development configuration forwards it to the Container as `ATLAS_DEV_CA_PEM`; production omits the binding, and Docker excludes the file. See [ADR 0045](../decisions/0045-development-container-ca.md).
+If local network inspection requires an extra trusted gateway CA, place its public PEM at the ignored path `.tmp/gateway-local-ca.crt` before `just start`. `alchemy.run.ts` forwards it to the local container as `ATLAS_DEV_CA_PEM`; deployed stages never read it, and Docker excludes the file. See [ADR 0045](../decisions/0045-development-container-ca.md).
 
 ## Checks
 
 - `just check` runs lint fixes, formatting, and type checks for TypeScript (`bun lint --fix`, `bun fmt`, `bun check --no-script`) and Python (`ruff check --fix`, `ruff format`, `ty check`). It can rewrite files.
-- `just test` starts Compose and runs the TypeScript suites in `tests/*.test.ts`.
-- `uv run python -m unittest discover -s tests -v` runs the Python and synthetic FITS tests.
-- For Postgres and S3Mock integration checks, run `just compose`, then `ATLAS_INTEGRATION=1 uv run --env-file .env python -m unittest discover -s tests -v`.
-- Run `just check` and `just build` before deploying.
+- `just test` runs the TypeScript suites in `tests/*.test.ts` and the Python and synthetic FITS tests in `tests/test_*.py`.
+- `just secure` runs the [security checks](security-checks.md).
+- The [Quality Gate](../../.github/workflows/test.yml) runs `just check` and `just test` on pull requests and before every deployment.
 
 ## Image Cache
 
@@ -71,6 +87,6 @@ To repeat the detector study in the [accuracy research](../references/motion-can
 
 ## Dependencies and Catalog Data
 
-- Aladin Lite stays on stable 3.8.2 because its registry `latest` tag points to a beta. Drizzle uses the v1 release candidate and its migration format.
+- Aladin Lite stays on stable 3.8.2 because its registry `latest` tag points to a beta. Drizzle uses the v1 release candidate and its migration format. shadcn/ui components use the `base-nova` style on Base UI; add primitives with `bunx --bun shadcn@latest add`.
 - d3-celestial data is pinned to commit `7e720a3de062059d4c5400a379146a601d9010e0`. Deep-sky categories follow its [type codes](https://github.com/ofrohn/d3-celestial/blob/7e720a3de062059d4c5400a379146a601d9010e0/data/readme.md), with local overrides for M24, M40, M73, Collinder 399, and NGC 2244 in `src/lib/sky/labels.ts`.
 - About links the notices at `public/licenses/aladin-GPL-3.0.txt`, `public/licenses/aladin-LGPL-3.0.txt`, and `public/licenses/celestial-BSD-3-Clause.txt`. Keep these paths and the attribution when updating dependencies.

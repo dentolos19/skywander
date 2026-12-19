@@ -24,7 +24,7 @@ Tekong's interpretation of the essential workflow is: SPHEREx images from differ
 - **Snapshot**: An immutable cumulative image using each pixel's newest valid source through a daily cutoff. Earlier valid pixels remain underneath later holes.
 - **Date Comparison**: Showing the selected snapshot and another date from its generation or a compatible published request. It changes only how pixels are drawn, never the stored imagery.
 - **Cached Generation**: A completed inventory and its committed snapshots. Older committed generations remain addressable after refresh.
-- **Catalog**: Public request and snapshot metadata derived from Postgres. App-owned URLs proxy authorized assets from private storage.
+- **Catalog**: Public request and snapshot metadata derived from D1. App-owned URLs proxy authorized assets from private storage.
 - **Cutout**: A bounded FITS section read anonymously from NASA S3 and cropped locally, preserving native calibration and WCS.
 - **Known Celestial Object**: Reference information from bundled labels or CDS/SIMBAD lookups, not a SPHEREx detection.
 - **Candidate**: A possible moving source requiring investigation. Candidates and visual changes are never confirmed discoveries.
@@ -76,7 +76,7 @@ Tekong's interpretation of the essential workflow is: SPHEREx images from differ
 
 ## Scope
 
-In scope: on-demand processing of bounded SPHEREx regions, shared anonymous job queues with public quotas, cached reuse, the analysis tools above, and production deployment on Cloudflare with Neon Postgres and private S3-compatible storage.
+In scope: on-demand processing of bounded SPHEREx regions, shared anonymous job queues with public quotas, cached reuse, the analysis tools above, and production deployment on Cloudflare with D1 and a private R2 bucket.
 
 Out of scope:
 

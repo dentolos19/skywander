@@ -21,9 +21,9 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 - [TanStack Start](https://tanstack.com/start/latest) with [React](https://react.dev) for the server-rendered viewer and API routes.
 - [Effect](https://effect.website) for typed services, errors, and schema validation.
 - [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) for the interactive sky map.
-- [shadcn/ui](https://ui.shadcn.com) and [Tailwind CSS](https://tailwindcss.com) for the interface.
-- [Drizzle ORM](https://orm.drizzle.team) with [Neon](https://neon.com) Postgres for requests, catalogs, and job state.
-- [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [Containers](https://developers.cloudflare.com/containers/) for hosting and the processing worker.
+- [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) and [Tailwind CSS](https://tailwindcss.com) for the interface.
+- [Drizzle ORM](https://orm.drizzle.team) with [Cloudflare D1](https://developers.cloudflare.com/d1/) for requests, catalogs, and job state, and [R2](https://developers.cloudflare.com/r2/) for processed imagery.
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [Containers](https://developers.cloudflare.com/containers/) for hosting and the processing worker, deployed with [Alchemy](https://alchemy.run) and secrets from [Infisical](https://infisical.com).
 - [Astropy](https://www.astropy.org) and [NumPy](https://numpy.org) in the Python worker for FITS processing, reprojection, and photometry.
 - [Bun](https://bun.sh) and [uv](https://docs.astral.sh/uv) for dependencies, checks, and tests.
 
@@ -31,26 +31,26 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 
 ### Prerequisites
 
-- [Bun](https://bun.sh) 1.4 or newer
+- [Bun](https://bun.sh) 1.5 or newer
 - [uv](https://docs.astral.sh/uv) with Python 3.13
-- [Docker](https://docs.docker.com/get-docker/) with Compose
+- [Docker](https://docs.docker.com/get-docker/) for the local processing container
 - [Just](https://just.systems)
 
 ### Setup
 
-1. Copy `.env.template` to `.env`. The defaults point to the local Postgres and S3Mock services.
-
-   ```sh
-   cp .env.template .env
-   ```
-
-2. Install dependencies and apply migrations to the local services.
+1. Install dependencies.
 
    ```sh
    just setup
    ```
 
-3. Start the app and open `http://localhost:3000`.
+2. Connect Alchemy to the `tekong` project in Infisical. Without Infisical access, ask the owner for the secrets and put them into `.env`.
+
+   ```sh
+   bunx alchemy profile edit --add Infisical
+   ```
+
+3. Start the app and open `http://localhost:3000`. D1, R2, and the processing container all run on this machine.
 
    ```sh
    just start
@@ -60,6 +60,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
+- [Security Checks](docs/guides/security-checks.md)
 - [Worker Operations](src-worker/README.md)
 
 ## License

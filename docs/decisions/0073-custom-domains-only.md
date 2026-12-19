@@ -1,6 +1,6 @@
 # 0073. Serve Tekong Only On Custom Domains
 
-- Status: Accepted
+- Status: Superseded in part by 0111
 - Date: 2026-11-14
 - Supersedes: Availability of workers.dev fallback URLs described in [ADR 0061](0061-native-worker-previews.md). Native Previews and custom-domain naming remain.
 
