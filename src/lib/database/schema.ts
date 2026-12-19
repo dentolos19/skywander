@@ -1,41 +1,36 @@
 import { sql } from "drizzle-orm";
-import {
-  check,
-  customType,
-  doublePrecision,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  primaryKey,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const spherexRelease = pgTable("spherex_releases", {
+// Timestamps are UTC ISO 8601 text with milliseconds, the format of `Date.prototype.toISOString`, so they sort and
+// compare as text. Raw SQL writes the same format with this expression.
+export const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
+
+const timestamp = (name: string) => text(name);
+const json = (name: string) => text(name, { mode: "json" });
+
+export const spherexRelease = sqliteTable("spherex_releases", {
   release: text().primaryKey(),
-  listedAt: timestamp("listed_at", { withTimezone: true }),
+  listedAt: timestamp("listed_at"),
 });
 
-export const spherexPartition = pgTable("spherex_partitions", {
+export const spherexPartition = sqliteTable("spherex_partitions", {
   prefix: text().primaryKey(),
   release: text()
     .notNull()
     .references(() => spherexRelease.release),
-  publishedScan: uuid("published_scan"),
-  scanning: uuid(),
+  publishedScan: text("published_scan"),
+  scanning: text(),
   cursor: text(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }),
+  updatedAt: timestamp("updated_at"),
   error: text(),
 });
 
-const skyBox = customType<{ data: string }>({ dataType: () => "box" });
-export const spherexObservation = pgTable(
+// The sky bounds live in the `spherex_observation_bounds` R*Tree, keyed by this table's rowid and kept in step by
+// triggers. See the observation index migration.
+export const spherexObservation = sqliteTable(
   "spherex_observations",
   {
-    scan: uuid().notNull(),
+    scan: text().notNull(),
     key: text().notNull(),
     partition: text()
       .notNull()
@@ -43,20 +38,18 @@ export const spherexObservation = pgTable(
     etag: text().notNull(),
     bytes: integer().notNull(),
     detector: integer().notNull(),
-    observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
-    emMin: doublePrecision("em_min").notNull(),
-    emMax: doublePrecision("em_max").notNull(),
-    x: doublePrecision().notNull(),
-    y: doublePrecision().notNull(),
-    z: doublePrecision().notNull(),
-    radius: doublePrecision().notNull(),
-    chord: doublePrecision().notNull(),
-    skyBounds: skyBox("sky_bounds").generatedAlwaysAs(sql`box(point(x-chord,y-chord),point(x+chord,y+chord))`),
-    metadata: jsonb().notNull(),
+    observedAt: timestamp("observed_at").notNull(),
+    emMin: real("em_min").notNull(),
+    emMax: real("em_max").notNull(),
+    x: real().notNull(),
+    y: real().notNull(),
+    z: real().notNull(),
+    radius: real().notNull(),
+    chord: real().notNull(),
+    metadata: json("metadata").notNull(),
   },
   (t) => [
     primaryKey({ columns: [t.scan, t.key] }),
-    index("spherex_observations_sky_idx").using("gist", t.skyBounds),
     index("spherex_observations_time_idx").on(t.observedAt, t.detector),
     index("spherex_observations_partition_idx").on(t.partition, t.scan),
     check(
@@ -66,61 +59,61 @@ export const spherexObservation = pgTable(
   ],
 );
 
-export const atlasSources = pgTable(
+export const atlasSources = sqliteTable(
   "atlas_sources",
   {
-    id: uuid().primaryKey(),
+    id: text().primaryKey(),
     atlasVersion: text("atlas_version").notNull(),
     sourceId: text("source_id").notNull(),
     processingVersion: text("processing_version").notNull(),
-    observedAt: timestamp("observed_at", { withTimezone: true, mode: "string" }).notNull(),
-    metadata: jsonb().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    observedAt: timestamp("observed_at").notNull(),
+    metadata: json("metadata").notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
   },
   (table) => [uniqueIndex("atlas_source_revision_idx").on(table.atlasVersion, table.sourceId, table.processingVersion)],
 );
 
-export const atlasSnapshot = pgTable(
+export const atlasSnapshot = sqliteTable(
   "atlas_snapshots",
   {
-    id: uuid().primaryKey(),
+    id: text().primaryKey(),
     atlasVersion: text("atlas_version").notNull(),
     freq: text().notNull(),
-    cutoffAt: timestamp("cutoff_at", { withTimezone: true, mode: "string" }).notNull(),
+    cutoffAt: timestamp("cutoff_at").notNull(),
     objectPrefix: text("object_prefix").notNull(),
-    metadata: jsonb().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    metadata: json("metadata").notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
   },
   (table) => [index("atlas_snapshot_catalog_idx").on(table.atlasVersion, table.freq, table.cutoffAt)],
 );
 
-export const atlasRegion = pgTable("atlas_regions", {
-  id: uuid().primaryKey(),
+export const atlasRegion = sqliteTable("atlas_regions", {
+  id: text().primaryKey(),
   geometryHash: text("geometry_hash").notNull().unique(),
-  geometry: jsonb().notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  geometry: json("geometry").notNull(),
+  createdAt: timestamp("created_at").default(now).notNull(),
 });
 
-export const atlasRegionRequest = pgTable(
+export const atlasRegionRequest = sqliteTable(
   "atlas_region_requests",
   {
-    id: uuid().primaryKey(),
-    regionId: uuid("region_id")
+    id: text().primaryKey(),
+    regionId: text("region_id")
       .notNull()
       .references(() => atlasRegion.id),
     requestHash: text("request_hash").notNull().unique(),
-    parameters: jsonb().notNull(),
+    parameters: json("parameters").notNull(),
     state: text().default("queued").notNull(),
-    counts: jsonb().default({}).notNull(),
-    inventory: jsonb(),
-    leaseToken: uuid("lease_token"),
-    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    counts: json("counts").default(sql`'{}'`).notNull(),
+    inventory: json("inventory"),
+    leaseToken: text("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at"),
     attempts: integer().default(0).notNull(),
     error: text(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-    publishedGenerationId: uuid("published_generation_id"),
-    attemptHistory: jsonb("attempt_history").default([]).notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
+    updatedAt: timestamp("updated_at").default(now).notNull(),
+    publishedGenerationId: text("published_generation_id"),
+    attemptHistory: json("attempt_history").default(sql`'[]'`).notNull(),
   },
   (table) => [
     index("atlas_region_requests_queue_idx").on(table.state, table.createdAt),
@@ -131,44 +124,48 @@ export const atlasRegionRequest = pgTable(
   ],
 );
 
-export const atlasRegionGeneration = pgTable("atlas_region_generations", {
-  id: uuid().primaryKey(),
-  requestId: uuid("request_id")
+export const atlasRegionGeneration = sqliteTable("atlas_region_generations", {
+  id: text().primaryKey(),
+  requestId: text("request_id")
     .notNull()
     .references(() => atlasRegionRequest.id),
-  snapshotIds: jsonb("snapshot_ids").default([]).notNull(),
+  snapshotIds: json("snapshot_ids").default(sql`'[]'`).notNull(),
   inventoryFingerprint: text("inventory_fingerprint").notNull(),
-  inventory: jsonb(),
-  evidence: jsonb().default([]).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  inventory: json("inventory"),
+  evidence: json("evidence").default(sql`'[]'`).notNull(),
+  createdAt: timestamp("created_at").default(now).notNull(),
 });
 
-export const atlasProductRequest = pgTable(
+export const atlasProductRequest = sqliteTable(
   "atlas_product_requests",
   {
-    id: uuid().primaryKey(),
+    id: text().primaryKey(),
     requestHash: text("request_hash").notNull().unique(),
     kind: text().notNull(),
     version: text().notNull(),
-    parameters: jsonb().notNull(),
+    parameters: json("parameters").notNull(),
     state: text().default("queued").notNull(),
-    counts: jsonb().default({}).notNull(),
-    inventory: jsonb(),
-    result: jsonb(),
+    counts: json("counts").default(sql`'{}'`).notNull(),
+    inventory: json("inventory"),
+    result: json("result"),
     objectPrefix: text("object_prefix"),
-    assets: jsonb().default([]).notNull(),
-    leaseToken: uuid("lease_token"),
-    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    assets: json("assets").default(sql`'[]'`).notNull(),
+    leaseToken: text("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at"),
     attempts: integer().default(0).notNull(),
     error: text(),
-    attemptHistory: jsonb("attempt_history").default([]).notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    attemptHistory: json("attempt_history").default(sql`'[]'`).notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
+    updatedAt: timestamp("updated_at").default(now).notNull(),
   },
   (table) => [
     index("atlas_product_requests_queue_idx").on(table.state, table.createdAt),
     index("atlas_product_requests_candidate_idx")
-      .on(sql`(${table.parameters}->>'request_id')`, sql`(${table.parameters}->>'generation_id')`, table.createdAt)
+      .on(
+        sql`json_extract(${table.parameters},'$.request_id')`,
+        sql`json_extract(${table.parameters},'$.generation_id')`,
+        table.createdAt,
+      )
       .where(sql`${table.kind}='candidates'`),
     check("atlas_product_requests_kind_check", sql`${table.kind} in ('cube', 'rgb', 'difference', 'candidates')`),
     check(
@@ -183,17 +180,17 @@ export const atlasProductRequest = pgTable(
 );
 
 // Exposure-only runs and separately requested candidate searches share the same evidence contract.
-export const atlasCandidateRun = pgTable(
+export const atlasCandidateRun = sqliteTable(
   "atlas_candidate_runs",
   {
-    id: uuid().primaryKey(),
-    requestId: uuid("request_id")
+    id: text().primaryKey(),
+    requestId: text("request_id")
       .notNull()
       .references(() => atlasRegionRequest.id),
-    generationId: uuid("generation_id")
+    generationId: text("generation_id")
       .notNull()
       .references(() => atlasRegionGeneration.id),
-    productId: uuid("product_id")
+    productId: text("product_id")
       .unique()
       .references(() => atlasProductRequest.id),
     algorithmVersion: text("algorithm_version").notNull(),
@@ -201,8 +198,8 @@ export const atlasCandidateRun = pgTable(
     frameHash: text("frame_hash").notNull(),
     frameCount: integer("frame_count").notNull(),
     status: text().notNull(),
-    summary: jsonb().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    summary: json("summary").notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
   },
   (table) => [
     uniqueIndex("atlas_candidate_runs_legacy_generation_idx")
@@ -213,33 +210,33 @@ export const atlasCandidateRun = pgTable(
   ],
 );
 
-export const atlasCandidate = pgTable(
+export const atlasCandidate = sqliteTable(
   "atlas_candidates",
   {
-    id: uuid().primaryKey(),
-    runId: uuid("run_id")
+    id: text().primaryKey(),
+    runId: text("run_id")
       .notNull()
       .references(() => atlasCandidateRun.id, { onDelete: "cascade" }),
     candidateKey: text("candidate_key").notNull(),
     status: text().notNull(),
     priority: text().notNull(),
     ranker: text().notNull(),
-    anomalyScore: doublePrecision("anomaly_score").notNull(),
-    scoreIforest: doublePrecision("score_iforest").notNull(),
-    scoreLof: doublePrecision("score_lof").notNull(),
-    scoreRobust: doublePrecision("score_robust").notNull(),
-    rankPercentile: doublePrecision("rank_percentile").notNull(),
-    motionSignificance: doublePrecision("motion_significance").notNull(),
-    chi2Dof: doublePrecision("chi2_dof").notNull(),
+    anomalyScore: real("anomaly_score").notNull(),
+    scoreIforest: real("score_iforest").notNull(),
+    scoreLof: real("score_lof").notNull(),
+    scoreRobust: real("score_robust").notNull(),
+    rankPercentile: real("rank_percentile").notNull(),
+    motionSignificance: real("motion_significance").notNull(),
+    chi2Dof: real("chi2_dof").notNull(),
     detectionCount: integer("detection_count").notNull(),
-    referenceRa: doublePrecision("reference_ra").notNull(),
-    referenceDec: doublePrecision("reference_dec").notNull(),
-    referenceEpoch: timestamp("reference_epoch", { withTimezone: true, mode: "string" }).notNull(),
-    vxArcsecHr: doublePrecision("vx_arcsec_hr").notNull(),
-    vyArcsecHr: doublePrecision("vy_arcsec_hr").notNull(),
-    speedArcsecHr: doublePrecision("speed_arcsec_hr").notNull(),
-    evidence: jsonb().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    referenceRa: real("reference_ra").notNull(),
+    referenceDec: real("reference_dec").notNull(),
+    referenceEpoch: timestamp("reference_epoch").notNull(),
+    vxArcsecHr: real("vx_arcsec_hr").notNull(),
+    vyArcsecHr: real("vy_arcsec_hr").notNull(),
+    speedArcsecHr: real("speed_arcsec_hr").notNull(),
+    evidence: json("evidence").notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
   },
   (table) => [
     uniqueIndex("atlas_candidates_run_key_idx").on(table.runId, table.candidateKey),
@@ -251,3 +248,11 @@ export const atlasCandidate = pgTable(
     check("atlas_candidates_priority_check", sql`${table.priority} in ('high', 'medium', 'low')`),
   ],
 );
+
+// Replaces Postgres session advisory locks: a holder owns `key` while `expires_at` is in the future and renews it
+// with its `token` before then. See decision 0112.
+export const atlasLock = sqliteTable("atlas_locks", {
+  key: text().primaryKey(),
+  token: text().notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+});

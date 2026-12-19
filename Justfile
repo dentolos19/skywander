@@ -4,65 +4,63 @@ set dotenv-override
 
 environment := ""
 dotenv_file := if environment == "" { ".env" } else { ".env." + environment }
+stage := if environment == "" { "production" } else { environment }
+data_url := env("TEKONG_DATA_URL", "http://localhost:3000/api/internal/data")
 
-setup mode="": install
-    just environment={{ quote(environment) }} compose
-    just environment={{ quote(environment) }} migrate
-    if [ "{{ mode }}" != "prerun" ]; then just environment={{ quote(environment) }} decompose; fi
+setup: install
 
 install:
     bun install --frozen-lockfile
     uv sync --frozen
+    bun x tsr generate
 
-start: compose
-    bun run dev && wait
-    just environment={{ quote(environment) }} decompose
+start:
+    bun x alchemy dev
 
-worker: compose
-    uv run --locked python src-worker/worker.py
+# Drains queued region and product requests against the running `just start`.
+worker:
+    TEKONG_DATA_URL={{ quote(data_url) }} uv run --locked python src-worker/worker.py
 
-compose:
-    if [ "${CI:-false}" != "true" ]; then docker compose up --detach --wait; fi
-
-decompose:
-    if [ "${CI:-false}" != "true" ]; then docker compose down; fi
-
-build:
-    bun run build
+# Synchronizes observation metadata against the running `just start`. No images are prepared by this command.
+index pages="10":
+    TEKONG_DATA_URL={{ quote(data_url) }} uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
 
 check:
     bun lint --fix && bun fmt && bun check --no-script
     uv run ruff check --fix && uv run ruff format && uv run ty check
 
-test: compose
-    bun test tests/*.test.ts
-    just environment={{ quote(environment) }} decompose
+test:
+    bun test
+    uv run --locked python -m unittest discover -s tests
 
-migrate: compose
-    bun run db:migrate
-    just environment={{ quote(environment) }} decompose
+secure:
+    #!/usr/bin/env bash
+    set -uo pipefail
+    status=0
+    docker run --rm \
+        --volume "$(git rev-parse --path-format=absolute --git-common-dir):/repo/.git:ro" \
+        --volume "$PWD/.gitleaksignore:/repo/.gitleaksignore:ro" \
+        --volume "$PWD/.gitleaks.toml:/repo/.gitleaks.toml:ro" \
+        ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --log-opts "--full-history $(git rev-parse HEAD)" \
+        --config /repo/.gitleaks.toml --gitleaks-ignore-path /repo --no-banner --redact --verbose || status=1
+    bun audit --prod --audit-level=high || status=1
+    uvx zizmor@1.33.1 --min-severity high .github || status=1
+    uvx semgrep@1.189.0 scan --metrics off --error --quiet \
+        --config p/typescript --config p/python --config p/security-audit --config p/owasp-top-ten \
+        --exclude .github || status=1
+    exit "$status"
 
-# Synchronize metadata only. No images are prepared by this command.
-index pages="10": compose
-    uv run --locked python src-worker/observation_index.py --pages {{ quote(pages) }}
+plan *args:
+    bun x alchemy plan --stage {{ quote(stage) }} {{ args }}
 
-deploy: install build
+deploy *args: install
+    bun x alchemy deploy --stage {{ quote(stage) }} {{ args }}
+
+destroy *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [[ {{ quote(environment) }} != "" && {{ quote(environment) }} != production ]]; then echo "Only production deployments are supported" >&2; exit 1; fi
-    umask 077
-    secrets=(
-        AWS_ACCESS_KEY_ID
-        AWS_ENDPOINT_URL_S3
-        AWS_REGION
-        AWS_SECRET_ACCESS_KEY
-        DATABASE_URL
-    )
-    test -f {{ quote(dotenv_file) }}
-    for secret in "${secrets[@]}"; do if [[ -z "${!secret:-}" ]] || ! grep -qE "^[[:space:]]*(export[[:space:]]+)?${secret}[[:space:]]*=" {{ quote(dotenv_file) }}; then echo "Missing secret value: $secret" >&2; exit 1; fi; done
-    CI=true just environment={{ quote(environment) }} migrate
-    mkdir -p .tmp
-    secrets_file=$(mktemp .tmp/worker-secrets.XXXXXX)
-    trap 'rm -f "$secrets_file"' EXIT
-    python3 -c 'import json, os, sys; print("\n".join(f"{key}={json.dumps(os.environ[key])}" for key in sys.argv[1:]))' "${secrets[@]}" > "$secrets_file"
-    bun run deploy --prebuilt --mode production --secrets-file "$secrets_file"
+    if [ -z {{ quote(environment) }} ]; then
+        echo "Name the environment to destroy, such as: just environment=production destroy" >&2
+        exit 1
+    fi
+    bun x alchemy destroy --stage {{ quote(stage) }} {{ args }}

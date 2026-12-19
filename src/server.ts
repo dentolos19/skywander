@@ -8,4 +8,5 @@ export default {
   fetch: async (...args: Parameters<typeof server.fetch>) => secureResponse(await server.fetch(...args)),
   scheduled: async () => refreshIndex(),
 };
+export { ContainerProxy } from "@cloudflare/containers";
 export { Worker } from "./lib/atlas/worker";
