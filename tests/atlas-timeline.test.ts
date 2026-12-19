@@ -8,6 +8,8 @@ import { AtlasTimeline } from "../src/components/atlas-timeline";
 const dates = ["2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z"];
 const render = (values: string[], index = 0, disabled = false) =>
   renderToStaticMarkup(createElement(AtlasTimeline, { dates: values, index, disabled, onValueCommit: () => {} }));
+const disabled = (markup: string, label: string) =>
+  /\sdisabled=""/.test(markup.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "");
 
 test.each([8, 31])(
   "the timeline represents all %i available UTC dates as labeled day-number buttons and one selection",
@@ -31,12 +33,12 @@ test.each([8, 31])(
 
 test("date navigation disables endpoints, retains cumulative guidance, and hides an empty timeline", () => {
   const first = render(dates);
-  expect(first).toMatch(/aria-label="Previous Observation Date"[^>]*disabled/);
-  expect(first).toMatch(/aria-label="Next Observation Date"(?![^>]*disabled)/);
-  expect(render(dates, 1)).toMatch(/aria-label="Next Observation Date"[^>]*disabled/);
+  expect(disabled(first, "Previous Observation Date")).toBe(true);
+  expect(disabled(first, "Next Observation Date")).toBe(false);
+  expect(disabled(render(dates, 1), "Next Observation Date")).toBe(true);
   const single = render(dates.slice(0, 1));
-  expect(single).toMatch(/aria-label="Previous Observation Date"[^>]*disabled/);
-  expect(single).toMatch(/aria-label="Next Observation Date"[^>]*disabled/);
+  expect(disabled(single, "Previous Observation Date")).toBe(true);
+  expect(disabled(single, "Next Observation Date")).toBe(true);
   expect(first).toContain("Each pixel shows its newest valid observation through this date.");
   expect(first).not.toContain('aria-label="Escape Region"');
   expect(first).not.toContain('aria-label="Share View"');
@@ -45,5 +47,6 @@ test("date navigation disables endpoints, retains cumulative guidance, and hides
 
 test("all date choices are disabled when imagery selection is unavailable", () => {
   const markup = render(dates, 0, true);
-  expect(markup.match(/<button[^>]*disabled/g)).toHaveLength(dates.length + 2);
+  expect(markup.match(/<button[^>]*\sdisabled=""/g)).toHaveLength(dates.length + 2);
+  expect(render(dates).match(/<button[^>]*\sdisabled=""/g)).toHaveLength(1);
 });

@@ -110,7 +110,7 @@ export function AtlasRegionForm({
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
-      <ScrollArea className="min-h-0 flex-1" type="always">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-5 pt-4 pr-3 pb-4">
           <FieldGroup className="gap-5">
             <FieldSet className="min-w-0 gap-3">
@@ -160,7 +160,6 @@ export function AtlasRegionForm({
                 role="group"
                 aria-label="Suggested Targets"
                 data-walkthrough="region-targets"
-                type="auto"
               >
                 <div className="flex w-max gap-2 pb-3">
                   {benchmarks.map((target) => (

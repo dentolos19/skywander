@@ -230,7 +230,7 @@ export function AtlasProducts({
     `Channel ${item.number} · ${item.wavelength_um.toFixed(3)} µm`;
 
   return (
-    <ScrollArea className="min-h-0 flex-1" type="always">
+    <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-5 pt-4 pr-3 pb-5">
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-sm font-semibold">Shared Products ({jobs.length})</summary>

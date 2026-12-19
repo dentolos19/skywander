@@ -111,7 +111,7 @@ export function AtlasCandidatePopup({
           <XIcon />
         </Button>
       </header>
-      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain" type="auto">
+      <ScrollArea className="min-h-0 flex-1 [&_[data-slot=scroll-area-viewport]]:overscroll-contain">
         <div className="flex flex-col gap-3 px-3 py-3 text-xs leading-5">
           <p className="text-muted-foreground">{notice}</p>
           <Button

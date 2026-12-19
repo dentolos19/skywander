@@ -1,5 +1,5 @@
+import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react";
-import { Dialog } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -75,12 +75,10 @@ export function SkyWalkthrough({
         }}
       >
         <Dialog.Portal>
-          <Dialog.Overlay className="sky-about-overlay" />
-          <Dialog.Content
+          <Dialog.Backdrop className="sky-about-overlay" />
+          <Dialog.Popup
             className="dark sky-about-dialog !max-w-md !overflow-y-auto bg-card text-card-foreground [color-scheme:dark]"
-            onCloseAutoFocus={(event) => {
-              if (tour) event.preventDefault();
-            }}
+            finalFocus={!tour}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -90,10 +88,8 @@ export function SkyWalkthrough({
                   can replay it from Menu.
                 </Dialog.Description>
               </div>
-              <Dialog.Close asChild>
-                <Button variant="ghost" size="icon" aria-label="Dismiss Walkthrough Invitation">
-                  <XIcon />
-                </Button>
+              <Dialog.Close render={<Button variant="ghost" size="icon" aria-label="Dismiss Walkthrough Invitation" />}>
+                <XIcon />
               </Dialog.Close>
             </div>
             <div className="mt-5 flex flex-col gap-3">
@@ -107,7 +103,7 @@ export function SkyWalkthrough({
                 Explore on My Own
               </Button>
             </div>
-          </Dialog.Content>
+          </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
       {initialized && tour === mode && (

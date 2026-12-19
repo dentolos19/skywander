@@ -1,9 +1,9 @@
 import { ImageOffIcon, LibraryIcon, SearchIcon } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
-import { SkyPanel } from "#/components/sky-panel";
+import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
-import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
@@ -85,23 +85,21 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
   );
 
   return (
-    <Popover
+    <SkyPopover
       open={open}
       onOpenChange={(value) => {
         setOpen(value);
         if (value) walkthroughAction("library-open");
       }}
     >
-      <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized} data-walkthrough="library">
-          <LibraryIcon />
-          Library
-        </Button>
+      <PopoverTrigger render={<Button variant="outline" disabled={!initialized} data-walkthrough="library" />}>
+        <LibraryIcon />
+        Library
       </PopoverTrigger>
       <SkyPanel
         title="Library"
         description="Browse known celestial objects and open them in the Sky Viewer."
-        className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem]"
+        className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem]"
       >
         <div className="flex shrink-0 flex-col gap-3 border-b py-4">
           <label className="flex flex-col gap-2 text-sm font-medium">
@@ -150,12 +148,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
             {categoryId === "all" ? "across all categories" : `in ${category.name}`}.
           </p>
         </div>
-        <ScrollArea
-          key={`${categoryId}-${query}`}
-          className="min-h-0 flex-1"
-          type="always"
-          data-walkthrough="library-objects"
-        >
+        <ScrollArea key={`${categoryId}-${query}`} className="min-h-0 flex-1" data-walkthrough="library-objects">
           <div className="grid grid-cols-2 gap-3 py-4 pr-3">
             {visible.map((object) => (
               <LibraryCard
@@ -207,6 +200,6 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
           )}
         </ScrollArea>
       </SkyPanel>
-    </Popover>
+    </SkyPopover>
   );
 }

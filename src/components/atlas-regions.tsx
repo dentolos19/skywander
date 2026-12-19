@@ -1,14 +1,14 @@
+import { Tabs } from "@base-ui/react/tabs";
 import { Effect, Option, Schema } from "effect";
 import { MapPinnedIcon } from "lucide-react";
-import { Tabs } from "radix-ui";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { AtlasRegionDetails } from "#/components/atlas-region-details";
 import { AtlasRegionDirectory } from "#/components/atlas-region-directory";
 import { AtlasRegionForm } from "#/components/atlas-region-form";
-import { SkyPanel } from "#/components/sky-panel";
+import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
-import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { PopoverTrigger } from "#/components/ui/popover";
 import { type Benchmark, REGION_DEFAULTS } from "#/lib/atlas/benchmarks";
 import type { RegionCandidates } from "#/lib/atlas/candidates";
 import {
@@ -542,7 +542,7 @@ export function AtlasRegions({
 
   return (
     <>
-      <Popover
+      <SkyPopover
         open={open}
         onOpenChange={(value) => {
           setOpen(value);
@@ -554,18 +554,20 @@ export function AtlasRegions({
           }
         }}
       >
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            disabled={!initialized}
-            aria-label={job ? `Regions: ${stages[job.state]}` : "Regions"}
-            data-walkthrough="regions"
-          >
-            <MapPinnedIcon /> Regions
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              disabled={!initialized}
+              aria-label={job ? `Regions: ${stages[job.state]}` : "Regions"}
+              data-walkthrough="regions"
+            />
+          }
+        >
+          <MapPinnedIcon /> Regions
         </PopoverTrigger>
         <SkyPanel
-          className="h-[min(42rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+          className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
           title={tab === "new" ? "New Region" : "All Regions"}
           closeLabel="Close Regions"
           closeTarget="regions-close"
@@ -575,9 +577,7 @@ export function AtlasRegions({
               : "Open shared results and follow processing."
           }
           showDescription
-          onCloseAutoFocus={(event) => {
-            if (selecting) event.preventDefault();
-          }}
+          finalFocus={!selecting}
         >
           <Tabs.Root
             value={tab}
@@ -591,16 +591,16 @@ export function AtlasRegions({
             className="flex min-h-0 flex-1 flex-col"
           >
             <Tabs.List aria-label="Region sections" className="mt-3 grid shrink-0 grid-cols-2 rounded-lg bg-muted p-1">
-              <Tabs.Trigger
+              <Tabs.Tab
                 ref={newTab}
                 value="new"
                 data-walkthrough="regions-new"
                 onClick={() => walkthroughAction("region-new")}
-                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground"
               >
                 New Region
-              </Tabs.Trigger>
-              <Tabs.Trigger
+              </Tabs.Tab>
+              <Tabs.Tab
                 ref={regionsTab}
                 value="regions"
                 data-walkthrough="regions-list"
@@ -608,16 +608,13 @@ export function AtlasRegions({
                   setDetails(false);
                   walkthroughAction("regions-tab");
                 }}
-                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                className="rounded-md px-3 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground"
               >
                 All Regions{directory.processing.length > 0 ? ` (${directory.processing.length})` : ""}
-              </Tabs.Trigger>
+              </Tabs.Tab>
             </Tabs.List>
             <div className="mt-3 shrink-0 border-b" />
-            <Tabs.Content
-              value="new"
-              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
-            >
+            <Tabs.Panel value="new" className="flex min-h-0 flex-1 flex-col outline-none">
               <AtlasRegionForm
                 busy={busy}
                 estimate={estimate}
@@ -688,11 +685,8 @@ export function AtlasRegions({
                 onSubmit={(event) => void submit(event)}
                 viewMessage={viewMessage}
               />
-            </Tabs.Content>
-            <Tabs.Content
-              value="regions"
-              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
-            >
+            </Tabs.Panel>
+            <Tabs.Panel value="regions" className="flex min-h-0 flex-1 flex-col outline-none">
               {details && requestId ? (
                 <AtlasRegionDetails
                   active={Boolean(job && !terminal.has(job.state))}
@@ -745,10 +739,10 @@ export function AtlasRegions({
                   }}
                 />
               )}
-            </Tabs.Content>
+            </Tabs.Panel>
           </Tabs.Root>
         </SkyPanel>
-      </Popover>
+      </SkyPopover>
       {selecting && (
         <Button variant="outline" aria-label="Cancel region selection" onClick={onCancelSelect}>
           Cancel

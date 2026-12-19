@@ -1699,11 +1699,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             aria-label="Sky Position Actions"
             className="dark w-64 p-1.5"
             sideOffset={0}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
+            finalFocus={() => {
               container.current?.focus({ preventScroll: true });
+              return false;
             }}
-            onEscapeKeyDown={(event) => event.stopPropagation()}
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel>
@@ -1712,7 +1711,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="min-h-9 gap-2 px-2"
-                onSelect={() => {
+                onClick={() => {
                   stopSelection();
                   lookupPosition(...contextMenu.position);
                 }}
@@ -1721,7 +1720,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="min-h-9 gap-2 px-2"
-                onSelect={() =>
+                onClick={() =>
                   fly({ ra: contextMenu.position[0], dec: contextMenu.position[1], fov: camera.current.fov })
                 }
               >
@@ -1729,8 +1728,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="min-h-9 gap-2 px-2"
-                onSelect={async (event) => {
-                  event.preventDefault();
+                closeOnClick={false}
+                onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(
                       contextMenu.position.map((value) => value.toFixed(6)).join(" "),
@@ -1886,50 +1885,54 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             </nav>
             <ButtonGroup aria-label="Display Controls">
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label="Identify Object"
-                    data-walkthrough="identify"
-                    aria-pressed={pointer}
-                    className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
-                    disabled={!initialized || objectBusy}
-                    onClick={() => {
-                      stopSelection();
-                      identifying.current = !pointer;
-                      setPointer(!pointer);
-                      setObjectMessage("");
-                      if (!pointer) {
-                        container.current?.focus({ preventScroll: true });
-                        walkthroughAction("identify-open");
-                      }
-                    }}
-                  >
-                    <CrosshairIcon />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Identify Object"
+                      data-walkthrough="identify"
+                      aria-pressed={pointer}
+                      className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
+                      disabled={!initialized || objectBusy}
+                      onClick={() => {
+                        stopSelection();
+                        identifying.current = !pointer;
+                        setPointer(!pointer);
+                        setObjectMessage("");
+                        if (!pointer) {
+                          container.current?.focus({ preventScroll: true });
+                          walkthroughAction("identify-open");
+                        }
+                      }}
+                    />
+                  }
+                >
+                  <CrosshairIcon />
                 </TooltipTrigger>
                 <TooltipContent className="dark" side="bottom">
                   Identify Object
                 </TooltipContent>
               </Tooltip>
               <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    aria-label={grid ? "Hide grid" : "Show grid"}
-                    aria-pressed={grid}
-                    className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
-                    onClick={() => {
-                      setGrid(!grid);
-                      if (grid) map.current?.hideCooGrid();
-                      else map.current?.showCooGrid();
-                    }}
-                  >
-                    <Grid2X2Icon />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      aria-label={grid ? "Hide grid" : "Show grid"}
+                      aria-pressed={grid}
+                      className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
+                      onClick={() => {
+                        setGrid(!grid);
+                        if (grid) map.current?.hideCooGrid();
+                        else map.current?.showCooGrid();
+                      }}
+                    />
+                  }
+                >
+                  <Grid2X2Icon />
                 </TooltipTrigger>
                 <TooltipContent className="dark" side="bottom" sideOffset={8}>
                   {grid ? "Hide grid" : "Show grid"}
@@ -2260,27 +2263,29 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       <TooltipProvider>
         <ButtonGroup className="sky-zoom absolute right-4 bottom-4 z-10" aria-label="Zoom Controls">
           <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Reset view"
-                data-walkthrough="reset"
-                onClick={() => {
-                  walkthroughAction("reset");
-                  fly(
-                    viewing.current
-                      ? {
-                          ra: viewing.current.ra,
-                          dec: viewing.current.dec,
-                          fov: maxFov(choices.current.projection, viewing.current.size_deg),
-                        }
-                      : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
-                  );
-                }}
-              >
-                <RotateCcwIcon />
-              </Button>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Reset view"
+                  data-walkthrough="reset"
+                  onClick={() => {
+                    walkthroughAction("reset");
+                    fly(
+                      viewing.current
+                        ? {
+                            ra: viewing.current.ra,
+                            dec: viewing.current.dec,
+                            fov: maxFov(choices.current.projection, viewing.current.size_deg),
+                          }
+                        : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
+                    );
+                  }}
+                />
+              }
+            >
+              <RotateCcwIcon />
             </TooltipTrigger>
             <TooltipContent className="dark" side="bottom" sideOffset={8}>
               Reset view
@@ -2309,7 +2314,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           }
         }}
       >
-        <ScrollArea className="max-h-[inherit]" type="always">
+        <ScrollArea className="max-h-[inherit]">
           <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
             {pointer
               ? "Click an object, or press Enter to identify the center. Escape cancels."

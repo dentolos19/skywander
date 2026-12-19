@@ -103,7 +103,7 @@ export function AtlasCandidates({
   const run = data?.run;
   const lookup = run?.knownLookup;
   return (
-    <ScrollArea className="min-h-0 flex-1" type="always">
+    <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-4 pt-4 pr-3 pb-1 text-sm">
         <p className="text-xs text-muted-foreground">{CANDIDATE_NOTICE}</p>
         {!hasRegion && (

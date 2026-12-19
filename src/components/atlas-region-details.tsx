@@ -79,7 +79,7 @@ export function AtlasRegionDetails({
 
   return (
     <TooltipProvider>
-      <ScrollArea className="min-h-0 flex-1" type="always">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-3 pt-3 pr-3 pb-4 text-sm">
           <Button type="button" size="sm" variant="ghost" className="w-fit -translate-x-2" onClick={onBack}>
             <ArrowLeftIcon /> All Regions
@@ -111,16 +111,18 @@ export function AtlasRegionDetails({
                     {stages[job.state]}
                   </div>
                   <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Use These Settings"
-                        onClick={onUseSettings}
-                      >
-                        <CopyIcon aria-hidden="true" />
-                      </Button>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Use These Settings"
+                          onClick={onUseSettings}
+                        />
+                      }
+                    >
+                      <CopyIcon aria-hidden="true" />
                     </TooltipTrigger>
                     <TooltipContent side="left">Use These Settings</TooltipContent>
                   </Tooltip>
@@ -194,24 +196,26 @@ export function AtlasRegionDetails({
                       </Button>
                     )}
                     <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon-sm"
-                          disabled={busy || Boolean(canceling)}
-                          aria-label={active ? "Cancel Processing" : "Refresh Region"}
-                          aria-busy={busy || canceling === job.id || undefined}
-                          onClick={active ? onCancel : onRefresh}
-                        >
-                          {busy || canceling === job.id ? (
-                            <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-                          ) : active ? (
-                            <XIcon aria-hidden="true" />
-                          ) : (
-                            <RefreshCwIcon aria-hidden="true" />
-                          )}
-                        </Button>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            disabled={busy || Boolean(canceling)}
+                            aria-label={active ? "Cancel Processing" : "Refresh Region"}
+                            aria-busy={busy || canceling === job.id || undefined}
+                            onClick={active ? onCancel : onRefresh}
+                          />
+                        }
+                      >
+                        {busy || canceling === job.id ? (
+                          <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                        ) : active ? (
+                          <XIcon aria-hidden="true" />
+                        ) : (
+                          <RefreshCwIcon aria-hidden="true" />
+                        )}
                       </TooltipTrigger>
                       <TooltipContent side="right">
                         {active ? "Cancel Processing" : "Refresh Observations"}

@@ -1,6 +1,6 @@
+import { Tabs } from "@base-ui/react/tabs";
 import { Schema } from "effect";
 import { ChartSplineIcon, LoaderCircleIcon } from "lucide-react";
-import { Tabs } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "#/components/ui/button";
@@ -119,7 +119,7 @@ export function AtlasSpectrum({
   const dates = plotted ? plotted.result.points.map((p) => p.observed_at.slice(0, 10)).sort() : [];
 
   return (
-    <ScrollArea className="min-h-0 flex-1" type="always">
+    <ScrollArea className="min-h-0 flex-1">
       <div className="flex flex-col gap-4 pt-4 pr-3 pb-1">
         <p className="text-xs leading-5 text-muted-foreground">
           Exploratory measurements · available bands and dates vary.
@@ -211,20 +211,20 @@ export function AtlasSpectrum({
               <>
                 <Tabs.Root defaultValue="spectrum">
                   <Tabs.List aria-label="Measurement views" className="grid grid-cols-2 rounded-lg bg-muted p-1">
-                    <Tabs.Trigger
+                    <Tabs.Tab
                       value="spectrum"
-                      className="rounded-md px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                      className="rounded-md px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground"
                     >
                       Spectrum
-                    </Tabs.Trigger>
-                    <Tabs.Trigger
+                    </Tabs.Tab>
+                    <Tabs.Tab
                       value="time"
-                      className="rounded-md px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground"
+                      className="rounded-md px-2 py-2 text-xs font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring data-active:bg-background data-active:text-foreground"
                     >
                       Brightness Over Time
-                    </Tabs.Trigger>
+                    </Tabs.Tab>
                   </Tabs.List>
-                  <Tabs.Content value="spectrum" className="space-y-2 pt-3">
+                  <Tabs.Panel value="spectrum" className="space-y-2 pt-3">
                     <p className="text-xs leading-5">
                       Each dot is one SPHEREx exposure of this spot, in its own infrared color and on its own date.
                     </p>
@@ -314,10 +314,10 @@ Flags nearby: ${mark.point.flags_near.join(", ")}`
                         </span>
                       ))}
                     </p>
-                  </Tabs.Content>
-                  <Tabs.Content value="time" className="space-y-2 pt-3">
+                  </Tabs.Panel>
+                  <Tabs.Panel value="time" className="space-y-2 pt-3">
                     <BrightnessTime points={plotted.result.points} band={band} onBand={setBand} />
-                  </Tabs.Content>
+                  </Tabs.Panel>
                 </Tabs.Root>
               </>
             )}

@@ -89,7 +89,7 @@ export function AtlasDisplay({
     });
 
   return (
-    <ScrollArea className="min-h-0 shrink" type="always">
+    <ScrollArea className="min-h-0 shrink">
       <div className="flex flex-col gap-5 pt-4 pr-3 pb-1">
         <Button
           type="button"
@@ -240,8 +240,8 @@ export function AtlasDisplay({
                     min={0}
                     max={1}
                     step={0.05}
-                    value={[compare.fade]}
-                    onValueChange={([fade]) => setCompare((value) => ({ ...value, fade }))}
+                    value={compare.fade}
+                    onValueChange={(fade) => setCompare((value) => ({ ...value, fade }))}
                   />
                 </Field>
               )}
@@ -305,8 +305,8 @@ export function AtlasDisplay({
               <Slider
                 aria-labelledby={`${ids}-contrast`}
                 {...CONTRAST_RANGE}
-                value={[display.contrast]}
-                onValueChange={([contrast]) => setDisplay((value) => ({ ...value, contrast }))}
+                value={display.contrast}
+                onValueChange={(contrast) => setDisplay((value) => ({ ...value, contrast }))}
               />
             </Field>
             <Field className="gap-2">
@@ -316,8 +316,8 @@ export function AtlasDisplay({
               <Slider
                 aria-labelledby={`${ids}-noise`}
                 {...NOISE_RANGE}
-                value={[display.noise]}
-                onValueChange={([noise]) => setDisplay((value) => ({ ...value, noise }))}
+                value={display.noise}
+                onValueChange={(noise) => setDisplay((value) => ({ ...value, noise }))}
               />
             </Field>
             <Field className="min-w-0 gap-1.5">

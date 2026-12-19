@@ -199,21 +199,29 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
       {(info || object.type !== "Constellation") && (
         <div className="flex flex-wrap gap-2 border-t px-4 py-4">
           {info && (
-            <Button variant="outline" size="sm" asChild>
-              <a href={info.article} target="_blank" rel="noreferrer">
-                Read More <ExternalLinkIcon />
-              </a>
+            <Button
+              variant="outline"
+              size="sm"
+              render={<a href={info.article} target="_blank" rel="noreferrer" />}
+              nativeButton={false}
+            >
+              Read More <ExternalLinkIcon />
             </Button>
           )}
           {object.type !== "Constellation" && (
-            <Button variant="outline" size="sm" asChild>
-              <a
-                href={`https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(identifier ?? object.name)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                View in SIMBAD <ExternalLinkIcon />
-              </a>
+            <Button
+              variant="outline"
+              size="sm"
+              render={
+                <a
+                  href={`https://simbad.cds.unistra.fr/simbad/sim-id?Ident=${encodeURIComponent(identifier ?? object.name)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                />
+              }
+              nativeButton={false}
+            >
+              View in SIMBAD <ExternalLinkIcon />
             </Button>
           )}
         </div>

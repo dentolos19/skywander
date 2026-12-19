@@ -1,3 +1,4 @@
+import { Tabs } from "@base-ui/react/tabs";
 import {
   ChartNoAxesCombinedIcon,
   ChartSplineIcon,
@@ -8,12 +9,11 @@ import {
   MoveDiagonalIcon,
   RainbowIcon,
 } from "lucide-react";
-import { Tabs } from "radix-ui";
 import { type ReactNode, useEffect, useRef } from "react";
 
-import { SkyPanel } from "#/components/sky-panel";
+import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
-import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { PopoverTrigger } from "#/components/ui/popover";
 import type { RegionParameters } from "#/lib/atlas/regions";
 import { wavelengthLabel } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
@@ -112,28 +112,31 @@ export function AtlasAnalysis({
     };
   }, [open, onOpenChange]);
   return (
-    <Popover
+    <SkyPopover
+      persistent
       open={open}
       onOpenChange={(value) => {
         onOpenChange(value);
         walkthroughAction(value ? "analysis-open" : "analysis-closed");
       }}
     >
-      <PopoverTrigger asChild>
-        <Button
-          ref={trigger}
-          variant="outline"
-          disabled={!initialized}
-          data-walkthrough="analysis"
-          aria-busy={busy || undefined}
-        >
-          {busy ? (
-            <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-          ) : (
-            <ChartNoAxesCombinedIcon />
-          )}{" "}
-          Analysis
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            ref={trigger}
+            variant="outline"
+            disabled={!initialized}
+            data-walkthrough="analysis"
+            aria-busy={busy || undefined}
+          />
+        }
+      >
+        {busy ? (
+          <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+        ) : (
+          <ChartNoAxesCombinedIcon />
+        )}{" "}
+        Analysis
       </PopoverTrigger>
       <SkyPanel
         title={section.label}
@@ -141,13 +144,11 @@ export function AtlasAnalysis({
         closeTarget="analysis-close"
         description={section.description}
         showDescription
-        forceMount
+        keepMounted
         inert={!open}
         ref={panel}
-        className="h-[min(44rem,var(--radix-popover-content-available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
-        onCloseAutoFocus={(event) => {
-          if (selecting) event.preventDefault();
-        }}
+        className="h-[min(44rem,var(--available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+        finalFocus={!selecting}
       >
         {region && (
           <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
@@ -184,14 +185,14 @@ export function AtlasAnalysis({
             className="mt-3 grid shrink-0 grid-cols-2 gap-1 rounded-lg bg-muted p-1 sm:flex"
           >
             {sections.map((section) => (
-              <Tabs.Trigger
+              <Tabs.Tab
                 key={section.id}
                 value={section.id}
                 data-walkthrough={`analysis-${section.id}`}
                 aria-busy={running[section.id] || undefined}
                 title={running[section.id] ? `${section.label} is running` : undefined}
                 onClick={() => walkthroughAction(section.action)}
-                className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-background data-[state=active]:text-foreground sm:flex-auto"
+                className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:flex-auto data-active:bg-background data-active:text-foreground"
               >
                 {running[section.id] ? (
                   <LoaderCircleIcon
@@ -202,23 +203,23 @@ export function AtlasAnalysis({
                   <section.icon aria-hidden="true" className="size-4 shrink-0" />
                 )}
                 <span className="truncate">{section.label}</span>
-              </Tabs.Trigger>
+              </Tabs.Tab>
             ))}
           </Tabs.List>
           <div className="mt-3 shrink-0 border-b" />
           {sections.map((section) => (
-            <Tabs.Content
-              forceMount
+            <Tabs.Panel
+              keepMounted
               key={section.id}
               value={section.id}
-              className="flex min-h-0 flex-1 flex-col outline-none data-[state=inactive]:hidden"
+              className="flex min-h-0 flex-1 flex-col outline-none"
             >
               {children[section.id]}
-            </Tabs.Content>
+            </Tabs.Panel>
           ))}
         </Tabs.Root>
       </SkyPanel>
-    </Popover>
+    </SkyPopover>
   );
 }
 

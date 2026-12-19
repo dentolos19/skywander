@@ -1,3 +1,4 @@
+import { Dialog } from "@base-ui/react/dialog";
 import {
   CalendarDaysIcon,
   CompassIcon,
@@ -11,7 +12,6 @@ import {
   Share2Icon,
   XIcon,
 } from "lucide-react";
-import { Dialog } from "radix-ui";
 import { useRef, useState } from "react";
 
 import { SkyProcessingQuota } from "#/components/sky-processing-quota";
@@ -49,34 +49,36 @@ export function SkyMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <DropdownMenu modal={!walkthroughActive}>
-        <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant="outline" size="icon" aria-label="Menu" data-walkthrough="menu">
-            <MenuIcon />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          className="dark w-60 p-1.5"
-          align="start"
-          onInteractOutside={(event) => {
-            if (event.target instanceof Element && event.target.closest(".sky-tour")) event.preventDefault();
-          }}
+      <DropdownMenu
+        modal={!walkthroughActive}
+        onOpenChange={(_open, details) => {
+          const target = details.event.target;
+          // Presses on the guided walkthrough never dismiss the menu.
+          if (details.reason === "outside-press" && target instanceof Element && target.closest(".sky-tour"))
+            details.cancel();
+        }}
+      >
+        <DropdownMenuTrigger
+          render={<Button ref={trigger} variant="outline" size="icon" aria-label="Menu" data-walkthrough="menu" />}
         >
+          <MenuIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="dark w-60 p-1.5" align="start">
           {onModeChange && (
             <>
-              <DropdownMenuLabel>Mode</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={mode}>
+                <DropdownMenuLabel>Mode</DropdownMenuLabel>
                 <DropdownMenuRadioItem
                   className="min-h-9 gap-2 px-2"
                   value="explore"
-                  onSelect={() => onModeChange("explore")}
+                  onClick={() => onModeChange("explore")}
                 >
                   <CompassIcon className="text-muted-foreground" /> Free Exploration
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   className="min-h-9 gap-2 px-2"
                   value="spherex"
-                  onSelect={() => onModeChange("spherex")}
+                  onClick={() => onModeChange("spherex")}
                 >
                   <OrbitIcon className="text-muted-foreground" /> SPHEREx Analysis
                 </DropdownMenuRadioItem>
@@ -86,19 +88,19 @@ export function SkyMenu({
           )}
           {onProjectionChange && (
             <>
-              <DropdownMenuLabel>Projection</DropdownMenuLabel>
               <DropdownMenuRadioGroup value={projection}>
+                <DropdownMenuLabel>Projection</DropdownMenuLabel>
                 <DropdownMenuRadioItem
                   className="min-h-9 gap-2 px-2"
                   value="AIT"
-                  onSelect={() => onProjectionChange("AIT")}
+                  onClick={() => onProjectionChange("AIT")}
                 >
                   <OrbitIcon className="text-muted-foreground" /> All-Sky (Oval)
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
                   className="min-h-9 gap-2 px-2"
                   value="SIN"
-                  onSelect={() => onProjectionChange("SIN")}
+                  onClick={() => onProjectionChange("SIN")}
                 >
                   <Globe2Icon className="text-muted-foreground" /> Spherical (Circle)
                 </DropdownMenuRadioItem>
@@ -108,24 +110,26 @@ export function SkyMenu({
           )}
           {onWalkthrough && (
             <>
-              <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
-              <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("explore")}>
-                <MapIcon /> Free Exploration Walkthrough
-              </DropdownMenuItem>
-              <DropdownMenuItem className="min-h-10 gap-2 px-2" onSelect={() => onWalkthrough("spherex")}>
-                <OrbitIcon /> SPHEREx Analysis Walkthrough
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>Guided Walkthroughs</DropdownMenuLabel>
+                <DropdownMenuItem className="min-h-10 gap-2 px-2" onClick={() => onWalkthrough("explore")}>
+                  <MapIcon /> Free Exploration Walkthrough
+                </DropdownMenuItem>
+                <DropdownMenuItem className="min-h-10 gap-2 px-2" onClick={() => onWalkthrough("spherex")}>
+                  <OrbitIcon /> SPHEREx Analysis Walkthrough
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
               <DropdownMenuSeparator />
             </>
           )}
           <SkyProcessingQuota />
           <DropdownMenuGroup>
             {onShare && (
-              <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onSelect={onShare}>
+              <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onClick={onShare}>
                 <Share2Icon /> Copy View Link
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="min-h-9 gap-2 px-2" onSelect={() => setAbout(true)}>
+            <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => setAbout(true)}>
               <InfoIcon /> About Space Tekong
             </DropdownMenuItem>
           </DropdownMenuGroup>
@@ -133,13 +137,10 @@ export function SkyMenu({
       </DropdownMenu>
       <Dialog.Root open={about} onOpenChange={setAbout}>
         <Dialog.Portal>
-          <Dialog.Overlay className="sky-about-overlay" />
-          <Dialog.Content
+          <Dialog.Backdrop className="sky-about-overlay" />
+          <Dialog.Popup
             className="dark sky-about-dialog bg-card text-card-foreground [color-scheme:dark]"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              trigger.current?.focus();
-            }}
+            finalFocus={trigger}
           >
             <div className="flex shrink-0 items-start justify-between gap-4">
               <div className="min-w-0">
@@ -150,10 +151,10 @@ export function SkyMenu({
                   Explore the sky in the Sky Viewer and compare SPHEREx infrared observations across time.
                 </Dialog.Description>
               </div>
-              <Dialog.Close asChild>
-                <Button variant="ghost" size="icon" className="shrink-0" aria-label="Close about">
-                  <XIcon />
-                </Button>
+              <Dialog.Close
+                render={<Button variant="ghost" size="icon" className="shrink-0" aria-label="Close about" />}
+              >
+                <XIcon />
               </Dialog.Close>
             </div>
             <div className="sky-about-body mt-5 text-sm leading-relaxed">
@@ -273,7 +274,7 @@ export function SkyMenu({
                 </div>
               </div>
             </div>
-          </Dialog.Content>
+          </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
     </>

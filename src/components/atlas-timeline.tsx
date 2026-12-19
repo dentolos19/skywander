@@ -76,7 +76,7 @@ export function AtlasTimeline({
       >
         <ChevronUpIcon />
       </Button>
-      <ScrollArea ref={area} type="auto" className="min-h-0 w-full flex-1">
+      <ScrollArea ref={area} className="min-h-0 w-full flex-1">
         <div
           role="group"
           aria-label="Observation Dates"
@@ -99,21 +99,23 @@ export function AtlasTimeline({
           <TooltipProvider>
             {dates.map((date, position) => (
               <Tooltip key={date}>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    className="size-8 shrink-0 rounded-full text-xs font-medium tabular-nums"
-                    aria-label={fullDate.format(new Date(date))}
-                    variant={position === index ? "default" : "ghost"}
-                    aria-pressed={position === index}
-                    data-date-index={position}
-                    data-timeline-selected={position === index || undefined}
-                    disabled={disabled}
-                    onClick={() => choose(position)}
-                  >
-                    {new Date(date).getUTCDate()}
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      className="size-8 shrink-0 rounded-full text-xs font-medium tabular-nums"
+                      aria-label={fullDate.format(new Date(date))}
+                      variant={position === index ? "default" : "ghost"}
+                      aria-pressed={position === index}
+                      data-date-index={position}
+                      data-timeline-selected={position === index || undefined}
+                      disabled={disabled}
+                      onClick={() => choose(position)}
+                    />
+                  }
+                >
+                  {new Date(date).getUTCDate()}
                 </TooltipTrigger>
                 <TooltipContent side="right" sideOffset={8}>
                   {fullDate.format(new Date(date))} UTC

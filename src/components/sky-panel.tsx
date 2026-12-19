@@ -1,10 +1,10 @@
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useRef } from "react";
 
 import { Button } from "#/components/ui/button";
 import {
-  PopoverAnchor,
+  Popover,
   PopoverClose,
   PopoverContent,
   PopoverDescription,
@@ -12,15 +12,41 @@ import {
   PopoverTitle,
 } from "#/components/ui/popover";
 
+/**
+ * A popover for sky panels. Presses on the guided walkthrough never dismiss it, and a `persistent` panel ignores
+ * outside presses and focus entirely so its owner decides when it closes.
+ */
+export function SkyPopover({
+  persistent,
+  onOpenChange,
+  ...props
+}: ComponentProps<typeof Popover> & { persistent?: boolean }) {
+  return (
+    <Popover
+      {...props}
+      onOpenChange={(open, details) => {
+        if (details.reason === "outside-press" || details.reason === "focus-out") {
+          const target = details.event.target;
+          if (persistent || (target instanceof Element && target.closest(".sky-tour"))) {
+            details.cancel();
+            return;
+          }
+        }
+        onOpenChange?.(open, details);
+      }}
+    />
+  );
+}
+
 export function SkyPanel({
   children,
   className,
   closeLabel,
   closeTarget,
   description,
-  forceMount,
+  finalFocus,
+  keepMounted,
   inert,
-  onCloseAutoFocus,
   ref,
   showDescription = false,
   title,
@@ -30,38 +56,28 @@ export function SkyPanel({
   closeLabel?: string;
   closeTarget?: string;
   description: string;
-  forceMount?: true;
+  finalFocus?: ComponentProps<typeof PopoverContent>["finalFocus"];
+  keepMounted?: boolean;
   inert?: boolean;
-  onCloseAutoFocus?: ComponentProps<typeof PopoverContent>["onCloseAutoFocus"];
   ref?: Ref<HTMLDivElement>;
   showDescription?: boolean;
   title: string;
 }) {
+  // Panels open from the left edge of the toolbar rather than from their own trigger.
+  const anchor = useRef<HTMLSpanElement>(null);
   return (
     <>
-      <PopoverAnchor asChild data-slot={undefined}>
-        <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-full w-0" />
-      </PopoverAnchor>
+      <span ref={anchor} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-full w-0" />
       <PopoverContent
         ref={ref}
         inert={inert}
-        forceMount={forceMount}
-        className={cn(
-          "dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-clip rounded-xl p-4 shadow-xl",
-          forceMount && "data-[state=closed]:hidden",
-          className,
-        )}
+        keepMounted={keepMounted}
+        anchor={anchor}
+        className={cn("dark w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-clip rounded-xl p-4 shadow-xl", className)}
         align="start"
         side="top"
         collisionPadding={16}
-        onInteractOutside={(event) => {
-          if (forceMount || (event.target instanceof Element && event.target.closest(".sky-tour")))
-            event.preventDefault();
-        }}
-        onEscapeKeyDown={(event) => {
-          if (inert) event.preventDefault();
-        }}
-        onCloseAutoFocus={onCloseAutoFocus}
+        finalFocus={finalFocus}
         aria-label={title}
       >
         <PopoverHeader className="shrink-0 border-b pb-4">
@@ -72,16 +88,18 @@ export function SkyPanel({
                 {description}
               </PopoverDescription>
             </div>
-            <PopoverClose asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="shrink-0"
-                aria-label={closeLabel ?? `Close ${title}`}
-                data-walkthrough={closeTarget}
-              >
-                <XIcon />
-              </Button>
+            <PopoverClose
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0"
+                  aria-label={closeLabel ?? `Close ${title}`}
+                  data-walkthrough={closeTarget}
+                />
+              }
+            >
+              <XIcon />
             </PopoverClose>
           </div>
         </PopoverHeader>

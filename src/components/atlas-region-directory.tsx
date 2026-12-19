@@ -61,7 +61,7 @@ export function AtlasRegionDirectory({
   const { regions, processing, failed, busy, message } = directory;
   return (
     <TooltipProvider>
-      <ScrollArea className="min-h-0 flex-1" type="always">
+      <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-5 pt-4 pr-3 pb-1">
           <p className="text-xs leading-5 text-muted-foreground">
             Regions are shared. Canceling stops processing for everyone.
@@ -116,26 +116,28 @@ export function AtlasRegionDirectory({
                           </span>
                         </button>
                         <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              className="absolute top-2.5 right-2.5"
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              disabled={Boolean(directory.canceling || directory.retrying)}
-                              aria-label={`Cancel processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
-                              aria-busy={directory.canceling === job.id || undefined}
-                              onClick={() => void directory.cancel(job.id)}
-                            >
-                              {directory.canceling === job.id ? (
-                                <LoaderCircleIcon
-                                  aria-hidden="true"
-                                  className="animate-spin motion-reduce:animate-none"
-                                />
-                              ) : (
-                                <XIcon aria-hidden="true" />
-                              )}
-                            </Button>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                className="absolute top-2.5 right-2.5"
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={Boolean(directory.canceling || directory.retrying)}
+                                aria-label={`Cancel processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
+                                aria-busy={directory.canceling === job.id || undefined}
+                                onClick={() => void directory.cancel(job.id)}
+                              />
+                            }
+                          >
+                            {directory.canceling === job.id ? (
+                              <LoaderCircleIcon
+                                aria-hidden="true"
+                                className="animate-spin motion-reduce:animate-none"
+                              />
+                            ) : (
+                              <XIcon aria-hidden="true" />
+                            )}
                           </TooltipTrigger>
                           <TooltipContent side="left">Cancel Processing</TooltipContent>
                         </Tooltip>
@@ -276,26 +278,25 @@ export function AtlasRegionDirectory({
                         {job.error && <span className="mt-1 block text-xs text-muted-foreground">{job.error}</span>}
                       </button>
                       <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            className="absolute top-2.5 right-2.5"
-                            disabled={Boolean(directory.canceling || directory.retrying)}
-                            aria-label={`Retry processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
-                            aria-busy={directory.retrying === job.id || undefined}
-                            onClick={() => void directory.retry(job.id)}
-                          >
-                            {directory.retrying === job.id ? (
-                              <LoaderCircleIcon
-                                aria-hidden="true"
-                                className="animate-spin motion-reduce:animate-none"
-                              />
-                            ) : (
-                              <RotateCcwIcon aria-hidden="true" />
-                            )}
-                          </Button>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="absolute top-2.5 right-2.5"
+                              disabled={Boolean(directory.canceling || directory.retrying)}
+                              aria-label={`Retry processing at RA ${job.parameters.ra.toFixed(3)}°, Dec ${job.parameters.dec.toFixed(3)}°`}
+                              aria-busy={directory.retrying === job.id || undefined}
+                              onClick={() => void directory.retry(job.id)}
+                            />
+                          }
+                        >
+                          {directory.retrying === job.id ? (
+                            <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+                          ) : (
+                            <RotateCcwIcon aria-hidden="true" />
+                          )}
                         </TooltipTrigger>
                         <TooltipContent side="left">Retry Processing</TooltipContent>
                       </Tooltip>

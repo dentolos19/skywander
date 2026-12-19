@@ -1,9 +1,9 @@
 import { LayersIcon } from "lucide-react";
 import { type Dispatch, type SetStateAction, useId } from "react";
 
-import { SkyPanel } from "#/components/sky-panel";
+import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
-import { Popover, PopoverTrigger } from "#/components/ui/popover";
+import { PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
@@ -47,24 +47,22 @@ export function SkyLayers({
   const mixed = labels.length > 0 && !all;
 
   return (
-    <Popover
+    <SkyPopover
       onOpenChange={(value) => {
         if (value) walkthroughAction("layers-open");
       }}
     >
-      <PopoverTrigger asChild>
-        <Button variant="outline" disabled={!initialized} data-walkthrough="layers">
-          <LayersIcon />
-          Layers
-        </Button>
+      <PopoverTrigger render={<Button variant="outline" disabled={!initialized} data-walkthrough="layers" />}>
+        <LayersIcon />
+        Layers
       </PopoverTrigger>
       <SkyPanel
-        className="h-[min(38rem,var(--radix-popover-content-available-height),calc(100svh-2rem))]"
+        className="h-[min(38rem,var(--available-height),calc(100svh-2rem))]"
         title="Layers"
         closeLabel="Close Layers"
         description="Labels, catalogs, and outlines."
       >
-        <ScrollArea className="min-h-0 flex-1" type="always">
+        <ScrollArea className="min-h-0 flex-1">
           <div className="flex flex-col gap-5 pt-4 pr-3 pb-2">
             <fieldset className="min-w-0" data-walkthrough="map-labels">
               <legend className="mb-1 text-sm font-semibold">Map Labels</legend>
@@ -219,6 +217,6 @@ export function SkyLayers({
           </div>
         </ScrollArea>
       </SkyPanel>
-    </Popover>
+    </SkyPopover>
   );
 }
