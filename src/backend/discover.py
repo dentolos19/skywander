@@ -7,12 +7,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC
 from typing import Any, cast
-from xml.etree import ElementTree
 
 import numpy as np
 import requests
 from astropy.io.votable import parse_single_table
 from astropy.time import Time
+from defusedxml import ElementTree
 from inspect_fits import cloud_location
 from region_budget import SOURCE_LIMIT, WorkLimit
 from urllib3.util import Timeout
