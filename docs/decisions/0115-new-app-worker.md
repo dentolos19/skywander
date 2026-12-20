@@ -12,7 +12,7 @@ The production stage was to adopt the `tekong` Worker that the `cf` CLI had depl
 
 - **Worker**: The app deploys as a new Worker, `tekong-app` (`tekong-app-<stage>` elsewhere), named like `tekong-backend`. The stack no longer adopts existing resources.
 - **Cutover**: The new Worker was deployed and checked on its `workers.dev` URL against the production D1 database and R2 bucket. The `tekong.dennise.me` custom domain was then moved to it with the Workers domains API and `override_existing_origin`, which switched it in under a second with no failed requests.
-- **Rollback**: The old `tekong` Worker and its `tekong-worker` container stay deployed, without their cron, for a week. Moving the domain back to `tekong` restores the Neon-backed release.
+- **Rollback**: The old `tekong` Worker, its `tekong-worker` container, and the Neon project were deleted on the day of the cutover, so there is no rollback to the Neon-backed release.
 
 ### Alternatives Considered
 
@@ -21,8 +21,7 @@ The production stage was to adopt the `tekong` Worker that the `cf` CLI had depl
 
 ## Consequences
 
-- The old `tekong` Worker and its container application are deleted, and Neon retired, a week after the cutover in the [migration plan](../plans/2026-12-19-alchemy-d1-r2-migration.md).
-- A rollback loses requests made after the cutover, which live only in D1.
+- The old `tekong` Worker, its container application, and the Neon project were deleted on the day of the cutover.
 
 ### References
 

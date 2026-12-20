@@ -26,7 +26,7 @@ The workflow keeps the GitHub `Production` environment and its push trigger on `
 - One file describes the infrastructure, and a stage is one command away for testing.
 - Manual runs deploy only `main`. Trust another branch in the Infisical identity to restore ADR 0107.
 - Losing `ALCHEMY_PASSWORD` loses access to the secrets stored in state.
-- The `AWS_*` and `DATABASE_URL` secrets in the GitHub `Production` environment become unused after the cutover in the [migration plan](../plans/2026-12-19-alchemy-d1-r2-migration.md).
+- The `AWS_*` and `DATABASE_URL` secrets in the GitHub `Production` environment became unused at the cutover and were removed.
 
 ### References
 

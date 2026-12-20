@@ -24,7 +24,7 @@ Under `alchemy dev`, the container never started: local workerd resolves an inte
 
 ## Consequences
 
-- The production container is created as `tekong-backend` instead of adopting `tekong-worker`. Deploying deletes the `Worker` Durable Object class, and the old container application must be deleted at the cutover in the [migration plan](../plans/2026-12-19-alchemy-d1-r2-migration.md).
+- The production container is created as `tekong-backend` instead of adopting `tekong-worker`. Deploying deletes the `Worker` Durable Object class, and the old container application was deleted after the cutover.
 - The index CLI options `--prefix`, `--sources`, and `--loop` have no host path.
 - The host spectrum server for systems without Docker uses live IRSA discovery only, with no index fallback.
 

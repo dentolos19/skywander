@@ -27,7 +27,7 @@ D1 is SQLite: it has no interactive transactions, row locks, advisory locks, `SK
 - Every SQL statement was rewritten for SQLite, and both test suites run against in-memory SQLite without services.
 - Publication can no longer hold a transaction open while it writes; a failed batch leaves nothing behind, but each batch must be self-contained.
 - D1 limits a statement to 100 bound parameters and 100 KB, so bulk inserts bind rows as one JSON value.
-- The production data must be copied from Neon before the cutover in the [migration plan](../plans/2026-12-19-alchemy-d1-r2-migration.md).
+- The production data was copied from Neon before the cutover, and Neon was then retired.
 
 ### References
 
