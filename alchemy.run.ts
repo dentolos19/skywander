@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import * as Infisical from "@alchemy.run/infisical";
 import * as Alchemy from "alchemy";
 import * as Secrets from "alchemy/Secrets";
 import { Stack } from "alchemy/Stack";
@@ -14,7 +13,6 @@ import type { Backend } from "./src/lib/atlas/backend.ts";
 
 const workerName = "tekong";
 const productionStage = "production";
-const infisicalProject = "tekong";
 const domain = "tekong.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
@@ -90,20 +88,10 @@ export default Alchemy.Stack(
   "Tekong",
   {
     providers: Cloudflare.providers(),
-    // The app's secrets come from Infisical: `prod` for production and `dev` for every other stage. Other stages
-    // use a local `.env` instead when one exists, so someone without Infisical access can still run the app;
-    // production never reads it. The shell comes first, so it only fills in what the source lacks, such as the
-    // deployment credentials.
-    secrets: ({ stage }) =>
-      stage !== productionStage && existsSync(".env")
-        ? [Secrets.ProcessEnv(), Secrets.DotEnv()]
-        : [
-            Secrets.ProcessEnv(),
-            Infisical.Secrets({
-              project: infisicalProject,
-              environment: stage === productionStage ? "prod" : "dev",
-            }),
-          ],
+    // The app has no secrets: D1 and R2 are bindings, and the container reaches them through the Worker. The stack
+    // reads only the process environment, which holds the Cloudflare credentials and `ALCHEMY_PASSWORD`. See
+    // decision 0117.
+    secrets: Secrets.ProcessEnv(),
     // `alchemy dev` keeps its state on this machine; deployed stages share one store in Cloudflare, a Durable
     // Object Worker named after the app, with secrets in state encrypted by `ALCHEMY_PASSWORD`.
     state:

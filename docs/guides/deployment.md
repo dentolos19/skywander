@@ -5,8 +5,8 @@
 | Command                           | Action                                                               |
 | --------------------------------- | -------------------------------------------------------------------- |
 | `just plan`                       | Preview the changes `just deploy` would make, with the same options. |
-| `just deploy`                     | Deploy the `production` stage with Infisical's `prod` secrets.       |
-| `just environment=staging deploy` | Deploy a separate `staging` stage with Infisical's `dev` secrets.    |
+| `just deploy`                     | Deploy the `production` stage.                                       |
+| `just environment=staging deploy` | Deploy a separate `staging` stage.                                   |
 | `just environment=<name> destroy` | Delete every resource of a stage. Without `environment`, it refuses. |
 
 ## Stages
@@ -17,13 +17,11 @@ Deployed stages keep their state in Cloudflare, in the `tekong-state` Worker, so
 
 ## Secrets
 
-Application secrets live in the `tekong` project in [Infisical](https://infisical.com): the `production` stage reads the `prod` environment, and every other stage reads `dev` unless a local `.env` exists. `production` never reads `.env`. The app currently needs no secrets of its own, because D1 and R2 are bindings and the container reaches them through the Worker. Add any new key to the Worker's `env` in `alchemy.run.ts` and to both Infisical environments.
-
-Supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `ALCHEMY_PASSWORD` through the process environment. Locally, connect a machine identity once with `bunx alchemy profile edit --add Infisical`.
+The app needs no secrets of its own, because D1 and R2 are bindings and the container reaches them through the Worker, so it has no Infisical project. The stack reads only the process environment: supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `ALCHEMY_PASSWORD` there. A future secret needs a source first, such as a new Infisical project. See [ADR 0117](../decisions/0117-no-infisical.md).
 
 ## Automatic Deployment
 
-A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/deploy.yml) after the [Quality Gate](../../.github/workflows/test.yml) passes. It uses the GitHub `Production` environment, sets the deployment credentials from repository secrets, logs into Infisical with its OIDC token through the machine identity in `INFISICAL_IDENTITY_ID`, and runs `just deploy --yes`, since a push to `main` approves the plan printed in the log. A manual run deploys the selected branch, but the Infisical identity trusts only `main`, so a manual run from another branch fails before deploying. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
+A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/deploy.yml) after the [Quality Gate](../../.github/workflows/test.yml) passes. It uses the GitHub `Production` environment, sets the deployment credentials from repository secrets, and runs `just deploy --yes`, since a push to `main` approves the plan printed in the log. The `Production` environment allows only `main`, so a manual run from another branch fails before deploying. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md) and [ADR 0117](../decisions/0117-no-infisical.md).
 
 ## Runtime Configuration
 

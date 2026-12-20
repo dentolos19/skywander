@@ -12,7 +12,7 @@ Follow the [README Setup](../../README.md#setup) for prerequisites and the first
 
 ## Secrets
 
-The app reads its secrets from the `tekong` project in [Infisical](https://infisical.com): `just start` and every stage other than `production` use the `dev` environment. A local `.env` replaces Infisical for every stage except `production`, so someone without Infisical access can write the keys to `.env` and run `just start`. Connect a machine identity once with `bunx alchemy profile edit --add Infisical`.
+The app has no secrets, so `just start` needs no setup. See [ADR 0117](../decisions/0117-no-infisical.md).
 
 The Worker and the container hold no data credentials. D1 and R2 are bindings, and the container reaches them through the [data bridge](#data-bridge).
 

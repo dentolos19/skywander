@@ -295,9 +295,9 @@ Verify batches, guards, leases, and the bridge protocol in [database tests](../.
 
 ### Deployment and generation workflows
 
-Alchemy deploys from [`alchemy.run.ts`](../../alchemy.run.ts): it builds the app, applies D1 migrations, and creates or updates the Worker, D1 database, R2 bucket, and container in one step. Application secrets come from Infisical; the app needs none today, because D1 and R2 are bindings. A failed migration stops the deployment. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
+Alchemy deploys from [`alchemy.run.ts`](../../alchemy.run.ts): it builds the app, applies D1 migrations, and creates or updates the Worker, D1 database, R2 bucket, and container in one step. The app needs no application secrets, because D1 and R2 are bindings, so it has no Infisical project ([ADR 0117](../decisions/0117-no-infisical.md)). A failed migration stops the deployment. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
 
-Pushes on `main` deploy the `production` stage through GitHub Production, Worker `tekong`, Container `tekong-backend`, and `https://tekong.dennise.me`, after the Quality Gate passes. The Infisical identity trusts only `main`, so manual runs from other branches cannot deploy. Other stages deploy from a workstation with `just environment=<name> deploy` and use their `workers.dev` URL.
+Pushes on `main` deploy the `production` stage through GitHub Production, Worker `tekong`, Container `tekong-backend`, and `https://tekong.dennise.me`, after the Quality Gate passes. The `Production` environment allows only `main`, so manual runs from other branches cannot deploy. Other stages deploy from a workstation with `just environment=<name> deploy` and use their `workers.dev` URL.
 
 Acceptance: non-main branches cannot deploy production; deployment waits for the Quality Gate; no data credentials exist in the Worker or container; a failed migration stops the deployment.
 

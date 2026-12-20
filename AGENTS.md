@@ -11,12 +11,12 @@ Space Tekong is a public Sky Viewer for exploring known celestial objects and re
 - `just test`: Run the TypeScript and Python test suites.
 - `just secure`: Scan for leaked secrets, vulnerable dependencies, unsafe workflows, and risky code. See [Security Checks](docs/guides/security-checks.md).
 - `just plan`: Preview what `just deploy` would create, replace, or change.
-- `just deploy`: Create or update every resource, apply migrations, and deploy with Alchemy, using secrets from Infisical. Set `environment=<name>` to deploy another stage.
+- `just deploy`: Create or update every resource, apply migrations, and deploy with Alchemy. Set `environment=<name>` to deploy another stage.
 - `just destroy`: Delete every resource of a stage. Refuses to run without an explicit `environment`.
 
 ## Stack
 
-TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Base UI, running on Cloudflare Workers and deployed with Alchemy and Infisical; a Python backend in Cloudflare Containers (`src/backend/`) that reaches the data through the Worker; D1 with Drizzle; a private R2 bucket; and Bun, uv, and Just for tooling.
+TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Base UI, running on Cloudflare Workers and deployed with Alchemy; a Python backend in Cloudflare Containers (`src/backend/`) that reaches the data through the Worker; D1 with Drizzle; a private R2 bucket; and Bun, uv, and Just for tooling.
 
 ## Rules
 

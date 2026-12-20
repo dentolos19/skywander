@@ -23,7 +23,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 - [Aladin Lite](https://aladin.cds.unistra.fr/AladinLite/) for the interactive sky map.
 - [shadcn/ui](https://ui.shadcn.com) on [Base UI](https://base-ui.com) and [Tailwind CSS](https://tailwindcss.com) for the interface.
 - [Drizzle ORM](https://orm.drizzle.team) with [Cloudflare D1](https://developers.cloudflare.com/d1/) for requests, catalogs, and job state, and [R2](https://developers.cloudflare.com/r2/) for processed imagery.
-- [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [Containers](https://developers.cloudflare.com/containers/) for hosting and the processing worker, deployed with [Alchemy](https://alchemy.run) and secrets from [Infisical](https://infisical.com).
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [Containers](https://developers.cloudflare.com/containers/) for hosting and the processing worker, deployed with [Alchemy](https://alchemy.run).
 - [Astropy](https://www.astropy.org) and [NumPy](https://numpy.org) in the Python backend for FITS processing, reprojection, and photometry.
 - [Bun](https://bun.sh) and [uv](https://docs.astral.sh/uv) for dependencies, checks, and tests.
 
@@ -44,13 +44,7 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
    just setup
    ```
 
-2. Connect Alchemy to the `tekong` project in Infisical. Without Infisical access, ask the owner for the secrets and put them into `.env`.
-
-   ```sh
-   bunx alchemy profile edit --add Infisical
-   ```
-
-3. Start the app and open `http://localhost:3000`. D1, R2, and the backend container all run on this machine.
+2. Start the app and open `http://localhost:3000`. D1, R2, and the backend container all run on this machine.
 
    ```sh
    just start

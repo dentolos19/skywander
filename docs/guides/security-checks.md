@@ -15,7 +15,7 @@ A failure does not stop a deployment: a new advisory can appear without any chan
 
 ## Handling a Failure
 
-- **Secret**: Replace the key with its provider and update it in Infisical first. Deleting the line is not enough, because the old commit still holds it. Add a fingerprint to [`.gitleaksignore`](../../.gitleaksignore) only for a value that was never a real secret. [`.gitleaks.toml`](../../.gitleaks.toml) skips environment variable names, which the generic rule reports after an empty value.
+- **Secret**: Replace the key with its provider and update it wherever the app reads it first. Deleting the line is not enough, because the old commit still holds it. Add a fingerprint to [`.gitleaksignore`](../../.gitleaksignore) only for a value that was never a real secret. [`.gitleaks.toml`](../../.gitleaks.toml) skips environment variable names, which the generic rule reports after an empty value.
 - **Dependency**: Run `bun audit fix`. When a dependent's range blocks the fix, add the patched version to `overrides` in `package.json`. If no fix exists and the app does not use the affected part, add `--ignore=<advisory>` to the recipe with the reason.
 - **Workflow**: Pin an action to a commit, with its release in a comment: `actions/checkout@<commit> # v7.0.1`.
 - **Source**: Fix the code, or add `// nosemgrep: <rule>` (`# nosemgrep: <rule>` in Python) on the line before the finding, with the reason, when the finding is wrong.

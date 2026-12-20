@@ -1,6 +1,6 @@
 # 0111. Deploy With Alchemy and Infisical
 
-- Status: Superseded in part by 0114 and 0115
+- Status: Superseded in part by 0114, 0115, and 0117
 - Date: 2026-12-19
 - Supersedes: [0026](0026-cloudflare-cli.md), [0027](0027-migrate-before-deployment.md), and [0060](0060-allowlist-deployment-secrets.md); manual deploys from any branch in [0107](0107-manual-deploys-from-any-branch.md); and the single production identity in [0094](0094-production-only-deployments.md) and [0073](0073-custom-domains-only.md), for stages deployed from a workstation. The workflow still deploys only production on its custom domain.
 

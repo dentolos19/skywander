@@ -110,7 +110,7 @@ The fixed-field processing and GitHub Actions continuation described by [ADRs 00
 ## CI/CD
 
 - `deploy.yml` deploys only `main` to the `production` stage, after the Quality Gate passes. Other stages deploy from a workstation with `just environment=<name> deploy`. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
-- Alchemy builds the app, applies D1 migrations, and deploys every resource in one step. Application secrets come from Infisical and never from the repository.
+- Alchemy builds the app, applies D1 migrations, and deploys every resource in one step. The app has no application secrets; any future one must never come from the repository. See [ADR 0117](../decisions/0117-no-infisical.md).
 - No GitHub Actions image-generation workflow, fixed-field CLI, or automatic catch-up remains in this checkout. See [ADR 0037](../decisions/0037-remove-actions-image-pipeline.md) and [ADR 0044](../decisions/0044-retire-preprocessing-paths.md).
 - The backend container processes queued on-demand requests. Preserve source/byte/time/attempt bounds, complete inventory, upload-before-publication, and lease fencing.
 - `just start` emulates D1, R2, and the container locally, and Python runs only inside that container. Tests, installation, and lint/type checks need no services.

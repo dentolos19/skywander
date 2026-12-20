@@ -25,17 +25,14 @@ class WorkflowTests(unittest.TestCase):
         deploy = deployment["jobs"]["deploy"]
         self.assertEqual(deploy["needs"], "test")
         self.assertEqual(deploy["environment"], "Production")
-        # Infisical trusts the deployment through GitHub's OIDC token.
-        self.assertEqual(
-            deploy["permissions"], {"contents": "read", "id-token": "write"}
-        )
+        # The app has no secrets, so the deployment needs no OIDC token.
+        self.assertEqual(deploy["permissions"], {"contents": "read"})
         self.assertEqual(
             set(deploy["env"]),
             {
                 "ALCHEMY_PASSWORD",
                 "CLOUDFLARE_ACCOUNT_ID",
                 "CLOUDFLARE_API_TOKEN",
-                "INFISICAL_IDENTITY_ID",
             },
         )
         self.assertEqual(deploy["steps"][-1]["run"], "just deploy --yes")
