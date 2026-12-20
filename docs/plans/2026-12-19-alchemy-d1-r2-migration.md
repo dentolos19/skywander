@@ -1,6 +1,6 @@
 # Alchemy, D1, and R2 Migration
 
-Tekong has moved from the `cf` CLI, Neon Postgres, and Neon's S3-compatible storage to the Denizen stack: Alchemy deploys every Cloudflare resource, Infisical holds application secrets, the catalog lives in D1, objects live in R2, and shadcn/ui runs on Base UI. See decisions [0111](../decisions/0111-alchemy-and-infisical.md), [0112](../decisions/0112-d1-r2-and-data-bridge.md), [0113](../decisions/0113-base-ui.md), and [0114](../decisions/0114-backend-container.md). The code is ready, but production still runs the Neon-backed release. Delete this plan after the cutover.
+Tekong has moved from the `cf` CLI, Neon Postgres, and Neon's S3-compatible storage to the Denizen stack: Alchemy deploys every Cloudflare resource, Infisical holds application secrets, the catalog lives in D1, objects live in R2, and shadcn/ui runs on Base UI. See decisions [0111](../decisions/0111-alchemy-and-infisical.md), [0112](../decisions/0112-d1-r2-and-data-bridge.md), [0113](../decisions/0113-base-ui.md), and [0114](../decisions/0114-backend-container.md). The code and the production data are ready; the cutover below switches the app. Delete this plan, and the migration script, a week after the cutover.
 
 ## Done
 
@@ -10,18 +10,20 @@ Tekong has moved from the `cf` CLI, Neon Postgres, and Neon's S3-compatible stor
 - The TypeScript and Python data layers on D1 and R2, the data bridge, and both test suites on in-memory SQLite.
 - The Base UI components and call sites.
 - The Python backend in `src/backend/`, the `tekong-backend` container on the `Backend` class, and the local data bridge, verified under `just start` by an index batch that wrote to local D1.
-
-## Remaining Work
-
-1. **Data Migration Script**: Write `scripts/migrate-neon.py`. It reads every Neon table with `uv run --with psycopg`, converts UUIDs to lowercase text, timestamps to ISO 8601 with milliseconds, `jsonb` to JSON text, and booleans to `0` and `1`, and loads the rows into the stage's D1 database in batches under D1's parameter and size limits. `spherex_observations` rows get new integer ids from D1, so the R*Tree triggers fill `spherex_observation_bounds`. It then copies every object from the Neon bucket into R2 at identical keys and verifies sizes and ETags. Run it against a `staging` stage first.
-2. **Plan**: On December 20, 2026, `just plan` bootstrapped the `tekong-state` store and showed D1, R2, and the app Worker to create. That plan predates [0114](../decisions/0114-backend-container.md): the container is now created as `tekong-backend` instead of adopting `tekong-worker`. The plan does not look up the existing `tekong` Worker; the stack's adopt policy should take it over on deploy instead of failing. Run `just plan` again just before the cutover.
+- [`scripts/migrate-neon.py`](../../scripts/migrate-neon.py), which bulk-imports the observation index through the D1 import API, upserts the small tables with bound parameters, copies the `main` bucket into R2 at identical keys, and verifies every row count, small-table row, observation partition, and object MD5. On December 20, 2026 it loaded a `staging` stage, whose app matched production on every catalog API response, map tile, and spectrum, and then the production D1 database and R2 bucket, which Alchemy created ahead of the app with `--include Database --include Bucket`.
 
 ## Cutover
 
-Run these in order, with approval, while workers are quiescent:
+Run these in order, with approval:
 
-1. Block admissions and indexing on the old release, and let active jobs finish.
-2. Run `scripts/migrate-neon.py` against production.
-3. Run `just deploy`, then check regions, products, spectra, and the weekly index on `tekong.dennise.me`.
-4. Delete the old `tekong-worker` container application, which the stack no longer manages.
-5. Remove the `AWS_*` and `DATABASE_URL` secrets from the GitHub `Production` environment, delete the stale values from local `.env` and `.env.production`, and retire the Neon project after a week without rollback.
+1. Check that Neon has no queued or active jobs and no running index scan, then run `scripts/migrate-neon.py --stage production sync` to bring over any rows or objects written since the load.
+2. Push `main`. The workflow adopts the `tekong` Worker, creates the `tekong-backend` container, and binds D1 and R2. Requests written to Neon between the sync and the deploy are not copied, so run `verify` afterwards and `sync` again if Neon changed.
+3. Check regions, products, tiles, and spectra on `tekong.dennise.me`.
+
+## After a Week Without Rollback
+
+The old release, its `tekong-worker` container application, and the Neon project stay in place for a rollback.
+
+1. Delete the old `tekong-worker` container application, which the stack no longer manages.
+2. Remove the `AWS_*` and `DATABASE_URL` secrets from the GitHub `Production` environment, and revoke the read-only Neon storage credential used for the copy.
+3. Retire the Neon project, delete `scripts/migrate-neon.py`, and delete this plan.
