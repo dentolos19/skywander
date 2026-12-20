@@ -10,7 +10,7 @@ Space Tekong is a public Sky Viewer for exploring known celestial objects and re
 - `just check`: Lint, format, and type-check TypeScript and Python.
 - `just test`: Run the TypeScript and Python test suites.
 - `just secure`: Scan for leaked secrets, vulnerable dependencies, unsafe workflows, and risky code. See [Security Checks](docs/guides/security-checks.md).
-- `just plan`: Preview what `just deploy` would create, adopt, or change.
+- `just plan`: Preview what `just deploy` would create, replace, or change.
 - `just deploy`: Create or update every resource, apply migrations, and deploy with Alchemy, using secrets from Infisical. Set `environment=<name>` to deploy another stage.
 - `just destroy`: Delete every resource of a stage. Refuses to run without an explicit `environment`.
 

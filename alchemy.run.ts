@@ -19,8 +19,8 @@ const domain = "tekong.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
- * Derives every resource name from `workerName`. Production keeps the Worker name deployed before Alchemy, so adopting
- * it keeps the live Worker, and every other stage appends its own name, so `tekong-backend` becomes
+ * Derives every resource name from `workerName`: the app Worker is `tekong-app`, the container `tekong-backend`, and
+ * the database and bucket `tekong`. Every stage other than production appends its own name, so `tekong-backend` becomes
  * `tekong-backend-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
  * `dev-dennise`.
  */
@@ -48,7 +48,7 @@ export const App = Cloudflare.Website.Vite(
     const production = stage === productionStage;
     const development = process.env.ALCHEMY_DEV === "true";
     return {
-      name: name(),
+      name: name("app"),
       main: "./src/server.ts",
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
       // Production is served only on its custom domain; other stages use their workers.dev URL.
@@ -116,8 +116,5 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const app = yield* App;
     return { url: app.url };
-  }).pipe(
-    // Takes over resources deployed before Alchemy, keeping the live Worker, instead of failing on the conflict.
-    Alchemy.AdoptPolicy.adopt(true),
-  ),
+  }),
 );

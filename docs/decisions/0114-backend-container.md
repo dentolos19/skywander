@@ -1,6 +1,6 @@
 # 0114. Run Python Only in the Backend Container
 
-- Status: Accepted
+- Status: Superseded in part by 0115
 - Date: 2026-12-20
 - Supersedes: The `tekong-worker` container and `Worker` class of [0111](0111-alchemy-and-infisical.md), and the `data.tekong.internal` host and development-only data route of [0112](0112-d1-r2-and-data-bridge.md).
 
