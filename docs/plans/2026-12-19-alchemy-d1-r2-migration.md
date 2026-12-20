@@ -19,6 +19,7 @@ On December 20, 2026, with no queued or active jobs in Neon:
 1. The `tekong-app` Worker and `tekong-backend` container deployed from a workstation on `workers.dev` only, and matched the old release on every catalog API response, map tile, and spectrum.
 2. The `tekong.dennise.me` custom domain moved from `tekong` to `tekong-app` at 11:02 SGT, with no failed requests, and `verify` confirmed that Neon took no writes before the move.
 3. The old `tekong` Worker's weekly cron was removed, so it no longer indexes into Neon.
+4. The `staging` stage used for the rehearsal was destroyed.
 
 To roll back within the week, move the domain back with `PUT /accounts/{account}/workers/domains` (`service: "tekong"`, `override_existing_origin: true`) and restore its `0 0 * * mon` schedule. Requests made after the cutover exist only in D1.
 
@@ -26,5 +27,4 @@ To roll back within the week, move the domain back with `PUT /accounts/{account}
 
 1. Delete the old `tekong` Worker and its `tekong-worker` container application.
 2. Remove the `AWS_*` and `DATABASE_URL` secrets from the GitHub `Production` environment, and revoke the read-only Neon storage credential used for the copy.
-3. Destroy the `staging` stage used for the rehearsal with `just environment=staging destroy`.
-4. Retire the Neon project, delete `scripts/migrate-neon.py`, and delete this plan.
+3. Retire the Neon project, delete `scripts/migrate-neon.py`, and delete this plan.
