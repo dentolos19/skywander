@@ -29,6 +29,7 @@ class ResumptionTests(unittest.TestCase):
             remote.cache._fetch(0, 4)
             return MagicMock()
 
+        (ROOT / ".tmp").mkdir(exist_ok=True)
         with (
             tempfile.TemporaryDirectory(dir=ROOT / ".tmp") as temp,
             shared_reads(),

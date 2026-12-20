@@ -52,6 +52,7 @@ def source_file(path, region, observed_at):
 
 class AtlasTest(unittest.TestCase):
     def setUp(self):
+        (ROOT / ".tmp").mkdir(exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=ROOT / ".tmp")
         self.directory = Path(self.temp.name)
         self.config = atlas_config()

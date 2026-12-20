@@ -17,6 +17,7 @@ from fixtures import configuration, make_fits, observation
 
 class SourceCacheTests(unittest.TestCase):
     def setUp(self):
+        (Path.cwd() / ".tmp").mkdir(exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(dir=Path.cwd() / ".tmp")
         self.directory = Path(self.temp.name)
         self.cache = self.directory / "cache"
