@@ -1,3 +1,4 @@
 # Findings checked by hand and confirmed not to be secrets.
-# The walkthrough's local storage key, `tekong.walkthrough.v1`.
+# The walkthrough's local storage key name in `src/lib/sky/walkthrough.ts`, and this file's first comment that quoted it.
 1a07d88059be85aae1320f0c10d1ed59a4bff6a3:src/lib/sky/walkthrough.ts:generic-api-key:21
+dc7334583f0213204028ad3ad19479ce7ac9785b:.gitleaksignore:generic-api-key:2
