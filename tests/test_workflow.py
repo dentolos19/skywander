@@ -46,7 +46,7 @@ class WorkflowTests(unittest.TestCase):
     def test_drift_check_reports_without_repairing(self):
         drift = load(WORKFLOWS / "drift.yml")
         deployment = load(WORKFLOWS / "deploy.yml")
-        self.assertEqual(drift["on"]["schedule"], [{"cron": "0 1 * * 1"}])
+        self.assertEqual(drift["on"]["schedule"], [{"cron": "0 16 * * 5"}])
         self.assertIn("workflow_dispatch", drift["on"])
         self.assertEqual(drift["permissions"], {"contents": "read"})
         self.assertEqual(drift["concurrency"]["group"], "Drift-${{ github.ref_name }}")

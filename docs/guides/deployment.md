@@ -28,7 +28,7 @@ Deployments queue instead of cancelling: a second push waits for the running dep
 
 ## Drift Check
 
-The [Alchemy Drift workflow](../../.github/workflows/drift.yml) runs `just drift` every Monday at 01:00 UTC and on demand. It reads the production stage and compares it with Cloudflare, so a dashboard edit to the Worker, D1, R2, domain, or container shows up within a week. It never repairs: the job fails with exit code 2 when it finds drift and 3 when an interrupted deploy left a resource unchecked, and GitHub emails the failure. Resolve drift by running `just deploy` to restore the declared state, or by updating `alchemy.run.ts` to match the intended change. The workflow does not use the `Production` environment and holds only the credentials the deployment job holds.
+The [Alchemy Drift workflow](../../.github/workflows/drift.yml) runs `just drift` every Friday at 16:00 UTC (Saturday 00:00 Singapore time) and on demand. It reads the production stage and compares it with Cloudflare, so a dashboard edit to the Worker, D1, R2, domain, or container shows up within a week. It never repairs: the job fails with exit code 2 when it finds drift and 3 when an interrupted deploy left a resource unchecked, and GitHub emails the failure. Resolve drift by running `just deploy` to restore the declared state, or by updating `alchemy.run.ts` to match the intended change. The workflow does not use the `Production` environment and holds only the credentials the deployment job holds.
 
 ## Production Protection
 
