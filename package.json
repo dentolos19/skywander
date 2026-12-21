@@ -38,5 +38,8 @@
     "shadcn": "^4.23.1",
     "tailwindcss": "^4.3.5",
     "vite": "^8.4.0"
+  },
+  "patchedDependencies": {
+    "@alchemy.run/cloudflare@2.0.0-beta.88": "patches/@alchemy.run%2Fcloudflare@2.0.0-beta.88.patch"
   }
 }

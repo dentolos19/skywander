@@ -1,0 +1,28 @@
+diff --git a/lib/Containers/ContainerProvider.js b/lib/Containers/ContainerProvider.js
+index d031e2b2988ff72f87c33477c0471ba513511f41..28df5701a310916784a100bb969e49df002d8e9c 100644
+--- a/lib/Containers/ContainerProvider.js
++++ b/lib/Containers/ContainerProvider.js
+@@ -896,7 +896,8 @@ export const LiveContainerProvider = () => Provider.effect(ContainerPlatform, Ef
+         const observed = yield* retryForContainerApplicationReadiness("read", updated.applicationId, Containers.getContainerApplication({ accountId, applicationId: updated.applicationId })).pipe(Effect.repeat({
+             schedule: Schedule.spaced("2 seconds"),
+             until: (app) => !hasActiveRollout(app),
+-            times: 30,
++            // Patched: a rolling rollout in 25% steps takes minutes, so wait up to ten.
++            times: 300,
+         }));
+         if (hasActiveRollout(observed)) {
+             yield* Effect.logInfo(`Cloudflare Container update: rollout of ${updated.applicationName} is still in progress`);
+diff --git a/src/Containers/ContainerProvider.ts b/src/Containers/ContainerProvider.ts
+index 46caf8b25e9b23c9f933b9c2a50eabdcbb5a792f..39a9070a9f400be60fb6f14c51054a69b98367ab 100644
+--- a/src/Containers/ContainerProvider.ts
++++ b/src/Containers/ContainerProvider.ts
+@@ -1302,7 +1302,8 @@ export const LiveContainerProvider = () =>
+           Effect.repeat({
+             schedule: Schedule.spaced("2 seconds"),
+             until: (app) => !hasActiveRollout(app),
+-            times: 30,
++            // Patched: a rolling rollout in 25% steps takes minutes, so wait up to ten.
++            times: 300,
+           }),
+         );
+         if (hasActiveRollout(observed)) {

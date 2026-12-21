@@ -1,5 +1,6 @@
 """Worker packaging and deployment safeguards."""
 
+import json
 import unittest
 from pathlib import Path
 
@@ -35,7 +36,12 @@ class WorkflowTests(unittest.TestCase):
                 "CLOUDFLARE_API_TOKEN",
             },
         )
-        self.assertEqual(deploy["steps"][-1]["run"], "just deploy --yes")
+        # Drift found before a deploy is repaired first, so stale saved state heals on the next deploy.
+        self.assertEqual(deploy["steps"][-1]["run"], "just deploy --yes --detect-drift")
+        package = json.loads((ROOT / "package.json").read_text())
+        patch = package["patchedDependencies"]["@alchemy.run/cloudflare@2.0.0-beta.88"]
+        # A rolling container rollout outlasts Alchemy's minute-long wait, so the patch waits up to ten minutes.
+        self.assertIn("times: 300,", (ROOT / patch).read_text())
 
     def test_drift_check_reports_without_repairing(self):
         drift = load(WORKFLOWS / "drift.yml")

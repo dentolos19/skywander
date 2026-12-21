@@ -24,7 +24,7 @@ The app needs no secrets of its own, because D1 and R2 are bindings and the cont
 
 A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/deploy.yml) after the [Quality Gate](../../.github/workflows/test.yml) passes. It uses the GitHub `Production` environment, sets the deployment credentials from repository secrets, and runs `just deploy --yes`, since a push to `main` approves the plan printed in the log. The `Production` environment allows only `main`, so a manual run from another branch fails before deploying. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md) and [ADR 0117](../decisions/0117-no-infisical.md).
 
-Deployments queue instead of cancelling: a second push waits for the running deploy, so a migration or container rollout is never interrupted. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md).
+Deployments queue instead of cancelling: a second push waits for the running deploy, so a migration or container rollout is never interrupted. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md). Each deploy repairs drift before applying the code (`--detect-drift`), and a patched Alchemy waits up to ten minutes for a rolling container rollout to land so the saved state matches the live application. See [ADR 0119](../decisions/0119-container-rollout-state.md).
 
 ## Drift Check
 
