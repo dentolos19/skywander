@@ -1,0 +1,2 @@
+CREATE INDEX `atlas_product_requests_recent_idx` ON `atlas_product_requests` ("updated_at" DESC,"id" DESC) WHERE "atlas_product_requests"."kind"<>'candidates';--> statement-breakpoint
+CREATE INDEX `atlas_region_generations_request_idx` ON `atlas_region_generations` (`request_id`,"created_at" DESC);

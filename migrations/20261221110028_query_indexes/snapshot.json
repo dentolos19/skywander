@@ -1,0 +1,1755 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "id": "bf8643d3-ed99-4701-a0dd-57077af6c8ab",
+  "prevIds": ["a83708f2-2350-4500-b3f0-178eca0298fd"],
+  "ddl": [
+    {
+      "name": "atlas_candidates",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_candidate_runs",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_locks",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_product_requests",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_regions",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_region_generations",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_region_requests",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_snapshots",
+      "entityType": "tables"
+    },
+    {
+      "name": "atlas_sources",
+      "entityType": "tables"
+    },
+    {
+      "name": "spherex_observations",
+      "entityType": "tables"
+    },
+    {
+      "name": "spherex_partitions",
+      "entityType": "tables"
+    },
+    {
+      "name": "spherex_releases",
+      "entityType": "tables"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "run_id",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "candidate_key",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "status",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "priority",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "ranker",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "anomaly_score",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "score_iforest",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "score_lof",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "score_robust",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "rank_percentile",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "motion_significance",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "chi2_dof",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "detection_count",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "reference_ra",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "reference_dec",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "reference_epoch",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "vx_arcsec_hr",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "vy_arcsec_hr",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "speed_arcsec_hr",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "evidence",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_candidates"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "request_id",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "generation_id",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "product_id",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "algorithm_version",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "ranker",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "frame_hash",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "frame_count",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "status",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "summary",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "key",
+      "entityType": "columns",
+      "table": "atlas_locks"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "token",
+      "entityType": "columns",
+      "table": "atlas_locks"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "expires_at",
+      "entityType": "columns",
+      "table": "atlas_locks"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "request_hash",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "kind",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "version",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "parameters",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'queued'",
+      "generated": null,
+      "name": "state",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'{}'",
+      "generated": null,
+      "name": "counts",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "inventory",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "result",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "object_prefix",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "name": "assets",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "lease_token",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "lease_expires_at",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "attempts",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "error",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "name": "attempt_history",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "updated_at",
+      "entityType": "columns",
+      "table": "atlas_product_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_regions"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "geometry_hash",
+      "entityType": "columns",
+      "table": "atlas_regions"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "geometry",
+      "entityType": "columns",
+      "table": "atlas_regions"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_regions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "request_id",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "name": "snapshot_ids",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "inventory_fingerprint",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "inventory",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "name": "evidence",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_region_generations"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "region_id",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "request_hash",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "parameters",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'queued'",
+      "generated": null,
+      "name": "state",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'{}'",
+      "generated": null,
+      "name": "counts",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "inventory",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "lease_token",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "lease_expires_at",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "0",
+      "generated": null,
+      "name": "attempts",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "error",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "updated_at",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "published_generation_id",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "'[]'",
+      "generated": null,
+      "name": "attempt_history",
+      "entityType": "columns",
+      "table": "atlas_region_requests"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "atlas_version",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "freq",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "cutoff_at",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "object_prefix",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "metadata",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_snapshots"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "atlas_version",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "source_id",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "processing_version",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "observed_at",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "metadata",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+      "generated": null,
+      "name": "created_at",
+      "entityType": "columns",
+      "table": "atlas_sources"
+    },
+    {
+      "type": "integer",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "id",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "scan",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "key",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "partition",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "etag",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "bytes",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "detector",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "observed_at",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "em_min",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "em_max",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "x",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "y",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "z",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "radius",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "real",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "chord",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "metadata",
+      "entityType": "columns",
+      "table": "spherex_observations"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "prefix",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "release",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "published_scan",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "scanning",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "cursor",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "updated_at",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "error",
+      "entityType": "columns",
+      "table": "spherex_partitions"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "release",
+      "entityType": "columns",
+      "table": "spherex_releases"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "listed_at",
+      "entityType": "columns",
+      "table": "spherex_releases"
+    },
+    {
+      "columns": ["run_id"],
+      "tableTo": "atlas_candidate_runs",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
+      "name": "fk_atlas_candidates_run_id_atlas_candidate_runs_id_fk",
+      "entityType": "fks",
+      "table": "atlas_candidates"
+    },
+    {
+      "columns": ["request_id"],
+      "tableTo": "atlas_region_requests",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_atlas_candidate_runs_request_id_atlas_region_requests_id_fk",
+      "entityType": "fks",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": ["generation_id"],
+      "tableTo": "atlas_region_generations",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_atlas_candidate_runs_generation_id_atlas_region_generations_id_fk",
+      "entityType": "fks",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": ["product_id"],
+      "tableTo": "atlas_product_requests",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_atlas_candidate_runs_product_id_atlas_product_requests_id_fk",
+      "entityType": "fks",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": ["request_id"],
+      "tableTo": "atlas_region_requests",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_atlas_region_generations_request_id_atlas_region_requests_id_fk",
+      "entityType": "fks",
+      "table": "atlas_region_generations"
+    },
+    {
+      "columns": ["region_id"],
+      "tableTo": "atlas_regions",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_atlas_region_requests_region_id_atlas_regions_id_fk",
+      "entityType": "fks",
+      "table": "atlas_region_requests"
+    },
+    {
+      "columns": ["partition"],
+      "tableTo": "spherex_partitions",
+      "columnsTo": ["prefix"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_spherex_observations_partition_spherex_partitions_prefix_fk",
+      "entityType": "fks",
+      "table": "spherex_observations"
+    },
+    {
+      "columns": ["release"],
+      "tableTo": "spherex_releases",
+      "columnsTo": ["release"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "NO ACTION",
+      "nameExplicit": false,
+      "name": "fk_spherex_partitions_release_spherex_releases_release_fk",
+      "entityType": "fks",
+      "table": "spherex_partitions"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_candidates_pk",
+      "table": "atlas_candidates",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_candidate_runs_pk",
+      "table": "atlas_candidate_runs",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["key"],
+      "nameExplicit": false,
+      "name": "atlas_locks_pk",
+      "table": "atlas_locks",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_product_requests_pk",
+      "table": "atlas_product_requests",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_regions_pk",
+      "table": "atlas_regions",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_region_generations_pk",
+      "table": "atlas_region_generations",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_region_requests_pk",
+      "table": "atlas_region_requests",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_snapshots_pk",
+      "table": "atlas_snapshots",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "atlas_sources_pk",
+      "table": "atlas_sources",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["id"],
+      "nameExplicit": false,
+      "name": "spherex_observations_pk",
+      "table": "spherex_observations",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["prefix"],
+      "nameExplicit": false,
+      "name": "spherex_partitions_pk",
+      "table": "spherex_partitions",
+      "entityType": "pks"
+    },
+    {
+      "columns": ["release"],
+      "nameExplicit": false,
+      "name": "spherex_releases_pk",
+      "table": "spherex_releases",
+      "entityType": "pks"
+    },
+    {
+      "columns": [
+        {
+          "value": "run_id",
+          "isExpression": false
+        },
+        {
+          "value": "candidate_key",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_candidates_run_key_idx",
+      "entityType": "indexes",
+      "table": "atlas_candidates"
+    },
+    {
+      "columns": [
+        {
+          "value": "run_id",
+          "isExpression": false
+        },
+        {
+          "value": "priority",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_candidates_run_priority_idx",
+      "entityType": "indexes",
+      "table": "atlas_candidates"
+    },
+    {
+      "columns": [
+        {
+          "value": "generation_id",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": "\"atlas_candidate_runs\".\"product_id\" is null",
+      "origin": "manual",
+      "name": "atlas_candidate_runs_legacy_generation_idx",
+      "entityType": "indexes",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": [
+        {
+          "value": "request_id",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_candidate_runs_request_idx",
+      "entityType": "indexes",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": [
+        {
+          "value": "state",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_product_requests_queue_idx",
+      "entityType": "indexes",
+      "table": "atlas_product_requests"
+    },
+    {
+      "columns": [
+        {
+          "value": "json_extract(\"parameters\",'$.request_id')",
+          "isExpression": true
+        },
+        {
+          "value": "json_extract(\"parameters\",'$.generation_id')",
+          "isExpression": true
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": "\"atlas_product_requests\".\"kind\"='candidates'",
+      "origin": "manual",
+      "name": "atlas_product_requests_candidate_idx",
+      "entityType": "indexes",
+      "table": "atlas_product_requests"
+    },
+    {
+      "columns": [
+        {
+          "value": "\"updated_at\" DESC",
+          "isExpression": true
+        },
+        {
+          "value": "\"id\" DESC",
+          "isExpression": true
+        }
+      ],
+      "isUnique": false,
+      "where": "\"atlas_product_requests\".\"kind\"<>'candidates'",
+      "origin": "manual",
+      "name": "atlas_product_requests_recent_idx",
+      "entityType": "indexes",
+      "table": "atlas_product_requests"
+    },
+    {
+      "columns": [
+        {
+          "value": "request_id",
+          "isExpression": false
+        },
+        {
+          "value": "\"created_at\" DESC",
+          "isExpression": true
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_region_generations_request_idx",
+      "entityType": "indexes",
+      "table": "atlas_region_generations"
+    },
+    {
+      "columns": [
+        {
+          "value": "state",
+          "isExpression": false
+        },
+        {
+          "value": "created_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_region_requests_queue_idx",
+      "entityType": "indexes",
+      "table": "atlas_region_requests"
+    },
+    {
+      "columns": [
+        {
+          "value": "atlas_version",
+          "isExpression": false
+        },
+        {
+          "value": "freq",
+          "isExpression": false
+        },
+        {
+          "value": "cutoff_at",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_snapshot_catalog_idx",
+      "entityType": "indexes",
+      "table": "atlas_snapshots"
+    },
+    {
+      "columns": [
+        {
+          "value": "atlas_version",
+          "isExpression": false
+        },
+        {
+          "value": "source_id",
+          "isExpression": false
+        },
+        {
+          "value": "processing_version",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "name": "atlas_source_revision_idx",
+      "entityType": "indexes",
+      "table": "atlas_sources"
+    },
+    {
+      "columns": [
+        {
+          "value": "scan",
+          "isExpression": false
+        },
+        {
+          "value": "key",
+          "isExpression": false
+        }
+      ],
+      "isUnique": true,
+      "where": null,
+      "origin": "manual",
+      "name": "spherex_observations_scan_key_idx",
+      "entityType": "indexes",
+      "table": "spherex_observations"
+    },
+    {
+      "columns": [
+        {
+          "value": "observed_at",
+          "isExpression": false
+        },
+        {
+          "value": "detector",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "spherex_observations_time_idx",
+      "entityType": "indexes",
+      "table": "spherex_observations"
+    },
+    {
+      "columns": [
+        {
+          "value": "partition",
+          "isExpression": false
+        },
+        {
+          "value": "scan",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "spherex_observations_partition_idx",
+      "entityType": "indexes",
+      "table": "spherex_observations"
+    },
+    {
+      "columns": ["product_id"],
+      "nameExplicit": false,
+      "name": "atlas_candidate_runs_product_id_unique",
+      "entityType": "uniques",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "columns": ["request_hash"],
+      "nameExplicit": false,
+      "name": "atlas_product_requests_request_hash_unique",
+      "entityType": "uniques",
+      "table": "atlas_product_requests"
+    },
+    {
+      "columns": ["geometry_hash"],
+      "nameExplicit": false,
+      "name": "atlas_regions_geometry_hash_unique",
+      "entityType": "uniques",
+      "table": "atlas_regions"
+    },
+    {
+      "columns": ["request_hash"],
+      "nameExplicit": false,
+      "name": "atlas_region_requests_request_hash_unique",
+      "entityType": "uniques",
+      "table": "atlas_region_requests"
+    },
+    {
+      "value": "\"status\" in ('insufficient_evidence', 'artifact_suspect', 'known_object_match', 'eligible_for_review')",
+      "name": "atlas_candidates_status_check",
+      "entityType": "checks",
+      "table": "atlas_candidates"
+    },
+    {
+      "value": "\"priority\" in ('high', 'medium', 'low')",
+      "name": "atlas_candidates_priority_check",
+      "entityType": "checks",
+      "table": "atlas_candidates"
+    },
+    {
+      "value": "\"status\" in ('complete', 'incomplete', 'skipped', 'failed')",
+      "name": "atlas_candidate_runs_status_check",
+      "entityType": "checks",
+      "table": "atlas_candidate_runs"
+    },
+    {
+      "value": "\"kind\" in ('cube', 'rgb', 'difference', 'candidates')",
+      "name": "atlas_product_requests_kind_check",
+      "entityType": "checks",
+      "table": "atlas_product_requests"
+    },
+    {
+      "value": "\"state\" in ('queued', 'discovering', 'reading', 'processing', 'publishing', 'ready', 'empty', 'failed', 'limited', 'canceled')",
+      "name": "atlas_product_requests_state_check",
+      "entityType": "checks",
+      "table": "atlas_product_requests"
+    },
+    {
+      "value": "\"state\" <> 'ready' or (\"result\" is not null and \"object_prefix\" is not null)",
+      "name": "atlas_product_requests_ready_check",
+      "entityType": "checks",
+      "table": "atlas_product_requests"
+    },
+    {
+      "value": "\"state\" in ('queued', 'discovering', 'reading', 'processing', 'publishing', 'ready', 'empty', 'failed', 'limited', 'canceled')",
+      "name": "atlas_region_requests_state_check",
+      "entityType": "checks",
+      "table": "atlas_region_requests"
+    },
+    {
+      "value": "\"radius\" between 0 and 5 and \"x\" between -1 and 1 and \"y\" between -1 and 1 and \"z\" between -1 and 1 and \"em_min\">0 and \"em_max\">=\"em_min\" and \"detector\" between 1 and 6",
+      "name": "spherex_observations_bounds",
+      "entityType": "checks",
+      "table": "spherex_observations"
+    }
+  ],
+  "renames": []
+}

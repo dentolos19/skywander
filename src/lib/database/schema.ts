@@ -129,21 +129,26 @@ export const atlasRegionRequest = sqliteTable(
   ],
 );
 
-export const atlasRegionGeneration = sqliteTable("atlas_region_generations", {
-  id: text().primaryKey(),
-  requestId: text("request_id")
-    .notNull()
-    .references(() => atlasRegionRequest.id),
-  snapshotIds: json("snapshot_ids")
-    .default(sql`'[]'`)
-    .notNull(),
-  inventoryFingerprint: text("inventory_fingerprint").notNull(),
-  inventory: json("inventory"),
-  evidence: json("evidence")
-    .default(sql`'[]'`)
-    .notNull(),
-  createdAt: timestamp("created_at").default(now).notNull(),
-});
+export const atlasRegionGeneration = sqliteTable(
+  "atlas_region_generations",
+  {
+    id: text().primaryKey(),
+    requestId: text("request_id")
+      .notNull()
+      .references(() => atlasRegionRequest.id),
+    snapshotIds: json("snapshot_ids")
+      .default(sql`'[]'`)
+      .notNull(),
+    inventoryFingerprint: text("inventory_fingerprint").notNull(),
+    inventory: json("inventory"),
+    evidence: json("evidence")
+      .default(sql`'[]'`)
+      .notNull(),
+    createdAt: timestamp("created_at").default(now).notNull(),
+  },
+  // Region reads join generations by request and take the newest first.
+  (table) => [index("atlas_region_generations_request_idx").on(table.requestId, sql`${table.createdAt} DESC`)],
+);
 
 export const atlasProductRequest = sqliteTable(
   "atlas_product_requests",
@@ -182,6 +187,10 @@ export const atlasProductRequest = sqliteTable(
         table.createdAt,
       )
       .where(sql`${table.kind}='candidates'`),
+    // The product list skips candidates and shows the most recently updated first.
+    index("atlas_product_requests_recent_idx")
+      .on(sql`${table.updatedAt} DESC`, sql`${table.id} DESC`)
+      .where(sql`${table.kind}<>'candidates'`),
     check("atlas_product_requests_kind_check", sql`${table.kind} in ('cube', 'rgb', 'difference', 'candidates')`),
     check(
       "atlas_product_requests_state_check",
