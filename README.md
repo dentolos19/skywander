@@ -52,6 +52,10 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 
 ## Documentation
 
+- [Agent Instructions](AGENTS.md)
+- [Product Specifications](PRODUCT.md)
+- [Design System](DESIGN.md)
+- [Documentation Guidelines](docs/README.md)
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
 - [Security Checks](docs/guides/security-checks.md)
