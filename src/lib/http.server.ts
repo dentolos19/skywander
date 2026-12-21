@@ -18,6 +18,27 @@ export function clientKey(request: Request, now: DateTime.Utc) {
   return digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`);
 }
 
+// Callers pass the binding, so tests and local runs without one are not throttled. A failing limiter never fails a
+// request; it only skips the limit.
+export const requireWithinLimit = Effect.fnUntraced(function* (
+  limiter: Pick<RateLimit, "limit"> | undefined,
+  request: Request,
+  period: number,
+  noun: string,
+) {
+  if (!limiter) return;
+  const key = yield* Effect.promise(() => digest(`throttle:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`));
+  const outcome = yield* Effect.tryPromise(() => limiter.limit({ key })).pipe(
+    Effect.catch(() => Effect.succeed({ success: true })),
+  );
+  if (!outcome.success)
+    return yield* new DataError({
+      message: `Too many ${noun} requests. Wait a minute and retry.`,
+      status: 429,
+      retry_after_seconds: period,
+    });
+});
+
 export function sameOrigin(request: Request) {
   return request.headers.get("origin") === new URL(request.url).origin;
 }

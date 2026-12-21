@@ -20,7 +20,7 @@ class WorkflowTests(unittest.TestCase):
         deployment = load(WORKFLOWS / "deploy.yml")
         self.assertEqual(deployment["on"]["push"]["branches"], ["main"])
         self.assertEqual(deployment["permissions"], {"contents": "read"})
-        self.assertEqual(deployment["concurrency"]["cancel-in-progress"], "true")
+        self.assertEqual(deployment["concurrency"]["cancel-in-progress"], "false")
         self.assertEqual(set(deployment["jobs"]), {"test", "deploy"})
         deploy = deployment["jobs"]["deploy"]
         self.assertEqual(deploy["needs"], "test")
@@ -36,6 +36,55 @@ class WorkflowTests(unittest.TestCase):
             },
         )
         self.assertEqual(deploy["steps"][-1]["run"], "just deploy --yes")
+
+    def test_drift_check_reports_without_repairing(self):
+        drift = load(WORKFLOWS / "drift.yml")
+        deployment = load(WORKFLOWS / "deploy.yml")
+        self.assertEqual(drift["on"]["schedule"], [{"cron": "0 1 * * 1"}])
+        self.assertIn("workflow_dispatch", drift["on"])
+        self.assertEqual(drift["permissions"], {"contents": "read"})
+        self.assertEqual(drift["concurrency"]["group"], "Drift-${{ github.ref_name }}")
+        self.assertEqual(drift["concurrency"]["cancel-in-progress"], "false")
+        self.assertEqual(set(drift["jobs"]), {"drift"})
+        job = drift["jobs"]["drift"]
+        self.assertNotIn("environment", job)
+        self.assertEqual(job["permissions"], {"contents": "read"})
+        self.assertEqual(job["env"], deployment["jobs"]["deploy"]["env"])
+        # Pinned setup actions match the deployment, and checkout keeps no credentials.
+        uses = [step["uses"] for step in job["steps"] if "uses" in step]
+        self.assertEqual(
+            uses,
+            [
+                step["uses"]
+                for step in deployment["jobs"]["deploy"]["steps"]
+                if "uses" in step
+            ],
+        )
+        self.assertEqual(job["steps"][0]["with"], {"persist-credentials": "false"})
+        self.assertEqual(
+            [step["run"] for step in job["steps"] if "run" in step],
+            ["just install", "just drift"],
+        )
+        justfile = (ROOT / "Justfile").read_text()
+        self.assertRegex(
+            justfile,
+            r"(?m)^drift:\n    bun x alchemy drift --stage \{\{ quote\(stage\) \}\} --no-input$",
+        )
+        for flag in ("--repair", "--yes"):
+            self.assertNotIn(flag, (WORKFLOWS / "drift.yml").read_text())
+            self.assertNotRegex(justfile, rf"(?m)^drift:\n.*{flag}")
+
+    def test_production_data_is_protected_and_the_container_rolls_out_gradually(self):
+        source = (ROOT / "alchemy.run.ts").read_text()
+        self.assertIn("Alchemy.RemovalPolicy.protect(", source)
+        self.assertEqual(source.count(".pipe(protectProduction)"), 3)
+        self.assertIn('rollout: { strategy: "rolling", stepPercentage: 25 }', source)
+        self.assertIn("observability: { logs: { enabled: true } }", source)
+        self.assertRegex(source, r"observability: \{\s+enabled: true,")
+        self.assertRegex(
+            source,
+            r'THROTTLE: Cloudflare\.RateLimit\("THROTTLE", \{ namespaceId: 1601,',
+        )
 
     def test_workflows_hold_no_data_credentials_and_never_process_images(self):
         for path in WORKFLOWS.glob("*.y*ml"):

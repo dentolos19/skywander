@@ -5,6 +5,7 @@
 | Command                           | Action                                                               |
 | --------------------------------- | -------------------------------------------------------------------- |
 | `just plan`                       | Preview the changes `just deploy` would make, with the same options. |
+| `just drift`                      | Report changes made outside Alchemy to the stage, without repairing. |
 | `just deploy`                     | Deploy the `production` stage.                                       |
 | `just environment=staging deploy` | Deploy a separate `staging` stage.                                   |
 | `just environment=<name> destroy` | Delete every resource of a stage. Without `environment`, it refuses. |
@@ -23,6 +24,16 @@ The app needs no secrets of its own, because D1 and R2 are bindings and the cont
 
 A push to `main` runs the [Alchemy Deployment workflow](../../.github/workflows/deploy.yml) after the [Quality Gate](../../.github/workflows/test.yml) passes. It uses the GitHub `Production` environment, sets the deployment credentials from repository secrets, and runs `just deploy --yes`, since a push to `main` approves the plan printed in the log. The `Production` environment allows only `main`, so a manual run from another branch fails before deploying. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md) and [ADR 0117](../decisions/0117-no-infisical.md).
 
+Deployments queue instead of cancelling: a second push waits for the running deploy, so a migration or container rollout is never interrupted. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md).
+
+## Drift Check
+
+The [Alchemy Drift workflow](../../.github/workflows/drift.yml) runs `just drift` every Monday at 01:00 UTC and on demand. It reads the production stage and compares it with Cloudflare, so a dashboard edit to the Worker, D1, R2, domain, or container shows up within a week. It never repairs: the job fails with exit code 2 when it finds drift and 3 when an interrupted deploy left a resource unchecked, and GitHub emails the failure. Resolve drift by running `just deploy` to restore the declared state, or by updating `alchemy.run.ts` to match the intended change. The workflow does not use the `Production` environment and holds only the credentials the deployment job holds.
+
+## Production Protection
+
+In `production`, the D1 database, the R2 bucket, and the Worker, with its Durable Object classes and container, carry the `protect` removal policy. A plan that would replace or delete any of them fails before anything is applied, including a rename, a removed declaration, and `alchemy destroy`. The policy is not a prop, so a plan shows no change for it. To remove a protected resource on purpose, deploy once without the policy, then make the change. Other stages are not protected, so `just environment=staging destroy` still works.
+
 ## Runtime Configuration
 
 The `tekong-backend` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
@@ -30,6 +41,8 @@ The `tekong-backend` container runs `basic` instances, at most ten at a time, an
 - `region-0` through `region-7` are the reusable region and product slots.
 - `index` runs observation metadata maintenance.
 - `spectrum` serves Brightness measurements.
+
+An image change replaces the container's instances 25% at a time (`rollout`), not all at once, and its stdout and stderr ship to Workers Logs (`observability.logs`), so container failures are searchable in the dashboard and with `alchemy logs`. Changing only `rollout` does not start a rollout. `GET /api/sky/spectrum` allows 20 cache-missing requests per minute per client address through the `THROTTLE` binding and answers 429 with `Retry-After: 60` beyond that. Answers served from the edge cache are never counted. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md).
 
 ## Scientific Version Cutovers
 

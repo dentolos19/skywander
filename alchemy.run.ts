@@ -28,15 +28,22 @@ const names = Effect.gen(function* () {
   return (resource?: string) => `${workerName}${resource ? `-${resource}` : ""}${suffix}`;
 });
 
+/**
+ * Production holds the catalog, the retained imagery, and the Worker's Durable Objects, so Alchemy refuses any plan that
+ * would replace or delete them. Other stages stay destroyable. To remove one on purpose, deploy once without the policy
+ * first. The policy is not a prop, so it never shows in a plan. See decision 0118.
+ */
+const protectProduction = Alchemy.RemovalPolicy.protect(Effect.map(Stack, ({ stage }) => stage === productionStage));
+
 export const Database = Effect.gen(function* () {
   const name = yield* names;
   return yield* Cloudflare.D1.Database("Database", { name: name(), migrations: "./migrations" });
-});
+}).pipe(protectProduction);
 
 export const Bucket = Effect.gen(function* () {
   const name = yield* names;
   return yield* Cloudflare.R2.Bucket("Bucket", { name: name() });
-});
+}).pipe(protectProduction);
 
 export const App = Cloudflare.Website.Vite(
   "App",
@@ -56,6 +63,7 @@ export const App = Cloudflare.Website.Vite(
       crons: development ? [] : ["0 0 * * mon"],
       dev: { port: 3000 },
       observability: {
+        enabled: true,
         logs: { enabled: true, invocationLogs: true },
         traces: { enabled: true },
         issues: { enabled: true },
@@ -76,7 +84,14 @@ export const App = Cloudflare.Website.Vite(
           dockerfile: "./src/backend/Dockerfile",
           instanceType: "basic",
           maxInstances: 10,
+          // Replace a quarter of the instances at a time so an image change never restarts every running job at once.
+          // A change here alone does not start a rollout. See decision 0118.
+          rollout: { strategy: "rolling", stepPercentage: 25 },
+          // Ships the Python backend's stdout and stderr to Workers Logs.
+          observability: { logs: { enabled: true } },
         }),
+        // Throttles `/api/sky/spectrum` cache misses, which wake the spectrum container. See decision 0118.
+        THROTTLE: Cloudflare.RateLimit("THROTTLE", { namespaceId: 1601, simple: { limit: 20, period: 60 } }),
       },
     };
   }),
@@ -102,7 +117,7 @@ export default Alchemy.Stack(
           ),
   },
   Effect.gen(function* () {
-    const app = yield* App;
+    const app = yield* App.pipe(protectProduction);
     return { url: app.url };
   }),
 );
