@@ -28,6 +28,9 @@ const names = Effect.gen(function* () {
   return (resource?: string) => `${workerName}${resource ? `-${resource}` : ""}${suffix}`;
 });
 
+// Without a hint, Cloudflare stores data near the machine that deploys first, which is a GitHub runner in the US.
+const dataLocation = "apac";
+
 /**
  * Production holds the catalog, the retained imagery, and the Worker's Durable Objects, so Alchemy refuses any plan that
  * would replace or delete them. Other stages stay destroyable. To remove one on purpose, deploy once without the policy
@@ -37,12 +40,16 @@ const protectProduction = Alchemy.RemovalPolicy.protect(Effect.map(Stack, ({ sta
 
 export const Database = Effect.gen(function* () {
   const name = yield* names;
-  return yield* Cloudflare.D1.Database("Database", { name: name(), migrations: "./migrations" });
+  return yield* Cloudflare.D1.Database("Database", {
+    name: name(),
+    migrations: "./migrations",
+    primaryLocationHint: dataLocation,
+  });
 }).pipe(protectProduction);
 
 export const Bucket = Effect.gen(function* () {
   const name = yield* names;
-  return yield* Cloudflare.R2.Bucket("Bucket", { name: name() });
+  return yield* Cloudflare.R2.Bucket("Bucket", { name: name(), locationHint: dataLocation });
 }).pipe(protectProduction);
 
 export const App = Cloudflare.Website.Vite(

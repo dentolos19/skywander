@@ -15,7 +15,8 @@ Cloudflare cannot rename a D1 database, an R2 bucket, or a Worker, and productio
 - **Focus**: The README, product document, page description, and About dialog lead with exploring the sky. SPHEREx Analysis stays as a feature.
 - **Credit**: README, About, and the [team profile](../references/team.md) credit Team Tekong and name Space Tekong.
 - **Move**: Skywander deploys as a new stack beside the old one, with its own state store. The data is copied, and the old app keeps serving until the domain moves. Request, snapshot, and product IDs are unchanged, so shared links keep working.
-- **Redirect**: `tekong.dennise.me` is listed under `domain.redirects` in [`alchemy.run.ts`](../../alchemy.run.ts), which answers with a 301 to the same path and query. Delete that line to retire the old domain.
+- **Location**: The database and bucket are pinned to Asia-Pacific, where the old ones were, instead of following the machine that deploys first. Changing the location later means replacing them.
+- **Redirect**: `tekong.dennise.me` is listed under `domain.redirects` in [`alchemy.run.ts`](../../alchemy.run.ts), which answers with a 301 to the same path and query. Remove `formerDomain` there to retire the old domain.
 
 ### Alternatives Considered
 
