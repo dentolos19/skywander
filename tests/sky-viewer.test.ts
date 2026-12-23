@@ -71,7 +71,7 @@ test("zoom and resize events refresh overlays and release listeners", () => {
 test("candidate links restore only valid candidate identities", () => {
   expect(parseMapSearch({ candidate: "a123456789abcdef" }).candidate).toBe("a123456789abcdef");
   expect(parseMapSearch({ candidate: "" }).candidate).toBeUndefined();
-  expect(() => parseMapSearch({ candidate: "../candidate" })).toThrow();
+  expect(parseMapSearch({ candidate: "../candidate" }).candidate).toBeUndefined();
 });
 
 test("shared comparison and overlay parameters are bounded and canonical", () => {
@@ -92,7 +92,7 @@ test("shared comparison and overlay parameters are bounded and canonical", () =>
     { compare_fade: "NaN" },
     { overlays: "gaia,other" },
   ])
-    expect(() => parseMapSearch(value)).toThrow();
+    expect(parseMapSearch(value)).toEqual(parseMapSearch({}));
 });
 
 test("only a distinct local or confirmed compatible date can load as a comparison", () => {

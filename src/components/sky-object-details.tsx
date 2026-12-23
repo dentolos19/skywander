@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/skeleton";
 import { imageUrl } from "#/lib/images";
-import { LABEL_TYPES } from "#/lib/sky/labels";
+import { LABEL_TYPES, typeColor } from "#/lib/sky/labels";
 import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
 import type { SkyObject } from "#/lib/sky/objects";
 
@@ -45,11 +45,21 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
 
   return (
     <section className="object-details" aria-label="Object Details">
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b bg-card px-4 py-4">
+      {/* The rounded top matches the panel and keeps Chromium from leaving a dark band on the map below it. */}
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-3 rounded-t-lg border-b bg-card px-4 py-4">
         <div className="min-w-0">
           <h2 className="text-lg leading-snug font-semibold tracking-tight break-words">{name}</h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span>{category}</span>
+            <span className="flex items-center gap-1.5">
+              {typeColor(category) && (
+                <span
+                  aria-hidden="true"
+                  className="size-2 rounded-full"
+                  style={{ backgroundColor: typeColor(category) }}
+                />
+              )}
+              {category}
+            </span>
             {identifier && <span className="rounded-md border px-1.5 py-0.5 tabular-nums">{identifier}</span>}
           </div>
         </div>
@@ -145,21 +155,6 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
           <ImageOffIcon aria-hidden="true" className="size-4 shrink-0" /> No image is available for this object.
         </p>
       )}
-      <section className="border-t px-4 py-4" aria-label="Object Facts">
-        <h3 className="mb-3 text-sm font-semibold">Facts</h3>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-          {objectFacts(object).map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="mt-1 font-medium break-words tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-          {object.type === "Constellation" ? "Constellation reference position" : "ICRS coordinates"}
-          {match && match.kind !== "constellations" ? " · Magnitudes from the bundled catalog." : "."}
-        </p>
-      </section>
       <section className="border-t px-4 py-4" aria-label="Object Description">
         {loading ? (
           <div aria-hidden="true" className="space-y-2">
@@ -192,9 +187,24 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
         ) : (
           <p className="text-sm leading-relaxed text-muted-foreground">
             A description and photos are not available for this object. Its sky position and catalog facts are shown
-            above.
+            below.
           </p>
         )}
+      </section>
+      <section className="border-t px-4 py-4" aria-label="Object Facts">
+        <h3 className="mb-3 text-sm font-semibold">Facts</h3>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          {objectFacts(object).map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="mt-1 font-medium break-words tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {object.type === "Constellation" ? "Constellation reference position" : "ICRS coordinates"}
+          {match && match.kind !== "constellations" ? " · Magnitudes from the bundled catalog." : "."}
+        </p>
       </section>
       {(info || object.type !== "Constellation") && (
         <div className="flex flex-wrap gap-2 border-t px-4 py-4">

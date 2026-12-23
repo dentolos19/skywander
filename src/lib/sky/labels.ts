@@ -31,6 +31,11 @@ export const LABEL_TYPES: Record<LabelKind, string> = {
   constellations: "Constellation",
 };
 
+/** The map label color for an object type, so lists and the map share one key. */
+export function typeColor(type?: string) {
+  return LABEL_LAYERS.find(({ id }) => LABEL_TYPES[id] === type)?.color;
+}
+
 export function labelObject(kind: LabelKind, index: number): SkyObject {
   const [name, ra, dec] = SKY_LABELS[kind][index];
   return {

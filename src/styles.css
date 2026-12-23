@@ -130,9 +130,9 @@
   }
 }
 
-/* Buttons and tabs smaller than 40px keep their size on phones but respond to touches across 40px. */
+/* Buttons and tabs smaller than 44px keep their size on touch screens but respond to touches across 44px. */
 @layer base {
-  @media (max-width: 640px) {
+  @media (max-width: 640px), (pointer: coarse) {
     .dark :is([data-variant][data-size], [role="tab"]) {
       position: relative;
     }
@@ -140,11 +140,17 @@
       position: absolute;
       top: 50%;
       left: 50%;
-      width: max(100%, 40px);
-      height: max(100%, 40px);
+      width: max(100%, 44px);
+      height: max(100%, 44px);
       content: "";
       translate: -50% -50%;
     }
+  }
+}
+
+@media (max-width: 640px), (pointer: coarse) {
+  .dark :is([role="menuitem"], [role="menuitemradio"]) {
+    min-height: 44px;
   }
 }
 
@@ -263,14 +269,6 @@
     gap: 20px;
   }
 }
-@media (max-width: 640px) {
-  .map-objects,
-  .map-objects[data-analysis] {
-    top: auto;
-    bottom: 64px;
-    max-height: min(62svh, calc(100svh - 168px));
-  }
-}
 
 .sky-toolbar {
   position: absolute;
@@ -332,7 +330,7 @@
   background: var(--background);
 }
 .sky-viewer:has(.sky-tools button[aria-expanded="true"]) .sky-guide,
-.sky-viewer:has(.sky-toolbar button[aria-expanded="true"]) .sky-guide {
+.sky-viewer:has(.sky-toolbar [aria-expanded="true"]) .sky-guide {
   visibility: hidden;
 }
 .sky-region-focus,
@@ -353,8 +351,16 @@
   background: var(--background);
 }
 .sky-region-focus {
+  row-gap: 10px;
   flex-wrap: wrap;
   justify-content: space-between;
+}
+
+/* An open panel covers the left side, so the region card centers in the sky that remains. */
+@media (min-width: 1200px) {
+  .sky-viewer:has(.sky-tools button[aria-expanded="true"]):not(:has(.map-objects:not([hidden]))) .sky-region-focus {
+    left: calc(50% + 296px);
+  }
 }
 
 /* Catalog overlay notice: top centre, below the region banner when one is shown. */
@@ -396,8 +402,16 @@
 }
 @media (max-width: 640px) {
   .sky-toolbar {
-    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-columns: 44px minmax(0, 1fr);
     gap: 12px;
+  }
+  .sky-toolbar [data-size="icon"],
+  .sky-zoom [data-size="icon"] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sky-search input {
+    height: 44px;
   }
   .sky-search {
     grid-column: 2;
@@ -413,15 +427,11 @@
     font-size: 12px;
   }
   .sky-guide {
-    top: 132px;
+    top: auto;
+    right: 16px;
+    bottom: 80px;
+    width: auto;
     padding: 16px;
-  }
-  .sky-guide h2 {
-    font-size: 16px;
-  }
-  .sky-guide p {
-    font-size: 12px;
-    line-height: 1.6;
   }
   .sky-region-focus,
   .sky-selection {
@@ -444,7 +454,7 @@
     gap: 3px;
     height: auto;
     padding: 7px 3px;
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1.2;
   }
   .sky-tools > button > svg {
@@ -456,7 +466,17 @@
   }
   .map-objects,
   .map-objects[data-analysis] {
-    bottom: 74px;
+    top: auto;
+    bottom: 80px;
+    max-height: min(50svh, calc(100svh - 168px));
+  }
+  /* The map ends just behind the details, so its center, where the object is, stays in view. */
+  .sky-viewer[data-details] .sky-map {
+    height: max(calc(50% - 60px), 188px);
+  }
+  .sky-viewer:has(.sky-guide) .sky-zoom,
+  .sky-viewer[data-details] .sky-zoom {
+    display: none;
   }
   .map-timeline {
     top: calc(50% + 92px);

@@ -7,6 +7,10 @@ declare module "aladin-lite" {
   };
   export type Catalog = {
     addSources(sources: unknown[]): void;
+    drawSourceLabel(
+      source: { data: { name?: string }; isShowing: boolean; x?: number; y?: number },
+      context: CanvasRenderingContext2D,
+    ): void;
     hide(): void;
     removeAll(): void;
     show(): void;

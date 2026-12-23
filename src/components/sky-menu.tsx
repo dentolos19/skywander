@@ -10,6 +10,7 @@ import {
   MenuIcon,
   OrbitIcon,
   Share2Icon,
+  TelescopeIcon,
   XIcon,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -63,24 +64,24 @@ export function SkyMenu({
         >
           <MenuIcon />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="dark w-60 p-1.5" align="start">
+        <DropdownMenuContent className="dark w-72 max-w-[calc(100vw-2rem)] p-1.5" align="start">
           {onModeChange && (
             <>
               <DropdownMenuRadioGroup value={mode}>
                 <DropdownMenuLabel>Mode</DropdownMenuLabel>
                 <DropdownMenuRadioItem
-                  className="min-h-9 gap-2 px-2"
+                  className="min-h-10 gap-2 px-2"
                   value="explore"
                   onClick={() => onModeChange("explore")}
                 >
                   <CompassIcon className="text-muted-foreground" /> Free Exploration
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
-                  className="min-h-9 gap-2 px-2"
+                  className="min-h-10 gap-2 px-2"
                   value="spherex"
                   onClick={() => onModeChange("spherex")}
                 >
-                  <OrbitIcon className="text-muted-foreground" /> SPHEREx Analysis
+                  <TelescopeIcon className="text-muted-foreground" /> SPHEREx Analysis
                 </DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
               <DropdownMenuSeparator />
@@ -91,14 +92,14 @@ export function SkyMenu({
               <DropdownMenuRadioGroup value={projection}>
                 <DropdownMenuLabel>Projection</DropdownMenuLabel>
                 <DropdownMenuRadioItem
-                  className="min-h-9 gap-2 px-2"
+                  className="min-h-10 gap-2 px-2"
                   value="AIT"
                   onClick={() => onProjectionChange("AIT")}
                 >
                   <OrbitIcon className="text-muted-foreground" /> All-Sky (Oval)
                 </DropdownMenuRadioItem>
                 <DropdownMenuRadioItem
-                  className="min-h-9 gap-2 px-2"
+                  className="min-h-10 gap-2 px-2"
                   value="SIN"
                   onClick={() => onProjectionChange("SIN")}
                 >
@@ -116,23 +117,24 @@ export function SkyMenu({
                   <MapIcon /> Free Exploration Walkthrough
                 </DropdownMenuItem>
                 <DropdownMenuItem className="min-h-10 gap-2 px-2" onClick={() => onWalkthrough("spherex")}>
-                  <OrbitIcon /> SPHEREx Analysis Walkthrough
+                  <TelescopeIcon /> SPHEREx Analysis Walkthrough
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
             </>
           )}
-          <SkyProcessingQuota />
           <DropdownMenuGroup>
             {onShare && (
               <DropdownMenuItem className="min-h-10 gap-2 px-2" data-walkthrough="share" onClick={onShare}>
                 <Share2Icon /> Copy View Link
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => setAbout(true)}>
+            <DropdownMenuItem className="min-h-10 gap-2 px-2" onClick={() => setAbout(true)}>
               <InfoIcon /> About Skywander
             </DropdownMenuItem>
           </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <SkyProcessingQuota />
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog.Root open={about} onOpenChange={setAbout}>
@@ -221,8 +223,8 @@ export function SkyMenu({
                     </h3>
                     <p className="mt-2 text-muted-foreground">
                       Sky navigation uses Aladin Lite by CDS. Imagery comes from SPHEREx through NASA/IPAC IRSA and DSS2
-                      through DSS, STScI, and CDS. Library previews show monochrome DSS2 red-band images from NASA
-                      SkyView.
+                      through DSS, STScI, and CDS. Library previews show DSS2 color images from CDS, or red-band images
+                      from NASA SkyView when CDS is unavailable. Names are looked up through CDS Sesame and NASA MAST.
                     </p>
                     <p className="mt-4 text-muted-foreground">
                       <a

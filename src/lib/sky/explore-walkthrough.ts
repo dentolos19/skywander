@@ -22,7 +22,7 @@ export const exploreLessons = [
         target: '[data-walkthrough="object-search"]',
         include: "#sky-suggestions",
         title: "Search for Something",
-        text: "Type a name like M31 (the Andromeda Galaxy), then pick it from the list. The sky flies straight to it.",
+        text: "Choose a place to start, or type a name like M31 and pick it from the list. The sky flies straight to it.",
       },
     ],
     complete: ["search"],

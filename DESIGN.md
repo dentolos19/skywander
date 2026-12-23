@@ -12,7 +12,7 @@ Skywander is a full-screen, dark map interface. The sky stays visible and naviga
 
 ## Theme
 
-The viewer root applies the `.dark` class, and portaled popovers, menus, and tooltips repeat it so they render dark. The light `:root` values are shadcn defaults and are not used by the viewer. The map background is `#030816`.
+The viewer root applies the `.dark` class, and portaled popovers, menus, and tooltips repeat it so they render dark. The light `:root` values are shadcn defaults and are not used by the viewer. The map background is `#030816`, including the area around the all-sky oval.
 
 | Token                 | Dark Value                  | Use                                       |
 | --------------------- | --------------------------- | ----------------------------------------- |
@@ -31,19 +31,23 @@ Keep the restrained cyan accent for active modes and primary actions. Amber mark
 
 - Requested region outline: `#fcd34d` (gold). Cached region footprints: `#6ee7b7`. SPHEREx valid-pixel borders: `#7dd3fc`.
 - Candidate status colors live in `src/lib/atlas/candidates.ts`: eligible for review `#f472b6`, known object `#7dd3fc`, artifact suspect `#fbbf24`, and insufficient evidence `#a1a1aa`.
-- Label category colors live in `src/lib/sky/labels.ts`.
+- Label category colors live in `src/lib/sky/labels.ts`. Search suggestions and object details repeat them as a dot beside the type.
+- Map labels use Geist with a thin outline in the map background color, so they stay readable over bright nebulae.
 
 ## Layout
 
 - The header holds Menu and search on the left and the Explore / SPHEREx switch with Identify Object and Grid on the right. There is no visible title or logo; the app title stays available to assistive technology.
-- The bottom toolbar is Layers → Library in Free Exploration and Layers → Regions → Analysis in SPHEREx Analysis. Panels share the toolbar's left edge, use [`SkyPanel`](src/components/sky-panel.tsx), and scroll within the viewport.
+- The bottom toolbar is Library → Layers in Free Exploration and Layers → Regions → Analysis in SPHEREx Analysis. Panels share the toolbar's left edge, use [`SkyPanel`](src/components/sky-panel.tsx), and scroll within the viewport.
 - Object details sit at the right, constrained between the header and zoom controls. Reset and zoom stay at the bottom-right. The timeline is a compact vertical control at the left edge.
-- Floating cards such as the viewing-region card, selection prompt, and getting-started guide sit 84px from the top with a 16px gutter.
-- At 640px and below, menu and search take the first row, the mode group takes the second, and object details move to the bottom above the toolbar.
+- Floating cards such as the viewing-region card, selection prompt, and getting-started guide sit 84px from the top with a 16px gutter. From 1200px, the viewing-region card moves right while a panel is open.
+- At 640px and below, menu and search take the first row, the mode group takes the second, and object details move to the bottom above the toolbar, over at most half the screen. The map shrinks to the open half, so the object stays in view. The getting-started guide also sits at the bottom. Zoom controls give way to both.
 
 ## Component Rules
 
-- Use 40px minimum touch targets for toolbar, tool, and zoom buttons. At 640px and below, a rule in [`src/styles.css`](src/styles.css) extends the touch area of smaller buttons and tabs to 40px without changing their size.
+- Use 44px minimum touch targets on phones and touch screens. A rule in [`src/styles.css`](src/styles.css) extends the touch area of smaller buttons and tabs without changing their size. Toolbar labels are never smaller than 12px.
+- Offer something to pick before asking for typing: the guide, the empty search field, and the Library all open with the same well-known objects, shown in color where there is a picture.
+- Constellations are drawn as white stars and lines in the constellation label color, not photographed.
+- An outside lookup names what it is looking for and can be canceled. A failure says what was not found and offers the next step.
 - The router shows [`loading.tsx`](src/components/loading.tsx), [`error.tsx`](src/components/error.tsx), and [`not-found.tsx`](src/components/not-found.tsx) for pending, failed, and unknown pages, in the viewer's dark theme.
 - Panel tabs show a 16px icon beside a 12px single-line label, and a spinner replaces the icon while that tool runs.
 - Use the shared Skeleton for loading states, and announce loading without announcing decorative skeletons. Normal map loading never shows an error or retry action.

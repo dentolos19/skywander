@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-const { labelObject, LABEL_LAYERS, SKY_LABELS } = await import("../src/lib/sky/labels");
+const { labelObject, LABEL_LAYERS, SKY_LABELS, typeColor } = await import("../src/lib/sky/labels");
 
 const allLabels = Object.entries(SKY_LABELS).flatMap(([kind, labels]) =>
   labels.map(([name, ra, dec, magnitude]) => ({ kind, name, ra, dec, magnitude })),
@@ -103,4 +103,11 @@ test("classifies objects by catalog type rather than words in their names", () =
     expect(index).toBeGreaterThanOrEqual(0);
     expect(labelObject(kind, index).type).toBe(type);
   }
+});
+
+test("colors object types to match their map labels", () => {
+  expect(typeColor("Galaxy")).toBe("#93c5fd");
+  expect(typeColor("Constellation")).toBe("#c4b5fd");
+  expect(typeColor("Quasar")).toBeUndefined();
+  expect(typeColor()).toBeUndefined();
 });

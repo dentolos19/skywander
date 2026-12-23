@@ -37,6 +37,7 @@ export function SkyWalkthrough({
   const [invitation, setInvitation] = useState(false);
   const [finished, setFinished] = useState<Mode | null>(null);
   const checked = useRef(false);
+  const first = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!initialized || checked.current) return;
     checked.current = true;
@@ -79,13 +80,14 @@ export function SkyWalkthrough({
           <Dialog.Popup
             className="dark sky-about-dialog !max-w-md !overflow-y-auto bg-card text-card-foreground [color-scheme:dark]"
             finalFocus={!tour}
+            initialFocus={first}
           >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <Dialog.Title className="text-lg font-semibold">New Here?</Dialog.Title>
                 <Dialog.Description className="mt-2 text-sm leading-6 text-muted-foreground">
-                  A short guide points at each control and waits while you try it. It takes about two minutes, and you
-                  can replay it from Menu.
+                  Wander the night sky on your own, or let a two-minute guide show you each control while you try it.
+                  You can replay it from Menu.
                 </Dialog.Description>
               </div>
               <Dialog.Close render={<Button variant="ghost" size="icon" aria-label="Dismiss Walkthrough Invitation" />}>
@@ -93,14 +95,14 @@ export function SkyWalkthrough({
               </Dialog.Close>
             </div>
             <div className="mt-5 flex flex-col gap-3">
-              <Button className="min-h-11" onClick={() => start("explore")}>
+              <Button ref={first} className="min-h-11" onClick={() => start("explore")}>
                 Show Me Around
               </Button>
-              <Button className="min-h-11" variant="outline" onClick={() => start("spherex")}>
-                Show Me SPHEREx Analysis
-              </Button>
-              <Button className="min-h-11" variant="ghost" onClick={dismiss}>
+              <Button className="min-h-11" variant="outline" onClick={dismiss}>
                 Explore on My Own
+              </Button>
+              <Button className="min-h-11 text-muted-foreground" variant="ghost" onClick={() => start("spherex")}>
+                Show Me SPHEREx Analysis
               </Button>
             </div>
           </Dialog.Popup>

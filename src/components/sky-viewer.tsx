@@ -9,6 +9,8 @@ import {
   Grid2X2Icon,
   ImagesIcon,
   InfoIcon,
+  LibraryIcon,
+  LoaderCircleIcon,
   LogOutIcon,
   MinusIcon,
   OrbitIcon,
@@ -33,7 +35,7 @@ import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-region
 import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyLayers } from "#/components/sky-layers";
-import { SkyLibrary } from "#/components/sky-library";
+import { ObjectPreview, SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
 import { SkyWalkthrough } from "#/components/sky-walkthrough";
@@ -52,7 +54,7 @@ import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import { useSkyOverlays } from "#/components/use-sky-overlays";
-import { REGION_DEFAULTS } from "#/lib/atlas/benchmarks";
+import { REGION_DEFAULTS, targetName } from "#/lib/atlas/benchmarks";
 import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
 import {
   type Candidate,
@@ -79,7 +81,8 @@ import { getJson, preload } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
 import { labelAt, labelLayout, nearbyObject } from "#/lib/sky/label-layout";
-import { LABEL_LAYERS, labelObject, SKY_LABELS } from "#/lib/sky/labels";
+import { LABEL_LAYERS, labelObject, SKY_LABELS, typeColor } from "#/lib/sky/labels";
+import { SKY_HIGHLIGHTS } from "#/lib/sky/library";
 import {
   type Camera,
   constrainRegion,
@@ -97,6 +100,12 @@ import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects
 import { OVERLAY_CATALOGS, overlayNotice } from "#/lib/sky/overlays";
 import { skySuggestions } from "#/lib/sky/suggestions";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
+
+const MAP_BACKGROUND = "#030816";
+const MAP_CLEAR = [3 / 255, 8 / 255, 22 / 255] as const;
+const LABEL_FONT = '"Geist Variable", sans-serif';
+const LABEL_FONTS = { constellations: `500 15px ${LABEL_FONT}`, other: `13px ${LABEL_FONT}` };
+const PHONE = "(max-width: 640px)";
 
 export function SkyViewer({ initial }: { initial: MapSearch }) {
   const container = useRef<HTMLDivElement>(null);
@@ -211,11 +220,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const suggestionList = useRef<HTMLUListElement>(null);
-  const suggestions = skySuggestions(query);
-  const showSuggestions = suggestionsOpen && Boolean(query.trim());
+  const searching = Boolean(query.trim());
+  const suggestions = searching ? skySuggestions(query) : SKY_HIGHLIGHTS;
+  const showSuggestions = suggestionsOpen;
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [object, setObject] = useState<SkyObject | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
   const [objectMessage, setObjectMessage] = useState("");
+  const [lookupName, setLookupName] = useState("");
+  const [retryLookup, setRetryLookup] = useState<{ run: () => void } | null>(null);
   const [guide, setGuide] = useState(true);
   const [tour, setTour] = useState<{ mode: MapSearch["mode"]; id: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; position: [number, number] } | null>(null);
@@ -334,9 +347,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setObject(null);
     setObjectBusy(false);
     setObjectMessage("");
+    setRetryLookup(null);
   };
   const lookupObject = useCallback(
-    (lookup: Effect.Effect<SkyObject | null, DataError>, move = false, position?: [number, number]) => {
+    function look(
+      lookup: Effect.Effect<SkyObject | null, DataError>,
+      move = false,
+      position?: [number, number],
+      searched = "",
+    ) {
       objectCancel.current?.();
       objectMarker.current?.removeAll();
       if (position && library.current)
@@ -345,7 +364,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       setPointer(false);
       setObject(null);
       setObjectBusy(true);
-      setObjectMessage(move ? "Searching the sky…" : "Identifying the object…");
+      setObjectMessage("");
+      setLookupName(searched);
+      setRetryLookup(null);
       objectCancel.current = Effect.runCallback(
         lookup.pipe(
           Effect.tap((found) =>
@@ -356,6 +377,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               setObjectMessage(found ? "" : "No known SIMBAD object was found near this position. Try zooming in.");
               if (found && !position && found.type !== "Constellation" && library.current)
                 objectMarker.current?.addSources([library.current.source(found.ra, found.dec, { name: found.name })]);
+              // On phones the details cover the lower half of the screen, so the object moves into the open half.
+              if (found && !move && window.matchMedia(PHONE).matches)
+                fly({ ra: found.ra, dec: found.dec, fov: camera.current.fov });
               if (found && move) {
                 const [width, height] = map.current?.getSize() ?? [1, 1];
                 fly({
@@ -376,6 +400,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   setObjectMessage(
                     error instanceof DataError ? error.message : "Object lookup failed. Please try again.",
                   );
+                  if (!(error instanceof DataError) || error.status >= 500)
+                    setRetryLookup({ run: () => look(lookup, move, position, searched) });
                 }),
           ),
         ),
@@ -507,11 +533,17 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           showReticle: false,
           showContextMenu: false,
           showStatusBar: false,
+          backgroundColor: MAP_BACKGROUND,
           mode: "dark",
         });
         map.current = view;
         // shortcut: Aladin 3.8.2 opens this on mouseup/long-press despite showContextMenu; remove when upstream fixes it.
         view.contextMenu._show = () => {};
+        // shortcut: Aladin 3.8.2 clears the area around the sky to a fixed grey; remove when `backgroundColor` covers it.
+        container.current
+          ?.querySelector("canvas")
+          ?.getContext("webgl2")
+          ?.clearColor(...MAP_CLEAR, 1);
         constellationLines.current = api.graphicOverlay({
           name: "Constellation Lines",
           color: "#c4b5fd",
@@ -579,7 +611,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         const context = glyph.getContext("2d")!;
         let layout = labelLayout(view, choices.current.labels, measure);
         function measure(name: string, kind: MapSearch["labels"][number]) {
-          context.font = kind === "constellations" ? "500 15px sans-serif" : "13px sans-serif";
+          context.font = LABEL_FONTS[kind === "constellations" ? kind : "other"];
           return context.measureText(name).width;
         }
         labelCatalogs.current = LABEL_LAYERS.map(({ id, name, color }) => {
@@ -589,12 +621,21 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             displayLabel: true,
             labelColumn: "name",
             labelColor: color,
-            labelFont: id === "constellations" ? "500 15px sans-serif" : "13px sans-serif",
+            labelFont: LABEL_FONTS[id === "constellations" ? id : "other"],
             readOnly: true,
             shape: glyph,
             sourceSize: 6,
             filter: (source: { data: { id: number } }) => layout.visible[id].has(source.data.id),
           });
+          // shortcut: Aladin 3.8.2 draws bare label text, which disappears over bright nebulae; outline it here.
+          catalog.drawSourceLabel = ({ data, isShowing, x, y }, canvas) => {
+            if (!isShowing || !x || !y || !data.name) return;
+            canvas.lineJoin = "round";
+            canvas.lineWidth = 3;
+            canvas.strokeStyle = MAP_BACKGROUND;
+            canvas.strokeText(data.name, x + 3, y);
+            canvas.fillText(data.name, x + 3, y);
+          };
           catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
           view.addCatalog(catalog);
           if (!choices.current.labels.includes(id)) catalog.hide();
@@ -606,6 +647,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           // shortcut: Aladin 3.8.2 redraw needs a cache glyph at least 4px wide; remove after its canvas-marker fix.
           for (const layer of labelCatalogs.current) layer.catalog.updateShape({ sourceSize: 6 });
         };
+        // Text drawn on a canvas does not wait for its web font.
+        void Promise.all(Object.values(LABEL_FONTS).map((font) => document.fonts.load(font))).then(() => {
+          if (!cancelled) layoutLabels.current?.();
+        });
         observeSkyZoom(
           element,
           view,
@@ -1644,6 +1689,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   return (
     <main
       className="dark sky-viewer relative h-svh overflow-hidden bg-[#030816] text-foreground"
+      data-details={Boolean(object) || undefined}
       data-analysis={mode === "spherex" || undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !event.defaultPrevented && candidateId) {
@@ -1669,7 +1715,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       <h1 className="sr-only">Skywander Sky Viewer</h1>
       <div
         ref={container}
-        className="absolute inset-0"
+        className="sky-map absolute inset-0"
         data-identifying={pointer || selectingRegion || undefined}
         role="region"
         aria-label="Sky Viewer"
@@ -1766,23 +1812,30 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           className="sky-search relative w-full min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!query.trim() || !library.current) return;
             if (showSuggestions && suggestions[activeSuggestion]) {
               selectSuggestion(suggestions[activeSuggestion]);
               return;
             }
+            if (!query.trim() || !library.current) return;
             if (objectBusy) return;
             setSuggestionsOpen(false);
-            lookupObject(resolveObject(library.current, query.trim()), true);
+            lookupObject(resolveObject(library.current, query.trim()), true, undefined, query.trim());
           }}
         >
           <label htmlFor="object-search" className="sr-only">
             Search for a Star, Galaxy, Celestial Object, or Constellation
           </label>
-          <SearchIcon
-            aria-hidden="true"
-            className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground"
-          />
+          {objectBusy ? (
+            <LoaderCircleIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 -mt-2 size-4 animate-spin text-primary motion-reduce:animate-none"
+            />
+          ) : (
+            <SearchIcon
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 -mt-2 size-4 text-muted-foreground"
+            />
+          )}
           <input
             id="object-search"
             type="search"
@@ -1797,7 +1850,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             autoComplete="off"
             enterKeyHint="search"
             maxLength={200}
-            required
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -1832,6 +1884,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           />
           {showSuggestions && (
             <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border bg-background shadow-lg">
+              {!searching && (
+                <p id="sky-suggestions-title" className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+                  Good Places to Start
+                </p>
+              )}
               <ul
                 id="sky-suggestions"
                 ref={suggestionList}
@@ -1847,10 +1904,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     aria-selected={activeSuggestion === index}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => selectSuggestion(found)}
-                    className="cursor-pointer rounded-md px-3 py-2 text-sm hover:bg-muted aria-selected:bg-muted"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-muted aria-selected:bg-muted"
                   >
-                    <span className="block break-words">{found.name}</span>
-                    <span className="block text-xs text-muted-foreground">{found.type}</span>
+                    <span
+                      aria-hidden="true"
+                      className="size-2 shrink-0 rounded-full bg-muted-foreground"
+                      style={{ backgroundColor: typeColor(found.type) }}
+                    />
+                    <span className="min-w-0 flex-1 break-words">{found.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{found.type}</span>
                   </li>
                 ))}
               </ul>
@@ -1921,7 +1983,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     <Button
                       variant="outline"
                       size="icon"
-                      aria-label={grid ? "Hide grid" : "Show grid"}
+                      aria-label="Grid"
                       aria-pressed={grid}
                       className="aria-pressed:bg-primary/15 aria-pressed:text-primary"
                       onClick={() => {
@@ -1935,35 +1997,77 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   <Grid2X2Icon />
                 </TooltipTrigger>
                 <TooltipContent className="dark" side="bottom" sideOffset={8}>
-                  {grid ? "Hide grid" : "Show grid"}
+                  {grid ? "Hide Grid" : "Show Grid"}
                 </TooltipContent>
               </Tooltip>
             </ButtonGroup>
           </div>
         </TooltipProvider>
       </header>
-      {initialized && guide && !tour && !viewingRegion && !object && !objectBusy && !pointer && !selectingRegion && (
-        <aside className="sky-guide" aria-label="Getting Started">
-          <div className="sky-guide-intro flex items-start justify-between gap-4">
-            <div className="sky-guide-copy">
-              <h2 className="text-lg font-medium tracking-tight">
+      {initialized &&
+        guide &&
+        !tour &&
+        !viewingRegion &&
+        !object &&
+        !objectBusy &&
+        !objectMessage &&
+        !pointer &&
+        !selectingRegion && (
+          <aside className="sky-guide" aria-label="Getting Started">
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="text-lg leading-6 font-medium tracking-tight">
                 {mode === "explore" ? "Find Your Place in the Sky" : "Explore the Infrared Sky"}
               </h2>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                {mode === "explore"
-                  ? "Search for an object or open Library to find a starting point. Drag to explore; scroll to look closer."
-                  : "Choose a sky region in Regions, then explore it with Analysis."}
-              </p>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="-mt-0.5 -mr-1"
+                aria-label="Dismiss Getting Started"
+                onClick={() => setGuide(false)}
+              >
+                <XIcon />
+              </Button>
             </div>
-            <Button variant="ghost" size="icon-sm" aria-label="Dismiss Getting Started" onClick={() => setGuide(false)}>
-              <XIcon />
-            </Button>
-          </div>
-          <Button className="sky-guide-tour mt-4 min-h-10 w-full" variant="outline" onClick={() => startTour(mode)}>
-            Start Guided Walkthrough
-          </Button>
-        </aside>
-      )}
+            {mode === "explore" ? (
+              <>
+                <p className="mt-1 text-sm leading-5 text-muted-foreground">Fly to one of these, or drag to wander.</p>
+                <ul className="mt-3 grid grid-cols-3 gap-2">
+                  {SKY_HIGHLIGHTS.slice(0, 3).map((highlight) => (
+                    <li key={highlight.name}>
+                      <button
+                        type="button"
+                        className="block w-full overflow-hidden rounded-lg border bg-card text-left transition-colors outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => selectSuggestion(highlight)}
+                      >
+                        <ObjectPreview object={highlight} />
+                        <span className="block truncate px-2 py-1.5 text-xs font-medium">
+                          {highlight.name.split(" · ")[0].replace(/ (Galaxy|Nebula)$/, "")}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-3 flex flex-col gap-1">
+                  <Button className="min-h-10 w-full" onClick={() => setLibraryOpen(true)}>
+                    <LibraryIcon /> Browse the Library
+                  </Button>
+                  <Button className="min-h-10 w-full" variant="ghost" onClick={() => startTour(mode)}>
+                    Start Guided Walkthrough
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="mt-1 text-sm leading-5 text-muted-foreground">
+                  Choose a sky region in Regions, then explore it with Analysis.
+                </p>
+                <Button className="mt-4 min-h-10 w-full" variant="outline" onClick={() => startTour(mode)}>
+                  Start Guided Walkthrough
+                </Button>
+              </>
+            )}
+          </aside>
+        )}
       {selectingRegion && (
         <div className="sky-selection" role="status">
           <CrosshairIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
@@ -2005,7 +2109,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       {mode === "spherex" && viewingRegion && !product && (
         <section aria-label="Viewing SPHEREx Region" className="sky-region-focus">
           <div className="text-xs leading-5" role="status">
-            <p className="font-medium">Viewing SPHEREx Region</p>
+            <p className="text-sm font-medium">
+              {targetName(viewingRegion) ? `Viewing ${targetName(viewingRegion)}` : "Viewing SPHEREx Region"}
+            </p>
             <p className="text-muted-foreground tabular-nums">
               RA {viewingRegion.ra.toFixed(3)}°, Dec {viewingRegion.dec.toFixed(3)}° · {viewingRegion.size_deg}°
             </p>
@@ -2037,6 +2143,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         </section>
       )}
       <ButtonGroup className="sky-tools absolute bottom-4 left-4 z-10" aria-label="Sky Panels">
+        {mode === "explore" && (
+          <SkyLibrary
+            initialized={initialized}
+            open={libraryOpen}
+            onOpenChange={setLibraryOpen}
+            onSelect={selectSuggestion}
+          />
+        )}
         <SkyLayers
           initialized={initialized}
           labels={labels}
@@ -2050,7 +2164,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           showCached={showCached}
           showCandidates={showCandidates}
         />
-        {mode === "explore" && <SkyLibrary initialized={initialized} onSelect={selectSuggestion} />}
         {mode === "spherex" && (
           <AtlasRegions
             initialized={initialized}
@@ -2268,7 +2381,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 <Button
                   variant="outline"
                   size="icon"
-                  aria-label="Reset view"
+                  aria-label="Reset View"
                   data-walkthrough="reset"
                   onClick={() => {
                     walkthroughAction("reset");
@@ -2288,13 +2401,13 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               <RotateCcwIcon />
             </TooltipTrigger>
             <TooltipContent className="dark" side="bottom" sideOffset={8}>
-              Reset view
+              Reset View
             </TooltipContent>
           </Tooltip>
-          <Button variant="outline" size="icon" aria-label="Zoom in" onClick={() => zoom(0.8)}>
+          <Button variant="outline" size="icon" aria-label="Zoom In" onClick={() => zoom(0.8)}>
             <PlusIcon />
           </Button>
-          <Button variant="outline" size="icon" aria-label="Zoom out" onClick={() => zoom(1.25)}>
+          <Button variant="outline" size="icon" aria-label="Zoom Out" onClick={() => zoom(1.25)}>
             <MinusIcon />
           </Button>
         </ButtonGroup>
@@ -2321,31 +2434,74 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               : "Select a map label or search suggestion to see its details."}
           </p>
           {objectMessage && (
-            <div className="flex items-start gap-3 p-4">
-              <InfoIcon aria-hidden="true" className="mt-1 size-4 shrink-0 text-muted-foreground" />
-              <p role="status" aria-live="polite" className="flex-1 text-sm leading-6">
-                {objectMessage}
-              </p>
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <InfoIcon
+                  aria-hidden="true"
+                  className={`mt-0.5 size-5 shrink-0 ${retryLookup ? "text-amber-300" : "text-muted-foreground"}`}
+                />
+                <div role="status" aria-live="polite" className="min-w-0 flex-1 text-sm leading-6">
+                  {lookupName && <p className="font-medium break-words">Could Not Find “{lookupName}”</p>}
+                  <p className={lookupName ? "text-muted-foreground" : undefined}>{objectMessage}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Close Object Message"
+                  onClick={() => {
+                    clearObject();
+                    container.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  <XIcon />
+                </Button>
+              </div>
+              {(retryLookup || (lookupName && mode === "explore")) && (
+                <div className="mt-3 flex flex-wrap gap-2 pl-8">
+                  {retryLookup && (
+                    <Button variant="outline" className="h-9" onClick={retryLookup.run}>
+                      <RotateCcwIcon /> Try Again
+                    </Button>
+                  )}
+                  {lookupName && mode === "explore" && (
+                    <Button
+                      variant={retryLookup ? "ghost" : "outline"}
+                      className="h-9"
+                      onClick={() => {
+                        clearObject();
+                        setLibraryOpen(true);
+                      }}
+                    >
+                      Browse the Library
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+          {objectBusy && !object && (
+            <div className="flex items-start gap-3 p-4" aria-busy="true">
+              <LoaderCircleIcon
+                aria-hidden="true"
+                className="mt-0.5 size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+              />
+              <div role="status" className="min-w-0 flex-1 text-sm leading-6">
+                <p className="font-medium break-words">
+                  {lookupName ? `Looking Up “${lookupName}”` : "Identifying This Spot"}
+                </p>
+                <p className="text-muted-foreground">Checking an outside catalog. This can take up to 15 seconds.</p>
+              </div>
               <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Close Object Message"
+                variant="outline"
+                className="h-9"
+                aria-label="Cancel Lookup"
                 onClick={() => {
                   clearObject();
                   container.current?.focus({ preventScroll: true });
                 }}
               >
-                <XIcon />
+                Cancel
               </Button>
-            </div>
-          )}
-          {objectBusy && !object && (
-            <div className="space-y-4 p-5" role="status" aria-label="Looking Up Object" aria-busy="true">
-              <p className="text-sm text-muted-foreground">Looking up this part of the sky…</p>
-              <Skeleton className="h-40 w-full rounded-xl" />
-              <Skeleton className="h-5 w-2/3" />
-              <Skeleton className="h-3 w-full" />
-              <Skeleton className="h-3 w-4/5" />
             </div>
           )}
           {object && (
@@ -2458,8 +2614,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           " Regions loads observations and shared results. Analysis contains Compare Images, Brightness, Motion Candidates, and Spectral Imaging. Projection is in Menu; identification and grid are in the header. Escape and Share are on the viewing-region card; sharing is in Menu without a focused region. The Cached Regions layer highlights published fields. Panning stays within the outlined region. Use Escape on the viewing-region card to leave it and restore full-sky navigation."}{" "}
         Search by object name or constellation name or abbreviation. Identify Object checks nearby bundled objects
         first, then looks up other positions through SIMBAD. Escape cancels identification and closes object details.
-        Click or tap a visible label to open its details without moving the camera. Layers controls star, galaxy,
-        celestial object, and constellation names. The Constellations option also shows lines connecting the stars.
+        Click or tap a visible label to open its details. Layers controls star, galaxy, celestial object, and
+        constellation names. The Constellations option also shows lines connecting the stars.
         {mode === "explore" && " Library browses known objects by category with image previews."}
         {mode === "spherex" &&
           timeline.length > 0 &&
