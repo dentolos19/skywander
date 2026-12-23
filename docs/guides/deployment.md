@@ -14,6 +14,8 @@
 
 `environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. In `production`, the app Worker is `skywander-app`, the container `skywander-backend`, and the database and bucket `skywander`. Every other stage appends its name, so the `staging` stage's Worker is `skywander-app-staging`, its container `skywander-backend-staging`, and its database and bucket `skywander-staging`. See [ADR 0115](../decisions/0115-new-app-worker.md). Only `production` is served on `skywander.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
 
+`production` also holds `tekong.dennise.me`, the domain from when the app was called Space Tekong, and redirects it to the same page on `skywander.dennise.me`. The redirect is temporary: remove `formerDomain` from `alchemy.run.ts` and deploy to drop it. See [ADR 0120](../decisions/0120-skywander-rebrand.md).
+
 Deployed stages keep their state in Cloudflare, in the `skywander-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `skywander.dennise.me` zone's Workers routes.
 
 ## Secrets

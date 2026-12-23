@@ -14,6 +14,8 @@ import type { Backend } from "./src/lib/atlas/backend.ts";
 const workerName = "skywander";
 const productionStage = "production";
 const domain = "skywander.dennise.me";
+// Redirects links to the former name, Space Tekong. Remove it to retire the old domain. See decision 0120.
+const formerDomain = "tekong.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
@@ -64,7 +66,7 @@ export const App = Cloudflare.Website.Vite(
       main: "./src/server.ts",
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
       // Production is served only on its custom domain; other stages use their workers.dev URL.
-      domain: production ? domain : undefined,
+      domain: production ? { name: domain, redirects: [formerDomain] } : undefined,
       workersDev: !production,
       // Local development has no schedule; trigger the index by hand. See the development guide.
       crons: development ? [] : ["0 0 * * mon"],
