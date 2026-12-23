@@ -9,7 +9,7 @@ import { CONSTELLATIONS } from "./constellations";
 const RightAscension = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 360 }));
 const Declination = Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 }));
 const Radius = Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1));
-const Position = Schema.Struct({ ra: RightAscension, dec: Declination });
+export const Position = Schema.Struct({ ra: RightAscension, dec: Declination });
 const ObjectSchema = Schema.Struct({
   name: Schema.NonEmptyString,
   ra: RightAscension,
@@ -32,6 +32,45 @@ const SimbadResponse = Schema.Struct({
 
 export type SkyObject = typeof ObjectSchema.Type;
 
+const unavailable = "The object lookup service is unavailable.";
+
+/** Asks CDS Sesame from the browser. An unknown name is an answer, so it succeeds with null. */
+const askSesame = Effect.fn("askSesame")(function* (api: Pick<typeof A, "Utils">, name: string) {
+  const position = yield* Effect.callback<unknown, DataError>((resume) => {
+    try {
+      // shortcut: Sesame has no cancellation handle; upgrade when Aladin exposes one.
+      api.Utils.Sesame.resolveAstronomicalName(
+        name,
+        (found) => resume(Effect.succeed(found)),
+        (error) =>
+          resume(
+            Predicate.isString(error) && error.toLowerCase().includes("coo not found")
+              ? Effect.succeed(null)
+              : Effect.fail(new DataError({ message: unavailable, status: 503 })),
+          ),
+      );
+    } catch {
+      resume(Effect.fail(new DataError({ message: "The object name could not be resolved.", status: 503 })));
+    }
+  }).pipe(
+    Effect.timeout("15 seconds"),
+    Effect.catchTag("TimeoutError", () =>
+      Effect.fail(new DataError({ message: "Object lookup took too long. Try again.", status: 503 })),
+    ),
+  );
+  return yield* Schema.decodeUnknownEffect(Schema.NullOr(Position))(position).pipe(
+    Effect.mapError(() => new DataError({ message: "The object service returned an invalid position.", status: 502 })),
+  );
+});
+
+/** Asks NASA's MAST archive through this site, because MAST does not answer browsers directly. */
+const askArchive = (name: string) =>
+  getJson(
+    Schema.Struct({ position: Schema.NullOr(Position) }),
+    `/api/sky/lookup?${new URLSearchParams({ name })}`,
+    unavailable,
+  ).pipe(Effect.map(({ position }) => position));
+
 export const resolveObject = Effect.fn("resolveObject")(function* (api: Pick<typeof A, "Utils">, name: string) {
   const objectName = yield* Schema.decodeUnknownEffect(Schema.String)(name).pipe(
     Effect.map((value) => value.trim()),
@@ -49,36 +88,10 @@ export const resolveObject = Effect.fn("resolveObject")(function* (api: Pick<typ
     const [title, , ra, dec, fov] = constellation;
     return { name: title, ra, dec, fov, type: "Constellation" };
   }
-  const rawPosition = yield* Effect.callback<unknown, DataError>((resume) => {
-    try {
-      // shortcut: Sesame has no cancellation handle; upgrade when Aladin exposes one.
-      api.Utils.Sesame.resolveAstronomicalName(
-        objectName.replace(/^WISE\s+0855$/i, "WISE J085510.83-071442.5"),
-        (position) => resume(Effect.succeed(position)),
-        (error) => {
-          const notFound = Predicate.isString(error) && error.toLowerCase().includes("coo not found");
-          resume(
-            Effect.fail(
-              new DataError({
-                message: notFound ? "No known object matched that name." : "The object lookup service is unavailable.",
-                status: notFound ? 404 : 503,
-              }),
-            ),
-          );
-        },
-      );
-    } catch {
-      resume(Effect.fail(new DataError({ message: "The object name could not be resolved.", status: 503 })));
-    }
-  }).pipe(
-    Effect.timeout("15 seconds"),
-    Effect.catchTag("TimeoutError", () =>
-      Effect.fail(new DataError({ message: "Object lookup took too long. Try again.", status: 503 })),
-    ),
-  );
-  const position = yield* Schema.decodeUnknownEffect(Position)(rawPosition).pipe(
-    Effect.mapError(() => new DataError({ message: "The object service returned an invalid position.", status: 502 })),
-  );
+  const catalogName = objectName.replace(/^WISE\s+0855$/i, "WISE J085510.83-071442.5");
+  // Either service can be slow or down, so both are asked and the first answer wins.
+  const position = yield* Effect.race(askSesame(api, catalogName), askArchive(catalogName));
+  if (!position) return yield* new DataError({ message: "No known object matched that name.", status: 404 });
   return { name: objectName, ...position };
 });
 

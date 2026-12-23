@@ -27,7 +27,9 @@ export const requireWithinLimit = Effect.fnUntraced(function* (
   noun: string,
 ) {
   if (!limiter) return;
-  const key = yield* Effect.promise(() => digest(`throttle:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`));
+  const key = yield* Effect.promise(() =>
+    digest(`throttle:${noun}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
+  );
   const outcome = yield* Effect.tryPromise(() => limiter.limit({ key })).pipe(
     Effect.catch(() => Effect.succeed({ success: true })),
   );

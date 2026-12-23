@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, mock, onTestFinished, test } from "bun:test";
 
 import type A from "aladin-lite";
 import { Cause, Effect, Exit, Fiber } from "effect";
@@ -111,6 +111,40 @@ test("distinguishes an unresolved name from a Sesame service failure", async () 
   await expect(Effect.runPromise(resolveObject(unavailable, "Sirius"))).rejects.toThrow(
     "lookup service is unavailable",
   );
+});
+
+test("the archive answers when Sesame hangs or fails", async () => {
+  // The browser resolves same-origin paths against its address.
+  const original = Object.getOwnPropertyDescriptor(globalThis, "location");
+  Object.defineProperty(globalThis, "location", {
+    configurable: true,
+    value: new URL("https://skywander.example/"),
+  });
+  onTestFinished(() => {
+    if (original) Object.defineProperty(globalThis, "location", original);
+    else Reflect.deleteProperty(globalThis, "location");
+  });
+  const fetch = mockFetch(async (url) => {
+    expect(String(url)).toEndWith("/api/sky/lookup?name=Tau+Ceti");
+    return Response.json({ position: { ra: 26.017, dec: -15.937 } });
+  });
+  for (const resolver of [
+    mock<ResolveName>(() => {}),
+    mock<ResolveName>((_name, _success, error) => error(new Error("offline"))),
+  ])
+    await expect(
+      Effect.runPromise(
+        resolveObject(apiWithResolver(resolver), "Tau Ceti").pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
+      ),
+    ).resolves.toEqual({ name: "Tau Ceti", ra: 26.017, dec: -15.937 });
+  const unknown = mockFetch(async () => Response.json({ position: null }));
+  await expect(
+    Effect.runPromise(
+      resolveObject(apiWithResolver(mock<ResolveName>(() => {})), "Nothing").pipe(
+        Effect.provideService(FetchHttpClient.Fetch, unknown),
+      ),
+    ),
+  ).rejects.toThrow("No known object matched");
 });
 
 test("ignores a Sesame response that arrives after interruption", async () => {

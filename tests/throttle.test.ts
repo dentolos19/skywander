@@ -17,6 +17,9 @@ test("an allowed request passes and is keyed by a hash of the client address, ne
   expect(limit.mock.calls[1][0].key).toBe(key);
   await Effect.runPromise(requireWithinLimit({ limit }, request("203.0.113.8"), 60, "spectrum"));
   expect(limit.mock.calls[2][0].key).not.toBe(key);
+  // Looking up names must not use up the same visitor's spectrum allowance.
+  await Effect.runPromise(requireWithinLimit({ limit }, request("203.0.113.7"), 60, "object lookup"));
+  expect(limit.mock.calls[3][0].key).not.toBe(key);
 });
 
 test("a throttled request fails with 429 and a Retry-After period", async () => {
