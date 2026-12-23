@@ -36,7 +36,7 @@ from config import (
     RANKER_DEFAULT,
     wavelength_limits,
 )
-from database import NOW, at, connect
+from database import NOW, DataError, at, connect
 from region_budget import (
     SOURCE_LIMIT,
     TIME_LIMIT,
@@ -894,11 +894,15 @@ def run_one(connection, job):
                             product=product,
                         )
                         return
-                    row = connection.execute(
-                        f"""UPDATE {table} SET lease_expires_at={at("+90 seconds")},updated_at={NOW}
-                        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW} RETURNING id""",
-                        (request_id, token),
-                    ).fetchone()
+                    try:
+                        row = connection.execute(
+                            f"""UPDATE {table} SET lease_expires_at={at("+90 seconds")},updated_at={NOW}
+                            WHERE id=? AND lease_token=? AND lease_expires_at>{NOW} RETURNING id""",
+                            (request_id, token),
+                        ).fetchone()
+                    except DataError:
+                        # The lease outlives several missed renewals, and an expired one ends the job below.
+                        continue
                     if not row:
                         return
         finally:

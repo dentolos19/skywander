@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from cache import cutout_key
 from config import PIPELINE_VERSION
-from database import at
+from database import DataError, at
 from fixtures import catalog, observation, region_request
 from region_budget import (
     INPUT_LIMIT,
@@ -70,6 +70,29 @@ class WorkerTest(unittest.TestCase):
             kill_group.assert_called_once_with(child.pid, signal.SIGKILL)
             self.assertEqual(child.wait.call_args_list, [call(timeout=15), call()])
         self.assertEqual(connection.execute.call_count, 1)
+
+    def test_worker_keeps_child_after_missed_lease_renewal(self):
+        connection = MagicMock()
+        connection.execute.side_effect = [
+            DataError("The data bridge answered HTTP 503"),
+            MagicMock(),
+            MagicMock(),
+        ]
+        child = MagicMock()
+        child.__enter__.return_value = child
+        child.wait.side_effect = [
+            subprocess.TimeoutExpired("worker", 15),
+            subprocess.TimeoutExpired("worker", 15),
+            0,
+            0,
+        ]
+        with (
+            patch("worker.subprocess.Popen", return_value=child),
+            patch("worker.os.killpg", create=True),
+        ):
+            run_one(connection, (str(uuid4()), str(uuid4())))
+        self.assertEqual(child.wait.call_args_list[:3], [call(timeout=15)] * 3)
+        self.assertEqual(connection.execute.call_count, 3)
 
     def test_work_limit_explains_which_boundary_was_reached(self):
         self.assertIn("1,000 matching observations", str(WorkLimit("observations")))
