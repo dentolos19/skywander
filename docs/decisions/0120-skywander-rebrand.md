@@ -26,7 +26,7 @@ Cloudflare cannot rename a D1 database, an R2 bucket, or a Worker, and productio
 
 ## Consequences
 
-- The old Worker, container, database, bucket, and `tekong-state` store remain until they are deleted by hand.
+- The old Worker, container, database, bucket, and `tekong-state` store were deleted on December 23, 2026, after the copy was checked. There is no rollback to the old stack.
 - Browsers show the first-visit invitation once more, because its marker is stored per domain and its key changed.
 
 ### References
