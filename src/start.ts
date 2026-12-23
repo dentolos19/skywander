@@ -1,7 +1,7 @@
 import { createCsrfMiddleware, createStart } from "@tanstack/react-start";
 
 const csrfMiddleware = createCsrfMiddleware({
-  filter: (ctx) => ctx.handlerType === "serverFn",
+  filter: (context) => context.handlerType === "serverFn",
 });
 
 export const startInstance = createStart(() => ({
