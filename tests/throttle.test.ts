@@ -5,7 +5,7 @@ import { Effect, Exit } from "effect";
 import { requireWithinLimit } from "../src/lib/http.server";
 
 const request = (ip?: string) =>
-  new Request("https://tekong.dennise.me/api/sky/spectrum", { headers: ip ? { "CF-Connecting-IP": ip } : {} });
+  new Request("https://skywander.dennise.me/api/sky/spectrum", { headers: ip ? { "CF-Connecting-IP": ip } : {} });
 
 test("an allowed request passes and is keyed by a hash of the client address, never the address itself", async () => {
   const limit = mock(async (_options: { key: string }) => ({ success: true }));

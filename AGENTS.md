@@ -1,6 +1,6 @@
 # Agent Instructions
 
-Space Tekong is a public Sky Viewer for exploring known celestial objects and requesting on-demand NASA SPHEREx imagery, built by Team Tekong for the NASA Space Apps Challenge 2026. It runs on Cloudflare Workers at [tekong.dennise.me](https://tekong.dennise.me), with a Python processing worker in Cloudflare Containers.
+Skywander is a public Sky Viewer for exploring the night sky, with on-demand NASA SPHEREx imagery for a closer look at a chosen region. It began as Space Tekong, built by Team Tekong for the NASA Space Apps Challenge 2026. It runs on Cloudflare Workers at [skywander.dennise.me](https://skywander.dennise.me), with a Python processing worker in Cloudflare Containers.
 
 ## Commands
 

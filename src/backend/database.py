@@ -1,6 +1,6 @@
 """Catalog access through the Worker's data bridge, with leases in place of Postgres locks.
 
-The container cannot use D1 directly, so it sends SQL to the Worker at `TEKONG_DATA_URL` (decision 0112). D1 runs
+The container cannot use D1 directly, so it sends SQL to the Worker at `SKYWANDER_DATA_URL` (decision 0112). D1 runs
 one statement at a time and has no interactive transactions: read with `execute`, and write several statements
 atomically with `batch`. Rows decode like psycopg's did: JSON objects and arrays become Python values and catalog
 timestamps become aware datetimes.
@@ -338,8 +338,8 @@ class Database:
 
 
 def connect(url: str | None = None) -> Database:
-    """Open the catalog at `url`, `TEKONG_DATA_URL` by default; `sqlite:` URLs open a local file."""
-    url = url or os.environ["TEKONG_DATA_URL"]
+    """Open the catalog at `url`, `SKYWANDER_DATA_URL` by default; `sqlite:` URLs open a local file."""
+    url = url or os.environ["SKYWANDER_DATA_URL"]
     if url.startswith("sqlite:"):
         return Database(
             Local(url.removeprefix("sqlite:").removeprefix("//") or ":memory:")

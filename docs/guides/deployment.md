@@ -1,6 +1,6 @@
 # Deployment
 
-[Alchemy](https://alchemy.run) deploys every Cloudflare resource from [`alchemy.run.ts`](../../alchemy.run.ts): the Worker on `tekong.dennise.me`, the D1 database, the R2 bucket, and the `tekong-backend` container on the `Backend` Durable Object class. It builds the Vite app, applies the migrations in `migrations/` to D1, and creates or updates everything in one step. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
+[Alchemy](https://alchemy.run) deploys every Cloudflare resource from [`alchemy.run.ts`](../../alchemy.run.ts): the Worker on `skywander.dennise.me`, the D1 database, the R2 bucket, and the `skywander-backend` container on the `Backend` Durable Object class. It builds the Vite app, applies the migrations in `migrations/` to D1, and creates or updates everything in one step. See [ADR 0111](../decisions/0111-alchemy-and-infisical.md).
 
 | Command                           | Action                                                               |
 | --------------------------------- | -------------------------------------------------------------------- |
@@ -12,9 +12,9 @@
 
 ## Stages
 
-`environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. In `production`, the app Worker is `tekong-app`, the container `tekong-backend`, and the database and bucket `tekong`. Every other stage appends its name, so the `staging` stage's Worker is `tekong-app-staging`, its container `tekong-backend-staging`, and its database and bucket `tekong-staging`. See [ADR 0115](../decisions/0115-new-app-worker.md). Only `production` is served on `tekong.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
+`environment` selects the stage. An empty environment or `production` deploys the `production` stage; any other name deploys its own stage. `workerName` in `alchemy.run.ts` is the only hard-coded name, and every resource name derives from it. In `production`, the app Worker is `skywander-app`, the container `skywander-backend`, and the database and bucket `skywander`. Every other stage appends its name, so the `staging` stage's Worker is `skywander-app-staging`, its container `skywander-backend-staging`, and its database and bucket `skywander-staging`. See [ADR 0115](../decisions/0115-new-app-worker.md). Only `production` is served on `skywander.dennise.me`; other stages use their `workers.dev` URL and have the weekly index cron but no custom domain.
 
-Deployed stages keep their state in Cloudflare, in the `tekong-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `tekong.dennise.me` zone's Workers routes.
+Deployed stages keep their state in Cloudflare, in the `skywander-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `skywander.dennise.me` zone's Workers routes.
 
 ## Secrets
 
@@ -36,7 +36,7 @@ In `production`, the D1 database, the R2 bucket, and the Worker, with its Durabl
 
 ## Runtime Configuration
 
-The `tekong-backend` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
+The `skywander-backend` container runs `basic` instances, at most ten at a time, and the weekly metadata cron is `0 0 * * mon`. Local development has no cron. Container instance names are routing identities:
 
 - `region-0` through `region-7` are the reusable region and product slots.
 - `index` runs observation metadata maintenance.

@@ -167,7 +167,7 @@ describe("overlay upstream responses", () => {
       },
       put,
     };
-    const request = new Request("https://tekong.example/api/sky/overlay?catalog=gaia&ra=248&dec=66&radius=0.1");
+    const request = new Request("https://skywander.example/api/sky/overlay?catalog=gaia&ra=248&dec=66&radius=0.1");
     const fetch = mockFetch(async () => new Response(gaiaHeader));
     const run = () =>
       Effect.runPromise(toResponse(overlay(request)).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)));

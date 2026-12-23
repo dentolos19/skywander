@@ -27,8 +27,8 @@ describe("display adjustments", () => {
 
   test("styles date layers for each comparison mode", () => {
     const colour = layerStyles({ ...DEFAULT_DISPLAY, invert: true }, { ...DEFAULT_COMPARE, mode: "colour" }, true);
-    expect(colour.a).toEqual({ colormap: "tekong-red", reversed: false, opacity: 1 });
-    expect(colour.b).toMatchObject({ colormap: "tekong-cyan", additive: true, opacity: 1, reversed: false });
+    expect(colour.a).toEqual({ colormap: "skywander-red", reversed: false, opacity: 1 });
+    expect(colour.b).toMatchObject({ colormap: "skywander-cyan", additive: true, opacity: 1, reversed: false });
     expect(layerStyles(DEFAULT_DISPLAY, DEFAULT_COMPARE, true).b.opacity).toBe(0);
     // Blink and fade show one date at a time: a later snapshot already contains the earlier one.
     const blinkA = layerStyles(DEFAULT_DISPLAY, { ...DEFAULT_COMPARE, mode: "blink" }, false);

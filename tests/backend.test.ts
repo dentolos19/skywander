@@ -31,7 +31,7 @@ test("the container supervisor drains outstanding work and stops after idle", as
   const worker = new Backend(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
   const fake = worker as unknown as FakeContainer;
   // Bun's test runner builds with `import.meta.env.DEV`, so the development certificate is forwarded.
-  expect(worker.envVars).toEqual({ TEKONG_DATA_URL: "http://192.0.2.1", ATLAS_DEV_CA_PEM: "local-ca" });
+  expect(worker.envVars).toEqual({ SKYWANDER_DATA_URL: "http://192.0.2.1", ATLAS_DEV_CA_PEM: "local-ca" });
 
   await worker.wake();
   expect(values.get("region-watch")).toBe(fake.schedules[0].token);

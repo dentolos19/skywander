@@ -196,8 +196,8 @@ function Guide({
       setPraise(lesson.name);
       setIndex(index + 1);
     };
-    window.addEventListener("tekong:walkthrough", listen);
-    return () => window.removeEventListener("tekong:walkthrough", listen);
+    window.addEventListener("skywander:walkthrough", listen);
+    return () => window.removeEventListener("skywander:walkthrough", listen);
   }, [index, lesson, lessons.length, onComplete]);
 
   useEffect(() => {

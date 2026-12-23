@@ -2,6 +2,8 @@
 
 Official challenge material and external guidance for Tekong's 2026 NASA Space Apps Challenge entry. Tekong's interpretation, success criteria, and scope live in [`PRODUCT.md`](../../PRODUCT.md).
 
+The app was entered as **Space Tekong** and has since been renamed Skywander.
+
 ## Official Challenge
 
 Tekong is pursuing the NASA Space Apps challenge [Planet X and SPHEREx](https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/).

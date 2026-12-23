@@ -49,7 +49,7 @@ const loadRemoteImage = Effect.fn("loadRemoteImage")(function* (source: string, 
   return yield* Effect.tryPromise({
     try: async (signal) => {
       const response = await fetch(source, {
-        headers: { "User-Agent": "SpaceTekong/1.0 (https://tekong.dennise.me)" },
+        headers: { "User-Agent": "Skywander/1.0 (https://skywander.dennise.me)" },
         redirect: "manual",
         signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
       });

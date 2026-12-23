@@ -407,7 +407,7 @@ def _wcs_metadata(wcs, shape):
 
 def _cube_fits(path, arrays, wcs, table, sources, dates):
     primary = fits.PrimaryHDU()
-    primary.header["ORIGIN"] = "Space Tekong"
+    primary.header["ORIGIN"] = "Skywander"
     primary.header["PRODUCT"] = PRODUCT
     primary.header["DATE-BEG"], primary.header["DATE-END"] = dates
     primary.header["TIMESYS"] = "UTC"

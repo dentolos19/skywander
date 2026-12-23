@@ -1,10 +1,10 @@
-<img alt="Space Tekong" src="banner.png">
+<img alt="Skywander" src="banner.png">
 
 ---
 
-Space Tekong is a public Sky Viewer for exploring known celestial objects and comparing NASA SPHEREx observations of a chosen patch of sky over time, without an account. It is Team Tekong's entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md).
+Skywander is a public Sky Viewer for exploring the night sky. Search for stars, galaxies, nebulae, and constellations, identify what you find, and see how a patch of sky changes over time with NASA SPHEREx observations, all without an account.
 
-Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx region. A Python backend in Cloudflare Containers fetches the exposures on demand, aligns them into cumulative daily snapshots, and publishes them for comparison, brightness measurement, and motion-candidate review.
+The sky map runs on Aladin Lite. For a closer look, visitors request a bounded SPHEREx region, and a Python backend in Cloudflare Containers fetches the exposures on demand, aligns them into cumulative daily snapshots, and publishes them for comparison, brightness measurement, and motion-candidate review.
 
 ## Features
 
@@ -60,6 +60,10 @@ Visitors browse the sky on an Aladin Lite map, then request a bounded SPHEREx re
 - [Deployment](docs/guides/deployment.md)
 - [Security Checks](docs/guides/security-checks.md)
 - [Backend Operations](src/backend/README.md)
+
+## Credits
+
+Skywander was first built as **Space Tekong** by [Team Tekong](https://www.spaceappschallenge.org/2026/find-a-team/tekong/) in Singapore for the NASA International Space Apps Challenge 2026, answering the challenge [Planet X and SPHEREx](docs/references/challenge.md). Thank you to everyone on the [team](docs/references/team.md) and all [contributors](https://github.com/dentolos19/skywander/graphs/contributors) for the work it is built on.
 
 ## License
 

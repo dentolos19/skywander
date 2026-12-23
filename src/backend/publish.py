@@ -82,7 +82,7 @@ class Storage:
 
 
 def storage_client():
-    return Storage(Bridge(os.environ["TEKONG_DATA_URL"]))
+    return Storage(Bridge(os.environ["SKYWANDER_DATA_URL"]))
 
 
 def retry_storage(operation):

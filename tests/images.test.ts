@@ -31,19 +31,19 @@ test("Wikimedia tracking parameters are dropped so the proxy accepts thumbnails"
   const tracked =
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/42_Draconis.jpg/500px-42_Draconis.jpg?utm_source=en.wikipedia.org&utm_campaign=parser";
   const proxied = imageUrl(tracked);
-  expect(new URL(proxied, "https://tekong.example").searchParams.get("url")).toBe(
+  expect(new URL(proxied, "https://skywander.example").searchParams.get("url")).toBe(
     "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f9/42_Draconis.jpg/500px-42_Draconis.jpg",
   );
-  const response = await Effect.runPromise(getObjectImage(new Request(new URL(proxied, "https://tekong.example"))));
+  const response = await Effect.runPromise(getObjectImage(new Request(new URL(proxied, "https://skywander.example"))));
   expect(response.status).toBe(200);
   expect(imageUrl("https://example.org/a.png?x=1")).toContain(encodeURIComponent("?x=1"));
 });
 
 test("live object photos and reference tiles share the images cache", async () => {
   const photo = new Request(
-    new URL(imageUrl("https://upload.wikimedia.org/wikipedia/commons/example.png"), "https://tekong.example"),
+    new URL(imageUrl("https://upload.wikimedia.org/wikipedia/commons/example.png"), "https://skywander.example"),
   );
-  const reference = new Request("https://tekong.example/api/sky/reference/Norder0/Dir0/Npix0.jpg");
+  const reference = new Request("https://skywander.example/api/sky/reference/Norder0/Dir0/Npix0.jpg");
   for (const load of [() => getObjectImage(photo), () => getReferenceImage(reference, "Norder0/Dir0/Npix0.jpg")]) {
     const first = await Effect.runPromise(load());
     expect(first.headers.get("X-Image-Cache")).toBe("MISS");
@@ -63,12 +63,12 @@ test("remote image addresses cannot target arbitrary hosts or escape the survey 
     "https://upload.wikimedia.org/wikipedia/../outside.png",
   ]) {
     const error = await Effect.runPromise(
-      getObjectImage(new Request(new URL(imageUrl(source), "https://tekong.example"))),
+      getObjectImage(new Request(new URL(imageUrl(source), "https://skywander.example"))),
     ).catch((e) => e);
     expect(error.status).toBe(400);
   }
   const error = await Effect.runPromise(
-    getReferenceImage(new Request("https://tekong.example"), "../private.png"),
+    getReferenceImage(new Request("https://skywander.example"), "../private.png"),
   ).catch((e) => e);
   expect(error.status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ test("metadata, failed responses and private images do not enter the images cach
     new Response("error", { status: 500 }),
     new Response("private", { headers: { "Content-Type": "image/png", "Cache-Control": "private" } }),
   ]) {
-    await Effect.runPromise(cachedImage(new Request("https://tekong.example/asset"), Effect.succeed(response)));
+    await Effect.runPromise(cachedImage(new Request("https://skywander.example/asset"), Effect.succeed(response)));
   }
   expect(put).not.toHaveBeenCalled();
 });

@@ -32,7 +32,7 @@ afterEach(() => {
 afterAll(() => Object.assign(globalThis, { fetch: originalFetch, caches: originalCaches }));
 
 const id = "101.2872_-16.7161_2.jpg";
-const load = (url = `https://tekong.example/api/sky/previews/v1/${id}`, previewId = id) =>
+const load = (url = `https://skywander.example/api/sky/previews/v1/${id}`, previewId = id) =>
   Effect.runPromise(getLibraryPreview(new Request(url), previewId));
 
 test("a cold preview is cached and repeat requests skip SkyView", async () => {
@@ -41,7 +41,7 @@ test("a cold preview is cached and repeat requests skip SkyView", async () => {
   expect(open).toHaveBeenCalledWith("images");
   expect(first.headers.get("Cache-Control")).toBe("public, max-age=2592000, immutable");
   const bytes = await first.arrayBuffer();
-  const second = await load(`https://tekong.example/api/sky/previews/v1/${id}?ignored=1`);
+  const second = await load(`https://skywander.example/api/sky/previews/v1/${id}?ignored=1`);
   expect(second.headers.get("X-Image-Cache")).toBe("HIT");
   expect(await second.arrayBuffer()).toEqual(bytes);
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -50,7 +50,7 @@ test("a cold preview is cached and repeat requests skip SkyView", async () => {
 });
 
 test("unknown previews cannot trigger fetches or create cache entries", async () => {
-  const error = await load("https://tekong.example/api/sky/previews/v1/unknown.jpg", "unknown.jpg").catch((e) => e);
+  const error = await load("https://skywander.example/api/sky/previews/v1/unknown.jpg", "unknown.jpg").catch((e) => e);
   expect(error.status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();

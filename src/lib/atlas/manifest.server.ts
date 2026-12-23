@@ -9,7 +9,7 @@ export class AtlasStorage extends Context.Service<
   {
     read(key: string): Effect.Effect<Response, DataError>;
   }
->()("tekong/atlas/AtlasStorage") {
+>()("skywander/atlas/AtlasStorage") {
   static readonly layer = Layer.succeed(
     AtlasStorage,
     AtlasStorage.of({
@@ -46,7 +46,7 @@ export class AtlasStorage extends Context.Service<
           return new Response(object.body, { headers });
         });
         // The cache key only needs to be a stable URL; it is never fetched.
-        const address = `https://objects.tekong.internal/${key.split("/").map(encodeURIComponent).join("/")}`;
+        const address = `https://objects.skywander.internal/${key.split("/").map(encodeURIComponent).join("/")}`;
         return yield* /\.(?:png|jpe?g|webp|gif|avif)$/i.test(key) ? cachedImage(new Request(address), load) : load;
       }),
     }),

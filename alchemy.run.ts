@@ -11,15 +11,15 @@ import * as Layer from "effect/Layer";
 
 import type { Backend } from "./src/lib/atlas/backend.ts";
 
-const workerName = "tekong";
+const workerName = "skywander";
 const productionStage = "production";
-const domain = "tekong.dennise.me";
+const domain = "skywander.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
- * Derives every resource name from `workerName`: the app Worker is `tekong-app`, the container `tekong-backend`, and
- * the database and bucket `tekong`. Every stage other than production appends its own name, so `tekong-backend` becomes
- * `tekong-backend-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
+ * Derives every resource name from `workerName`: the app Worker is `skywander-app`, the container `skywander-backend`, and
+ * the database and bucket `skywander`. Every stage other than production appends its own name, so `skywander-backend` becomes
+ * `skywander-backend-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
  * `dev-dennise`.
  */
 const names = Effect.gen(function* () {
@@ -100,7 +100,7 @@ export const App = Cloudflare.Website.Vite(
 export type AppEnv = Cloudflare.InferEnv<typeof App>;
 
 export default Alchemy.Stack(
-  "Tekong",
+  "Skywander",
   {
     providers: Cloudflare.providers(),
     // The app has no secrets: D1 and R2 are bindings, and the container reaches them through the Worker. The stack

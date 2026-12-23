@@ -11,7 +11,7 @@ export class Database extends Context.Service<
   {
     connect: Effect.Effect<Connection, DataError>;
   }
->()("tekong/database/Database") {
+>()("skywander/database/Database") {
   static readonly layer = Layer.succeed(
     Database,
     Database.of({

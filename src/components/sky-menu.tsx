@@ -130,7 +130,7 @@ export function SkyMenu({
               </DropdownMenuItem>
             )}
             <DropdownMenuItem className="min-h-9 gap-2 px-2" onClick={() => setAbout(true)}>
-              <InfoIcon /> About Space Tekong
+              <InfoIcon /> About Skywander
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -144,11 +144,9 @@ export function SkyMenu({
           >
             <div className="flex shrink-0 items-start justify-between gap-4">
               <div className="min-w-0">
-                <Dialog.Title className="text-lg leading-6 font-semibold tracking-tight">
-                  About Space Tekong
-                </Dialog.Title>
+                <Dialog.Title className="text-lg leading-6 font-semibold tracking-tight">About Skywander</Dialog.Title>
                 <Dialog.Description className="mt-2 text-sm leading-5 text-muted-foreground">
-                  Explore the sky in the Sky Viewer and compare SPHEREx infrared observations across time.
+                  Explore the night sky, learn what you find, and see how it changes over time.
                 </Dialog.Description>
               </div>
               <Dialog.Close
@@ -159,36 +157,40 @@ export function SkyMenu({
             </div>
             <div className="sky-about-body mt-5 text-sm leading-relaxed">
               <p>
-                Space Tekong is built by{" "}
-                <a
-                  className="underline underline-offset-4"
-                  href="https://www.spaceappschallenge.org/2026/find-a-team/tekong/"
-                >
-                  Team Tekong
-                </a>{" "}
-                in Singapore for the{" "}
-                <a className="underline underline-offset-4" href="https://www.spaceappschallenge.org/2026/">
-                  2026 NASA International Space Apps Challenge
-                </a>
-                .
+                Skywander is a free sky viewer for everyone. Search for stars, galaxies, nebulae, and constellations, or
+                pick a point and find out what is there.
               </p>
               <div className="sky-about-columns mt-4">
                 <div className="flex min-w-0 flex-col gap-4">
-                  <p>
-                    Our challenge,{" "}
-                    <a
-                      className="underline underline-offset-4"
-                      href="https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/"
-                    >
-                      Planet X and SPHEREx
-                    </a>
-                    , asks teams to make SPHEREx atlas images easy for anyone to compare over time. Objects that move
-                    between observations may be comets, asteroids, or undiscovered planets. Space Tekong helps people
-                    explore these images and look for changes.
-                  </p>
+                  <section aria-labelledby="about-team">
+                    <h3 id="about-team" className="font-semibold">
+                      Built By Team Tekong
+                    </h3>
+                    <p className="mt-2">
+                      Skywander began as Space Tekong, made by{" "}
+                      <a
+                        className="underline underline-offset-4"
+                        href="https://www.spaceappschallenge.org/2026/find-a-team/tekong/"
+                      >
+                        Team Tekong
+                      </a>{" "}
+                      in Singapore for the{" "}
+                      <a className="underline underline-offset-4" href="https://www.spaceappschallenge.org/2026/">
+                        2026 NASA International Space Apps Challenge
+                      </a>
+                      . The team took on{" "}
+                      <a
+                        className="underline underline-offset-4"
+                        href="https://www.spaceappschallenge.org/2026/challenges/planet-x-and-spherex/"
+                      >
+                        Planet X and SPHEREx
+                      </a>
+                      , which asks for an easy way to compare SPHEREx images over time and look for changes.
+                    </p>
+                  </section>
                   <section className="border-t pt-4" aria-labelledby="about-exploration">
                     <h3 id="about-exploration" className="font-semibold">
-                      Explore The Sky
+                      See The Sky Change
                     </h3>
                     <ol className="mt-3 grid grid-cols-3 gap-3 rounded-lg bg-muted/40 p-3 text-xs leading-4">
                       <li className="flex min-w-0 flex-col gap-2">

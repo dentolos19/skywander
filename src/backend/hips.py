@@ -246,7 +246,7 @@ def export_hips(
     }.items():
         moc.header[key] = value
     properties = {
-        "obs_title": "Space Tekong SPHEREx Atlas",
+        "obs_title": "Skywander SPHEREx Atlas",
         "dataproduct_type": "image",
         "hips_version": "1.4",
         "hips_release_date": datetime.now(UTC).isoformat(),
@@ -260,12 +260,12 @@ def export_hips(
         "hips_initial_dec": float(wcs.wcs.crval[1]),
         "hips_initial_fov": 3.6,
         "moc_sky_fraction": len(occupied) / (12 * 4**6),
-        "obs_ack": "NASA/JPL-Caltech, SPHEREx, IRSA; visualization by Space Tekong",
+        "obs_ack": "NASA/JPL-Caltech, SPHEREx, IRSA; visualization by Skywander",
     }
     cov = coverage_data if coverage_data is not None else coverage(mask, wcs)
     for layer, files in paths.items():
         root = directory / layer
-        properties["creator_did"] = f"ivo://tekong/atlas/{identity}/{layer}"
+        properties["creator_did"] = f"ivo://skywander/atlas/{identity}/{layer}"
         (root / "properties").write_text(
             "\n".join(f"{key} = {value}" for key, value in properties.items()) + "\n"
         )

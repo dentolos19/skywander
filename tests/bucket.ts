@@ -28,7 +28,7 @@ function object(stored: Stored, range?: Range, body = true) {
   };
 }
 
-/** An in-memory stand-in for the R2 bucket binding, covering the calls Tekong makes. */
+/** An in-memory stand-in for the R2 bucket binding, covering the calls Skywander makes. */
 export class MemoryBucket {
   objects = new Map<string, Stored>();
   reads: string[] = [];

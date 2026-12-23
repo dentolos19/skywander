@@ -41,7 +41,7 @@ export class Backend extends Container<BackendEnv> {
   defaultPort = 8080;
   sleepAfter = "2m";
   envVars = {
-    TEKONG_DATA_URL: `http://${DATA_HOST}`,
+    SKYWANDER_DATA_URL: `http://${DATA_HOST}`,
     ...(import.meta.env.DEV ? { ATLAS_DEV_CA_PEM: this.env.ATLAS_DEV_CA_PEM ?? "" } : {}),
   };
 

@@ -1,5 +1,7 @@
 # Team Tekong
 
+The team built this app as **Space Tekong** for the NASA International Space Apps Challenge 2026. The app is now called Skywander; the team keeps its name. See [decision 0120](../decisions/0120-skywander-rebrand.md).
+
 ## Overview
 
 [Tekong](https://www.spaceappschallenge.org/2026/find-a-team/tekong/) is a Singapore-based team participating in the 2026 NASA International Space Apps Challenge.

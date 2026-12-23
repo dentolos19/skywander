@@ -40,10 +40,10 @@ export function resolveStep(steps: readonly WalkthroughStep[], visible: (selecto
 }
 
 export function walkthroughAction(action: string) {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("tekong:walkthrough", { detail: action }));
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("skywander:walkthrough", { detail: action }));
 }
 
-export const WALKTHROUGH_KEY = "tekong.walkthrough.v1";
+export const WALKTHROUGH_KEY = "skywander.walkthrough.v1";
 
 export function sawWalkthrough(storage: Pick<Storage, "getItem">) {
   try {

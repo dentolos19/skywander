@@ -1666,7 +1666,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         }
       }}
     >
-      <h1 className="sr-only">Space Tekong Sky Viewer</h1>
+      <h1 className="sr-only">Skywander Sky Viewer</h1>
       <div
         ref={container}
         className="absolute inset-0"

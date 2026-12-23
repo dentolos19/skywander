@@ -107,7 +107,7 @@ class WorkflowTests(unittest.TestCase):
     def test_python_runs_only_in_the_backend_container(self):
         justfile = (ROOT / "Justfile").read_text()
         self.assertNotIn("docker compose", justfile)
-        self.assertNotIn("TEKONG_DATA_URL", justfile)
+        self.assertNotIn("SKYWANDER_DATA_URL", justfile)
         for recipe in ("worker", "index"):
             self.assertNotRegex(justfile, rf"(?m)^{recipe}\b")
         self.assertFalse((ROOT / "src/routes/api/internal").exists())

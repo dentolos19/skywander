@@ -120,7 +120,7 @@ test("SPHEREx controls appear only in analysis mode", () => {
   const render = (mode: string) =>
     renderToStaticMarkup(createElement(SkyViewer, { initial: parseMapSearch({ mode, request }) }));
   const exploration = render("explore");
-  expect(exploration).toContain("Space Tekong Sky Viewer");
+  expect(exploration).toContain("Skywander Sky Viewer");
   expect(exploration).toContain('aria-label="Sky Viewer"');
   expect(exploration).toContain("Search the Sky…");
   expect(exploration).not.toContain("Atlas Map");

@@ -1,6 +1,6 @@
 # Design System
 
-Space Tekong is a full-screen, dark map interface. The sky stays visible and navigable at all times, and controls float above it in compact panels.
+Skywander is a full-screen, dark map interface. The sky stays visible and navigable at all times, and controls float above it in compact panels.
 
 ## Stack
 

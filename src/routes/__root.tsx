@@ -13,11 +13,12 @@ export const Route = createRootRoute({
         content: "width=device-width, initial-scale=1",
       },
       {
-        title: "Space Tekong",
+        title: "Skywander",
       },
       {
         name: "description",
-        content: "Explore the sky and compare NASA SPHEREx infrared observations of a chosen region over time.",
+        content:
+          "Explore the night sky, find stars, galaxies, and constellations, and see how the sky changes over time.",
       },
     ],
     links: [

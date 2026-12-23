@@ -47,6 +47,8 @@ def brightness_scale(images):
 
 
 def revision_id(*values):
+    # "tekong-atlas" is the seed of every stored ID, not a visible name. Changing it would orphan saved regions
+    # (decision 0120).
     return str(
         uuid5(
             NAMESPACE_URL,

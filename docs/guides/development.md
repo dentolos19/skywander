@@ -26,7 +26,7 @@ The Worker and the container hold no data credentials. D1 and R2 are bindings, a
 
 ## Data Bridge
 
-The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. When the container starts, `Backend` in [`backend.ts`](../../src/lib/atlas/backend.ts) intercepts its requests to `http://192.0.2.1`, the `TEKONG_DATA_URL` it receives, and hands them to the `DataBridge` entrypoint, which serves them with `env.DATABASE` and `env.BUCKET`. The address is reserved for documentation, so the requests never reach a real host. Python runs only inside the container; there is no host data route.
+The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. When the container starts, `Backend` in [`backend.ts`](../../src/lib/atlas/backend.ts) intercepts its requests to `http://192.0.2.1`, the `SKYWANDER_DATA_URL` it receives, and hands them to the `DataBridge` entrypoint, which serves them with `env.DATABASE` and `env.BUCKET`. The address is reserved for documentation, so the requests never reach a real host. Python runs only inside the container; there is no host data route.
 
 | Request                        | Body                                                | Response                                                                                  |
 | ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
@@ -79,7 +79,7 @@ Rendering changes must bump the route version while keeping the `images` namespa
 
 - Lessons live in `src/lib/sky/explore-walkthrough.ts` and `src/lib/sky/spherex-walkthrough.ts`. `resolveStep` in `src/lib/sky/walkthrough.ts` chooses the step, and `src/components/sky-walkthrough.tsx` renders it.
 - Steps target stable `data-walkthrough` attributes. When a feature or workflow changes, update its lesson steps, completion events, targets, and unavailable messages in the same change.
-- Only the invitation acknowledgment is stored, as `tekong.walkthrough.v1` in `localStorage`. Clear it to see the first-visit invitation again.
+- Only the invitation acknowledgment is stored, as `skywander.walkthrough.v1` in `localStorage`. Clear it to see the first-visit invitation again.
 
 ## Candidate Accuracy Experiments
 

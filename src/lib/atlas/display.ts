@@ -12,8 +12,8 @@ export type CompareMode = (typeof COMPARE_MODES)[number];
  * tiles but no photo.
  */
 const SINGLE_COLORMAP = "native";
-const COMPARE_A_COLORMAP = "tekong-red";
-const COMPARE_B_COLORMAP = "tekong-cyan";
+const COMPARE_A_COLORMAP = "skywander-red";
+const COMPARE_B_COLORMAP = "skywander-cyan";
 export const COMPARE_COLORMAPS = {
   [COMPARE_A_COLORMAP]: ["#000000", "#ff0000"],
   [COMPARE_B_COLORMAP]: ["#000000", "#00ffff"],

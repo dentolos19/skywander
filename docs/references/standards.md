@@ -134,7 +134,7 @@ Update the affected documents in the same change as behavior, contract, configur
 
 - Generated and live-loaded application images must reuse `cachedImage` in the `images` namespace after source/access validation. Cache only HTTP 200 public image responses; never bypass generation/publication checks or cache scientific metadata, errors, or private responses. External sources are restricted to the fixed MAST reference prefix and existing HTTPS Wikimedia image hosts, without redirects. Sandbox proxied SVGs with restrictive CSP and nosniff. Keep freshness appropriate to each resource: one day for live photos/reference tiles, 30 days for versioned Library previews, and one year for immutable published products. See [ADR 0072](../decisions/0072-shared-image-cache.md).
 
-- Tekong is served only through its configured production custom domain. Keep `workersDev` and `previewUrls` false; do not rely on workers.dev URLs for fallback or smoke checks. See [ADR 0073](../decisions/0073-custom-domains-only.md).
+- Skywander is served only through its configured production custom domain. Keep `workersDev` and `previewUrls` false; do not rely on workers.dev URLs for fallback or smoke checks. See [ADR 0073](../decisions/0073-custom-domains-only.md).
 
 ## Analysis Workflow
 

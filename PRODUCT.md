@@ -1,17 +1,19 @@
 # Product Specifications
 
-Space Tekong is a public Sky Viewer for exploring known celestial objects and viewing NASA SPHEREx observations without an account. It is Team Tekong's entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md).
+Skywander is a public Sky Viewer for exploring the night sky and observing how it changes, without an account. Exploring known celestial objects comes first, and NASA SPHEREx observations add a closer look at a chosen patch of sky. It began as Space Tekong, [Team Tekong](https://www.spaceappschallenge.org/2026/find-a-team/tekong/)'s entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md). See [decision 0120](docs/decisions/0120-skywander-rebrand.md).
 
 ## Purpose
 
-SPHEREx maps the whole sky every six months in 102 near-infrared bands. Moving objects such as asteroids, comets, nearby stars, and brown dwarfs reveal themselves by shifting position between observations, but the data volume is too large for any one person to inspect. The challenge asks for a public-facing web tool that displays SPHEREx images of a chosen patch of sky and makes it easy to see how they change over time.
+Skywander lets anyone wander the sky: look around, find an object by name, learn what it is, and share the view.
 
-Tekong's interpretation of the essential workflow is: SPHEREx images from different times, then easy visual comparison, then helping people notice what changed. The required outcome is an accessible comparison tool. Discovering Planet X, training a model, or fully automatic detection are enhancements, not the minimum solution.
+SPHEREx maps the whole sky every six months in 102 near-infrared bands. Moving objects such as asteroids, comets, nearby stars, and brown dwarfs reveal themselves by shifting position between observations, but the data volume is too large for any one person to inspect. The original challenge asked for a public-facing web tool that displays SPHEREx images of a chosen patch of sky and makes it easy to see how they change over time.
+
+Skywander's interpretation of the essential workflow is: SPHEREx images from different times, then easy visual comparison, then helping people notice what changed. The required outcome is an accessible comparison tool. Discovering Planet X, training a model, or fully automatic detection are enhancements, not the minimum solution.
 
 ## Users
 
 - First-time visitors without astronomy experience who want to explore the sky and understand what SPHEREx imagery shows.
-- Space Apps judges and participants testing the named targets: Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis.
+- Space Apps judges and participants, who know it as Space Tekong, testing the named targets: Barnard's Star, Epsilon Indi B, WISE 0855, RW Aurigae, and R Draconis.
 - Enthusiasts and researchers who want to request real SPHEREx data for a field, compare dates, measure brightness, and inspect motion candidates with their evidence.
 
 ## Terminology
