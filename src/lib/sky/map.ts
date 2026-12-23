@@ -1,5 +1,5 @@
 import type { Aladin } from "aladin-lite";
-import { Effect, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
+import { Effect, Option, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
 import { COMPARE_MODES } from "../atlas/display";
 import { regionHalfWidth } from "../atlas/regions";
@@ -118,7 +118,7 @@ const MapSearchInput = Schema.Struct({
   compare_fade: cameraNumber(0, 1, 0.5),
   overlays,
   labels,
-  mode: Schema.NullOr(Schema.Literals(["explore", "spherex"]).annotate({ message: "Invalid map mode." })).pipe(
+  mode: Schema.NullOr(Schema.Literals(["explore", "spherex"])).pipe(
     Schema.decodeTo(Schema.Literals(["explore", "spherex"]), {
       decode: SchemaGetter.transform((mode) => mode ?? "explore"),
       encode: SchemaGetter.passthrough(),
@@ -129,8 +129,10 @@ const MapSearchInput = Schema.Struct({
   dec: cameraNumber(-90, 90, INITIAL_CAMERA.dec),
   fov: cameraNumber(0.01, 360, INITIAL_CAMERA.fov),
 });
+const decodeSearch = Schema.decodeUnknownOption(MapSearchInput);
+/** Reads a shared link. A mistyped or cut-off value falls back to its default, so the link still opens the sky. */
 export function parseMapSearch(input: Record<string, unknown>) {
-  const search = Schema.decodeUnknownSync(MapSearchInput)({
+  const given = {
     ...input,
     region: input.region === "" ? undefined : input.region,
     freq: input.freq === "" ? undefined : input.freq,
@@ -139,7 +141,14 @@ export function parseMapSearch(input: Record<string, unknown>) {
     candidate: input.candidate === "" ? undefined : input.candidate,
     compare_snapshot: input.compare_snapshot === "" ? undefined : input.compare_snapshot,
     compare_fade: input.compare_fade === "" ? undefined : input.compare_fade,
-  });
+  };
+  const search = Option.getOrElse(decodeSearch(given), () =>
+    Schema.decodeUnknownSync(MapSearchInput)(
+      Object.fromEntries(
+        Object.entries(given).filter(([name, value]) => Option.isSome(decodeSearch({ [name]: value }))),
+      ),
+    ),
+  );
   return {
     ...search,
     compare_snapshot: search.compare_snapshot?.toLowerCase(),

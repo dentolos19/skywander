@@ -48,7 +48,7 @@ test("map URLs wrap longitude and validate camera and immutable IDs", () => {
   expect(parseMapSearch({ ra: 12, dec: -20, fov: 3.6 })).toMatchObject({ ra: 12, dec: -20, fov: 3.6 });
   expect(parseMapSearch({ ra: -0.1, dec: 90, fov: 180, request: id }).ra).toBeCloseTo(359.9);
   for (const input of [{ dec: 91 }, { fov: 0 }, { fov: 361 }, { ra: "NaN" }, { request: "../secret" }])
-    expect(() => parseMapSearch(input)).toThrow();
+    expect(parseMapSearch(input)).toEqual(parseMapSearch({}));
 });
 
 test("shareable labels default to all, accept selected kinds, and allow none", () => {
@@ -59,7 +59,7 @@ test("shareable labels default to all, accept selected kinds, and allow none", (
   expect(parseMapSearch({ labels: "stars,constellations" }).labels).toEqual(["stars", "constellations"]);
   expect(parseMapSearch({ labels: "" }).labels).toEqual([]);
   expect(parseMapSearch({ labels: "stars,galaxies" }).labels).toEqual(["stars", "galaxies"]);
-  expect(() => parseMapSearch({ labels: "stars,planets" })).toThrow();
+  expect(parseMapSearch({ labels: "stars,planets" }).labels).toEqual(parseMapSearch({}).labels);
 });
 
 test("projection links default to all-sky and bound spherical views to a hemisphere", () => {
@@ -73,15 +73,15 @@ test("projection links default to all-sky and bound spherical views to a hemisph
     dec: -20,
     fov: 3.6,
   });
-  expect(() => parseMapSearch({ projection: "TAN" })).toThrow();
+  expect(parseMapSearch({ projection: "TAN" }).projection).toBe("AIT");
 });
 
 test("labels accept URL strings and decoded arrays, then deduplicate in canonical order", () => {
   const fromUrl = Object.fromEntries(new URLSearchParams("labels=galaxies%2Cstars%2Cgalaxies"));
   expect(parseMapSearch(fromUrl).labels).toEqual(["stars", "galaxies"]);
   expect(parseMapSearch({ labels: ["galaxies", "stars", "galaxies"] }).labels).toEqual(["stars", "galaxies"]);
-  expect(() => parseMapSearch({ labels: "objects" })).toThrow();
-  expect(() => parseMapSearch({ labels: "other" })).toThrow();
+  for (const value of ["objects", "other", ["stars", "planets"]])
+    expect(parseMapSearch({ labels: value }).labels).toEqual(parseMapSearch({}).labels);
   expect(parseMapSearch({ labels: "galaxies" }).labels).toEqual(["galaxies"]);
   expect(parseMapSearch({ labels: "stars,stars,stars" }).labels).toEqual(["stars"]);
   expect(parseMapSearch({ labels: "nebulae,clusters,nebulae" }).labels).toEqual(["nebulae", "clusters"]);
@@ -89,7 +89,6 @@ test("labels accept URL strings and decoded arrays, then deduplicate in canonica
     expect(parseMapSearch({ labels: kind }).labels).toEqual([kind]);
     expect(parseMapSearch({ labels: [kind] }).labels).toEqual([kind]);
   }
-  expect(() => parseMapSearch({ labels: ["stars", "planets"] })).toThrow();
 });
 
 test("map modes default to free exploration and validate explicit analysis links", () => {
@@ -102,7 +101,19 @@ test("map modes default to free exploration and validate explicit analysis links
   expect(free.request).toBe(id);
   expect(free.ra).toBe(12);
   expect(free.fov).toBe(50);
-  expect(() => parseMapSearch({ mode: "unknown" })).toThrow("Invalid map mode.");
+  expect(parseMapSearch({ mode: "unknown" }).mode).toBe("explore");
+});
+
+test("one unusable value in a link does not discard the others", () => {
+  expect(parseMapSearch({ mode: "spherex", request: "not-a-region", snapshot: 7, ra: 12, dec: -20, fov: 5 })).toEqual({
+    ...parseMapSearch({ mode: "spherex", ra: 12, dec: -20, fov: 5 }),
+  });
+  expect(parseMapSearch({ mode: "nope", request: id, ra: "east", fov: 5 })).toMatchObject({
+    mode: "explore",
+    request: id,
+    ra: 270,
+    fov: 5,
+  });
 });
 
 test("HiPS paths reject traversal, layer prefixes, directory mismatch and out-of-range tiles", () => {
@@ -150,8 +161,8 @@ test("snapshot URLs, latest defaults, and historical wavelength changes", async 
   const { chooseSnapshot } = await import("../src/lib/atlas/map");
   expect(parseMapSearch({ snapshot: id }).snapshot).toBe(id);
   expect(parseMapSearch({ request: id, snapshot: id }).request).toBe(id);
-  expect(() => parseMapSearch({ request: "../private" })).toThrow();
-  expect(() => parseMapSearch({ snapshot: "../private" })).toThrow();
+  expect(parseMapSearch({ request: "../private" }).request).toBeUndefined();
+  expect(parseMapSearch({ snapshot: "../private" }).snapshot).toBeUndefined();
   const first = { id, freq: "0.910um", cutoff_at: "2026-07-21T00:00:00Z", coverage: 0.5 };
   const last = { ...first, id: id.replace(/1$/, "2"), cutoff_at: "2026-07-23T00:00:00Z", coverage: 0.9 };
   const other = { ...first, id: id.replace(/1$/, "3"), freq: "0.931um" };

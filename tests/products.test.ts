@@ -38,9 +38,11 @@ test("product inputs enforce channel, geometry and inclusive epoch limits", () =
 test("shared product links validate their immutable ID and channel", () => {
   expect(parseMapSearch({ product: id, product_channel: "0" })).toMatchObject({ product: id, product_channel: 0 });
   for (const product_channel of ["50", "51", "102", "1.5", "NaN"]) {
-    expect(() => parseMapSearch({ product: id, product_channel })).toThrow();
+    const search = parseMapSearch({ product: id, product_channel });
+    expect(search.product).toBe(id);
+    expect(search.product_channel).toBeUndefined();
   }
-  expect(() => parseMapSearch({ product: "../../anything" })).toThrow();
+  expect(parseMapSearch({ product: "../../anything" }).product).toBeUndefined();
 });
 
 test("discovery provenance distinguishes live IRSA from incomplete indexes", () => {

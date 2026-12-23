@@ -13,11 +13,23 @@ import ErrorPage from "../src/components/error";
 import NotFound from "../src/components/not-found";
 import { parseMapSearch } from "../src/lib/sky/map";
 
-async function render(path: string) {
+async function render(path: string): Promise<string> {
   const root = createRootRoute();
   const router = createRouter({
     routeTree: root.addChildren([
-      createRoute({ getParentRoute: () => root, path: "/", validateSearch: parseMapSearch }),
+      createRoute({
+        getParentRoute: () => root,
+        path: "/",
+        validateSearch: parseMapSearch,
+        component: () => <p>Sky Viewer</p>,
+      }),
+      createRoute({
+        getParentRoute: () => root,
+        path: "/broken",
+        loader: () => {
+          throw new Error("private cause");
+        },
+      }),
     ]),
     history: createMemoryHistory({ initialEntries: [path] }),
     defaultErrorComponent: ErrorPage,
@@ -25,14 +37,25 @@ async function render(path: string) {
     isServer: true,
   });
   await router.load();
+  // The server first redirects a link to its complete form, as a browser would follow.
+  const result = router._serverResult;
+  if (result?.type === "redirect") return render(result.redirect.headers.get("Location") ?? "/missing");
   return renderToString(<RouterProvider router={router} />);
 }
 
-test("a malformed view link shows a recoverable error without its cause", async () => {
-  const html = await render("/?ra=abc");
+test("a malformed view link still opens the sky", async () => {
+  for (const search of ["ra=abc", "mode=nope", "request=..%2Fprivate"]) {
+    const html = await render(`/?${search}`);
+    expect(html).toContain("Sky Viewer");
+    expect(html).not.toContain("Try Again");
+  }
+});
+
+test("a failed page shows a recoverable error without its cause", async () => {
+  const html = await render("/broken");
   expect(html).toContain("Try Again");
   expect(html).toContain('href="/"');
-  expect(html).not.toContain("finite number");
+  expect(html).not.toContain("private cause");
 });
 
 test("an unknown page links home", async () => {
