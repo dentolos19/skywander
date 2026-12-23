@@ -113,7 +113,7 @@ test("distinguishes an unresolved name from a Sesame service failure", async () 
   );
 });
 
-test("the archive answers when Sesame hangs or fails", async () => {
+test("either service can answer for the other", async () => {
   // The browser resolves same-origin paths against its address.
   const original = Object.getOwnPropertyDescriptor(globalThis, "location");
   Object.defineProperty(globalThis, "location", {
@@ -137,14 +137,27 @@ test("the archive answers when Sesame hangs or fails", async () => {
         resolveObject(apiWithResolver(resolver), "Tau Ceti").pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
       ),
     ).resolves.toEqual({ name: "Tau Ceti", ra: 26.017, dec: -15.937 });
-  const unknown = mockFetch(async () => Response.json({ position: null }));
+  // One service not knowing a name must not hide the other's answer, whichever is quicker.
+  const notFound = mock<ResolveName>((_name, _success, error) => error("coo not found"));
   await expect(
     Effect.runPromise(
-      resolveObject(apiWithResolver(mock<ResolveName>(() => {})), "Nothing").pipe(
-        Effect.provideService(FetchHttpClient.Fetch, unknown),
-      ),
+      resolveObject(apiWithResolver(notFound), "Tau Ceti").pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
     ),
-  ).rejects.toThrow("No known object matched");
+  ).resolves.toEqual({ name: "Tau Ceti", ra: 26.017, dec: -15.937 });
+  const unknown = mockFetch(async () => Response.json({ position: null }));
+  const late = mock<ResolveName>((_name, success) => void setTimeout(() => success({ ra: 1, dec: 2 }), 30));
+  await expect(
+    Effect.runPromise(
+      resolveObject(apiWithResolver(late), "Tau Ceti").pipe(Effect.provideService(FetchHttpClient.Fetch, unknown)),
+    ),
+  ).resolves.toEqual({ name: "Tau Ceti", ra: 1, dec: 2 });
+  // The name is unknown once neither service finds it, even if one of them failed.
+  for (const resolver of [notFound, mock<ResolveName>((_name, _success, error) => error(new Error("offline")))])
+    await expect(
+      Effect.runPromise(
+        resolveObject(apiWithResolver(resolver), "Nothing").pipe(Effect.provideService(FetchHttpClient.Fetch, unknown)),
+      ),
+    ).rejects.toThrow("No known object matched");
 });
 
 test("ignores a Sesame response that arrives after interruption", async () => {

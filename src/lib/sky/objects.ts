@@ -34,7 +34,7 @@ export type SkyObject = typeof ObjectSchema.Type;
 
 const unavailable = "The object lookup service is unavailable.";
 
-/** Asks CDS Sesame from the browser. An unknown name is an answer, so it succeeds with null. */
+/** Asks CDS Sesame from the browser. An unknown name succeeds with null. */
 const askSesame = Effect.fn("askSesame")(function* (api: Pick<typeof A, "Utils">, name: string) {
   const position = yield* Effect.callback<unknown, DataError>((resume) => {
     try {
@@ -89,9 +89,20 @@ export const resolveObject = Effect.fn("resolveObject")(function* (api: Pick<typ
     return { name: title, ra, dec, fov, type: "Constellation" };
   }
   const catalogName = objectName.replace(/^WISE\s+0855$/i, "WISE J085510.83-071442.5");
-  // Either service can be slow or down, so both are asked and the first answer wins.
-  const position = yield* Effect.race(askSesame(api, catalogName), askArchive(catalogName));
-  if (!position) return yield* new DataError({ message: "No known object matched that name.", status: 404 });
+  // Either service can be slow or down, or miss a name the other knows, so both are asked and the first match wins.
+  const notFound = new DataError({ message: "No known object matched that name.", status: 404 });
+  let unknown = false;
+  const position = yield* Effect.raceAll(
+    [askSesame(api, catalogName), askArchive(catalogName)].map((answer) =>
+      answer.pipe(
+        Effect.flatMap((found) => {
+          if (found) return Effect.succeed(found);
+          unknown = true;
+          return Effect.fail(notFound);
+        }),
+      ),
+    ),
+  ).pipe(Effect.mapError((error) => (unknown ? notFound : error)));
   return { name: objectName, ...position };
 });
 
