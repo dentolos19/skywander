@@ -44,6 +44,7 @@ Keep the restrained cyan accent for active modes and primary actions. Amber mark
 ## Component Rules
 
 - Use 40px minimum touch targets for toolbar, tool, and zoom buttons.
+- The router shows [`loading.tsx`](src/components/loading.tsx), [`error.tsx`](src/components/error.tsx), and [`not-found.tsx`](src/components/not-found.tsx) for pending, failed, and unknown pages, in the viewer's dark theme.
 - Panel tabs show a 16px icon beside a 12px single-line label, and a spinner replaces the icon while that tool runs.
 - Use the shared Skeleton for loading states, and announce loading without announcing decorative skeletons. Normal map loading never shows an error or retry action.
 - Use the shadcn Scroll Area for scrollable panels, keep titles and close controls visible while scrolling, and prevent scroll chaining to the map.

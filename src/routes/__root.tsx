@@ -15,6 +15,10 @@ export const Route = createRootRoute({
       {
         title: "Space Tekong",
       },
+      {
+        name: "description",
+        content: "Explore the sky and compare NASA SPHEREx infrared observations of a chosen region over time.",
+      },
     ],
     links: [
       {
@@ -33,12 +37,6 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  notFoundComponent: () => (
-    <main className="container mx-auto p-4 pt-16">
-      <h1>404</h1>
-      <p>The requested page could not be found.</p>
-    </main>
-  ),
   shellComponent: RootDocument,
 });
 
