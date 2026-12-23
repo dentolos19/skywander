@@ -46,6 +46,35 @@ export function labelObject(kind: LabelKind, index: number): SkyObject {
   };
 }
 
+// Names a first-time visitor is likely to know. They stay on the map when it shows the whole sky.
+const LANDMARKS = new Set([
+  ..."Andromeda,Aquila,Boötes,Canis Major,Carina,Cassiopeia,Centaurus,Crux,Cygnus,Gemini,Leo,Lyra,Orion".split(","),
+  ..."Pegasus,Perseus,Sagittarius,Scorpius,Taurus,Ursa Major,Virgo".split(","),
+  ..."M8,M31,M42,M45,NGC 292,NGC 3372,PGC 17223".split(","),
+]);
+// Well-known deep-sky objects, which appear before the rest of the catalog.
+const FAVORITES = new Set(
+  "C 41,M1,M7,M11,M13,M16,M17,M20,M22,M27,M33,M44,M51,M57,M81,M101,M104,NGC 104,NGC 869,NGC 2244,NGC 5139".split(","),
+);
+
+/** The widest view with every constellation, in degrees across 1,000 pixels. Wider ones keep only the landmarks. */
+export const CONSTELLATION_REACH = 130;
+
+export function isLandmark(name: string) {
+  return LANDMARKS.has(name);
+}
+
+/** The widest view a name appears in, in degrees across 1,000 pixels. Close-up views show every name. */
+export function labelReach(kind: LabelKind, index: number) {
+  const [name, , , magnitude] = SKY_LABELS[kind][index];
+  // Bright stars come first, and fainter ones join them gradually.
+  if (kind === "stars") return Math.max(4, 90 * 10 ** (0.42 * (1 - magnitude)));
+  const [id, common] = name.split(" · ").reverse();
+  if (LANDMARKS.has(id)) return Infinity;
+  if (kind === "constellations") return CONSTELLATION_REACH;
+  return FAVORITES.has(id) ? 60 : common ? 8 : 6;
+}
+
 export const SKY_LABELS: Record<LabelKind, SkyLabel[]> = {
   stars: [
     ["Sirius", 101.2872, -16.7161, -1.44],

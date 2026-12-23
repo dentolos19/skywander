@@ -6,7 +6,7 @@ import { regionHalfWidth } from "../atlas/regions";
 import { Uuid } from "../atlas/selection";
 import { OVERLAY_CATALOGS } from "./overlays";
 
-export const INITIAL_CAMERA = { ra: 270, dec: 66.5607, fov: 360 };
+export const WHOLE_SKY = { ra: 270, dec: 66.5607, fov: 360 };
 export const PROJECTION_FOV = { AIT: 360, SIN: 180 };
 export function maxFov(projection: keyof typeof PROJECTION_FOV, regionWidth?: number) {
   return Math.min(PROJECTION_FOV[projection], regionWidth === undefined ? Infinity : Math.max(0.1, regionWidth * 3));
@@ -65,13 +65,38 @@ export const LABEL_KINDS = ["stars", "galaxies", ...OTHER_LABEL_KINDS, "constell
 export const Camera = Schema.Struct({ ra: Schema.Finite, dec: Schema.Finite, fov: Schema.Finite });
 export type Camera = typeof Camera.Type;
 export type MapSearch = ReturnType<typeof parseMapSearch>;
-const cameraNumber = (lower: number, upper: number, fallback: number) =>
+
+/**
+ * The first view of a visit without a link: Orion's Belt with the Orion Nebula below it, filling any screen. Wide
+ * screens leave room at the left for the getting-started card. Phones fit the pair between the controls and the card,
+ * which is shorter on short screens (see `.sky-guide` in `styles.css`).
+ */
+export function openingCamera(width: number, height: number): Camera {
+  const phone = width <= 640;
+  const span = phone ? 5.1 / Math.max(100, height - (height > 720 ? 527 : 428)) : 9 / Math.max(1, height);
+  const fov = Math.min(Math.max(7, span * width), 60);
+  // The Belt's highest star, at -0.3°, stays below the top controls.
+  const dec = -0.3 - (height / 2 - (phone ? 155 : 90)) * (fov / Math.max(1, width));
+  return phone ? { ra: 84.1, dec, fov } : { ra: 84.2 + fov * 0.09, dec: Math.max(-3.4, dec), fov };
+}
+
+/** Whether the view still shows Orion's Belt and nebula much as the opening camera framed them. */
+export function isOpeningView({ ra, dec, fov }: Camera) {
+  return Math.abs(ra - 84.5) < fov / 3 && Math.abs(dec + 3.6) < fov / 3 && fov > 4 && fov < 40;
+}
+
+/** A link opens where it points. Without a position, the view starts at the opening camera for this screen. */
+export function startingCamera({ ra, dec, fov }: Partial<Camera>): Camera {
+  if (ra !== undefined && dec !== undefined && fov !== undefined) return { ra, dec, fov };
+  return typeof window === "undefined" ? WHOLE_SKY : openingCamera(window.innerWidth, window.innerHeight);
+}
+
+const boundedNumber = (lower: number, upper: number) =>
   Schema.Unknown.pipe(
     Schema.decodeTo(Schema.Finite.check(Schema.isBetween({ minimum: lower, maximum: upper })), {
       decode: SchemaGetter.transform(Number),
       encode: SchemaGetter.passthrough(),
     }),
-    Schema.withDecodingDefault(Effect.succeed(fallback)),
   );
 const labelKinds = Schema.mutable(Schema.Array(Schema.Literals(LABEL_KINDS)));
 const labels = Schema.Union([Schema.String, Schema.Array(Schema.Literals(LABEL_KINDS))]).pipe(
@@ -115,7 +140,7 @@ const MapSearchInput = Schema.Struct({
   candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
   compare: Schema.Literals(COMPARE_MODES).pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
   compare_snapshot: Schema.optional(Uuid),
-  compare_fade: cameraNumber(0, 1, 0.5),
+  compare_fade: boundedNumber(0, 1).pipe(Schema.withDecodingDefault(Effect.succeed(0.5))),
   overlays,
   labels,
   mode: Schema.NullOr(Schema.Literals(["explore", "spherex"])).pipe(
@@ -125,9 +150,9 @@ const MapSearchInput = Schema.Struct({
     }),
     Schema.withDecodingDefault(Effect.succeed("explore" as const)),
   ),
-  ra: cameraNumber(-36000, 36000, INITIAL_CAMERA.ra),
-  dec: cameraNumber(-90, 90, INITIAL_CAMERA.dec),
-  fov: cameraNumber(0.01, 360, INITIAL_CAMERA.fov),
+  ra: Schema.optional(boundedNumber(-36000, 36000)),
+  dec: Schema.optional(boundedNumber(-90, 90)),
+  fov: Schema.optional(boundedNumber(0.01, 360)),
 });
 const decodeSearch = Schema.decodeUnknownOption(MapSearchInput);
 /** Reads a shared link. A mistyped or cut-off value falls back to its default, so the link still opens the sky. */
@@ -149,12 +174,21 @@ export function parseMapSearch(input: Record<string, unknown>) {
       ),
     ),
   );
+  const { ra, dec, fov, ...rest } = search;
+  // A link that gives only part of a position keeps the whole-sky values it always had for the rest.
+  const camera: Partial<Camera> =
+    ra === undefined && dec === undefined && fov === undefined
+      ? {}
+      : {
+          ra: (((ra ?? WHOLE_SKY.ra) % 360) + 360) % 360,
+          dec: dec ?? WHOLE_SKY.dec,
+          fov: Math.min(fov ?? WHOLE_SKY.fov, PROJECTION_FOV[search.projection]),
+        };
   return {
-    ...search,
+    ...rest,
+    ...camera,
     compare_snapshot: search.compare_snapshot?.toLowerCase(),
     product: search.product?.toLowerCase(),
-    ra: ((search.ra % 360) + 360) % 360,
-    fov: Math.min(search.fov, PROJECTION_FOV[search.projection]),
   };
 }
 

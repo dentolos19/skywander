@@ -9,7 +9,6 @@ import {
   Grid2X2Icon,
   ImagesIcon,
   InfoIcon,
-  LibraryIcon,
   LoaderCircleIcon,
   LogOutIcon,
   MinusIcon,
@@ -34,8 +33,9 @@ import { AtlasProducts } from "#/components/atlas-products";
 import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasTimeline } from "#/components/atlas-timeline";
+import { SkyGuide } from "#/components/sky-guide";
 import { SkyLayers } from "#/components/sky-layers";
-import { ObjectPreview, SkyLibrary } from "#/components/sky-library";
+import { SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
 import { SkyWalkthrough } from "#/components/sky-walkthrough";
@@ -79,27 +79,29 @@ import { productImage, ProductRequest } from "#/lib/atlas/products";
 import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
 import { getJson, preload } from "#/lib/client";
 import { DataError } from "#/lib/errors";
-import { CONSTELLATION_LINES } from "#/lib/sky/constellations";
-import { labelAt, labelLayout, nearbyObject } from "#/lib/sky/label-layout";
-import { LABEL_LAYERS, labelObject, SKY_LABELS, typeColor } from "#/lib/sky/labels";
+import { CONSTELLATION_LINES, CONSTELLATIONS } from "#/lib/sky/constellations";
+import { labelAt, labelLayout, labelOffset, nearbyObject, skyScale } from "#/lib/sky/label-layout";
+import { CONSTELLATION_REACH, isLandmark, LABEL_LAYERS, labelObject, SKY_LABELS, typeColor } from "#/lib/sky/labels";
 import { SKY_HIGHLIGHTS } from "#/lib/sky/library";
 import {
   type Camera,
   constrainRegion,
-  INITIAL_CAMERA,
   inView,
   isComparisonAllowed,
+  isOpeningView,
   type MapSearch,
   maxFov,
   observeSkyZoom,
   parseMapSearch,
   PROJECTION_FOV,
+  startingCamera,
+  WHOLE_SKY,
   worldAt,
 } from "#/lib/sky/map";
 import { identifyObject, resolveObject, type SkyObject } from "#/lib/sky/objects";
 import { OVERLAY_CATALOGS, overlayNotice } from "#/lib/sky/overlays";
 import { skySuggestions } from "#/lib/sky/suggestions";
-import { walkthroughAction } from "#/lib/sky/walkthrough";
+import { guideStorage, rememberWalkthrough, sawWalkthrough, walkthroughAction } from "#/lib/sky/walkthrough";
 
 const MAP_BACKGROUND = "#030816";
 const MAP_CLEAR = [3 / 255, 8 / 255, 22 / 255] as const;
@@ -113,7 +115,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const library = useRef<typeof A | null>(null);
   const layers = useRef<Survey[]>([]);
   const layerNames = useRef<string[]>([]);
-  const constellationLines = useRef<Overlay | null>(null);
+  const constellationLines = useRef<{ landmark: boolean; shown?: boolean; overlay: Overlay }[]>([]);
   const regionOutline = useRef<Overlay | null>(null);
   const imageOutline = useRef<Overlay | null>(null);
   const cachedOutlines = useRef<Overlay | null>(null);
@@ -122,7 +124,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const candidateMarkers = useRef<Partial<Record<CandidateStatus | "selected", Catalog>>>({});
   const shownCandidates = useRef<Candidate[]>([]);
   const placeCandidate = useRef<(() => void) | null>(null);
-  const camera = useRef<Camera>(initial);
+  const camera = useRef<Camera>(startingCamera(initial));
   const frame = useRef<MapSnapshot | null>(null);
   const initialFrequency = useRef(initial.freq);
   const choices = useRef({
@@ -229,7 +231,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [objectMessage, setObjectMessage] = useState("");
   const [lookupName, setLookupName] = useState("");
   const [retryLookup, setRetryLookup] = useState<{ run: () => void } | null>(null);
-  const [guide, setGuide] = useState(true);
+  // Shown once the browser says this visitor has not closed it before.
+  const [guide, setGuide] = useState({ explore: false, spherex: false });
+  const [atOpening, setAtOpening] = useState(false);
   const [tour, setTour] = useState<{ mode: MapSearch["mode"]; id: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; position: [number, number] } | null>(null);
   const [copyMessage, setCopyMessage] = useState("");
@@ -470,11 +474,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       if (labels.includes(layer.id)) layer.catalog.show();
       else layer.catalog.hide();
     }
-    if (labels.includes("constellations")) constellationLines.current?.show();
-    else constellationLines.current?.hide();
     layoutLabels.current?.();
     updateUrl();
   }, [labels, initialized]);
+
+  // Opening or closing a control over the map covers or uncovers names.
+  const guideOpen = guide[mode] && !tour && !object;
+  useEffect(() => {
+    layoutLabels.current?.();
+  }, [guideOpen, atOpening, mode]);
 
   useEffect(() => {
     choices.current.overlays = OVERLAY_CATALOGS.filter((catalog) => overlays[catalog]);
@@ -544,12 +552,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           ?.querySelector("canvas")
           ?.getContext("webgl2")
           ?.clearColor(...MAP_CLEAR, 1);
-        constellationLines.current = api.graphicOverlay({
-          name: "Constellation Lines",
-          color: "#c4b5fd",
-          lineWidth: 1,
+        constellationLines.current = [true, false].map((landmark) => {
+          const overlay = api.graphicOverlay({
+            name: landmark ? "Major Constellation Lines" : "Constellation Lines",
+            color: "#c4b5fd",
+            lineWidth: 1,
+          });
+          view.addOverlay(overlay);
+          return { landmark, overlay };
         });
-        view.addOverlay(constellationLines.current);
         regionOutline.current = api.graphicOverlay({ name: "Requested Region", color: "#fcd34d", lineWidth: 2 });
         cachedOutlines.current = api.graphicOverlay({ name: "Cached Regions", color: "#6ee7b7", lineWidth: 3 });
         view.addOverlay(regionOutline.current);
@@ -583,18 +594,18 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           view.addCatalog(catalog);
           candidateMarkers.current[status] = catalog;
         }
-        constellationLines.current.addFootprints(
-          Object.values(CONSTELLATION_LINES)
-            .flat()
-            .map((points) => {
-              const line = api.polyline(points, { opacity: 0.5 });
-              // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
-              line.isInStroke = () => false;
-              line.select = () => {};
-              return line;
-            }),
-        );
-        if (!choices.current.labels.includes("constellations")) constellationLines.current.hide();
+        for (const { landmark, overlay } of constellationLines.current)
+          overlay.addFootprints(
+            CONSTELLATIONS.filter(([name]) => isLandmark(name) === landmark)
+              .flatMap(([, id]) => CONSTELLATION_LINES[id])
+              .map((points) => {
+                const line = api.polyline(points, { opacity: 0.5 });
+                // shortcut: Aladin 3.8.2 has no read-only overlay option; remove when upstream adds one.
+                line.isInStroke = () => false;
+                line.select = () => {};
+                return line;
+              }),
+          );
         objectMarker.current = api.catalog({
           name: "Selected Object",
           color: "#a5d7ff",
@@ -615,6 +626,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           return context.measureText(name).width;
         }
         labelCatalogs.current = LABEL_LAYERS.map(({ id, name, color }) => {
+          const offset = labelOffset(id);
           const catalog = api.catalog({
             name,
             color,
@@ -631,10 +643,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           catalog.drawSourceLabel = ({ data, isShowing, x, y }, canvas) => {
             if (!isShowing || !x || !y || !data.name) return;
             canvas.lineJoin = "round";
-            canvas.lineWidth = 3;
+            canvas.lineWidth = 5;
             canvas.strokeStyle = MAP_BACKGROUND;
-            canvas.strokeText(data.name, x + 3, y);
-            canvas.fillText(data.name, x + 3, y);
+            canvas.strokeText(data.name, x + offset.x, y + offset.y);
+            canvas.fillText(data.name, x + offset.x, y + offset.y);
           };
           catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
           view.addCatalog(catalog);
@@ -642,8 +654,30 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           return { id, catalog };
         });
         layoutLabels.current = () => {
-          layout = labelLayout(view, choices.current.labels, measure);
+          const { left, top } = element.getBoundingClientRect();
+          const controls = [...document.querySelectorAll(".sky-toolbar > *, .sky-tools, .sky-zoom, .sky-guide")].map(
+            (control) => {
+              const bounds = control.getBoundingClientRect();
+              return {
+                bottom: bounds.bottom - top,
+                left: bounds.left - left,
+                right: bounds.right - left,
+                top: bounds.top - top,
+              };
+            },
+          );
+          layout = labelLayout(view, choices.current.labels, measure, controls);
           element.removeAttribute("data-label-hover");
+          // Wide views draw only the constellations they name, so the lines do not cover the sky.
+          for (const lines of constellationLines.current) {
+            const shown =
+              choices.current.labels.includes("constellations") &&
+              (lines.landmark || skyScale(view) <= CONSTELLATION_REACH);
+            if (lines.shown === shown) continue;
+            lines.shown = shown;
+            if (shown) lines.overlay.show();
+            else lines.overlay.hide();
+          }
           // shortcut: Aladin 3.8.2 redraw needs a cache glyph at least 4px wide; remove after its canvas-marker fix.
           for (const layer of labelCatalogs.current) layer.catalog.updateShape({ sourceSize: 6 });
         };
@@ -759,10 +793,18 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           placeCandidate.current?.();
           overlayViewChanged.current?.();
           clearTimeout(movementTimer);
-          movementTimer = setTimeout(updateUrl, 100);
+          movementTimer = setTimeout(() => {
+            updateUrl();
+            setAtOpening(isOpeningView(camera.current));
+          }, 100);
         };
         view.on("positionChanged", moved);
         view.on("zoomChanged", moved);
+        setGuide({
+          explore: !sawWalkthrough(guideStorage()),
+          spherex: !sawWalkthrough(guideStorage(), "spherex"),
+        });
+        setAtOpening(isOpeningView(camera.current));
         setInitialized(true);
       }).pipe(
         Effect.catchCause((cause) =>
@@ -780,7 +822,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
       clearTimeout(movementTimer);
       preference.removeEventListener("change", change);
       map.current = null;
-      constellationLines.current = null;
+      constellationLines.current = [];
       regionOutline.current = null;
       imageOutline.current = null;
       cachedOutlines.current = null;
@@ -1403,9 +1445,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         setShowCached(false);
       }
       setMode(search.mode);
-      camera.current = search;
-      map.current?.gotoRaDec(search.ra, search.dec);
-      applyProjection(search.projection, search.fov);
+      camera.current = startingCamera(search);
+      map.current?.gotoRaDec(camera.current.ra, camera.current.dec);
+      applyProjection(search.projection, camera.current.fov);
       setFreq(search.freq || WAVELENGTHS[0]);
       if (search.product) {
         viewing.current = null;
@@ -1421,10 +1463,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     return () => window.removeEventListener("popstate", restore);
   });
 
+  const closeGuide = (value: MapSearch["mode"]) => {
+    rememberWalkthrough(guideStorage(), value);
+    setGuide((current) => ({ ...current, [value]: false }));
+  };
   const switchMode = (value: MapSearch["mode"]) => {
     if (value === "spherex") walkthroughAction("switch-spherex");
     // An open walkthrough follows the mode so its guidance matches the visible controls.
     setTour((current) => (current ? { ...current, mode: value } : null));
+    if (tour) closeGuide(value);
     if (value === "explore") {
       if (choices.current.product) closeProduct(false);
       focusRegion(null);
@@ -1439,6 +1486,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setMode(value);
   };
   const startTour = (value: MapSearch["mode"]) => {
+    closeGuide(value);
     switchMode(value);
     setTour({ mode: value, id: Date.now() });
   };
@@ -1448,6 +1496,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     applyProjection(value, fov >= PROJECTION_FOV[choices.current.projection] ? PROJECTION_FOV[value] : fov);
     walkthroughAction("projection-change");
   };
+  const showWholeSky = () => fly({ ...WHOLE_SKY, fov: PROJECTION_FOV[choices.current.projection] });
   const zoomTo = (fov: number) =>
     map.current?.setFoV(Math.max(0.01, Math.min(maxFov(choices.current.projection, viewing.current?.size_deg), fov)));
   const zoom = (factor: number) => zoomTo(camera.current.fov * factor);
@@ -1545,7 +1594,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     setSnapshot(null);
     frame.current = null;
     layers.current.forEach((layer) => layer.setOpacity(0));
-    if (recenter) fly({ ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] });
+    if (recenter) showWholeSky();
     updateUrl();
     if (recenter) container.current?.focus({ preventScroll: true });
   };
@@ -2005,7 +2054,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         </TooltipProvider>
       </header>
       {initialized &&
-        guide &&
+        guide[mode] &&
         !tour &&
         !viewingRegion &&
         !object &&
@@ -2013,60 +2062,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
         !objectMessage &&
         !pointer &&
         !selectingRegion && (
-          <aside className="sky-guide" aria-label="Getting Started">
-            <div className="flex items-start justify-between gap-4">
-              <h2 className="text-lg leading-6 font-medium tracking-tight">
-                {mode === "explore" ? "Find Your Place in the Sky" : "Explore the Infrared Sky"}
-              </h2>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="-mt-0.5 -mr-1"
-                aria-label="Dismiss Getting Started"
-                onClick={() => setGuide(false)}
-              >
-                <XIcon />
-              </Button>
-            </div>
-            {mode === "explore" ? (
-              <>
-                <p className="mt-1 text-sm leading-5 text-muted-foreground">Fly to one of these, or drag to wander.</p>
-                <ul className="mt-3 grid grid-cols-3 gap-2">
-                  {SKY_HIGHLIGHTS.slice(0, 3).map((highlight) => (
-                    <li key={highlight.name}>
-                      <button
-                        type="button"
-                        className="block w-full overflow-hidden rounded-lg border bg-card text-left transition-colors outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
-                        onClick={() => selectSuggestion(highlight)}
-                      >
-                        <ObjectPreview object={highlight} />
-                        <span className="block truncate px-2 py-1.5 text-xs font-medium">
-                          {highlight.name.split(" · ")[0].replace(/ (Galaxy|Nebula)$/, "")}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-3 flex flex-col gap-1">
-                  <Button className="min-h-10 w-full" onClick={() => setLibraryOpen(true)}>
-                    <LibraryIcon /> Browse the Library
-                  </Button>
-                  <Button className="min-h-10 w-full" variant="ghost" onClick={() => startTour(mode)}>
-                    Start Guided Walkthrough
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                  Choose a sky region in Regions, then explore it with Analysis.
-                </p>
-                <Button className="mt-4 min-h-10 w-full" variant="outline" onClick={() => startTour(mode)}>
-                  Start Guided Walkthrough
-                </Button>
-              </>
-            )}
-          </aside>
+          <SkyGuide
+            atOpening={atOpening}
+            mode={mode}
+            onClose={() => closeGuide(mode)}
+            onSelect={selectSuggestion}
+            onWalkthrough={() => startTour(mode)}
+            onWholeSky={showWholeSky}
+          />
         )}
       {selectingRegion && (
         <div className="sky-selection" role="status">
@@ -2380,28 +2383,30 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
               render={
                 <Button
                   variant="outline"
-                  size="icon"
-                  aria-label="Reset View"
+                  className={viewingRegion ? undefined : "px-3"}
+                  size={viewingRegion ? "icon" : "default"}
+                  aria-label={viewingRegion ? "Reset View" : undefined}
                   data-walkthrough="reset"
                   onClick={() => {
                     walkthroughAction("reset");
-                    fly(
-                      viewing.current
-                        ? {
-                            ra: viewing.current.ra,
-                            dec: viewing.current.dec,
-                            fov: maxFov(choices.current.projection, viewing.current.size_deg),
-                          }
-                        : { ...INITIAL_CAMERA, fov: PROJECTION_FOV[choices.current.projection] },
-                    );
+                    if (viewing.current) {
+                      const { ra, dec, size_deg } = viewing.current;
+                      fly({ ra, dec, fov: maxFov(choices.current.projection, size_deg) });
+                    } else showWholeSky();
                   }}
                 />
               }
             >
-              <RotateCcwIcon />
+              {viewingRegion ? (
+                <RotateCcwIcon />
+              ) : (
+                <>
+                  <OrbitIcon /> Whole Sky
+                </>
+              )}
             </TooltipTrigger>
-            <TooltipContent className="dark" side="bottom" sideOffset={8}>
-              Reset View
+            <TooltipContent className="dark" side="top" sideOffset={8}>
+              {viewingRegion ? "Reset View" : "Zoom Out to the Whole Sky"}
             </TooltipContent>
           </Tooltip>
           <Button variant="outline" size="icon" aria-label="Zoom In" onClick={() => zoom(0.8)}>

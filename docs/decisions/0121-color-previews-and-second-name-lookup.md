@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
+- Amendment: The "first answer wins" rule for unknown names is superseded by [ADR 0122](0122-opening-view-and-label-density.md).
 - Supersedes: The survey and source decisions in [ADR 0070](0070-library-preview-mosaics.md). Its framing and scrolling decisions remain, as does the cache in [ADR 0071](0071-library-thumbnail-cache.md).
 
 ## Context

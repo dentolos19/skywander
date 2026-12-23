@@ -8,7 +8,7 @@ import {
   walkthroughPlacement,
 } from "../src/lib/sky/walkthrough";
 
-test("the invitation remembers an explicit choice and tolerates blocked storage", () => {
+test("each mode's first-visit card remembers being closed and tolerates blocked storage", () => {
   const values = new Map<string, string>();
   const storage = {
     getItem: (key: string) => values.get(key) ?? null,
@@ -20,6 +20,9 @@ test("the invitation remembers an explicit choice and tolerates blocked storage"
   rememberWalkthrough(storage);
   expect(values.get(WALKTHROUGH_KEY)).toBe("seen");
   expect(sawWalkthrough(storage)).toBe(true);
+  expect(sawWalkthrough(storage, "spherex")).toBe(false);
+  rememberWalkthrough(storage, "spherex");
+  expect(sawWalkthrough(storage, "spherex")).toBe(true);
   const blocked = {
     getItem: () => {
       throw new Error("blocked");

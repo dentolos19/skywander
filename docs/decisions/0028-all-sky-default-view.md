@@ -1,6 +1,6 @@
 # 0028. All-Sky Default View
 
-- Status: Superseded in part by 0030
+- Status: Superseded by 0122 for the default view and by 0030 for projections
 - Date: 2026-11-03
 
 ## Context

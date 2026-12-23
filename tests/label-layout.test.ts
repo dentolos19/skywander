@@ -4,8 +4,9 @@ const { labelAt, labelLayout } = await import("../src/lib/sky/label-layout");
 const { LABEL_KINDS } = await import("../src/lib/sky/map");
 const { SKY_LABELS } = await import("../src/lib/sky/labels");
 
-const viewAt = (point: [number, number] | null, size: [number, number] = [200, 160]) => ({
+const viewAt = (point: [number, number] | null, size: [number, number] = [200, 160], fov = 0.5) => ({
   world2pix: mock(() => point),
+  getFov: (): [number, number] => [fov, fov],
   getSize: () => size,
 });
 
@@ -40,6 +41,7 @@ test("culls off-projection, non-finite, and out-of-viewport labels", () => {
       if (candidateRa !== ra || candidateDec !== dec) return null;
       return [80, 80];
     }),
+    getFov: (): [number, number] => [0.5, 0.5],
     getSize: (): [number, number] => [200, 160],
   };
   const { visible } = labelLayout(view, ["constellations"], () => 20);
@@ -72,8 +74,8 @@ test("hit-tests the entire visible text and excludes hidden or collided labels",
   expect(targets).toHaveLength(1);
   expect(labelAt(targets, 150, 72)).toMatchObject({ kind: "galaxies", index: 0 });
   expect(labelAt(targets, 80, 80)).toMatchObject({ kind: "galaxies", index: 0 });
-  expect(labelAt(targets, 167, 72)).toBeUndefined();
-  expect(labelAt(targets, 150, 84)).toBeUndefined();
+  expect(labelAt(targets, 174, 72)).toBeUndefined();
+  expect(labelAt(targets, 150, 88)).toBeUndefined();
   expect(labelAt(targets, Number.NaN, 72)).toBeUndefined();
   expect(labelAt(labelLayout(viewAt([80, 80]), [], () => 80).targets, 150, 72)).toBeUndefined();
 });
@@ -110,4 +112,37 @@ test("Identify finds the correct Markeb near its star position without relying o
       100,
     ),
   ).toBeUndefined();
+});
+
+// A 1440px wide view of `fov` degrees with every name in its own place, so only the zoom decides what shows.
+const namesAt = (fov: number, width = 1440) => {
+  let place = 0;
+  const { visible } = labelLayout(
+    {
+      world2pix: () => [(place++ % 40) * 1000 + 100, Math.floor(place / 40) * 200 + 100],
+      getFov: () => [(fov / width) * 100_000, 0],
+      getSize: () => [100_000, 100_000],
+    },
+    [...LABEL_KINDS],
+    () => 40,
+  );
+  return LABEL_KINDS.flatMap((kind) => [...visible[kind]].map((index) => SKY_LABELS[kind][index][0]));
+};
+
+test("names appear as the view closes in, and none is lost on the way", () => {
+  const views = [360, 150, 60, 30, 14.4, 8, 3.6].map((fov) => new Set(namesAt(fov)));
+  for (const [index, names] of views.entries())
+    if (index > 0) expect([...views[index - 1]].filter((name) => !names.has(name))).toEqual([]);
+  expect(views[0].size).toBeLessThan(35);
+  for (const name of ["Orion", "Ursa Major", "Sirius", "Andromeda Galaxy · M31"]) expect(views[0]).toContain(name);
+  for (const name of ["Camelopardalis", "Rigel", "Whirlpool · M51"]) expect(views[0]).not.toContain(name);
+  expect(views.at(-1)).toEqual(new Set(LABEL_KINDS.flatMap((kind) => SKY_LABELS[kind].map(([name]) => name))));
+  // The same closeness shows the same names on a phone.
+  expect(namesAt(3.9, 390)).toEqual(namesAt(14.4));
+});
+
+test("names keep clear of the controls over the map", () => {
+  const under = [{ bottom: 90, left: 0, right: 120, top: 60 }];
+  expect(labelLayout(viewAt([80, 80]), ["galaxies"], () => 40, under).targets).toHaveLength(0);
+  expect(labelLayout(viewAt([80, 130]), ["galaxies"], () => 40, under).targets).toHaveLength(1);
 });

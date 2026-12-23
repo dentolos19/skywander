@@ -79,7 +79,8 @@ Rendering changes must bump the route version while keeping the `images` namespa
 
 - Lessons live in `src/lib/sky/explore-walkthrough.ts` and `src/lib/sky/spherex-walkthrough.ts`. `resolveStep` in `src/lib/sky/walkthrough.ts` chooses the step, and `src/components/sky-walkthrough.tsx` renders it.
 - Steps target stable `data-walkthrough` attributes. When a feature or workflow changes, update its lesson steps, completion events, targets, and unavailable messages in the same change.
-- Only the invitation acknowledgment is stored, as `skywander.walkthrough.v1` in `localStorage`. Clear it to see the first-visit invitation again.
+- Only the getting-started acknowledgment is stored in `localStorage`, as `skywander.walkthrough.v1` for Free Exploration and `skywander.walkthrough.v1.spherex` for SPHEREx Analysis. Clear them to see the first-visit card again.
+- `openingCamera` in `src/lib/sky/map.ts` frames the first view around that card. When the card's size changes, check its constants and `tests/map.test.ts`.
 
 ## Candidate Accuracy Experiments
 

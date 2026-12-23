@@ -8,11 +8,11 @@ export const exploreLessons = [
       {
         target: '[data-walkthrough="reset"]',
         title: "Move Around the Sky",
-        text: "Drag to move and scroll or pinch to zoom. Press Reset to bring the whole sky back.",
+        text: "Drag to move. Scroll or pinch to zoom in, and more names appear. Press Whole Sky to see all of it at once.",
       },
     ],
     complete: ["reset"],
-    unavailable: "Reset is at the bottom-right. Close any open panel to see it.",
+    unavailable: "Whole Sky is at the bottom-right. Close any open panel to see it.",
   },
   {
     id: "explore-search",

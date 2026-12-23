@@ -4,7 +4,8 @@ import type { MapCatalog } from "../src/lib/atlas/map";
 import type { MapSearch } from "../src/lib/sky/map";
 import { execute, run } from "./database";
 const { resourcePath, timelineIndex } = await import("../src/lib/atlas/map");
-const { LABEL_KINDS, parseMapSearch, worldAt } = await import("../src/lib/sky/map");
+const { LABEL_KINDS, WHOLE_SKY, isOpeningView, openingCamera, parseMapSearch, startingCamera, worldAt } =
+  await import("../src/lib/sky/map");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const otherKinds: MapSearch["labels"] = ["nebulae", "clusters", "remnants", "asterisms", "clouds", "doubles"];
 const id = "00000000-0000-5000-8000-000000000001";
@@ -43,12 +44,54 @@ afterEach(() => {
 });
 
 test("map URLs wrap longitude and validate camera and immutable IDs", () => {
-  expect(parseMapSearch({})).toMatchObject({ ra: 270, dec: 66.5607, fov: 360 });
+  for (const name of ["ra", "dec", "fov"]) expect(parseMapSearch({})).not.toHaveProperty(name);
   expect(parseMapSearch({ fov: "360" }).fov).toBe(360);
   expect(parseMapSearch({ ra: 12, dec: -20, fov: 3.6 })).toMatchObject({ ra: 12, dec: -20, fov: 3.6 });
   expect(parseMapSearch({ ra: -0.1, dec: 90, fov: 180, request: id }).ra).toBeCloseTo(359.9);
   for (const input of [{ dec: 91 }, { fov: 0 }, { fov: 361 }, { ra: "NaN" }, { request: "../secret" }])
     expect(parseMapSearch(input)).toEqual(parseMapSearch({}));
+});
+
+test("a link opens exactly where it points, and only a visit without a position starts at Orion", () => {
+  const start = (input: Record<string, unknown>) => startingCamera(parseMapSearch(input));
+  expect(start({ ra: 12, dec: -20, fov: 3.6 })).toEqual({ ra: 12, dec: -20, fov: 3.6 });
+  expect(start({ ra: 270, dec: 66.5607, fov: 360 })).toEqual(WHOLE_SKY);
+  // Older links left out the values that matched the whole-sky defaults.
+  expect(start({ ra: 83, dec: -5 })).toEqual({ ra: 83, dec: -5, fov: 360 });
+  expect(start({ fov: 40 })).toEqual({ ...WHOLE_SKY, fov: 40 });
+  expect(isOpeningView(start({ ra: 12, dec: -20, fov: 10 }))).toBe(false);
+  expect(isOpeningView(WHOLE_SKY)).toBe(false);
+});
+
+test("the opening view frames Orion's Belt and nebula on every screen shape", () => {
+  // The last two numbers are the space the top controls and, on phones, the getting-started card cover.
+  for (const [width, height, top, bottom] of [
+    [1440, 900, 80, 60],
+    [2560, 1080, 80, 60],
+    [1024, 768, 80, 60],
+    [768, 1024, 80, 60],
+    [430, 932, 140, 345],
+    [390, 844, 140, 345],
+    [375, 667, 140, 236],
+    [320, 568, 140, 236],
+    [844, 390, 80, 60],
+  ]) {
+    const camera = openingCamera(width, height);
+    const degreesPerPixel = camera.fov / width;
+    // Alnitak, the belt's eastern end, the western star Mintaka, and the Orion Nebula.
+    for (const [ra, dec] of [
+      [85.19, -1.94],
+      [83, -0.3],
+      [83.82, -5.39],
+    ]) {
+      expect(Math.abs(ra - camera.ra)).toBeLessThan((width / 2) * degreesPerPixel);
+      const y = height / 2 - (dec - camera.dec) / degreesPerPixel;
+      expect(y).toBeGreaterThan(top);
+      expect(y).toBeLessThan(height - bottom);
+    }
+    expect(isOpeningView(camera)).toBe(true);
+  }
+  expect(Number.isFinite(openingCamera(0, 0).fov)).toBe(true);
 });
 
 test("shareable labels default to all, accept selected kinds, and allow none", () => {
@@ -65,7 +108,7 @@ test("shareable labels default to all, accept selected kinds, and allow none", (
 test("projection links default to all-sky and bound spherical views to a hemisphere", () => {
   expect(parseMapSearch({}).projection).toBe("AIT");
   expect(parseMapSearch({ projection: "AIT", fov: 360 })).toMatchObject({ projection: "AIT", fov: 360 });
-  expect(parseMapSearch({ projection: "SIN" })).toMatchObject({ projection: "SIN", fov: 180 });
+  expect(parseMapSearch({ projection: "SIN", ra: 12 })).toMatchObject({ projection: "SIN", ra: 12, fov: 180 });
   expect(parseMapSearch({ projection: "SIN", fov: 360 }).fov).toBe(180);
   expect(parseMapSearch({ projection: "SIN", ra: 12, dec: -20, fov: 3.6 })).toMatchObject({
     projection: "SIN",

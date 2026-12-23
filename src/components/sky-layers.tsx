@@ -67,7 +67,7 @@ export function SkyLayers({
             <fieldset className="min-w-0" data-walkthrough="map-labels">
               <legend className="mb-1 text-sm font-semibold">Map Labels</legend>
               <p className="mb-3 text-xs leading-5 text-muted-foreground">
-                {labels.length} of {LABEL_KINDS.length} enabled.
+                {labels.length} of {LABEL_KINDS.length} enabled. More names appear as you zoom in.
               </p>
               <div className="rounded-lg border border-border p-1">
                 <label className={rowClass}>

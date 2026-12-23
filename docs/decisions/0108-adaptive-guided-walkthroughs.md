@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-18
+- Amendment: The first-visit invitation is superseded by [ADR 0122](0122-opening-view-and-label-density.md).
 - Supersedes: [0091](0091-optional-mode-walkthroughs.md) for walkthrough format. Its optional first-visit invitation and `tekong.walkthrough.v1` marker, real-control interaction, stable `data-walkthrough` targets, named completion events, and no-automatic-scientific-work rule remain.
 
 ## Context

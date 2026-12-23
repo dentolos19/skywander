@@ -51,6 +51,32 @@ test("a malformed view link still opens the sky", async () => {
   }
 });
 
+test("the opening address answers directly, and a link keeps its position", async () => {
+  const { Route } = await import("../src/routes/index");
+  const redirect = async (path: string) => {
+    const root = createRootRoute();
+    const index = createRoute({
+      getParentRoute: () => root,
+      path: "/",
+      validateSearch: Route.options.validateSearch,
+      search: Route.options.search,
+      component: () => null,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([index]),
+      history: createMemoryHistory({ initialEntries: [path] }),
+      isServer: true,
+    });
+    await router.load();
+    const result = router._serverResult;
+    return result?.type === "redirect" ? result.redirect.headers.get("Location") : null;
+  };
+  // A redirect would fix the camera before the browser could frame it for its window.
+  expect(await redirect("/")).toBeNull();
+  const link = new URLSearchParams((await redirect("/?ra=83&dec=-5&fov=2"))?.split("?")[1] ?? "ra=83&dec=-5&fov=2");
+  expect(Object.fromEntries(link)).toEqual({ ra: "83", dec: "-5", fov: "2" });
+});
+
 test("a failed page shows a recoverable error without its cause", async () => {
   const html = await render("/broken");
   expect(html).toContain("Try Again");

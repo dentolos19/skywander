@@ -322,7 +322,7 @@
   top: 84px;
   left: 16px;
   z-index: 5;
-  width: 308px;
+  width: 324px;
   max-width: calc(100% - 32px);
   padding: 20px;
   border: 1px solid var(--border);
@@ -332,6 +332,12 @@
 .sky-viewer:has(.sky-tools button[aria-expanded="true"]) .sky-guide,
 .sky-viewer:has(.sky-toolbar [aria-expanded="true"]) .sky-guide {
   visibility: hidden;
+}
+.sky-guide-places {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
 }
 .sky-region-focus,
 .sky-selection {
@@ -406,7 +412,7 @@
     gap: 12px;
   }
   .sky-toolbar [data-size="icon"],
-  .sky-zoom [data-size="icon"] {
+  .sky-zoom button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -483,8 +489,9 @@
     max-height: calc(100% - 360px);
   }
 }
-@media (max-height: 640px) {
-  .sky-guide {
+/* Short screens keep the greeting but drop its pictures, so the sky stays in view. */
+@media (max-height: 480px), (max-width: 640px) and (max-height: 720px) {
+  .sky-guide-places {
     display: none;
   }
 }

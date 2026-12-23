@@ -1,4 +1,3 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { ArrowRightIcon, CheckIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -6,9 +5,7 @@ import { Button } from "#/components/ui/button";
 import { exploreLessons } from "#/lib/sky/explore-walkthrough";
 import { spherexLessons } from "#/lib/sky/spherex-walkthrough";
 import {
-  rememberWalkthrough,
   resolveStep,
-  sawWalkthrough,
   walkthroughBox,
   type WalkthroughLesson,
   type WalkthroughMode as Mode,
@@ -34,80 +31,17 @@ export function SkyWalkthrough({
   tour: Mode | null;
   tourId: number;
 }) {
-  const [invitation, setInvitation] = useState(false);
   const [finished, setFinished] = useState<Mode | null>(null);
-  const checked = useRef(false);
-  const first = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!initialized || checked.current) return;
-    checked.current = true;
-    let seen = false;
-    try {
-      seen = sawWalkthrough(window.localStorage);
-    } catch {
-      /* Storage can be unavailable. */
-    }
-    // oxlint-disable-next-line react/set-state-in-effect -- Read browser-only preferences after map initialization.
-    setInvitation(!seen && !tour);
-  }, [initialized, tour]);
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- A newly started guide replaces the finish card.
     if (tour) setFinished(null);
   }, [tour, tourId]);
-  const dismiss = () => {
-    try {
-      rememberWalkthrough(window.localStorage);
-    } catch {
-      /* Keep this visit usable without storage. */
-    }
-    setInvitation(false);
-  };
   const start = (value: Mode) => {
-    dismiss();
     setFinished(null);
     onStart(value);
   };
   return (
     <>
-      <Dialog.Root
-        open={invitation && !tour}
-        onOpenChange={(open) => {
-          if (!open) dismiss();
-        }}
-      >
-        <Dialog.Portal>
-          <Dialog.Backdrop className="sky-about-overlay" />
-          <Dialog.Popup
-            className="dark sky-about-dialog !max-w-md !overflow-y-auto bg-card text-card-foreground [color-scheme:dark]"
-            finalFocus={!tour}
-            initialFocus={first}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Dialog.Title className="text-lg font-semibold">New Here?</Dialog.Title>
-                <Dialog.Description className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Wander the night sky on your own, or let a two-minute guide show you each control while you try it.
-                  You can replay it from Menu.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close render={<Button variant="ghost" size="icon" aria-label="Dismiss Walkthrough Invitation" />}>
-                <XIcon />
-              </Dialog.Close>
-            </div>
-            <div className="mt-5 flex flex-col gap-3">
-              <Button ref={first} className="min-h-11" onClick={() => start("explore")}>
-                Show Me Around
-              </Button>
-              <Button className="min-h-11" variant="outline" onClick={dismiss}>
-                Explore on My Own
-              </Button>
-              <Button className="min-h-11 text-muted-foreground" variant="ghost" onClick={() => start("spherex")}>
-                Show Me SPHEREx Analysis
-              </Button>
-            </div>
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
       {initialized && tour === mode && (
         <Guide
           key={`${tour}/${tourId}`}
@@ -172,13 +106,6 @@ function Guide({
   const lesson = lessons[index];
   const step = layout.step >= 0 ? lesson.steps[layout.step] : null;
 
-  useEffect(() => {
-    try {
-      rememberWalkthrough(window.localStorage);
-    } catch {
-      /* Storage can be unavailable. */
-    }
-  }, []);
   const focused = useRef(false);
   useEffect(() => {
     // Focus the card once, after it first appears; later steps keep focus on the visitor's control.

@@ -45,19 +45,31 @@ export function walkthroughAction(action: string) {
 
 export const WALKTHROUGH_KEY = "skywander.walkthrough.v1";
 
-export function sawWalkthrough(storage: Pick<Storage, "getItem">) {
+/** The browser's storage. Reading `localStorage` can itself throw when a browser blocks it. */
+export function guideStorage(): Pick<Storage, "getItem" | "setItem"> {
   try {
-    return storage.getItem(WALKTHROUGH_KEY) === "seen";
+    return window.localStorage;
+  } catch {
+    return { getItem: () => null, setItem: () => {} };
+  }
+}
+
+const guideKey = (mode: WalkthroughMode) => (mode === "explore" ? WALKTHROUGH_KEY : `${WALKTHROUGH_KEY}.${mode}`);
+
+/** Whether this browser closed the mode's getting-started card or started its walkthrough before. */
+export function sawWalkthrough(storage: Pick<Storage, "getItem">, mode: WalkthroughMode = "explore") {
+  try {
+    return storage.getItem(guideKey(mode)) === "seen";
   } catch {
     return false;
   }
 }
 
-export function rememberWalkthrough(storage: Pick<Storage, "setItem">) {
+export function rememberWalkthrough(storage: Pick<Storage, "setItem">, mode: WalkthroughMode = "explore") {
   try {
-    storage.setItem(WALKTHROUGH_KEY, "seen");
+    storage.setItem(guideKey(mode), "seen");
   } catch {
-    // Private browsing can block storage; the invitation still closes for this visit.
+    // Private browsing can block storage; the card still closes for this visit.
   }
 }
 

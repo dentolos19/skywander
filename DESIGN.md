@@ -32,15 +32,17 @@ Keep the restrained cyan accent for active modes and primary actions. Amber mark
 - Requested region outline: `#fcd34d` (gold). Cached region footprints: `#6ee7b7`. SPHEREx valid-pixel borders: `#7dd3fc`.
 - Candidate status colors live in `src/lib/atlas/candidates.ts`: eligible for review `#f472b6`, known object `#7dd3fc`, artifact suspect `#fbbf24`, and insufficient evidence `#a1a1aa`.
 - Label category colors live in `src/lib/sky/labels.ts`. Search suggestions and object details repeat them as a dot beside the type.
-- Map labels use Geist with a thin outline in the map background color, so they stay readable over bright nebulae.
+- Map labels use Geist with an outline in the map background color, so they stay readable over bright nebulae. They sit beside their object, not on it.
+- The sky comes first. `labelReach` in `src/lib/sky/labels.ts` sets how far out each name shows: a wide view names only the landmarks, and names fill in as the view closes in. Aim for about five names on the opening view and 20 on the whole sky.
 
 ## Layout
 
 - The header holds Menu and search on the left and the Explore / SPHEREx switch with Identify Object and Grid on the right. There is no visible title or logo; the app title stays available to assistive technology.
 - The bottom toolbar is Library → Layers in Free Exploration and Layers → Regions → Analysis in SPHEREx Analysis. Panels share the toolbar's left edge, use [`SkyPanel`](src/components/sky-panel.tsx), and scroll within the viewport.
-- Object details sit at the right, constrained between the header and zoom controls. Reset and zoom stay at the bottom-right. The timeline is a compact vertical control at the left edge.
+- Object details sit at the right, constrained between the header and zoom controls. Whole Sky, or Reset View inside a region, and zoom stay at the bottom-right. The timeline is a compact vertical control at the left edge.
+- The first view fills the screen with Orion's Belt and nebula. Nothing opens over it except one small card, which says what is on screen and offers the next step.
 - Floating cards such as the viewing-region card, selection prompt, and getting-started guide sit 84px from the top with a 16px gutter. From 1200px, the viewing-region card moves right while a panel is open.
-- At 640px and below, menu and search take the first row, the mode group takes the second, and object details move to the bottom above the toolbar, over at most half the screen. The map shrinks to the open half, so the object stays in view. The getting-started guide also sits at the bottom. Zoom controls give way to both.
+- At 640px and below, menu and search take the first row, the mode group takes the second, and object details move to the bottom above the toolbar, over at most half the screen. The map shrinks to the open half, so the object stays in view. The getting-started guide also sits at the bottom, and drops its pictures on short screens. Zoom controls give way to both.
 
 ## Component Rules
 
