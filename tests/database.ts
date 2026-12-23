@@ -6,7 +6,7 @@ import { Effect, Layer } from "effect";
 import type { Database as DatabaseService } from "../src/lib/database/database.server";
 import { compile, type Row } from "../src/lib/database/sqlite";
 
-mock.module("cloudflare:workers", () => ({ env: {}, WorkerEntrypoint: class {} }));
+mock.module("cloudflare:workers", () => ({ env: {}, WorkerEntrypoint: class {}, waitUntil: mock() }));
 const { Database } = await import("../src/lib/database/database.server");
 export const execute = mock(async (_statement: SQL): Promise<Row[]> => []);
 export const batch = mock(async (statements: readonly SQL[]): Promise<Row[][]> => statements.map(() => []));

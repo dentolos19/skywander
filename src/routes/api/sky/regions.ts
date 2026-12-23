@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
 import { createRegion, listRegions } from "#/lib/atlas/regions.server";
-import { runResponse } from "#/lib/atlas/runtime.server";
+import { runMutation, runResponse } from "#/lib/atlas/runtime.server";
 
 export const Route = createFileRoute("/api/sky/regions")({
   server: {
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/sky/regions")({
           ),
           request.signal,
         ),
-      POST: ({ request }) => runResponse(createRegion(request), request.signal),
+      POST: ({ request }) => runMutation(createRegion(request)),
     },
   },
 });

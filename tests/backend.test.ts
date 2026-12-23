@@ -7,7 +7,7 @@ import "./container";
 import type { FakeContainer } from "./container";
 
 const runtime: { BACKEND?: unknown } = {};
-mock.module("cloudflare:workers", () => ({ env: runtime, WorkerEntrypoint: class {} }));
+mock.module("cloudflare:workers", () => ({ env: runtime, WorkerEntrypoint: class {}, waitUntil: mock() }));
 const { Database } = await import("../src/lib/database/database.server");
 const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend");
 const { compile } = await import("../src/lib/database/sqlite");

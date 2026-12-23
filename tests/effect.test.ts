@@ -5,6 +5,7 @@ import { Cause, Effect, Exit, Fiber, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 
+import "./container";
 import { database, execute, run } from "./database";
 import { mockFetch } from "./http";
 
@@ -107,6 +108,19 @@ test("HTTP errors retain domain status codes and unexpected defects stay private
   const unexpected = await runResponse(Effect.die(new Error("private storage credentials")));
   expect(unexpected.status).toBe(503);
   expect(JSON.stringify(await unexpected.json())).not.toContain("private");
+});
+
+test("a change keeps running after its client disconnects", async () => {
+  const { waitUntil } = await import("cloudflare:workers");
+  const { Route } = await import("../src/routes/api/sky/regions");
+  const handlers = Route.options.server?.handlers as unknown as {
+    POST: (context: { request: Request }) => Promise<Response>;
+  };
+  const response = handlers.POST({
+    request: new Request("https://example.com/api/sky/regions", { method: "POST" }),
+  });
+  expect(waitUntil).toHaveBeenLastCalledWith(response);
+  expect((await response).status).toBe(403);
 });
 
 test("storage can be substituted without opening a network connection", async () => {
