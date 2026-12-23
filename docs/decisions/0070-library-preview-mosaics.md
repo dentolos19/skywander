@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-14
 - Amendment: Direct browser-to-SkyView delivery is superseded by [ADR 0071](0071-library-thumbnail-cache.md); survey, framing, and scrolling decisions remain.
+- Amendment: The red-band survey and SkyView source are superseded by [ADR 0121](0121-color-previews-and-second-name-lookup.md); framing and scrolling decisions remain.
 - Supersedes: Preview-service and card-loading decisions in [ADR 0048](0048-library-sky-previews.md).
 
 ## Context

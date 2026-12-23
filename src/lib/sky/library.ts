@@ -15,8 +15,30 @@ export const SKY_LIBRARY = [
   ...categories,
 ];
 
+const highlights = [
+  "Andromeda Galaxy · M31",
+  "Orion Nebula · M42",
+  "Pleiades · M45",
+  "Lagoon Nebula · M8",
+  "Orion",
+  "Sirius",
+];
+
+/** Large, well-known objects that fill the view well, offered to visitors who have not picked anything yet. */
+export const SKY_HIGHLIGHTS: SkyObject[] = highlights.flatMap(
+  (name) => SKY_LIBRARY[0].objects.find((object) => object.name === name) ?? [],
+);
+
 function previewWidth(object: SkyObject) {
-  const fields: Record<string, number> = { "PGC 17223": 12, "NGC 292": 7, M31: 4.5, M33: 1.5 };
+  const fields: Record<string, number> = {
+    "PGC 17223": 12,
+    "NGC 292": 7,
+    M31: 4.5,
+    M33: 1.5,
+    M42: 3.5,
+    M45: 2.6,
+    M8: 3,
+  };
   // shortcut: large constellation previews show a central field; opening one still frames its whole figure.
   return Math.min(
     fields[object.name.split(" · ")[1]] ??
@@ -26,12 +48,24 @@ function previewWidth(object: SkyObject) {
 }
 
 export function objectPreview(object: SkyObject) {
-  return `/api/sky/previews/v1/${object.ra}_${object.dec}_${previewWidth(object)}.jpg`;
+  return `/api/sky/previews/v2/${object.ra}_${object.dec}_${previewWidth(object)}.jpg`;
 }
 
-export function previewSource(object: SkyObject) {
+/** The color image from CDS comes first; the SkyView one is red-band only, but it answers when CDS is down. */
+export function previewSources(object: SkyObject) {
   const width = previewWidth(object);
-  const params = new URLSearchParams({
+  const color = new URLSearchParams({
+    hips: "CDS/P/DSS2/color",
+    ra: String(object.ra),
+    dec: String(object.dec),
+    fov: String(width),
+    width: "480",
+    height: "320",
+    projection: "TAN",
+    coordsys: "icrs",
+    format: "jpg",
+  });
+  const red = new URLSearchParams({
     position: `${object.ra},${object.dec}`,
     survey: "DSS2 Red",
     pixels: "480,320",
@@ -44,5 +78,8 @@ export function previewSource(object: SkyObject) {
     quicklook: "jpeg",
     Return: "jpeg",
   });
-  return `https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?${params}`;
+  return {
+    color: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?${color}`,
+    red: `https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?${red}`,
+  };
 }

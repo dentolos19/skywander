@@ -2,13 +2,15 @@ import { Effect } from "effect";
 
 import { DataError } from "#/lib/errors";
 import { cachedImage, imageBytes } from "#/lib/images.server";
-import { objectPreview, previewSource, SKY_LIBRARY } from "#/lib/sky/library";
+import { objectPreview, previewSources, SKY_LIBRARY } from "#/lib/sky/library";
 
 const previews = new Map(
-  SKY_LIBRARY[0].objects.map((object) => [objectPreview(object).split("/").at(-1)!, previewSource(object)]),
+  SKY_LIBRARY[0].objects.map((object) => [objectPreview(object).split("/").at(-1)!, previewSources(object)]),
 );
 const MAX_BYTES = 1_048_576;
 const CACHE_CONTROL = "public, max-age=2592000, immutable";
+// The red-band stand-in is kept for a day, so the color image takes over once its service recovers.
+const STAND_IN_CACHE_CONTROL = "public, max-age=86400";
 
 function validPreview(bytes: Uint8Array) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
@@ -32,38 +34,38 @@ function validPreview(bytes: Uint8Array) {
   return false;
 }
 
+const loadPreview = (source: string, seconds: number, cacheControl: string) =>
+  Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(source, {
+        redirect: "manual",
+        signal: AbortSignal.any([signal, AbortSignal.timeout(seconds * 1000)]),
+      });
+      if (!response.ok || response.headers.get("Content-Type")?.split(";")[0].trim() !== "image/jpeg") {
+        await response.body?.cancel();
+        throw new Error("Invalid preview response.");
+      }
+      const bytes = await imageBytes(response, MAX_BYTES);
+      if (!validPreview(bytes)) throw new Error("Invalid preview image.");
+      return new Response(bytes, {
+        headers: {
+          "Cache-Control": cacheControl,
+          "Content-Type": "image/jpeg",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    },
+    catch: () => new DataError({ message: "The Library preview is temporarily unavailable.", status: 502 }),
+  });
+
 export const getLibraryPreview = Effect.fn("getLibraryPreview")(function* (request: Request, id: string) {
-  const source = previews.get(id);
-  if (!source) return yield* new DataError({ message: "Unknown Library preview.", status: 404 });
-  const key = new Request(new URL(`/api/sky/previews/v1/${id}`, request.url));
+  const sources = previews.get(id);
+  if (!sources) return yield* new DataError({ message: "Unknown Library preview.", status: 404 });
+  const key = new Request(new URL(`/api/sky/previews/v2/${id}`, request.url));
   return yield* cachedImage(
     key,
-    Effect.tryPromise({
-      try: async (signal) => {
-        const response = await fetch(source, {
-          redirect: "manual",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
-        });
-        if (
-          !response.ok ||
-          response.headers.get("Content-Type")?.split(";")[0].trim() !== "image/jpeg" ||
-          Number(response.headers.get("Content-Length")) > MAX_BYTES ||
-          !response.body
-        ) {
-          await response.body?.cancel();
-          throw new Error("Invalid preview response.");
-        }
-        const bytes = await imageBytes(response, MAX_BYTES);
-        if (!validPreview(bytes)) throw new Error("Invalid preview image.");
-        return new Response(bytes, {
-          headers: {
-            "Cache-Control": CACHE_CONTROL,
-            "Content-Type": "image/jpeg",
-            "X-Content-Type-Options": "nosniff",
-          },
-        });
-      },
-      catch: () => new DataError({ message: "The Library preview is temporarily unavailable.", status: 502 }),
-    }),
+    loadPreview(sources.color, 15, CACHE_CONTROL).pipe(
+      Effect.catch(() => loadPreview(sources.red, 45, STAND_IN_CACHE_CONTROL)),
+    ),
   );
 });

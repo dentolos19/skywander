@@ -32,25 +32,25 @@ afterEach(() => {
 afterAll(() => Object.assign(globalThis, { fetch: originalFetch, caches: originalCaches }));
 
 const id = "101.2872_-16.7161_2.jpg";
-const load = (url = `https://skywander.example/api/sky/previews/v1/${id}`, previewId = id) =>
+const load = (url = `https://skywander.example/api/sky/previews/v2/${id}`, previewId = id) =>
   Effect.runPromise(getLibraryPreview(new Request(url), previewId));
 
-test("a cold preview is cached and repeat requests skip SkyView", async () => {
+test("a cold preview is cached and repeat requests skip the image service", async () => {
   const first = await load();
   expect(first.headers.get("X-Image-Cache")).toBe("MISS");
   expect(open).toHaveBeenCalledWith("images");
   expect(first.headers.get("Cache-Control")).toBe("public, max-age=2592000, immutable");
   const bytes = await first.arrayBuffer();
-  const second = await load(`https://skywander.example/api/sky/previews/v1/${id}?ignored=1`);
+  const second = await load(`https://skywander.example/api/sky/previews/v2/${id}?ignored=1`);
   expect(second.headers.get("X-Image-Cache")).toBe("HIT");
   expect(await second.arrayBuffer()).toEqual(bytes);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(put).toHaveBeenCalledTimes(1);
-  expect(String(fetch.mock.calls[0][0])).toStartWith("https://skyview.gsfc.nasa.gov/current/cgi/runquery.pl?");
+  expect(String(fetch.mock.calls[0][0])).toStartWith("https://alasky.cds.unistra.fr/hips-image-services/hips2fits?");
 });
 
 test("unknown previews cannot trigger fetches or create cache entries", async () => {
-  const error = await load("https://skywander.example/api/sky/previews/v1/unknown.jpg", "unknown.jpg").catch((e) => e);
+  const error = await load("https://skywander.example/api/sky/previews/v2/unknown.jpg", "unknown.jpg").catch((e) => e);
   expect(error.status).toBe(404);
   expect(fetch).not.toHaveBeenCalled();
   expect(open).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ test("failed, oversized, HTML and placeholder images are not cached", async () =
     }),
   ];
   for (const response of failures) {
-    fetch.mockResolvedValueOnce(response);
+    fetch.mockResolvedValueOnce(response.clone()).mockResolvedValueOnce(response);
     const error = await load().catch((e) => e);
     expect(error.status).toBe(502);
     expect(put).not.toHaveBeenCalled();
@@ -78,4 +78,15 @@ test("a cache write failure still serves the valid image", async () => {
   const response = await load();
   expect(response.status).toBe(200);
   expect(response.headers.get("X-Image-Cache")).toBe("BYPASS");
+});
+
+test("a red-band image stands in for a day while the color service is down", async () => {
+  fetch.mockResolvedValueOnce(new Response("unavailable", { status: 404 }));
+  const response = await load();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+  expect(fetch.mock.calls.map(([source]) => new URL(String(source)).hostname)).toEqual([
+    "alasky.cds.unistra.fr",
+    "skyview.gsfc.nasa.gov",
+  ]);
 });

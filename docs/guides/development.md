@@ -70,7 +70,7 @@ All application images use the shared `images` Cloudflare Cache API namespace th
 
 ```sh
 curl -sS -D - -o /dev/null -w 'Total: %{time_total}s\n' \
-  http://localhost:3000/api/sky/previews/v1/101.2872_-16.7161_2.jpg
+  http://localhost:3000/api/sky/previews/v2/101.2872_-16.7161_2.jpg
 ```
 
 Rendering changes must bump the route version while keeping the `images` namespace. Changing only response headers does not invalidate images already held by browsers. See [ADR 0071](../decisions/0071-library-thumbnail-cache.md) and [ADR 0072](../decisions/0072-shared-image-cache.md).

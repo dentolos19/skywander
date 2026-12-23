@@ -6,16 +6,86 @@ import { Button } from "#/components/ui/button";
 import { PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
-import { objectPreview, SKY_LIBRARY } from "#/lib/sky/library";
+import { constellationFigure, FIGURE } from "#/lib/sky/figure";
+import { typeColor } from "#/lib/sky/labels";
+import { objectPreview, SKY_HIGHLIGHTS, SKY_LIBRARY } from "#/lib/sky/library";
 import type { SkyObject } from "#/lib/sky/objects";
 import { skySuggestions } from "#/lib/sky/suggestions";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const BATCH_SIZE = 12;
 
-function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (object: SkyObject) => void }) {
+/** Opens the unfiltered list with the well-known objects instead of a run of bright, featureless stars. */
+const ALL_OBJECTS = [...SKY_HIGHLIGHTS, ...SKY_LIBRARY[0].objects.filter((object) => !SKY_HIGHLIGHTS.includes(object))];
+
+/** A constellation is a figure across dozens of degrees, which a photo cannot show, so its card draws the lines. */
+function ConstellationPreview({ name }: { name: string }) {
+  const figure = constellationFigure(name);
+
+  return (
+    <svg
+      viewBox={`0 0 ${FIGURE.width} ${FIGURE.height}`}
+      role="img"
+      aria-label={`Star pattern of ${name}`}
+      className="aspect-[3/2] w-full bg-black"
+    >
+      {figure?.lines.map((line, index) => (
+        <polyline
+          key={index}
+          points={line.map((point) => point.join()).join(" ")}
+          fill="none"
+          stroke={typeColor("Constellation")}
+          strokeOpacity={0.6}
+          strokeWidth={3}
+        />
+      ))}
+      {figure?.stars.map(([x, y]) => (
+        <circle key={`${x},${y}`} cx={x} cy={y} r={6} className="fill-white" />
+      ))}
+    </svg>
+  );
+}
+
+export function ObjectPreview({ object }: { object: SkyObject }) {
+  return object.type === "Constellation" ? (
+    <ConstellationPreview name={object.name} />
+  ) : (
+    <PhotoPreview object={object} />
+  );
+}
+
+function PhotoPreview({ object }: { object: SkyObject }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+
+  return (
+    <div className="relative flex aspect-[3/2] w-full items-center justify-center overflow-hidden bg-black">
+      {failed ? (
+        <span className="flex flex-col items-center gap-2 p-2 text-center text-xs text-muted-foreground">
+          <ImageOffIcon aria-hidden="true" className="size-5" />
+          Preview Unavailable
+        </span>
+      ) : (
+        <>
+          {!loaded && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
+          <img
+            src={objectPreview(object)}
+            alt={`DSS2 sky image centered on ${object.name}`}
+            className={`size-full object-contain transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
+            decoding="async"
+            loading="lazy"
+            width={480}
+            height={320}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (object: SkyObject) => void }) {
   const [name, identifier] = object.name.split(" · ");
 
   return (
@@ -25,39 +95,26 @@ function LibraryCard({ object, onSelect }: { object: SkyObject; onSelect: (objec
       className="group flex min-w-0 flex-col overflow-hidden rounded-xl border bg-card text-left transition-colors outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
       onClick={() => onSelect(object)}
     >
-      <div className="relative flex aspect-[3/2] w-full items-center justify-center overflow-hidden bg-black">
-        {failed ? (
-          <span className="flex flex-col items-center gap-2 p-2 text-center text-xs text-muted-foreground">
-            <ImageOffIcon aria-hidden="true" className="size-5" />
-            Preview Unavailable
-          </span>
-        ) : (
-          <>
-            {!loaded && <Skeleton aria-hidden="true" className="absolute inset-0 rounded-none" />}
-            <img
-              src={objectPreview(object)}
-              alt={`DSS2 red-band sky preview centered on ${object.name}`}
-              className={`size-full object-contain transition-opacity motion-reduce:transition-none ${loaded ? "opacity-100" : "opacity-0"}`}
-              decoding="async"
-              loading="lazy"
-              width={480}
-              height={320}
-              onLoad={() => setLoaded(true)}
-              onError={() => setFailed(true)}
-            />
-          </>
-        )}
-      </div>
+      <ObjectPreview object={object} />
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className="text-sm leading-5 font-medium break-words">{name}</span>
-        <span className="text-xs text-muted-foreground">{identifier ?? object.type}</span>
+        <span className="text-xs text-muted-foreground">{[object.type, identifier].filter(Boolean).join(" · ")}</span>
       </div>
     </button>
   );
 }
 
-export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; onSelect: (object: SkyObject) => void }) {
-  const [open, setOpen] = useState(false);
+export function SkyLibrary({
+  initialized,
+  onOpenChange,
+  onSelect,
+  open,
+}: {
+  initialized: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSelect: (object: SkyObject) => void;
+  open: boolean;
+}) {
   const [categoryId, setCategoryId] = useState("all");
   const [query, setQuery] = useState("");
   const [count, setCount] = useState(BATCH_SIZE);
@@ -66,7 +123,9 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
   const matches = query.trim() ? skySuggestions(query, Infinity) : category.objects;
   const objects = query.trim()
     ? category.objects.filter((object) => matches.some((match) => match.name === object.name))
-    : category.objects;
+    : categoryId === "all"
+      ? ALL_OBJECTS
+      : category.objects;
   const visible = objects.slice(0, count);
 
   const loadMore = useCallback(
@@ -88,7 +147,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
     <SkyPopover
       open={open}
       onOpenChange={(value) => {
-        setOpen(value);
+        onOpenChange(value);
         if (value) walkthroughAction("library-open");
       }}
     >
@@ -99,7 +158,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
       <SkyPanel
         title="Library"
         description="Browse known celestial objects and open them in the Sky Viewer."
-        className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem]"
+        className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem] max-sm:h-[calc(100svh-8.75rem)]"
       >
         <div className="flex shrink-0 flex-col gap-3 border-b py-4">
           <label className="flex flex-col gap-2 text-sm font-medium">
@@ -149,13 +208,13 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
           </p>
         </div>
         <ScrollArea key={`${categoryId}-${query}`} className="min-h-0 flex-1" data-walkthrough="library-objects">
-          <div className="grid grid-cols-2 gap-3 py-4 pr-3">
+          <div className="grid grid-cols-2 gap-3 py-4 pr-3 sm:grid-cols-3">
             {visible.map((object) => (
               <LibraryCard
                 key={`${object.name}-${object.ra}-${object.dec}`}
                 object={object}
                 onSelect={(found) => {
-                  setOpen(false);
+                  onOpenChange(false);
                   onSelect(found);
                   walkthroughAction("library-select");
                 }}
