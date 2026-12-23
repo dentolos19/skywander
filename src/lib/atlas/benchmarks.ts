@@ -37,3 +37,8 @@ export const benchmarks: readonly Benchmark[] = [
     ...REGION_DEFAULTS,
   },
 ];
+
+/** Names a region centered on one of the suggested targets, so lists do not show coordinates alone. */
+export function targetName({ ra, dec }: Pick<RegionInput, "ra" | "dec">) {
+  return benchmarks.find((target) => Math.abs(target.ra - ra) < 1e-4 && Math.abs(target.dec - dec) < 1e-4)?.name;
+}

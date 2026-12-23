@@ -14,6 +14,7 @@ import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import { targetName } from "#/lib/atlas/benchmarks";
 import type { CachedRegion, RegionRequest } from "#/lib/atlas/regions";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
@@ -32,11 +33,18 @@ function regionDates(parameters: RegionRequest["parameters"]) {
 }
 
 export function RegionIdentity({ parameters }: { parameters: RegionRequest["parameters"] }) {
+  const name = targetName(parameters);
+  const position = (
+    <span
+      className={name ? "mt-0.5 block text-xs text-muted-foreground tabular-nums" : "block font-medium tabular-nums"}
+    >
+      RA {parameters.ra.toFixed(3)}°, Dec {parameters.dec.toFixed(3)}°
+    </span>
+  );
   return (
     <>
-      <span className="block font-medium tabular-nums">
-        RA {parameters.ra.toFixed(3)}°, Dec {parameters.dec.toFixed(3)}°
-      </span>
+      {name && <span className="block font-medium">{name}</span>}
+      {position}
       <span className="mt-0.5 block text-xs text-muted-foreground">
         {parameters.size_deg}° · {parameters.freq.replace("um", " µm")}
       </span>

@@ -567,7 +567,7 @@ export function AtlasRegions({
           <MapPinnedIcon /> Regions
         </PopoverTrigger>
         <SkyPanel
-          className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+          className="h-[min(42rem,var(--available-height),calc(100svh-2rem))] w-[36rem] max-sm:h-[calc(100svh-8.75rem)] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
           title={tab === "new" ? "New Region" : "All Regions"}
           closeLabel="Close Regions"
           closeTarget="regions-close"

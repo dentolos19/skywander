@@ -93,7 +93,7 @@ export function SkyPanel({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="shrink-0"
+                  className="-mt-1 -mr-1 shrink-0"
                   aria-label={closeLabel ?? `Close ${title}`}
                   data-walkthrough={closeTarget}
                 />

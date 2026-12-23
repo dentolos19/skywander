@@ -14,6 +14,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { PopoverTrigger } from "#/components/ui/popover";
+import { targetName } from "#/lib/atlas/benchmarks";
 import type { RegionParameters } from "#/lib/atlas/regions";
 import { wavelengthLabel } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
@@ -147,13 +148,14 @@ export function AtlasAnalysis({
         keepMounted
         inert={!open}
         ref={panel}
-        className="h-[min(44rem,var(--available-height),calc(100svh-2rem))] w-[36rem] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
+        className="h-[min(44rem,var(--available-height),calc(100svh-2rem))] w-[36rem] max-sm:h-[calc(100svh-8.75rem)] [&>[data-slot=popover-header]]:border-b-0 [&>[data-slot=popover-header]]:pb-0"
         finalFocus={!selecting}
       >
         {region && (
           <div className="mt-3 flex shrink-0 items-center justify-between gap-3 rounded-lg border bg-background/40 p-2.5">
             <div className="min-w-0 text-xs leading-5">
-              <p className="font-medium tabular-nums">
+              {targetName(region) && <p className="text-sm font-medium">{targetName(region)}</p>}
+              <p className={targetName(region) ? "tabular-nums" : "font-medium tabular-nums"}>
                 RA {region.ra.toFixed(3)}°, Dec {region.dec.toFixed(3)}° · {region.size_deg}°
               </p>
               <p className="text-muted-foreground" title={`${region.start_date} – ${region.end_date} UTC`}>

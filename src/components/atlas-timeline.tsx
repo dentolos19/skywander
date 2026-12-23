@@ -61,7 +61,7 @@ export function AtlasTimeline({
   return (
     <section
       className="map-timeline flex w-11 flex-col items-center gap-1 rounded-3xl border bg-background/90 p-1 shadow-lg backdrop-blur-md"
-      style={{ height: Math.min(480, dates.length * 36 + 84) }}
+      style={{ height: Math.min(480, dates.length * 36 + 90) }}
       aria-label="SPHEREx Timeline"
       data-walkthrough="timeline"
     >
@@ -80,7 +80,7 @@ export function AtlasTimeline({
         <div
           role="group"
           aria-label="Observation Dates"
-          className="flex flex-col items-center gap-1 py-1"
+          className="flex flex-col items-center gap-1 overflow-x-clip py-1.5"
           onKeyDown={(event) => {
             const positions: Record<string, number | undefined> = {
               ArrowUp: index - 1,
