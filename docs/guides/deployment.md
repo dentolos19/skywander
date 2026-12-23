@@ -44,7 +44,7 @@ The `skywander-backend` container runs `basic` instances, at most ten at a time,
 - `index` runs observation metadata maintenance.
 - `spectrum` serves Brightness measurements.
 
-An image change replaces the container's instances 25% at a time (`rollout`), not all at once, and its stdout and stderr ship to Workers Logs (`observability.logs`), so container failures are searchable in the dashboard and with `alchemy logs`. Changing only `rollout` does not start a rollout. `GET /api/sky/spectrum` allows 20 cache-missing requests per minute per client address through the `THROTTLE` binding and answers 429 with `Retry-After: 60` beyond that. Answers served from the edge cache are never counted. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md).
+An image change replaces the container's instances 25% at a time (`rollout`), not all at once, and its stdout and stderr ship to Workers Logs (`observability.logs`), so container failures are searchable in the dashboard and with `alchemy logs`. Changing only `rollout` does not start a rollout. `GET /api/sky/spectrum` allows 20 cache-missing requests per minute per client address through the `THROTTLE` binding and answers 429 with `Retry-After: 60` beyond that. Answers served from the edge cache are never counted. `GET /api/sky/lookup` and `GET /api/sky/region-estimate` use the same binding with their own counts. See [ADR 0118](../decisions/0118-alchemy-audit-fixes.md) and [ADR 0122](../decisions/0122-opening-view-and-label-density.md).
 
 ## Scientific Version Cutovers
 

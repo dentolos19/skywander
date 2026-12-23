@@ -507,7 +507,11 @@ const searchNumber = (params: URLSearchParams, key: string) => {
   return value ? Number(value) : Number.NaN;
 };
 
-export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URLSearchParams) {
+export const estimateRegion = Effect.fn("estimateRegion")(function* (
+  params: URLSearchParams,
+  /** Runs before an outside search, so stored answers are never limited. */
+  limit: Effect.Effect<void, DataError> = Effect.void,
+) {
   const coverage = params.get("coverage") === "1";
   const selection = {
     ra: searchNumber(params, "ra"),
@@ -574,9 +578,11 @@ export const estimateRegion = Effect.fn("estimateRegion")(function* (params: URL
           Effect.mapError(invalidRegion),
         )
       : undefined;
+    yield* limit;
     const coverage = yield* getRegionCoverage(input.value, freq);
     return { cached: false as const, photos: null, coverage };
   }
+  yield* limit;
   const photos = yield* countRegionPhotos(input.value);
   return { cached: false as const, photos };
 });

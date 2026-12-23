@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core";
@@ -182,5 +182,56 @@ test("live photo counts filter by the selected wavelength in meters", async () =
     expect(Number(lower?.[1])).toBeCloseTo(low, 14);
     expect(Number(upper?.[1])).toBeCloseTo(high, 14);
     expect(adql).toMatch(/\bt_min>=\d+(?:\.\d+)? AND t_min<\d+(?:\.\d+)?/);
+  }
+});
+
+test("outside searches are limited per visitor, and a limited request never reaches NASA or the index", async () => {
+  const search = mockFetch(async () => new Response("t_min,em_min,em_max\n"));
+  globalThis.fetch = search;
+  const { env } = await import("cloudflare:workers");
+  const { Route } = await import("../src/routes/api/sky/region-estimate");
+  const handlers = Route.options.server?.handlers as Record<
+    string,
+    (context: { request: Request }) => Promise<Response>
+  >;
+  const ask = (input: URLSearchParams) =>
+    handlers.GET({
+      request: new Request(`https://skywander.dennise.me/api/sky/region-estimate?${input}`, {
+        headers: { "CF-Connecting-IP": "203.0.113.7" },
+      }),
+    });
+  const limit = mock(async () => ({ success: false }));
+  const statement = { bind: () => statement, all: async () => ({ meta: {}, results: [] }) };
+  Object.assign(env, { DATABASE: { prepare: () => statement }, THROTTLE: { limit } });
+  try {
+    const dates = new URLSearchParams({ start_date: "2026-07-01", end_date: "2026-07-02", freq: "0.910um" });
+    const count = new URLSearchParams([...params(), ...dates]);
+    count.delete("coverage");
+    for (const input of [params(), count]) {
+      const response = await ask(input);
+      expect(response.status).toBe(429);
+      expect(response.headers.get("Retry-After")).toBe("60");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.json()).toEqual({
+        error: "Too many observation availability requests. Wait a minute and retry.",
+      });
+    }
+    expect(limit).toHaveBeenCalledTimes(2);
+    expect(search).not.toHaveBeenCalled();
+
+    // Saved regions are answered from the database, so they do not use up the allowance.
+    const cached = params();
+    cached.set("cached", "1");
+    cached.set("freq", "0.910um");
+    expect((await ask(cached)).status).toBe(200);
+    // Neither does a request that is refused before any search.
+    expect((await ask(new URLSearchParams({ coverage: "1", ra: "x" }))).status).toBe(400);
+    expect(limit).toHaveBeenCalledTimes(2);
+
+    limit.mockResolvedValue({ success: true });
+    expect((await ask(params())).status).toBe(200);
+    expect(search).toHaveBeenCalledTimes(1);
+  } finally {
+    for (const name of ["DATABASE", "THROTTLE"]) Reflect.deleteProperty(env, name);
   }
 });

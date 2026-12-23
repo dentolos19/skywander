@@ -99,7 +99,8 @@ export const App = Cloudflare.Website.Vite(
           // Ships the Python backend's stdout and stderr to Workers Logs.
           observability: { logs: { enabled: true } },
         }),
-        // Throttles `/api/sky/spectrum` cache misses, which wake the spectrum container. See decision 0118.
+        // Throttles each visitor's outside work: spectra, which wake a container, name lookups, and region estimates.
+        // See decisions 0118 and 0122.
         THROTTLE: Cloudflare.RateLimit("THROTTLE", { namespaceId: 1601, simple: { limit: 20, period: 60 } }),
       },
     };
