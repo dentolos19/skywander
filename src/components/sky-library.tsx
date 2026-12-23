@@ -105,7 +105,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
           <label className="flex flex-col gap-2 text-sm font-medium">
             Category
             <select
-              className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-10 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9"
               value={categoryId}
               data-walkthrough="library-category"
               onChange={(event) => {
@@ -140,7 +140,7 @@ export function SkyLibrary({ initialized, onSelect }: { initialized: boolean; on
                 setQuery(event.currentTarget.value);
                 setCount(BATCH_SIZE);
               }}
-              className="h-9 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+              className="h-10 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-9 sm:text-sm"
             />
           </div>
           <p role="status" className="text-xs text-muted-foreground">

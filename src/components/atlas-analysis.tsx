@@ -192,7 +192,7 @@ export function AtlasAnalysis({
                 aria-busy={running[section.id] || undefined}
                 title={running[section.id] ? `${section.label} is running` : undefined}
                 onClick={() => walkthroughAction(section.action)}
-                className="inline-flex min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:flex-auto data-active:bg-background data-active:text-foreground"
+                className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:min-h-0 sm:flex-auto data-active:bg-background data-active:text-foreground"
               >
                 {running[section.id] ? (
                   <LoaderCircleIcon

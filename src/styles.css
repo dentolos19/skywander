@@ -130,6 +130,24 @@
   }
 }
 
+/* Buttons and tabs smaller than 40px keep their size on phones but respond to touches across 40px. */
+@layer base {
+  @media (max-width: 640px) {
+    .dark :is([data-variant][data-size], [role="tab"]) {
+      position: relative;
+    }
+    .dark :is([data-variant][data-size], [role="tab"])::after {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 40px);
+      height: max(100%, 40px);
+      content: "";
+      translate: -50% -50%;
+    }
+  }
+}
+
 .sky-viewer .aladin-container {
   width: 100%;
   height: 100%;
