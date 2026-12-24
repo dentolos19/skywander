@@ -108,7 +108,7 @@ test("cutout images require the exact request, committed generation and candidat
 });
 
 test("cutout metadata is public but private storage keys never leave the candidate API", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([runRow]);
   execute.mockResolvedValueOnce([
     { ...row, evidence: { ...evidence, cutouts: { available: false, key: "private/object.png" } } },
@@ -119,7 +119,7 @@ test("cutout metadata is public but private storage keys never leave the candida
 });
 
 test("malformed optional cutouts preserve the candidate and its evidence", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([runRow]);
   execute.mockResolvedValueOnce([{ ...row, evidence: { ...evidence, cutouts: { available: true, frames: [] } } }]);
   const [candidate] = (await run(getRegionCandidates(request))).candidates;
@@ -128,7 +128,7 @@ test("malformed optional cutouts preserve the candidate and its evidence", async
 });
 
 test("candidates come from the selected region's generation with scores, evidence and a notice", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([runRow]);
   execute.mockResolvedValueOnce([row]);
   const result = await run(getRegionCandidates(request));
@@ -142,13 +142,13 @@ test("candidates come from the selected region's generation with scores, evidenc
 });
 
 test("a generation without a detection run is reported as not searched", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([]);
   expect(await run(getRegionCandidates(request))).toMatchObject({ run: null, candidates: [] });
 });
 
 test("skipped runs keep their reason instead of looking like an empty result", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([
     {
       ...runRow,
@@ -173,7 +173,7 @@ test("skipped runs keep their reason instead of looking like an empty result", a
 });
 
 test("an unfinished known-object check is never labelled unassociated", async () => {
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([runRow]);
   execute.mockResolvedValueOnce([
     {
@@ -195,14 +195,20 @@ test("invalid identifiers, unknown regions and malformed rows are rejected", asy
   await expect(run(getRegionCandidates(request, "nope"))).rejects.toThrow("Invalid snapshot ID");
   execute.mockResolvedValueOnce([]);
   await expect(run(getRegionCandidates(request))).rejects.toThrow("no published analysis");
-  execute.mockResolvedValueOnce([{ id: generation }]);
+  execute.mockResolvedValueOnce([{ id: generation, job: null }]);
   execute.mockResolvedValueOnce([runRow]);
   execute.mockResolvedValueOnce([{ ...row, status: "confirmed_discovery" }]);
   await expect(run(getRegionCandidates(request))).rejects.toThrow("catalog is invalid");
 });
 
 test("candidate status retains the generation and independent job before a run is ready", async () => {
-  const job = { id: runId, state: "processing", counts: { discovered: 5, processed: 2 }, error: null };
+  const job = {
+    id: runId,
+    version: "3.0.0",
+    state: "processing",
+    counts: { discovered: 5, processed: 2 },
+    error: null,
+  };
   execute.mockResolvedValueOnce([{ id: generation, job }]).mockResolvedValueOnce([]);
   expect(await run(getRegionCandidates(request))).toMatchObject({ generation, job, run: null, candidates: [] });
 });

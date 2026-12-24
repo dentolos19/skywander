@@ -15,6 +15,7 @@ const snapshot = {
   freq: "0.910um",
   object_prefix: `regions/${id}/${"a".repeat(24)}/snapshots/${id}`,
   assets: ["a/properties"],
+  asset_keys: {},
   metadata: {
     cutoff_at: "2026-07-23T00:00:00Z",
     first_observed_at: "2026-07-20T00:00:00Z",
@@ -228,16 +229,11 @@ test("timeline selects an exact snapshot before matching the displayed cutoff", 
 
 test("snapshot assets require publication and never expose storage keys", async () => {
   const { getMapSnapshot, getSnapshotResource } = await import("../src/lib/atlas/map.server");
-  execute.mockResolvedValueOnce([
-    { ...snapshot, metadata: { ...snapshot.metadata, cell_snapshots: [id.replace(/1$/, "2")] } },
-  ]);
+  execute.mockResolvedValueOnce([snapshot]);
   const result = await run(getMapSnapshot(id));
   expect(result.layer).toBe(`/api/sky/tiles/${id}`);
-  expect(result).not.toHaveProperty("cell_snapshots");
-  expect(result).not.toHaveProperty("layers");
   expect(result).not.toHaveProperty("object_prefix");
   expect(result).not.toHaveProperty("assets");
-  expect(result).not.toHaveProperty("weeks");
   for (const object_prefix of [
     `${"a".repeat(24)}/snapshots/${id}`,
     `atlas/${snapshot.object_prefix}`,
@@ -253,22 +249,15 @@ test("snapshot assets require publication and never expose storage keys", async 
   const tileKey = `regions/${id}/${"a".repeat(24)}/tiles/${"b".repeat(64)}.png`;
   execute.mockResolvedValueOnce([{ ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: tileKey } }]);
   expect(await run(getSnapshotResource(id, png))).toBe(tileKey);
-  const regionRoot = `regions/${id}/${"a".repeat(24)}`;
-  const migrated = { ...snapshot, object_prefix: `${regionRoot}/snapshots/${id}` };
-  execute.mockResolvedValueOnce([migrated]);
-  expect(await run(getSnapshotResource(id, "properties"))).toBe(`${migrated.object_prefix}/a/properties`);
-  const regionTile = `${regionRoot}/tiles/${"b".repeat(64)}.png`;
-  execute.mockResolvedValueOnce([{ ...migrated, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: regionTile } }]);
-  expect(await run(getSnapshotResource(id, png))).toBe(regionTile);
   execute.mockResolvedValueOnce([
     {
-      ...migrated,
+      ...snapshot,
       assets: [`a/${png}`],
       asset_keys: { [`a/${png}`]: `${"a".repeat(24)}/tiles/${"b".repeat(64)}.png` },
     },
   ]);
   await expect(run(getSnapshotResource(id, png))).rejects.toThrow("Invalid shared tile");
-  execute.mockResolvedValueOnce([{ ...migrated, region_id: id.replace(/1$/, "2") }]);
+  execute.mockResolvedValueOnce([{ ...snapshot, region_id: id.replace(/1$/, "2") }]);
   await expect(run(getSnapshotResource(id, "properties"))).rejects.toThrow("Invalid map assets");
   execute.mockResolvedValueOnce([
     { ...snapshot, assets: [`a/${png}`], asset_keys: { [`a/${png}`]: `other/${tileKey}` } },

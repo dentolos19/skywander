@@ -83,7 +83,7 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
       object_prefix: Schema.String,
       region_id: Uuid,
       assets: Schema.Array(Schema.String),
-      asset_keys: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+      asset_keys: Schema.Record(Schema.String, Schema.String),
     }),
   );
   if (!row) return yield* new DataError({ message: "This atlas snapshot is not available.", status: 404 });
@@ -97,7 +97,7 @@ export const getSnapshotResource = Effect.fn("getSnapshotResource")(function* (i
     if (path.endsWith(".png") && path !== "Norder3/Allsky.png") return null;
     return yield* new DataError({ message: "Map resource was not published.", status: 404 });
   }
-  const shared = row.asset_keys?.[`a/${path}`];
+  const shared = row.asset_keys[`a/${path}`];
   if (shared) {
     const prefix = row.object_prefix.slice(0, -`/snapshots/${row.id}`.length);
     if (!new RegExp(`^${prefix}/tiles/[a-f0-9]{64}\\.png$`).test(shared))

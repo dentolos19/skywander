@@ -130,7 +130,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const frame = useRef<MapSnapshot | null>(null);
   const initialFrequency = useRef(initial.freq);
   const choices = useRef({
-    freq: initial.freq || WAVELENGTHS[0],
+    freq: initial.freq ?? WAVELENGTHS[0],
     region: initial.region,
     request: initial.request,
     product: initial.product,
@@ -152,8 +152,8 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [projection, setProjection] = useState(initial.projection);
   const [catalog, setCatalog] = useState<MapCatalog>({ snapshots: [] });
   const [catalogRequest, setCatalogRequest] = useState<string>();
-  const [freq, setFreq] = useState(initial.freq || WAVELENGTHS[0]);
-  const [requestId, setRequestId] = useState(initial.request || undefined);
+  const [freq, setFreq] = useState(initial.freq ?? WAVELENGTHS[0]);
+  const [requestId, setRequestId] = useState(initial.request);
   const [product, setProduct] = useState(
     initial.product ? { id: initial.product, channel: initial.product_channel } : null,
   );

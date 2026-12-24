@@ -119,7 +119,7 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
         (${snapshot} IS NULL AND g.id=r.published_generation_id)
         OR (${snapshot} IS NOT NULL AND ${contains(sql`g.snapshot_ids`, sql`lower(${snapshot})`)}))
       ORDER BY (g.id=r.published_generation_id) DESC, g.created_at DESC, g.id DESC LIMIT 1`,
-    Schema.Struct({ id: Uuid, job: Schema.optionalKey(Schema.NullOr(CandidateJob)) }),
+    Schema.Struct({ id: Uuid, job: Schema.NullOr(CandidateJob) }),
   );
   if (!generation) return yield* new DataError({ message: "This region has no published analysis.", status: 404 });
   const [run] = yield* query(
@@ -131,7 +131,7 @@ export const getRegionCandidates = Effect.fn("getRegionCandidates")(function* (
       ORDER BY r.created_at DESC,r.id DESC LIMIT 1`,
     RunRow,
   );
-  const context = { generation: generation.id, job: generation.job ?? null };
+  const context = { generation: generation.id, job: generation.job };
   if (!run) return { ...context, run: null, notice: CANDIDATE_NOTICE, candidates: [] };
   const rows = yield* query(
     sql`SELECT candidate_key AS id, status, priority, ranker, anomaly_score AS "anomalyScore",

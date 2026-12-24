@@ -164,7 +164,7 @@ export type CandidateRun = typeof CandidateRun.Type;
 
 export const CandidateJob = Schema.Struct({
   id: Uuid,
-  version: Schema.optionalKey(Schema.String),
+  version: Schema.String,
   state: RegionState,
   counts: Schema.Record(Schema.String, Schema.Finite),
   error: Schema.NullOr(Schema.String),
@@ -172,8 +172,8 @@ export const CandidateJob = Schema.Struct({
 
 // No run means nothing was searched, which differs from a completed search finding nothing.
 export const RegionCandidates = Schema.Struct({
-  generation: Schema.optionalKey(Uuid),
-  job: Schema.optionalKey(Schema.NullOr(CandidateJob)),
+  generation: Uuid,
+  job: Schema.NullOr(CandidateJob),
   run: Schema.NullOr(CandidateRun),
   notice: Schema.String,
   candidates: Schema.mutable(Schema.Array(Candidate)),

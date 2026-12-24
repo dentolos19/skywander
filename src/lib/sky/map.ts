@@ -1,6 +1,7 @@
 import type { Aladin } from "aladin-lite";
 import { Effect, Option, Predicate, Schema, SchemaGetter, SchemaParser } from "effect";
 
+import { CandidateKey } from "../atlas/candidates";
 import { COMPARE_MODES } from "../atlas/display";
 import { regionHalfWidth } from "../atlas/regions";
 import { Uuid } from "../atlas/schemas";
@@ -128,7 +129,7 @@ const MapSearchInput = Schema.Struct({
   projection: Schema.Literals(["AIT", "SIN"]).pipe(Schema.withDecodingDefault(Effect.succeed("AIT" as const))),
   region: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
   freq: Schema.optional(Schema.String.check(Schema.isPattern(/^[\w.-]{1,64}$/))),
-  request: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
+  request: Schema.optional(Uuid),
   product: Schema.optional(Uuid),
   product_channel: Schema.optional(
     Schema.Union([Schema.Int, Schema.FiniteFromString.check(Schema.isInt())]).check(
@@ -136,8 +137,8 @@ const MapSearchInput = Schema.Struct({
       Schema.makeFilter((value) => value !== 50 && value !== 51),
     ),
   ),
-  snapshot: Schema.optional(Schema.Union([Uuid, Schema.Literal("")])),
-  candidate: Schema.optional(Schema.String.check(Schema.isPattern(/^([0-9a-f]{16})?$/))),
+  snapshot: Schema.optional(Uuid),
+  candidate: Schema.optional(CandidateKey),
   compare: Schema.Literals(COMPARE_MODES).pipe(Schema.withDecodingDefault(Effect.succeed("off" as const))),
   compare_snapshot: Schema.optional(Uuid),
   compare_fade: boundedNumber(0, 1).pipe(Schema.withDecodingDefault(Effect.succeed(0.5))),
@@ -157,16 +158,10 @@ const MapSearchInput = Schema.Struct({
 const decodeSearch = Schema.decodeUnknownOption(MapSearchInput);
 /** Reads a shared link. A mistyped or cut-off value falls back to its default, so the link still opens the sky. */
 export function parseMapSearch(input: Record<string, unknown>) {
-  const given = {
-    ...input,
-    region: input.region === "" ? undefined : input.region,
-    freq: input.freq === "" ? undefined : input.freq,
-    product: input.product === "" ? undefined : input.product,
-    product_channel: input.product_channel === "" ? undefined : input.product_channel,
-    candidate: input.candidate === "" ? undefined : input.candidate,
-    compare_snapshot: input.compare_snapshot === "" ? undefined : input.compare_snapshot,
-    compare_fade: input.compare_fade === "" ? undefined : input.compare_fade,
-  };
+  // An empty value means the default, except for labels and overlays, where it means none.
+  const given = Object.fromEntries(
+    Object.entries(input).filter(([name, value]) => value !== "" || name === "labels" || name === "overlays"),
+  );
   const search = Option.getOrElse(decodeSearch(given), () =>
     Schema.decodeUnknownSync(MapSearchInput)(
       Object.fromEntries(
