@@ -59,13 +59,3 @@ export const query = Effect.fn("query")(function* <S extends Schema.ConstraintDe
   );
   return yield* Schema.decodeUnknownEffect(Schema.mutable(Schema.Array(schema)))(rows).pipe(Effect.mapError(invalid));
 });
-
-/** Runs statements atomically, in order; D1 has no interactive transactions. */
-export const batch = Effect.fn("batch")(function* (statements: readonly SQL[]) {
-  const database = yield* Database;
-  const connection = yield* database.connect;
-  return yield* Effect.tryPromise(() => connection.batch(statements)).pipe(
-    Effect.timeout("15 seconds"),
-    Effect.mapError(unavailable),
-  );
-});
