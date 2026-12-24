@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
+import { makeRandom } from "alchemy/Random";
 import * as Secrets from "alchemy/Secrets";
 import { Stack } from "alchemy/Stack";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
@@ -102,6 +103,8 @@ export const App = Cloudflare.Website.Vite(
         // Throttles each visitor's outside work: spectra, which wake a container, name lookups, region estimates,
         // and catalog overlays. See decisions 0118, 0122, and 0123.
         THROTTLE: Cloudflare.RateLimit("THROTTLE", { namespaceId: 1601, simple: { limit: 20, period: 60 } }),
+        // Hashes visitor addresses. Alchemy generates it once per stage and keeps it in state. See decision 0124.
+        ADDRESS_KEY: yield* makeRandom("AddressKey"),
       },
     };
   }),
@@ -113,8 +116,8 @@ export default Alchemy.Stack(
   "Skywander",
   {
     providers: Cloudflare.providers(),
-    // The app has no secrets: D1 and R2 are bindings, and the container reaches them through the Worker. The stack
-    // reads only the process environment, which holds the Cloudflare credentials and `ALCHEMY_PASSWORD`. See
+    // No secret comes from outside: D1 and R2 are bindings, the container reaches them through the Worker, and Alchemy
+    // generates `ADDRESS_KEY`. The stack reads only the process environment, which holds the Cloudflare credentials and `ALCHEMY_PASSWORD`. See
     // decision 0117.
     secrets: Secrets.ProcessEnv(),
     // `alchemy dev` keeps its state on this machine; deployed stages share one store in Cloudflare, a Durable

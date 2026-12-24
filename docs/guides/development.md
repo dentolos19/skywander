@@ -12,7 +12,7 @@ Follow the [README Setup](../../README.md#setup) for prerequisites and the first
 
 ## Secrets
 
-The app has no secrets, so `just start` needs no setup. See [ADR 0117](../decisions/0117-no-infisical.md).
+`just start` needs no secrets: Alchemy generates `ADDRESS_KEY` in the local state. See [ADR 0117](../decisions/0117-no-infisical.md).
 
 The Worker and the container hold no data credentials. D1 and R2 are bindings, and the container reaches them through the [data bridge](#data-bridge).
 

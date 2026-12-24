@@ -4,3 +4,6 @@ sortPackageJson = true
 
 [fmt.sortTailwindcss]
 stylesheet = "./src/styles.css"
+
+[test]
+preload = ["./tests/workers.ts"]

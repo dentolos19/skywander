@@ -20,7 +20,7 @@ Deployed stages keep their state in Cloudflare, in the `skywander-state` Worker,
 
 ## Secrets
 
-The app needs no secrets of its own, because D1 and R2 are bindings and the container reaches them through the Worker, so it has no Infisical project. The stack reads only the process environment: supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `ALCHEMY_PASSWORD` there. A future secret needs a source first, such as a new Infisical project. See [ADR 0117](../decisions/0117-no-infisical.md).
+No secret comes from outside, because D1 and R2 are bindings and the container reaches them through the Worker, so the app has no Infisical project. Its one secret, `ADDRESS_KEY`, hashes visitor addresses: Alchemy generates it on a stage's first deploy and keeps it, encrypted, in that stage's state. Losing it only restarts the visitor quotas. See [ADR 0124](../decisions/0124-keyed-visitor-hashes.md). The stack reads only the process environment: supply `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `ALCHEMY_PASSWORD` there. A secret from another service needs a source first, such as a new Infisical project. See [ADR 0117](../decisions/0117-no-infisical.md).
 
 ## Automatic Deployment
 

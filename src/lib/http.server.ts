@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { Cause, DateTime, Effect } from "effect";
 
 import { DataError } from "#/lib/errors";
@@ -7,15 +8,36 @@ const UNAVAILABLE =
 
 export class BodyTooLarge extends Error {}
 
-export async function digest(value: string) {
-  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))))
+const hex = (bytes: ArrayBuffer) =>
+  Array.from(new Uint8Array(bytes))
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+
+export async function digest(value: string) {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
 
-// Quotas key on a daily salted client address so raw addresses are never stored.
+/**
+ * Hashes a visitor's address for one purpose. There are few enough IPv4 addresses to hash them all, so a plain hash could
+ * be turned back into the address; without `ADDRESS_KEY`, this one cannot. See decision 0124.
+ */
+async function hashAddress(request: Request, purpose: string) {
+  if (!env.ADDRESS_KEY) throw new Error("ADDRESS_KEY is not set.");
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(env.ADDRESS_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  return hex(await crypto.subtle.sign("HMAC", key, encoder.encode(`${purpose}:${address}`)));
+}
+
+// Quotas store this key, which changes daily, so neither an address nor a visitor's days can be told from them.
 export function clientKey(request: Request, now: DateTime.Utc) {
-  return digest(`${DateTime.formatIsoDateUtc(now)}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`);
+  return hashAddress(request, DateTime.formatIsoDateUtc(now));
 }
 
 // Callers pass the binding, so tests and local runs without one are not throttled. A failing limiter never fails a
@@ -27,9 +49,7 @@ export const requireWithinLimit = Effect.fnUntraced(function* (
   noun: string,
 ) {
   if (!limiter) return;
-  const key = yield* Effect.promise(() =>
-    digest(`throttle:${noun}:${request.headers.get("CF-Connecting-IP") ?? "unknown"}`),
-  );
+  const key = yield* Effect.promise(() => hashAddress(request, `throttle:${noun}`));
   const outcome = yield* Effect.tryPromise(() => limiter.limit({ key })).pipe(
     Effect.catch(() => Effect.succeed({ success: true })),
   );

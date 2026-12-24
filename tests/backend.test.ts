@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 
 import type { SQL } from "drizzle-orm";
 import { Effect, Layer } from "effect";
@@ -6,8 +6,8 @@ import { Effect, Layer } from "effect";
 import "./container";
 import type { FakeContainer } from "./container";
 
-const runtime: { BACKEND?: unknown } = {};
-mock.module("cloudflare:workers", () => ({ env: runtime, WorkerEntrypoint: class {}, waitUntil: mock() }));
+const { env } = await import("cloudflare:workers");
+const runtime = env as unknown as { BACKEND?: unknown };
 const { Database } = await import("../src/lib/database/database.server");
 const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend");
 const { compile } = await import("../src/lib/database/sqlite");
