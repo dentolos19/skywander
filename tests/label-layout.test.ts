@@ -146,3 +146,33 @@ test("names keep clear of the controls over the map", () => {
   expect(labelLayout(viewAt([80, 80]), ["galaxies"], () => 40, under).targets).toHaveLength(0);
   expect(labelLayout(viewAt([80, 130]), ["galaxies"], () => 40, under).targets).toHaveLength(1);
 });
+
+test("a view with few names borrows the next ones, but never more than it needs and never far too early", async () => {
+  const { labelGoal } = await import("../src/lib/sky/label-layout");
+  // The Virgo cluster at 12 degrees across: many galaxies, none of them close enough to be named by zoom alone.
+  const at = (size: [number, number], fov: number) => ({
+    getFov: (): [number, number] => [fov, (fov * size[1]) / size[0]],
+    getSize: () => size,
+    world2pix: (ra: number, dec: number): [number, number] => [
+      size[0] / 2 - ((ra - 187) * size[0]) / fov,
+      size[1] / 2 - ((dec - 12) * size[0]) / fov,
+    ],
+  });
+  for (const size of [
+    [1440, 900],
+    [390, 844],
+  ] as [number, number][]) {
+    const { targets } = labelLayout(at(size, 12), [...LABEL_KINDS], () => 60);
+    expect(targets.length).toBe(labelGoal(...size));
+    expect(labelLayout(at(size, 12), ["doubles"], () => 60).targets).toHaveLength(0);
+  }
+  // Far out, the same galaxies stay unnamed.
+  const wide = labelLayout(at([1440, 900], 90), ["galaxies"], () => 60);
+  expect(wide.targets.every(({ index }) => !SKY_LABELS.galaxies[index][0].endsWith("M89"))).toBe(true);
+});
+
+test("names keep a gap from the controls", () => {
+  const near = { bottom: 40, left: 0, right: 200, top: 0 };
+  expect(labelLayout(viewAt([80, 58]), ["galaxies"], () => 40, [near]).targets).toHaveLength(0);
+  expect(labelLayout(viewAt([80, 80]), ["galaxies"], () => 40, [near]).targets).toHaveLength(1);
+});
