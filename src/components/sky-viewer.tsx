@@ -21,7 +21,7 @@ import {
   XIcon,
   ZoomInIcon,
 } from "lucide-react";
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AnalysisEmpty, type AnalysisTab, AtlasAnalysis } from "#/components/atlas-analysis";
 import { AtlasCandidateInvestigation } from "#/components/atlas-candidate-investigation";
@@ -30,7 +30,7 @@ import { AtlasCandidates } from "#/components/atlas-candidates";
 import { AtlasDisplay } from "#/components/atlas-display";
 import { AtlasExposures } from "#/components/atlas-exposures";
 import { AtlasProducts } from "#/components/atlas-products";
-import { AtlasRegions, useAtlasRegionDirectory } from "#/components/atlas-regions";
+import { AtlasRegions } from "#/components/atlas-regions";
 import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyGuide } from "#/components/sky-guide";
@@ -53,7 +53,8 @@ import {
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
-import { useSkyOverlays } from "#/components/use-sky-overlays";
+import { useRegionDirectory } from "#/hooks/use-region-directory";
+import { useSkyOverlays } from "#/hooks/use-sky-overlays";
 import { REGION_DEFAULTS, targetName } from "#/lib/atlas/benchmarks";
 import { candidateAnchor, candidateAt, candidateTrack } from "#/lib/atlas/candidate-layout";
 import {
@@ -74,9 +75,10 @@ import {
   displayCuts,
   layerStyles,
 } from "#/lib/atlas/display";
-import { chooseSnapshot, MapCatalog, MapSnapshot, timelineIndex, WAVELENGTHS } from "#/lib/atlas/map";
+import { chooseSnapshot, MapCatalog, MapSnapshot, timelineIndex } from "#/lib/atlas/map";
 import { productImage, ProductRequest } from "#/lib/atlas/products";
-import { type CachedRegion, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
+import { type CachedRegion, isActive, regionFootprint, type RegionRequest } from "#/lib/atlas/regions";
+import { WAVELENGTHS } from "#/lib/atlas/wavelengths";
 import { getJson, preload } from "#/lib/client";
 import { DataError } from "#/lib/errors";
 import { CONSTELLATION_LINES, CONSTELLATIONS } from "#/lib/sky/constellations";
@@ -176,7 +178,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const [spectralRunning, setSpectralRunning] = useState(false);
   const [share, setShare] = useState<{ url: string; copied: boolean } | null>(null);
   const [analysisTab, setAnalysisTab] = useState<AnalysisTab>("view");
-  const regionDirectory = useAtlasRegionDirectory(mode === "spherex");
+  const regionDirectory = useRegionDirectory(mode === "spherex");
   const cachedRegions = regionDirectory.regions;
   const [showCached, setShowCached] = useState(false);
   const [showCandidates, setShowCandidates] = useState(Boolean(initial.candidate));
@@ -224,7 +226,6 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   const suggestionList = useRef<HTMLUListElement>(null);
   const searching = Boolean(query.trim());
   const suggestions = searching ? skySuggestions(query) : SKY_HIGHLIGHTS;
-  const showSuggestions = suggestionsOpen;
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [object, setObject] = useState<SkyObject | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
@@ -438,9 +439,9 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     lookupObject(Effect.succeed(found), true);
   };
   useEffect(() => {
-    if (showSuggestions && activeSuggestion >= 0)
+    if (suggestionsOpen && activeSuggestion >= 0)
       suggestionList.current?.children[activeSuggestion]?.scrollIntoView({ block: "nearest" });
-  }, [showSuggestions, activeSuggestion]);
+  }, [suggestionsOpen, activeSuggestion]);
 
   const copyView = async () => {
     updateUrl();
@@ -843,7 +844,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
 
   const candidateKey = mode === "spherex" && requestId && snapshotId ? `${requestId}/${snapshotId}` : "";
   const candidateData = candidates && candidates.key === candidateKey ? candidates.data : null;
-  const candidateList = candidateData?.candidates ?? [];
+  const candidateList = useMemo(() => candidateData?.candidates ?? [], [candidateData]);
   const selectedCandidate = candidateList.find((item) => item.id === candidateId);
 
   useEffect(() => {
@@ -868,7 +869,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
   useEffect(() => {
     if (!candidateKey) return;
     const job = candidateData?.job;
-    const running = job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state);
+    const running = job && isActive(job.state);
     if (!(analysisOpen && analysisTab === "candidates") && !running) return;
     const timer = setInterval(() => setCandidateAttempt((value) => value + 1), 4000);
     return () => clearInterval(timer);
@@ -909,9 +910,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           item.evidence.detections.map((detection) => api.source(detection.ra, detection.dec)),
         );
     }
-    // candidateList is derived from candidateData on every render.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [initialized, candidateData, candidateId, candidatesVisible, showInsufficient, mode]);
+  }, [initialized, candidateList, candidateId, candidatesVisible, showInsufficient, mode]);
 
   useEffect(() => {
     const place = () => {
@@ -927,9 +926,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
     return () => {
       placeCandidate.current = null;
     };
-    // selectedCandidate is derived from candidateData and candidateId.
-    // oxlint-disable-next-line react/exhaustive-deps
-  }, [initialized, candidateData, candidateId, candidatesVisible, mode]);
+  }, [initialized, selectedCandidate, candidateId, candidatesVisible, mode]);
 
   useEffect(() => {
     const api = library.current;
@@ -1866,7 +1863,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           className="sky-search relative w-full min-w-0"
           onSubmit={(event) => {
             event.preventDefault();
-            if (showSuggestions && suggestions[activeSuggestion]) {
+            if (suggestionsOpen && suggestions[activeSuggestion]) {
               selectSuggestion(suggestions[activeSuggestion]);
               return;
             }
@@ -1895,10 +1892,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             type="search"
             role="combobox"
             aria-autocomplete="list"
-            aria-expanded={showSuggestions}
-            aria-controls={showSuggestions ? "sky-suggestions" : undefined}
+            aria-expanded={suggestionsOpen}
+            aria-controls={suggestionsOpen ? "sky-suggestions" : undefined}
             aria-activedescendant={
-              showSuggestions && suggestions[activeSuggestion] ? `sky-suggestion-${activeSuggestion}` : undefined
+              suggestionsOpen && suggestions[activeSuggestion] ? `sky-suggestion-${activeSuggestion}` : undefined
             }
             placeholder="Search the Sky…"
             autoComplete="off"
@@ -1918,7 +1915,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 event.preventDefault();
                 setSuggestionsOpen(true);
                 setActiveSuggestion((current) =>
-                  !showSuggestions || current < 0
+                  !suggestionsOpen || current < 0
                     ? event.key === "ArrowDown"
                       ? 0
                       : suggestions.length - 1
@@ -1926,7 +1923,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 );
               } else if (event.key === "Escape") {
                 event.preventDefault();
-                if (showSuggestions) {
+                if (suggestionsOpen) {
                   setSuggestionsOpen(false);
                   setActiveSuggestion(-1);
                 } else clearObject();
@@ -1936,7 +1933,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             disabled={!initialized}
             className="h-10 w-full min-w-0 rounded-xl border border-input bg-background py-2 pr-3 pl-10 text-base outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 sm:text-sm"
           />
-          {showSuggestions && (
+          {suggestionsOpen && (
             <div className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-lg border bg-background shadow-lg">
               {!searching && (
                 <p id="sky-suggestions-title" className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">

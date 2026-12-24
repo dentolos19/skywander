@@ -8,14 +8,13 @@ import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 import { DataError } from "../errors";
 import { CANDIDATE_VERSION } from "./candidates";
 import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
-import { PROCESSING_VERSION } from "./regions";
+import { isActive, isStopped, PROCESSING_VERSION, RegionState } from "./regions";
 import { appendAttempt, enforceQuota, exclusive, rows, startWorkers } from "./regions.server";
 import { decodeId, Uuid } from "./schemas";
 
 const VERSION = "2";
 const versionFor = (kind: typeof ProductInput.Type.kind) => (kind === "candidates" ? CANDIDATE_VERSION : VERSION);
 const headers = { "Cache-Control": "no-store" };
-const active = ["queued", "discovering", "reading", "processing", "publishing"];
 const assetName = /^[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:png|fits|json)$/;
 const Result = Schema.Record(Schema.String, Schema.Unknown);
 const Row = Schema.Struct({
@@ -24,7 +23,7 @@ const Row = Schema.Struct({
   assets: Schema.Array(Schema.String),
 });
 const Id = Schema.Struct({ id: Uuid });
-const Existing = Schema.Struct({ id: Uuid, state: Schema.String, attempts: Schema.Int });
+const Existing = Schema.Struct({ id: Uuid, state: RegionState, attempts: Schema.Int });
 const Recoverable = Schema.Struct({
   ...Existing.fields,
   version: Schema.String,
@@ -233,7 +232,7 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
     if (current.version !== versionFor(current.kind))
       throw new DataError({ message: "This product uses an incompatible version.", status: 409 });
     if (current.state === "ready") throw new DataError({ message: "Completed products are immutable.", status: 409 });
-    if (active.includes(current.state)) {
+    if (isActive(current.state)) {
       if (refresh) throw new DataError({ message: "Cancel processing before starting again.", status: 409 });
       const [stale] = await rows(
         connection,
@@ -247,7 +246,7 @@ export const retryProduct = Effect.fn("retryProduct")(function* (request: Reques
         WHERE id=${current.id}`);
       return true;
     }
-    if (!["failed", "canceled", "limited", "empty"].includes(current.state) || (!refresh && current.attempts >= 3))
+    if ((!isStopped(current.state) && current.state !== "empty") || (!refresh && current.attempts >= 3))
       throw new DataError({ message: "This product cannot be retried.", status: 409 });
     await enforceQuota(connection, client);
     await connection.all(sql`UPDATE atlas_product_requests SET state='queued',error=NULL,lease_token=NULL,lease_expires_at=NULL,

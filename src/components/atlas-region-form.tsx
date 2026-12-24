@@ -37,11 +37,11 @@ export function AtlasRegionForm({
   viewMessage,
 }: {
   busy: boolean;
-  coverage?: RegionCoverage | null;
-  coverageMessage?: string;
-  cachedResults?: CachedRegionResults | null;
-  cachedMessage?: string;
-  exactRegion?: RegionRequest | null;
+  coverage: RegionCoverage | null;
+  coverageMessage: string;
+  cachedResults: CachedRegionResults | null;
+  cachedMessage: string;
+  exactRegion: RegionRequest | null;
   estimate: string;
   finding: boolean;
   findMessage: string;
@@ -102,7 +102,7 @@ export function AtlasRegionForm({
       : selection.ends;
   const datePlaceholder = coverage
     ? "No Dates Available"
-    : coverageMessage?.startsWith("Finding")
+    : coverageMessage.startsWith("Finding")
       ? "Checking Dates…"
       : coverageMessage
         ? "Availability Unavailable"

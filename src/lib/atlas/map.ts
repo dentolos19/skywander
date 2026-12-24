@@ -2,7 +2,6 @@ import { DateTime, Schema } from "effect";
 
 import { Pair, Timestamp, Uuid } from "./schemas";
 
-export { WAVELENGTHS } from "./wavelengths";
 export const Coverage = Schema.Struct({
   polygons: Schema.mutable(Schema.Array(Schema.mutable(Schema.Array(Pair)))),
   mask: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)),

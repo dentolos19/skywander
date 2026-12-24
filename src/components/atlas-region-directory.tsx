@@ -9,13 +9,13 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { stages, type useAtlasRegionDirectory } from "#/components/atlas-regions";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
+import type { RegionDirectory } from "#/hooks/use-region-directory";
 import { targetName } from "#/lib/atlas/benchmarks";
-import type { CachedRegion, RegionRequest } from "#/lib/atlas/regions";
+import { type CachedRegion, type RegionRequest, STATE_LABELS } from "#/lib/atlas/regions";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const dateFormat = new Intl.DateTimeFormat("en-US", {
@@ -62,7 +62,7 @@ export function AtlasRegionDirectory({
   directory,
   onOpen,
 }: {
-  directory: ReturnType<typeof useAtlasRegionDirectory>;
+  directory: RegionDirectory;
   onOpen: (value: RegionRequest | CachedRegion) => void;
 }) {
   const [visible, setVisible] = useState(10);
@@ -120,7 +120,7 @@ export function AtlasRegionDirectory({
                           <RegionIdentity parameters={job.parameters} />
                           <span className="mt-2 flex items-center gap-1.5 text-xs">
                             <Clock3Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                            {stages[job.state]}
+                            {STATE_LABELS[job.state]}
                           </span>
                         </button>
                         <Tooltip>
@@ -282,7 +282,7 @@ export function AtlasRegionDirectory({
                         onClick={() => onOpen(job)}
                       >
                         <RegionIdentity parameters={job.parameters} />
-                        <span className="mt-2 block text-xs">{stages[job.state]}</span>
+                        <span className="mt-2 block text-xs">{STATE_LABELS[job.state]}</span>
                         {job.error && <span className="mt-1 block text-xs text-muted-foreground">{job.error}</span>}
                       </button>
                       <Tooltip>

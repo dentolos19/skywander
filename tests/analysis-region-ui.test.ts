@@ -16,6 +16,8 @@ const region = regionParameters({
   freq: "0.910um",
 });
 
+const props = { active: false, onRegions: () => {}, onRunningChange: () => {}, onView: () => {} };
+
 test("analysis tools use the selected region without coordinate or map selection controls", () => {
   const spectrum = renderToStaticMarkup(
     createElement(AtlasSpectrum, {
@@ -25,7 +27,7 @@ test("analysis tools use the selected region without coordinate or map selection
   );
   expect(spectrum).toContain("Selected Region Center");
   expect(spectrum).toContain("RA 76.9565°, Dec 30.4014°");
-  const products = renderToStaticMarkup(createElement(AtlasProducts, { active: false, region, onView: () => {} }));
+  const products = renderToStaticMarkup(createElement(AtlasProducts, { ...props, region }));
   for (const markup of [spectrum, products]) {
     for (const label of [
       "Pick On Map",
@@ -41,7 +43,7 @@ test("analysis tools use the selected region without coordinate or map selection
 });
 
 test("spectral products require a selected region before creating a new cube", () => {
-  const markup = renderToStaticMarkup(createElement(AtlasProducts, { active: false, region: null, onView: () => {} }));
+  const markup = renderToStaticMarkup(createElement(AtlasProducts, { ...props, region: null }));
   expect(markup).toContain("Choose a region before creating a product.");
   expect(markup).toMatch(/<button[^>]* disabled=""[^>]*>Create Cube/);
 });

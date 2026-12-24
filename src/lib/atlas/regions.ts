@@ -72,18 +72,29 @@ const RegionGeometry = Schema.Struct({
 });
 type RegionGeometry = typeof RegionGeometry.Type;
 
-export const RegionState = Schema.Literals([
-  "queued",
-  "discovering",
-  "reading",
-  "processing",
-  "publishing",
-  "ready",
-  "empty",
-  "failed",
-  "limited",
-  "canceled",
-]);
+const ACTIVE_STATES = ["queued", "discovering", "reading", "processing", "publishing"] as const;
+const STOPPED_STATES = ["failed", "limited", "canceled"] as const;
+export const RegionState = Schema.Literals([...ACTIVE_STATES, "ready", "empty", ...STOPPED_STATES]);
+type RegionState = typeof RegionState.Type;
+
+/** The request still waits for or uses a container. */
+export const isActive = (state: RegionState) => ACTIVE_STATES.some((value) => value === state);
+
+/** The request ended without a result, so it can be retried. */
+export const isStopped = (state: RegionState) => STOPPED_STATES.some((value) => value === state);
+
+export const STATE_LABELS: Record<RegionState, string> = {
+  queued: "Queued",
+  discovering: "Finding Observations",
+  reading: "Reading Source Data",
+  processing: "Processing Images",
+  publishing: "Publishing Images",
+  ready: "Ready",
+  empty: "No Usable Imagery",
+  failed: "Could Not Load Region",
+  limited: "Work Limit Reached",
+  canceled: "Canceled",
+};
 
 export const RegionRequest = Schema.Struct({
   id: Uuid,

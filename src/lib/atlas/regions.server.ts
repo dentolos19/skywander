@@ -11,6 +11,8 @@ import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
 import { PROCESSING_QUOTAS, QuotaState, quotaStatus } from "./quotas";
 import {
   CachedRegion,
+  isActive,
+  isStopped,
   PROCESSING_VERSION,
   RegionEvidence,
   regionFootprint,
@@ -19,11 +21,12 @@ import {
   RegionRequest,
   regionRequestKey,
   RegionSelection,
+  RegionState,
 } from "./regions";
 import { decodeId, Uuid } from "./schemas";
 
 const Id = Schema.Struct({ id: Uuid });
-const Existing = Schema.Struct({ id: Uuid, state: Schema.String, attempts: Schema.Int });
+const Existing = Schema.Struct({ id: Uuid, state: RegionState, attempts: Schema.Int });
 const Resumable = Schema.Struct({
   ...Existing.fields,
   processing_version: Schema.NullOr(Schema.String),
@@ -447,10 +450,10 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
     if (!current) throw new DataError({ message: "This region request is not available.", status: 404 });
     if (current.processing_version !== PROCESSING_VERSION || !current.inventory_compatible)
       throw new DataError({ message: versionError, status: 409 });
-    if (["queued", "discovering", "reading", "processing", "publishing"].includes(current.state)) {
+    if (isActive(current.state)) {
       return wakeExisting(connection, current.id, client);
     }
-    if (!refresh && current.state !== "failed" && current.state !== "canceled" && current.state !== "limited")
+    if (!refresh && !isStopped(current.state))
       throw new DataError({
         message: "This region request cannot be retried. Choose Refresh or adjust the region.",
         status: 409,

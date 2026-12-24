@@ -5,10 +5,15 @@ import { SkyPanel, SkyPopover } from "#/components/sky-panel";
 import { Button } from "#/components/ui/button";
 import { PopoverTrigger } from "#/components/ui/popover";
 import { ScrollArea } from "#/components/ui/scroll-area";
-import type { OverlayStatus } from "#/components/use-sky-overlays";
 import { LABEL_LAYERS } from "#/lib/sky/labels";
 import { LABEL_KINDS, type MapSearch } from "#/lib/sky/map";
-import { OVERLAY_CATALOGS, type OverlayCatalog, overlayMessage, OVERLAYS } from "#/lib/sky/overlays";
+import {
+  OVERLAY_CATALOGS,
+  type OverlayCatalog,
+  overlayMessage,
+  OVERLAYS,
+  type OverlayStatus,
+} from "#/lib/sky/overlays";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const rowClass =
@@ -59,7 +64,6 @@ export function SkyLayers({
       <SkyPanel
         className="h-[min(38rem,var(--available-height),calc(100svh-2rem))]"
         title="Layers"
-        closeLabel="Close Layers"
         description="Labels, catalogs, and outlines."
       >
         <ScrollArea className="min-h-0 flex-1">

@@ -10,6 +10,11 @@ import { observationSelection } from "../src/lib/atlas/region-guide";
 const noop = () => {};
 const props: ComponentProps<typeof AtlasRegionForm> = {
   busy: false,
+  cachedMessage: "",
+  cachedResults: null,
+  coverage: null,
+  coverageMessage: "",
+  exactRegion: null,
   estimate: "",
   finding: false,
   findMessage: "",

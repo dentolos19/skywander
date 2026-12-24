@@ -123,6 +123,8 @@ test("candidate processing is an explicit action with shared cancellation and re
     renderToStaticMarkup(
       createElement(AtlasCandidates, {
         hasRegion: true,
+        onRegions: () => {},
+        onRunningChange: () => {},
         requestId: "00000000-0000-4000-8000-000000000001",
         error: "",
         showInsufficient: false,

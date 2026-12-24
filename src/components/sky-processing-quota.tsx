@@ -14,10 +14,10 @@ export function SkyProcessingQuota() {
     return Effect.runCallback(
       getJson(ProcessingQuota, "/api/sky/processing-quota", "Usage is unavailable. Refresh to retry.").pipe(
         Effect.tap((value) => Effect.sync(() => setQuota(value))),
-        Effect.catch(() =>
+        Effect.catch((cause) =>
           Effect.sync(() => {
             setQuota(null);
-            setError("Usage is unavailable. Refresh to retry.");
+            setError(cause.message);
           }),
         ),
       ),

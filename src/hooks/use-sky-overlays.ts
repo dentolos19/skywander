@@ -18,7 +18,6 @@ import {
   wiseDetails,
 } from "#/lib/sky/overlays";
 
-export { OVERLAY_MAX_FOV_DEG, type OverlayStatus };
 const FLAGGED_COLOR = "#f87171";
 const MOVE_DELAY_MS = 800;
 

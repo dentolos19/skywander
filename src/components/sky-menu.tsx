@@ -33,17 +33,17 @@ export function SkyMenu({
   mode,
   onModeChange,
   onWalkthrough,
-  walkthroughActive = false,
+  walkthroughActive,
   projection,
   onProjectionChange,
   onShare,
 }: {
-  mode?: "explore" | "spherex";
-  onModeChange?: (mode: "explore" | "spherex") => void;
+  mode: "explore" | "spherex";
+  onModeChange: (mode: "explore" | "spherex") => void;
   onWalkthrough?: (mode: "explore" | "spherex") => void;
-  walkthroughActive?: boolean;
+  walkthroughActive: boolean;
   onShare?: () => void;
-  projection?: "AIT" | "SIN";
+  projection: "AIT" | "SIN";
   onProjectionChange?: (projection: "AIT" | "SIN") => void;
 }) {
   const [about, setAbout] = useState(false);
@@ -65,28 +65,24 @@ export function SkyMenu({
           <MenuIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="dark w-72 max-w-[calc(100vw-2rem)] p-1.5" align="start">
-          {onModeChange && (
-            <>
-              <DropdownMenuRadioGroup value={mode}>
-                <DropdownMenuLabel>Mode</DropdownMenuLabel>
-                <DropdownMenuRadioItem
-                  className="min-h-10 gap-2 px-2"
-                  value="explore"
-                  onClick={() => onModeChange("explore")}
-                >
-                  <CompassIcon className="text-muted-foreground" /> Free Exploration
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem
-                  className="min-h-10 gap-2 px-2"
-                  value="spherex"
-                  onClick={() => onModeChange("spherex")}
-                >
-                  <TelescopeIcon className="text-muted-foreground" /> SPHEREx Analysis
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-            </>
-          )}
+          <DropdownMenuRadioGroup value={mode}>
+            <DropdownMenuLabel>Mode</DropdownMenuLabel>
+            <DropdownMenuRadioItem
+              className="min-h-10 gap-2 px-2"
+              value="explore"
+              onClick={() => onModeChange("explore")}
+            >
+              <CompassIcon className="text-muted-foreground" /> Free Exploration
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem
+              className="min-h-10 gap-2 px-2"
+              value="spherex"
+              onClick={() => onModeChange("spherex")}
+            >
+              <TelescopeIcon className="text-muted-foreground" /> SPHEREx Analysis
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           {onProjectionChange && (
             <>
               <DropdownMenuRadioGroup value={projection}>

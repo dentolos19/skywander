@@ -11,13 +11,12 @@ import {
 } from "lucide-react";
 
 import { RegionIdentity } from "#/components/atlas-region-directory";
-import { stages } from "#/components/atlas-regions";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "#/components/ui/tooltip";
 import type { RegionCandidates } from "#/lib/atlas/candidates";
 import { estimateMinutes } from "#/lib/atlas/region-guide";
-import type { RegionRequest } from "#/lib/atlas/regions";
+import { isStopped, type RegionRequest, STATE_LABELS } from "#/lib/atlas/regions";
 
 const runLabels = { complete: "Complete", incomplete: "Incomplete", skipped: "Skipped", failed: "Failed" };
 const updated = new Intl.DateTimeFormat("en-US", {
@@ -66,9 +65,7 @@ export function AtlasRegionDetails({
   const stalled = job && active && job.state !== "queued" && Date.now() - Date.parse(job.updated_at) >= 120_000;
   const canRetry =
     job &&
-    (["failed", "canceled", "limited"].includes(job.state) ||
-      (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000) ||
-      stalled);
+    (isStopped(job.state) || (job.state === "queued" && Date.now() - Date.parse(job.updated_at) >= 30_000) || stalled);
   const slow =
     active &&
     job?.state !== "queued" &&
@@ -108,7 +105,7 @@ export function AtlasRegionDetails({
                     ) : (
                       <CircleAlertIcon aria-hidden="true" className="size-3.5" />
                     )}
-                    {stages[job.state]}
+                    {STATE_LABELS[job.state]}
                   </div>
                   <Tooltip>
                     <TooltipTrigger

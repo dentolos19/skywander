@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 
 import { AnalysisEmpty } from "#/components/atlas-analysis";
 import { formatSpeed } from "#/components/atlas-candidate-popup";
-import { regionRequestError } from "#/components/atlas-regions";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import { Skeleton } from "#/components/ui/skeleton";
@@ -19,6 +18,8 @@ import {
   STATUS_COLORS,
 } from "#/lib/atlas/candidates";
 import { ProductRequest } from "#/lib/atlas/products";
+import { regionRequestError } from "#/lib/atlas/region-requests";
+import { isActive, isStopped } from "#/lib/atlas/regions";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
 
 const RUN_TITLES = {
@@ -52,7 +53,7 @@ export function AtlasCandidates({
   onRunningChange,
 }: {
   hasRegion: boolean;
-  onRegions?: () => void;
+  onRegions: () => void;
   requestId?: string;
   data: RegionCandidates | null;
   error: string;
@@ -61,16 +62,16 @@ export function AtlasCandidates({
   setShowInsufficient: (value: boolean) => void;
   onSelect: (candidate: Candidate) => void;
   onRetry: () => void;
-  onRunningChange?: (running: boolean) => void;
+  onRunningChange: (running: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const job = data?.job;
-  const active = Boolean(job && !["ready", "empty", "failed", "limited", "canceled"].includes(job.state));
+  const active = Boolean(job && isActive(job.state));
   const outdated = Boolean(job && !active && job.version !== CANDIDATE_VERSION);
   useEffect(() => {
-    onRunningChange?.(busy || active);
-    return () => onRunningChange?.(false);
+    onRunningChange(busy || active);
+    return () => onRunningChange(false);
   }, [busy, active, onRunningChange]);
 
   const action = async (suffix = "") => {
@@ -187,7 +188,7 @@ export function AtlasCandidates({
                   Cancel Search
                 </Button>
               )}
-              {job && !outdated && ["failed", "limited", "canceled"].includes(job.state) && (
+              {job && !outdated && isStopped(job.state) && (
                 <>
                   <Button size="sm" aria-busy={busy || undefined} disabled={busy} onClick={() => void action("retry")}>
                     {busy && (

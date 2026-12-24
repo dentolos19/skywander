@@ -15,11 +15,10 @@ import {
   ProductRequest as ProductRequestSchema,
   RgbResult,
 } from "#/lib/atlas/products";
-import type { RegionParameters } from "#/lib/atlas/regions";
+import { isActive, isStopped, type RegionParameters } from "#/lib/atlas/regions";
 
 const fieldClass =
   "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
-const terminal = new Set(["ready", "empty", "failed", "limited", "canceled"]);
 const Products = Schema.Struct({ products: Schema.Array(ProductRequestSchema) });
 const labels: Record<ProductRequest["state"], string> = {
   queued: "Queued",
@@ -68,11 +67,11 @@ export function AtlasProducts({
   onView,
 }: {
   active: boolean;
-  onRegions?: () => void;
+  onRegions: () => void;
   currentProduct?: string;
   currentChannel?: number;
   region: RegionParameters | null;
-  onRunningChange?: (running: boolean) => void;
+  onRunningChange: (running: boolean) => void;
   onView: (id: string, channel?: number) => void;
 }) {
   const initialDates = region ? { start: region.start_date, end: region.end_date } : undefined;
@@ -94,7 +93,7 @@ export function AtlasProducts({
   const generation = useRef(0);
 
   const working = [selected, ...jobs].filter((item) => {
-    if (!item || item.parameters.kind === "candidates" || terminal.has(item.state)) return false;
+    if (!item || item.parameters.kind === "candidates" || !isActive(item.state)) return false;
     if (item.id === selectedId) return true;
     const input = item.parameters;
     const source = input.kind === "rgb" ? jobs.find((cube) => cube.id === input.cube_id) : item;
@@ -114,8 +113,8 @@ export function AtlasProducts({
   const differenceRunning = working.some((item) => item?.parameters.kind === "difference");
 
   useEffect(() => {
-    onRunningChange?.(running);
-    return () => onRunningChange?.(false);
+    onRunningChange(running);
+    return () => onRunningChange(false);
   }, [running, onRunningChange]);
 
   useEffect(() => {
@@ -269,7 +268,7 @@ export function AtlasProducts({
               <span className="text-xs text-muted-foreground">{labels[job.state]}</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{geometry(job)}</p>
-            {!terminal.has(job.state) && (
+            {isActive(job.state) && (
               <p className="mt-2 text-xs text-muted-foreground">
                 {Object.entries(job.counts)
                   .map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`)
@@ -310,7 +309,7 @@ export function AtlasProducts({
               </div>
             )}
             <div className="mt-3 flex flex-wrap gap-2">
-              {!terminal.has(job.state) && (
+              {isActive(job.state) && (
                 <Button
                   type="button"
                   variant="outline"
@@ -322,7 +321,7 @@ export function AtlasProducts({
                   Cancel
                 </Button>
               )}
-              {["failed", "limited", "canceled", "empty"].includes(job.state) && (
+              {(isStopped(job.state) || job.state === "empty") && (
                 <>
                   <Button
                     type="button"

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { regionRequestError } from "../src/components/atlas-regions";
 import { regionInputProblem, regionSendError } from "../src/lib/atlas/region-guide";
+import { regionRequestError } from "../src/lib/atlas/region-requests";
 
 test("region quota errors show a local retry time while ordinary errors remain unchanged", () => {
   const error = "The hourly request limit has been reached.";

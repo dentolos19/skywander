@@ -93,7 +93,7 @@ export function AtlasAnalysis({
   }, [open, selecting]);
   useEffect(() => {
     if (!open) return;
-    // Hidden Radix layers also observe outside events, so dismiss retained content only while visible.
+    // Hidden panels also observe outside events, so dismiss retained content only while visible.
     const outside = (event: Event) => {
       const target = event.target;
       if (
