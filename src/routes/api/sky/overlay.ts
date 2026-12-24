@@ -16,7 +16,7 @@ export const overlay = (request: Request) =>
     const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
     // Each catalogue has its own count, because one move of the map refreshes every layer that is on.
-    yield* requireWithinLimit(env.THROTTLE, request, query.catalog === "gaia" ? "Gaia star" : "WISE source");
+    yield* requireWithinLimit(env.REQUEST_LIMIT, request, query.catalog === "gaia" ? "Gaia star" : "WISE source");
     const result = yield* fetchOverlay(query);
     const response = Response.json(result, { headers: { "Cache-Control": "public, max-age=86400" } });
     yield* cachePut(cache, key, response);

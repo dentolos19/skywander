@@ -6,7 +6,7 @@ import { DataError } from "#/lib/errors";
 const UNAVAILABLE =
   "The observation catalog is temporarily unavailable. Wait a minute and retry. Previously loaded imagery can still be viewed; an unavailable catalog does not mean there are no observations.";
 
-// Matches the `THROTTLE` binding in `alchemy.run.ts`.
+// Matches the `REQUEST_LIMIT` binding in `alchemy.run.ts`.
 const THROTTLE_PERIOD = 60;
 
 class BodyTooLarge extends Error {}

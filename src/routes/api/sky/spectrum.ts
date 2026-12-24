@@ -36,7 +36,7 @@ const spectrum = (request: Request) =>
     const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
     // Only a cache miss wakes the container, so cached answers are never throttled.
-    yield* requireWithinLimit(env.THROTTLE, request, "spectrum");
+    yield* requireWithinLimit(env.REQUEST_LIMIT, request, "spectrum");
     const result = yield* run(query).pipe(Effect.flatMap(readSpectrumReply));
     // A partial read must remain retryable even when other exposures produced points.
     const cacheable = isCacheableSpectrum(result);

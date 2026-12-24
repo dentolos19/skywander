@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/sky/region-estimate")({
         runResponse(
           estimateRegion(
             new URL(request.url).searchParams,
-            requireWithinLimit(env.THROTTLE, request, "observation availability"),
+            requireWithinLimit(env.REQUEST_LIMIT, request, "observation availability"),
           ).pipe(
             Effect.map((data) =>
               Response.json(data, {

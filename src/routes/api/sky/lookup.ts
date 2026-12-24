@@ -12,7 +12,7 @@ const lookup = (request: Request) =>
     const cache = edgeCache();
     const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
-    yield* requireWithinLimit(env.THROTTLE, request, "object lookup");
+    yield* requireWithinLimit(env.REQUEST_LIMIT, request, "object lookup");
     const position = yield* lookupName(name);
     // A name nobody knows today may be added later, so it is remembered for a shorter time.
     const response = Response.json(

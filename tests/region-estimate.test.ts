@@ -202,7 +202,7 @@ test("outside searches are limited per visitor, and a limited request never reac
     });
   const limit = mock(async () => ({ success: false }));
   const statement = { bind: () => statement, all: async () => ({ meta: {}, results: [] }) };
-  Object.assign(env, { DATABASE: { prepare: () => statement }, THROTTLE: { limit } });
+  Object.assign(env, { DATABASE: { prepare: () => statement }, REQUEST_LIMIT: { limit } });
   try {
     const dates = new URLSearchParams({ start_date: "2026-07-01", end_date: "2026-07-02", freq: "0.910um" });
     const count = new URLSearchParams([...params(), ...dates]);
@@ -232,6 +232,6 @@ test("outside searches are limited per visitor, and a limited request never reac
     expect((await ask(params())).status).toBe(200);
     expect(search).toHaveBeenCalledTimes(1);
   } finally {
-    for (const name of ["DATABASE", "THROTTLE"]) Reflect.deleteProperty(env, name);
+    for (const name of ["DATABASE", "REQUEST_LIMIT"]) Reflect.deleteProperty(env, name);
   }
 });

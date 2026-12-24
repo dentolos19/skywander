@@ -353,7 +353,7 @@ test("catalogue searches are limited per visitor and per catalogue, and cached a
     );
   const limit = mock(async (_options: { key: string }) => ({ success: false }));
   let saved: Response | undefined;
-  Object.assign(env, { THROTTLE: { limit } });
+  Object.assign(env, { REQUEST_LIMIT: { limit } });
   Object.assign(globalThis, { caches: { default: { match: async () => saved, put: async () => {} } } });
   try {
     const refused = await ask("gaia");
@@ -375,7 +375,7 @@ test("catalogue searches are limited per visitor and per catalogue, and cached a
     expect((await ask("gaia")).status).toBe(200);
     expect(fetch).toHaveBeenCalledTimes(1);
   } finally {
-    Reflect.deleteProperty(env, "THROTTLE");
+    Reflect.deleteProperty(env, "REQUEST_LIMIT");
     Object.assign(globalThis, { caches: originalCaches });
   }
 });

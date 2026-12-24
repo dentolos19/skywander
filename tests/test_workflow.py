@@ -87,7 +87,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(source, r"observability: \{\s+enabled: true,")
         self.assertRegex(
             source,
-            r'THROTTLE: Cloudflare\.RateLimit\("THROTTLE", \{ namespaceId: 1601,',
+            r'REQUEST_LIMIT: Cloudflare\.RateLimit\("REQUEST_LIMIT", \{ namespaceId: 1601,',
         )
 
     def test_workflows_hold_no_data_credentials_and_never_process_images(self):

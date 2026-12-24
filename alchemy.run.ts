@@ -102,7 +102,7 @@ export const App = Cloudflare.Website.Vite(
         }),
         // Throttles each visitor's outside work: spectra, which wake a container, name lookups, region estimates,
         // and catalog overlays. See decisions 0118, 0122, and 0123.
-        THROTTLE: Cloudflare.RateLimit("THROTTLE", { namespaceId: 1601, simple: { limit: 20, period: 60 } }),
+        REQUEST_LIMIT: Cloudflare.RateLimit("REQUEST_LIMIT", { namespaceId: 1601, simple: { limit: 20, period: 60 } }),
         // Hashes visitor addresses. Alchemy generates it once per stage and keeps it in state. See decision 0124.
         ADDRESS_KEY: yield* makeRandom("AddressKey"),
       },
