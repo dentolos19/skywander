@@ -120,12 +120,12 @@ export default Alchemy.Stack(
     // generates `ADDRESS_KEY`. The stack reads only the process environment, which holds the Cloudflare credentials and `ALCHEMY_PASSWORD`. See
     // decision 0117.
     secrets: Secrets.ProcessEnv(),
-    // `alchemy dev` keeps its state on this machine; deployed stages share one store in Cloudflare, a Durable
-    // Object Worker named after the app, with secrets in state encrypted by `ALCHEMY_PASSWORD`.
+    // `alchemy dev` keeps its state on this machine; deployed stages use the store that every project
+    // shares, which the Denizen repository provisions, with secrets in state encrypted by `ALCHEMY_PASSWORD`.
     state:
       process.env.ALCHEMY_DEV === "true"
         ? Alchemy.localState()
-        : Cloudflare.state({ workerName: `${workerName}-state` }).pipe(
+        : Cloudflare.state({ workerName: "denizen-state", domain: "state.dennise.me" }).pipe(
             Layer.provide(Layer.orDie(passphraseEncryption({ passphrase: Config.Redacted("ALCHEMY_PASSWORD") }))),
           ),
   },
