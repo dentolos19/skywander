@@ -36,7 +36,7 @@ Accepted. Default weekly display and shared-only coverage are superseded by [ADR
 
 ### References
 
-- [Sky Viewer behavior](../references/specifications.md#sky-viewer) and [shared interfaces](../references/specifications.md#shared-urls-and-interfaces).
-- [Weekly atlas and HiPS contracts](../references/specifications.md#weekly-atlas-and-hips-contracts).
-- [System and operations](../references/specifications.md#system-and-operations) and [validation](../references/specifications.md#acceptance-and-remaining-validation).
+- [Sky Viewer behavior](../references/specifications.md#sky-viewer) and [shared interfaces](../references/specifications.md#shared-links).
+- [Weekly atlas and HiPS contracts](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#weekly-atlas-and-hips-contracts).
+- [System and operations](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#system-and-operations) and [validation](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#acceptance-and-remaining-validation).
 - [Celestial-object exploration](0009-custom-celestial-object-exploration.md) and [publication sessions](0010-session-bound-pipeline-publication.md).

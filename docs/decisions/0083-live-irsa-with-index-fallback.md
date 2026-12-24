@@ -32,6 +32,6 @@ Implemented locally; not deployed.
 
 ### References
 
-- [Metadata Index Specification](../references/specifications.md#observation-metadata-index).
+- [Metadata Index Specification](../../src/backend/README.md#observation-metadata-index).
 - [Worker Operations](../../src/backend/README.md#observation-metadata-index).
 - [Official SPHEREx Data Access](https://caltech-ipac.github.io/spherex-archive-documentation/spherex-data-access/).

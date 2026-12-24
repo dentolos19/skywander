@@ -31,5 +31,5 @@ Accepted. Local implementation; hosted execution is unverified. Deployment migra
 ### References
 
 - [Deployment](../../.github/workflows/deploy.yml) and [workflow tests](../../tests/test_workflow.py). Retired generation path: `.github/workflows/generate.yml`.
-- [Workflow specification](../references/specifications.md#deployment-and-generation-workflows).
-- [Operations](../../src/backend/README.md#automation-and-rollout).
+- [Workflow specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
+- [Operations](https://github.com/dentolos19/skywander/blob/5428c80/src/backend/README.md#automation-and-rollout).

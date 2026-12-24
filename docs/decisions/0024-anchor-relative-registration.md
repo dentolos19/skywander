@@ -30,5 +30,5 @@ Implemented locally; production reprocessing is unverified.
 
 ### References
 
-- [Specification](../references/specifications.md#moving-object-regions).
+- [Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#moving-object-regions).
 - Historical registration implementation, comparison API, and moving-object tests were retired by [0044](0044-retire-preprocessing-paths.md).

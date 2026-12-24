@@ -4,7 +4,7 @@
 - Date: 2026-11-10
 - November 10, 2026 correction: the IRSA call is bounded to 30 seconds, not 15, because measured count queries took 4–24 seconds.
 - Coverage amendment: [0077](0077-coverage-aware-region-selection.md) replaces the form's count-only lookup with available dates and supported wavelengths; the existing count API mode remains.
-- Supersedes: The "no finish-time estimates" clause in [the on-demand plan](../references/on-demand-spherex-plan.md) visitor flow, step 3. Counts during processing remain as specified. Builds on [ADR 0035](0035-on-demand-spherex-regions.md) and [ADR 0047](0047-region-work-budgets.md).
+- Supersedes: The "no finish-time estimates" clause in [the on-demand plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md) visitor flow, step 3. Counts during processing remain as specified. Builds on [ADR 0035](0035-on-demand-spherex-regions.md) and [ADR 0047](0047-region-work-budgets.md).
 
 ## Context
 
@@ -48,6 +48,6 @@ Verified locally on November 10, 2026 and included in the November 13 [productio
 
 ### References
 
-- [On-demand plan](../references/on-demand-spherex-plan.md), [ADR 0035](0035-on-demand-spherex-regions.md), [ADR 0047](0047-region-work-budgets.md).
+- [On-demand plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md), [ADR 0035](0035-on-demand-spherex-regions.md), [ADR 0047](0047-region-work-budgets.md).
 - [Region guidance specification](../references/specifications.md#region-request-guidance).
 - [IRSA TAP](https://irsa.ipac.caltech.edu/docs/program_interface/TAP.html).

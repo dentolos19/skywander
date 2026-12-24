@@ -27,6 +27,6 @@ Superseded. [ADR 0007](0007-automated-sky-catalog.md) replaced the publication c
 
 ### References
 
-- [System and operations](../references/specifications.md#system-and-operations).
-- [Historical source and publication behavior](../references/specifications.md#historical-source-and-publication-behavior).
-- [Current observation storage contract](../references/specifications.md#observation-catalog-and-source-contracts).
+- [System and operations](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#system-and-operations).
+- [Historical source and publication behavior](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#historical-source-and-publication-behavior).
+- [Current observation storage contract](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#observation-catalog-and-source-contracts).

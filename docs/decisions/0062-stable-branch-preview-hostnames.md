@@ -15,7 +15,7 @@ Use the normalized branch name as the native Preview name and `<repo-name>.denni
 
 Every deployment updates that same named Preview. Keep branch concurrency cancellation and reject stale reruns whose commit no longer matches the branch head. The stable URL serves the latest successful deployment; Cloudflare's retained deployment versions are history within the Preview, not additional branch environments.
 
-Preserve the existing hashed Neon ID separately from the public Preview name. Reuse the branch's database and private bucket without resets. See the [specification](../references/specifications.md#deployment-and-generation-workflows) for deployment inputs and safeguards.
+Preserve the existing hashed Neon ID separately from the public Preview name. Reuse the branch's database and private bucket without resets. See the [specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows) for deployment inputs and safeguards.
 
 ### Alternatives Considered
 

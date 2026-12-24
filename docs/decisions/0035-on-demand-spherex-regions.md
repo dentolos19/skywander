@@ -33,7 +33,7 @@ On 2026-11-09. Implemented locally; production rollout pending.
 
 ### References
 
-- [Implementation Plan](../references/on-demand-spherex-plan.md).
+- [Implementation Plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md).
 - [Product and Acceptance Scope](../references/specifications.md#on-demand-spherex-regions).
 - [Cloudflare Python Job Execution](0038-cloudflare-region-worker.md).
 - [IRSA Cloud Access](https://irsa.ipac.caltech.edu/cloud_access/), [IRSA SIA2](https://irsa.ipac.caltech.edu/ibe/sia.html).

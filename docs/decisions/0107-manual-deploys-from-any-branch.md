@@ -24,6 +24,6 @@ Pushes still deploy only from `main`. A manual `workflow_dispatch` run deploys t
 
 ### References
 
-- [Deployment Specification](../references/specifications.md#deployment-and-generation-workflows).
+- [Deployment Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
 - [Workflow](../../.github/workflows/deploy.yml).
 - [ADR 0094](0094-production-only-deployments.md).

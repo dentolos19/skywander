@@ -11,7 +11,7 @@ The request-scoped database query helper closes its connection after every use. 
 
 Retain the original query outcome when closing its connection fails, recording a sanitized warning. Continue closing connections on success, failure, and interruption, and validate returned rows before exposing them. Bound connection establishment to 10 seconds and query execution to 15 seconds. Report catalog unavailability with retry guidance and unknown coverage rather than implying an empty result.
 
-This changes only the shared catalog query helper. It does not retry SQL statements, alter transactional admission or publication, or treat uncertain writes as successful. See the [reliability specification](../references/specifications.md#cloudflare-failure-recovery).
+This changes only the shared catalog query helper. It does not retry SQL statements, alter transactional admission or publication, or treat uncertain writes as successful. See the [reliability specification](../guides/backend-operations.md#container-failure-recovery).
 
 ### Alternatives Considered
 

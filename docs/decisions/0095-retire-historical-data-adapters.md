@@ -26,6 +26,6 @@ Reset and rollout are recorded in the deployment log.
 
 ### References
 
-- [Fresh Data Contract](../references/specifications.md#fresh-data-contract).
+- [Fresh Data Contract](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#fresh-data-contract).
 - [Worker Operations](../../src/backend/README.md#atlas-products).
 - [Map Resource Contract](../../src/lib/atlas/map.server.ts).

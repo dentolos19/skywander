@@ -27,4 +27,4 @@ Deployed to production on November 15, 2026.
 ### References
 
 - [ARI Gaia TAP Service](https://gaia.ari.uni-heidelberg.de/).
-- [Production Reliability Specification](../references/specifications.md#production-reliability-corrections).
+- [Production Reliability Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#production-reliability-corrections).

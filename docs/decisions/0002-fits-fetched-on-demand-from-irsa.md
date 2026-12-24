@@ -25,5 +25,5 @@ Superseded by [ADR 0007](0007-automated-sky-catalog.md) on 2026-10-08. Date note
 
 ### References
 
-- [Historical source and publication behavior](../references/specifications.md#historical-source-and-publication-behavior).
-- [Current source and cache contracts](../references/specifications.md#observation-catalog-and-source-contracts).
+- [Historical source and publication behavior](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#historical-source-and-publication-behavior).
+- [Current source and cache contracts](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#observation-catalog-and-source-contracts).

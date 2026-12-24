@@ -59,7 +59,7 @@ The sky map runs on Aladin Lite. For a closer look, visitors request a bounded S
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
 - [Security Checks](docs/guides/security-checks.md)
-- [Backend Operations](src/backend/README.md)
+- [Backend Operations](docs/guides/backend-operations.md)
 
 ## Credits
 

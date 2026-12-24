@@ -27,5 +27,5 @@ Accepted. Comparison status fields were replaced by [ADR 0007](0007-automated-sk
 
 ### References
 
-- [Detection and comparison status contracts](../references/specifications.md#detection-and-comparison-status).
+- [Detection and comparison status contracts](../references/specifications.md#candidate-detection).
 - [Challenge interpretation](../references/challenge.md).

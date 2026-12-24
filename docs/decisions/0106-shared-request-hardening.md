@@ -34,6 +34,6 @@ Implemented locally on November 17, 2026; deployment pending.
 
 ### References
 
-- [Specification](../references/specifications.md#request-hardening).
-- [Standards](../references/standards.md#service-failure-contracts).
+- [Specification](../references/standards.md#requests-and-errors).
+- [Standards](../references/standards.md#requests-and-errors).
 - Implementation: `src/lib/http.server.ts`, `src/server.ts`, `src-worker/serving.py`.

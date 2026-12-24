@@ -1,6 +1,6 @@
 # Product Specifications
 
-Skywander is a public Sky Viewer for exploring the night sky and observing how it changes, without an account. Exploring known celestial objects comes first, and NASA SPHEREx observations add a closer look at a chosen patch of sky. It began as Space Tekong, [Team Tekong](https://www.spaceappschallenge.org/2026/find-a-team/tekong/)'s entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md). See [decision 0120](docs/decisions/0120-skywander-rebrand.md).
+Skywander is a public Sky Viewer for exploring the night sky and observing how it changes, without an account. Exploring known celestial objects comes first, and NASA SPHEREx observations add a closer look at a chosen patch of sky. It began as Space Tekong, [Team Tekong](https://www.spaceappschallenge.org/2026/find-a-team/tekong/)'s entry for the NASA International Space Apps Challenge 2026 challenge [Planet X and SPHEREx](docs/references/challenge.md).
 
 ## Purpose
 
@@ -18,18 +18,14 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 
 ## Terminology
 
-- **Sky Viewer**: The general celestial map, reference imagery, camera, search, labels, and known-object exploration.
-- **Atlas**: SPHEREx imagery and its region-scoped snapshots, metadata, and processing displayed within the Sky Viewer.
-- **Requested Region**: A bounded celestial footprint with a stable geometry identity.
-- **Region Request**: Geometry plus absolute dates, collection, wavelength, pixel scale, and processing rules.
-- **Observation**: One SPHEREx exposure with its exact observation time, source ID, detector, and processing revision. A reprocessed exposure is not a new observation time.
-- **Snapshot**: An immutable cumulative image using each pixel's newest valid source through a daily cutoff. Earlier valid pixels remain underneath later holes.
-- **Date Comparison**: Showing the selected snapshot and another date from its generation or a compatible published request. It changes only how pixels are drawn, never the stored imagery.
-- **Cached Generation**: A completed inventory and its committed snapshots. Older committed generations remain addressable after refresh.
-- **Catalog**: Public request and snapshot metadata derived from D1. App-owned URLs proxy authorized assets from private storage.
-- **Cutout**: A bounded FITS section read anonymously from NASA S3 and cropped locally, preserving native calibration and WCS.
-- **Known Celestial Object**: Reference information from bundled labels or CDS/SIMBAD lookups, not a SPHEREx detection.
-- **Candidate**: A possible moving source requiring investigation. Candidates and visual changes are never confirmed discoveries.
+- **Sky Viewer**: The general map, with its reference imagery, search, labels, and known objects.
+- **Atlas**: The SPHEREx imagery shown in the Sky Viewer, with its data and processing.
+- **Region Request**: A square field with dates, a wavelength range, and processing rules. Equal requests share one result.
+- **Observation**: One SPHEREx exposure. A reprocessed exposure is not a new observation.
+- **Snapshot**: A cumulative image in which each pixel shows its newest valid observation up to a day.
+- **Generation**: One published result of a request, with all its snapshots. Older ones stay reachable after a refresh.
+- **Candidate**: A possible moving source that needs investigation, never a confirmed discovery.
+- **Known Object**: Reference information from a catalog, not a SPHEREx detection.
 
 ## Core Features
 
@@ -45,7 +41,7 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 ### SPHEREx Analysis
 
 - **Regions → New Region** requests a square field from 0.05° to 1° wide by map click, current view, coordinates, object name, or one of the five challenge targets. Visitors choose up to 31 UTC days from archive-matched dates and a wavelength preset, detector range, or custom range within 0.750–5.000 µm.
-- An exact published match opens as a cached region without processing or quota use. Other requests run as shared background jobs in Cloudflare Containers, with visible progress, cancellation, retry, and refresh.
+- An exact published match opens at once, without processing or quota use. Other requests run as shared background jobs, with visible progress, cancellation, retry, and refresh.
 - **Regions → All Regions** lists active, cached, and failed or canceled shared work. Layers → Cached Regions highlights requested footprints.
 - A vertical timeline steps through cumulative daily snapshots. Valid-pixel borders show the actual composite coverage.
 - **Analysis → Compare Images** compares dates by color, blink, or fade, including compatible snapshots from other requests, and opens individual exposures with playback, mean, and difference views.
@@ -70,26 +66,18 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 
 ## Success Criteria
 
-- Display SPHEREx imagery in a public web interface.
-- Let users move between dated snapshots of one real sky region at a comparable wavelength, reprojected onto a common grid with invalid areas transparent.
-- Help a visitor understand the timeline and its limits in about two minutes, while keeping source-observation evidence available.
-- Preserve exact requests, snapshots, camera, mode, and labels in shared URLs.
-- Keep the last good published imagery available when a processing job fails.
+- Visitors can move between dated snapshots of one real field at a comparable wavelength, on a common grid, with invalid areas transparent.
+- A visitor understands the timeline and its limits in about two minutes.
+- A shared link restores the exact request, snapshot, camera, mode, and labels.
+- The last good imagery stays available when a processing job fails.
 
-## Scope
-
-In scope: on-demand processing of bounded SPHEREx regions, shared anonymous job queues with public quotas, cached reuse, the analysis tools above, and production deployment on Cloudflare with D1 and a private R2 bucket.
-
-Out of scope:
+## Out of Scope
 
 - Accounts, private workspaces, and per-user history.
-- Precomputed fixed-field or weekly sky products and GitHub Actions image generation, retired under [ADR 0037](docs/decisions/0037-remove-actions-image-pipeline.md) and [ADR 0044](docs/decisions/0044-retire-preprocessing-paths.md).
-- Confirmed discovery claims, calibrated photometry certification, and survey completeness estimates.
-- Deployment previews, retired under [ADR 0094](docs/decisions/0094-production-only-deployments.md).
+- Precomputed sky products. All SPHEREx processing starts from a visitor's request.
+- Confirmed discoveries, certified photometry, and survey completeness estimates.
+- Moving catalog positions to the observation date, stacked epochs, and automatic variability claims.
 
 ## Details
 
-- [Feature specifications](docs/references/specifications.md) define behavior, interfaces, data flow, and acceptance checks.
-- [Engineering standards](docs/references/standards.md) define contracts and coding rules.
-- [Backend operations](src/backend/README.md) cover processing, storage, indexing, and recovery.
-- [Decisions](docs/decisions/) record why each approach was chosen.
+The [Feature Specifications](docs/references/specifications.md) hold the rules, limits, and reasons behind each feature.

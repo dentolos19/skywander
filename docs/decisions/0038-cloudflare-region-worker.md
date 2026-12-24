@@ -31,7 +31,7 @@ Implemented locally with the hosting selected by the user; production deployment
 
 ### References
 
-- [Implementation Plan](../references/on-demand-spherex-plan.md).
+- [Implementation Plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md).
 - [Region Request Specifications](../references/specifications.md#on-demand-spherex-regions).
 - [Cloudflare Container Lifecycle](https://developers.cloudflare.com/containers/concepts/architecture/).
 - [Cloudflare Container Class](https://developers.cloudflare.com/containers/reference/container-class/).

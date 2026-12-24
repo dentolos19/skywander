@@ -37,7 +37,7 @@ Implemented locally on November 20, 2026; deployment pending.
 
 ### References
 
-- [Observation Metadata Index Specification](../references/specifications.md#observation-metadata-index).
+- [Observation Metadata Index Specification](../../src/backend/README.md#observation-metadata-index).
 - [Index Operations](../../src/backend/README.md#observation-metadata-index).
 - [Cron Configuration](../../cloudflare.config.ts).
 - [Container Supervisor](../../src/lib/atlas/worker.ts).

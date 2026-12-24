@@ -28,5 +28,5 @@ Accepted. Implemented locally; production deployment is unverified. Deployment m
 ### References
 
 - [Deployment workflow](../../.github/workflows/deploy.yml), [configuration](../../cloudflare.config.ts), and [Justfile](../../Justfile).
-- [Deployment specification](../references/specifications.md#deployment-and-generation-workflows) and [development guide](../guides/development.md).
+- [Deployment specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows) and [development guide](../guides/development.md).
 - [Cloudflare migration guide](https://developers.cloudflare.com/cf/wrangler/migrate/).

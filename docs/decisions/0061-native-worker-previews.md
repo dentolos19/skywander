@@ -37,6 +37,6 @@ Accepted. Production and the native `feature/region-explorer` Preview deployed s
 
 ### References
 
-- [Preview Specification](../references/specifications.md#deployment-and-generation-workflows), [Setup](../guides/development.md), [Configuration](../../cloudflare.config.ts), and [Justfile](../../Justfile).
+- [Preview Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows), [Setup](../guides/development.md), [Configuration](../../cloudflare.config.ts), and [Justfile](../../Justfile).
 - [Cloudflare Worker Previews](https://developers.cloudflare.com/workers/previews/), [Resource Isolation](https://developers.cloudflare.com/workers/previews/resources/), and [Custom Domains](https://developers.cloudflare.com/workers/previews/custom-domains/).
 - [Cloudflare CLI Preview Deployment](https://developers.cloudflare.com/cf/projects/#deploy-a-preview).

@@ -26,4 +26,4 @@ Implemented locally; rollout pending.
 
 ### References
 
-- [Discovery](../../src/backend/discover.py), [refresh ownership](../../src/backend/atlas_run.py), and [specification](../references/specifications.md#resumable-atlas-processing).
+- [Discovery](../../src/backend/discover.py), [refresh ownership](../../src/backend/atlas_run.py), and [specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#resumable-atlas-processing).

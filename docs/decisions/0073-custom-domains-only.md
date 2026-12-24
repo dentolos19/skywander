@@ -27,6 +27,6 @@ Live Worker routing settings updated on November 14, 2026; repository configurat
 ### References
 
 - [Deployment Configuration](../../cloudflare.config.ts).
-- [Deployment Specification](../references/specifications.md#deployment-and-generation-workflows).
+- [Deployment Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
 - [Cloudflare workers.dev Routing](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
 - [Cloudflare Version URLs](https://developers.cloudflare.com/workers/versions-and-deployments/version-urls/).

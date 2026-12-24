@@ -24,7 +24,7 @@ Use processing version 12 to reject older worker images that cannot interpret th
 
 ## Consequences
 
-Broader ranges may increase coverage, source counts, transfer costs, and processing time; existing budgets still apply. Real coverage gaps remain. Identical bounds do not guarantee identical sampled wavelengths between dates. No cache deletion, metadata backfill, database migration, or image preprocessing is required. See the [range specification](../references/specifications.md#wavelength-range-selection).
+Broader ranges may increase coverage, source counts, transfer costs, and processing time; existing budgets still apply. Real coverage gaps remain. Identical bounds do not guarantee identical sampled wavelengths between dates. No cache deletion, metadata backfill, database migration, or image preprocessing is required. See the [range specification](../references/specifications.md#on-demand-spherex-regions).
 
 ### Status Notes
 

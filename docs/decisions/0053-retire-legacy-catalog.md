@@ -28,6 +28,6 @@ Production migration completed on November 10, 2026; see the [cutover record](..
 
 ### References
 
-- [Catalog Specification](../references/specifications.md#atlas-table-names).
+- [Catalog Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#atlas-table-names).
 - [Cleanup Migration](../../migrations/20261110154457_retire_preprocessing_tables/migration.sql).
 - [Current Schema](../../src/lib/database/schema.ts).

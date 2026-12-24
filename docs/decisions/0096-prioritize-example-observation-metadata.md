@@ -20,7 +20,7 @@ Waiting for the complete archive preserves scan order but keeps advertised targe
 
 The examples become discoverable early without preparing images or asserting complete coverage or target detections. Initialization performs at most 72 bounded source-header reads for the current hints. Full scans confirm or retire seeded records as before. Fields outside these examples can still be unavailable during simultaneous live-service and incomplete-index failures.
 
-See [the specification](../references/specifications.md#production-reliability-corrections) and [index operations](../../src/backend/README.md#observation-metadata-index).
+See [the specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#production-reliability-corrections) and [index operations](../../src/backend/README.md#observation-metadata-index).
 
 ### Status Notes
 

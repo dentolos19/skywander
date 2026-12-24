@@ -20,7 +20,7 @@ Changing only browser contrast cannot undo published clipping. Independently str
 
 Later backgrounds remain representable while dates within the generation share a scale. Bright and faint features may need manual adjustment; broadband background differences still do not establish variability. Some cross-request visual comparisons are unavailable when their scales differ. Processing version 13 separates the new publication behavior from immutable older images.
 
-See [the specification](../references/specifications.md#production-reliability-corrections).
+See [the specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#production-reliability-corrections).
 
 ### Status Notes
 

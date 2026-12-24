@@ -31,4 +31,4 @@ Implemented locally; production rollout pending.
 
 - [Region Specifications](../references/specifications.md#on-demand-spherex-regions).
 - [Viewer Usage](../guides/development.md).
-- [HTTP Contracts](../references/on-demand-spherex-plan.md#http-contracts).
+- [HTTP Contracts](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#http-contracts).

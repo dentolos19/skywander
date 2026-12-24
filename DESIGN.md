@@ -2,13 +2,11 @@
 
 Skywander is a full-screen, dark map interface. The sky stays visible and navigable at all times, and controls float above it in compact panels.
 
-## Stack
+## Components and Styling
 
-- **UI framework**: React 19 with TanStack Start, rendered by [`src/components/sky-viewer.tsx`](src/components/sky-viewer.tsx) around an Aladin Lite 3.8.2 map.
-- **Components**: shadcn/ui in the `base-nova` style on Base UI primitives ([`components.json`](components.json)). Primitives in [`src/components/ui/`](src/components/ui/) are Button, Button Group, Dropdown Menu, Field, Label, Popover, Scroll Area, Separator, Skeleton, Slider, and Tooltip. Add new primitives with the shadcn CLI rather than writing them by hand.
-- **Icons**: Lucide (`lucide-react`).
-- **Styling**: Tailwind CSS 4 utilities with tokens in [`src/styles.css`](src/styles.css), plus `sky-` and `map-` classes in the same file for map overlays that need fixed geometry. `tw-animate-css` provides animations.
-- **Font**: Geist Variable for both body and headings.
+- Components are shadcn/ui in the `base-nova` style on Base UI, in [`src/components/ui/`](src/components/ui/). Add new ones with the shadcn CLI instead of writing them by hand.
+- Tokens are in [`src/styles.css`](src/styles.css). The `sky-` and `map-` classes in the same file are for map overlays that need fixed geometry.
+- Icons are Lucide, and all text is Geist Variable.
 
 ## Theme
 

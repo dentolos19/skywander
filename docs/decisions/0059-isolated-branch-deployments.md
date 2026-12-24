@@ -33,7 +33,7 @@ Accepted for Neon branch isolation. Separate Cloudflare Workers and per-branch d
 
 ### References
 
-- [Deployment Specification](../references/specifications.md#deployment-and-generation-workflows), [Preview Setup](../guides/development.md), and [Workflow](../../.github/workflows/deploy.yml).
+- [Deployment Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows), [Preview Setup](../guides/development.md), and [Workflow](../../.github/workflows/deploy.yml).
 - [Cloudflare Configuration](../../cloudflare.config.ts), [Justfile](../../Justfile), and [Deployment Safeguards](../../tests/test_workflow.py).
 - [Cloudflare Modes And Prebuilt Deployments](https://developers.cloudflare.com/cf/projects/).
 - [Neon Branch Action](https://github.com/neondatabase/create-branch-action), [Environment Pull](https://neon.com/docs/cli/env), and [Branch-Aware Storage](https://neon.com/docs/storage/overview).

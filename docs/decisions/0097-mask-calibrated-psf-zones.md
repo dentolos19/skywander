@@ -20,7 +20,7 @@ Relaxing the PSF checks or applying the center PSF across other zones would weak
 
 A zone boundary alone no longer rejects the whole field. Some requests still correctly produce no image because the remaining calibrated pixels or reference stars are insufficient. Reasons guide a different channel, period, or region; they are not an instruction to relax scientific thresholds. Product version 2 and difference algorithm 2 distinguish these outputs from prior attempts.
 
-See [the specification](../references/specifications.md#production-reliability-corrections).
+See [the specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#production-reliability-corrections).
 
 ### Status Notes
 

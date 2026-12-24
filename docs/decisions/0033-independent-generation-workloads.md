@@ -27,4 +27,4 @@ GitHub generation execution superseded by [0037](0037-remove-actions-image-pipel
 
 ### References
 
-- Historical entry point `scripts/run.py` was retired by [0044](0044-retire-preprocessing-paths.md); see [operations](../../src/backend/README.md#resumable-generation). Retired workflow: `.github/workflows/generate.yml`.
+- Historical entry point `scripts/run.py` was retired by [0044](0044-retire-preprocessing-paths.md); see [operations](https://github.com/dentolos19/skywander/blob/5428c80/src/backend/README.md#resumable-generation). Retired workflow: `.github/workflows/generate.yml`.

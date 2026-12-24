@@ -25,6 +25,6 @@ The migration requires a coordinated schema/application rollout. Pause ingestion
 
 ### References
 
-- [Catalog rename specification](../references/specifications.md#atlas-table-names).
+- [Catalog rename specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#atlas-table-names).
 - [Migration](../../migrations/20261017083935_renamed_atlas_tables/migration.sql).
 - [Schema](../../src/lib/database/schema.ts) and [migration preservation test](../../tests/test_database.py).

@@ -31,6 +31,6 @@ Implemented locally; production rollout pending.
 ### References
 
 - [Region Processing Specification](../references/specifications.md#on-demand-spherex-regions).
-- [Implementation Plan](../references/on-demand-spherex-plan.md#background-execution-and-recovery).
+- [Implementation Plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#background-execution-and-recovery).
 - [Worker Operations](../../src/backend/README.md#on-demand-worker).
 - [Cloudflare Container Lifecycle](https://developers.cloudflare.com/containers/concepts/architecture/).

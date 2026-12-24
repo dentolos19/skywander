@@ -28,6 +28,6 @@ The October 11, 2026 production CI run verified session continuity through sourc
 
 ### References
 
-- [Publication sessions and failure handling](../references/specifications.md#publication-sessions-and-failure-handling).
-- [Validation and rollout](../references/specifications.md#acceptance-and-remaining-validation).
+- [Publication sessions and failure handling](../references/standards.md#publication).
+- [Validation and rollout](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#acceptance-and-remaining-validation).
 - [Observation catalog](0007-automated-sky-catalog.md) and [weekly atlas](0008-weekly-sky-map.md).

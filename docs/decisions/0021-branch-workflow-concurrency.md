@@ -28,6 +28,6 @@ Hosted behavior is unverified.
 
 ### References
 
-- [Release specification](../references/specifications.md#automatic-ingestion-catch-up).
+- [Release specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#automatic-ingestion-catch-up).
 - [Deployment](../../.github/workflows/deploy.yml) and [tests](../../tests/test_workflow.py). The generation workflow was removed by [0037](0037-remove-actions-image-pipeline.md).
 - [GitHub concurrency documentation](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).

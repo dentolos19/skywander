@@ -12,7 +12,7 @@ Region and scientific-product jobs share reusable Container slots. Indexing and 
 
 Limit region/product work to eight stable identities, `region-0` through `region-7`, and configure the Container application for ten simultaneously running instances. Keep `index` and `spectrum` as separate identities, leaving room for both alongside all eight processing slots. Retain the existing durable queue, lease fencing, startup fallback, idle shutdown, and two simultaneous spectrum reads per spectrum instance.
 
-This allocation increases processing capacity without allowing the region queue to consume the positions needed by indexing and spectra. See the [execution specification](../references/on-demand-spherex-plan.md#background-execution-and-recovery) for implementation and acceptance behavior.
+This allocation increases processing capacity without allowing the region queue to consume the positions needed by indexing and spectra. See the [execution specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#background-execution-and-recovery) for implementation and acceptance behavior.
 
 ### Alternatives Considered
 
@@ -30,7 +30,7 @@ Deployed in [run 43731791942](https://github.com/dentolos19/tekong/actions/runs/
 
 ### References
 
-- [Worker Pool](../../src/lib/atlas/worker-pool.ts).
+- [Worker Pool](https://github.com/dentolos19/skywander/blob/5428c80/src/lib/atlas/worker-pool.ts).
 - [Container Configuration](../../cloudflare.config.ts).
 - [Instance Routing](../../src/lib/atlas/worker.ts).
 - [Worker Operations](../../src/backend/README.md#on-demand-spectrum).

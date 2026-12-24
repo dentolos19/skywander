@@ -27,6 +27,6 @@ Historical alignment implementation superseded by [ADR 0007](0007-automated-sky-
 
 ### References
 
-- [Historical calibration and alignment](../references/specifications.md#historical-calibration-and-alignment).
-- [Current observation calibration](../references/specifications.md#observation-catalog-and-source-contracts).
-- [Weekly atlas implementation](../references/specifications.md#weekly-atlas-and-hips-contracts).
+- [Historical calibration and alignment](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#historical-calibration-and-alignment).
+- [Current observation calibration](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#observation-catalog-and-source-contracts).
+- [Weekly atlas implementation](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#weekly-atlas-and-hips-contracts).

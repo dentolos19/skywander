@@ -27,5 +27,5 @@ Deployed on November 10, 2026; see the [cutover record](../guides/deployment.md)
 ### References
 
 - [Viewer Specification](../references/specifications.md#sky-viewer).
-- [Shared URL Contracts](../references/specifications.md#shared-urls-and-interfaces).
+- [Shared URL Contracts](../references/specifications.md#shared-links).
 - [Catalog Implementation](../../src/lib/atlas/map.server.ts).

@@ -28,5 +28,5 @@ The allowlisted deployment recipe ran in the November 13, 2026 [production deplo
 
 ### References
 
-- [Justfile](../../Justfile), [Deployment Safeguards](../../tests/test_workflow.py), and [Deployment Specification](../references/specifications.md#deployment-and-generation-workflows).
+- [Justfile](../../Justfile), [Deployment Safeguards](../../tests/test_workflow.py), and [Deployment Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
 - [Preview Setup](../guides/development.md) and [Isolated Branch Deployments](0059-isolated-branch-deployments.md).

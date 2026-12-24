@@ -30,4 +30,4 @@ Implemented locally; production rollout pending.
 
 - [Region Specifications](../references/specifications.md#on-demand-spherex-regions).
 - [Worker Operations](../../src/backend/README.md#on-demand-worker).
-- [Implementation Plan](../references/on-demand-spherex-plan.md#public-work-limits).
+- [Implementation Plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#public-work-limits).

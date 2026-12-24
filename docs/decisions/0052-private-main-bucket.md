@@ -29,6 +29,6 @@ Production cutover completed across November 10–11, 2026 in Asia/Singapore; se
 
 ### References
 
-- [Storage Specification](../references/specifications.md#atlas-storage-buckets).
+- [Storage Specification](../references/standards.md#publication).
 - [Worker Operations](../../src/backend/README.md#atlas-products).
 - [Authenticated Reader](../../src/lib/atlas/manifest.server.ts) and [Worker Storage](../../src/backend/publish.py).

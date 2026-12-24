@@ -39,7 +39,7 @@ Accepted for the retained observation catalog. [ADR 0008](0008-weekly-sky-map.md
 
 ### References
 
-- [Observation catalog and source contracts](../references/specifications.md#observation-catalog-and-source-contracts).
-- [Processing and publication](../references/specifications.md#data-pipeline).
-- [Historical implementation](../references/specifications.md#historical-implementation-notes).
+- [Observation catalog and source contracts](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#observation-catalog-and-source-contracts).
+- [Processing and publication](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#data-pipeline).
+- [Historical implementation](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#historical-implementation-notes).
 - [Publication session decision](0010-session-bound-pipeline-publication.md).

@@ -28,7 +28,7 @@ Rejected on 2026-11-09 when the user requested complete removal of GitHub Action
 
 ### References
 
-- [Execution, Limits, and Recovery Specification](../references/on-demand-spherex-plan.md#background-execution-and-recovery).
+- [Execution, Limits, and Recovery Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#background-execution-and-recovery).
 - [GitHub Workflow Dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event).
 - [GitHub Concurrency](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
 - [Cloudflare Worker Limits](https://developers.cloudflare.com/workers/platform/limits/).

@@ -31,4 +31,4 @@ Implemented locally; production rollout pending.
 
 - [Viewer Specifications](../references/specifications.md#sky-viewer).
 - [Viewer Usage](../guides/development.md).
-- [Implementation Plan](../references/on-demand-spherex-plan.md#visitor-flow).
+- [Implementation Plan](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/on-demand-spherex-plan.md#visitor-flow).

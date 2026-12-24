@@ -33,7 +33,7 @@ For the local app during the authorized branch integration on November 14, 2026.
 ### References
 
 - [Specification: Catalog Overlays and Contamination Flags](../references/specifications.md#catalog-overlays-and-contamination-flags)
-- [Standards: catalog overlay contract](../references/standards.md#integrated-comparison-and-exposure-contracts)
+- [Standards: catalog overlay contract](../references/specifications.md#latest-valid-atlas-snapshots)
 - [ADR 0064: pre-submit photo count](0064-pre-submit-photo-count-and-time-range.md)
 - [ADR 0072: shared image cache](0072-shared-image-cache.md)
 - Code: `src/lib/sky/overlays.ts`, `src/lib/sky/overlays.server.ts`, `src/routes/api/sky/overlay.ts`, `src/components/use-sky-overlays.ts`, `src/components/sky-layers.tsx`; tests `tests/overlays.test.ts`

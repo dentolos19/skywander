@@ -27,4 +27,4 @@ Implemented locally; production rollout is unverified.
 ### References
 
 - [Justfile](../../Justfile) and [deployment workflow](../../.github/workflows/deploy.yml).
-- [Workflow specification](../references/specifications.md#deployment-and-generation-workflows), [development guide](../guides/development.md), and [workflow tests](../../tests/test_workflow.py).
+- [Workflow specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows), [development guide](../guides/development.md), and [workflow tests](../../tests/test_workflow.py).

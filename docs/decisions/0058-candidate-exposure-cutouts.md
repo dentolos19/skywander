@@ -36,5 +36,5 @@ Included in the November 13, 2026 production deployment; the first version-7 req
 
 ### References
 
-- [Specification](../references/specifications.md#candidate-exposure-investigation), [viewer usage](../guides/development.md), and [worker operations](../../src/backend/README.md#candidate-exposure-cutouts).
+- [Specification](../references/specifications.md#candidate-exposure-investigation), [viewer usage](../guides/development.md), and [worker operations](../references/specifications.md#candidate-exposure-investigation).
 - [Renderer](../../src/backend/candidate_cutouts.py), [viewer](../../src/components/atlas-candidate-investigation.tsx), and [generation-scoped API](../../src/lib/atlas/candidates.server.ts).

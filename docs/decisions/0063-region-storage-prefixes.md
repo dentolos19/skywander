@@ -33,6 +33,6 @@ Rollout is recorded in the development guide.
 
 ### References
 
-- [Storage Contract](../references/specifications.md#atlas-storage-buckets).
+- [Storage Contract](../references/standards.md#publication).
 - [Worker Paths And Migration](../../src/backend/README.md#atlas-products).
 - [Retirement Of The Migration Utility](0095-retire-historical-data-adapters.md).

@@ -30,4 +30,4 @@ Implemented locally on November 15, 2026; not deployed.
 
 - [Comparison Catalog](../../src/lib/atlas/comparison.server.ts).
 - [Comparison Controls](../../src/components/atlas-display.tsx).
-- [Shared URL Contracts](../references/specifications.md#shared-urls-and-interfaces).
+- [Shared URL Contracts](../references/specifications.md#shared-links).

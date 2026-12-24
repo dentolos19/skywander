@@ -28,6 +28,6 @@ Implemented locally. Date note: 2026-10-11, recorded retrospectively from the Ce
 ### References
 
 - [Celestial-object behavior](../references/specifications.md#celestial-objects).
-- [Object modules and validation](../references/specifications.md#object-exploration-modules-and-validation).
-- [Shared URLs](../references/specifications.md#shared-urls-and-interfaces).
+- [Object modules and validation](../references/specifications.md#celestial-objects).
+- [Shared URLs](../references/specifications.md#shared-links).
 - [Persistent sky map](0008-weekly-sky-map.md).

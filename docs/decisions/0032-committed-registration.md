@@ -26,4 +26,4 @@ Implemented locally; rollout pending.
 
 ### References
 
-- Historical moving-frame processing and replay were retired by [0044](0044-retire-preprocessing-paths.md); see the [historical specification](../references/specifications.md#resumable-atlas-processing).
+- Historical moving-frame processing and replay were retired by [0044](0044-retire-preprocessing-paths.md); see the [historical specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#resumable-atlas-processing).

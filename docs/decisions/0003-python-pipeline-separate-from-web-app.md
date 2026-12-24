@@ -27,5 +27,5 @@ Historical container and manifest contract superseded by [ADR 0007](0007-automat
 
 ### References
 
-- [System and operations](../references/specifications.md#system-and-operations).
-- [Historical source and publication behavior](../references/specifications.md#historical-source-and-publication-behavior).
+- [System and operations](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#system-and-operations).
+- [Historical source and publication behavior](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#historical-source-and-publication-behavior).

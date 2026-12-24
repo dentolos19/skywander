@@ -38,8 +38,8 @@ Automatic workflow continuation superseded by [0037](0037-remove-actions-image-p
 
 ### References
 
-- [Catch-up implementation and checks](../references/specifications.md#automatic-ingestion-catch-up).
-- [Pipeline operations](../../src/backend/README.md#automation-and-rollout).
+- [Catch-up implementation and checks](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#automatic-ingestion-catch-up).
+- [Pipeline operations](https://github.com/dentolos19/skywander/blob/5428c80/src/backend/README.md#automation-and-rollout).
 - Retired workflow: `.github/workflows/generate.yml`; [current workflow checks](../../tests/test_workflow.py) guard its removal.
 - [Session ownership](0010-session-bound-pipeline-publication.md).
 - [GitHub workflow triggering](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).

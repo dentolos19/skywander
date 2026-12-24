@@ -26,6 +26,6 @@ Accepted; manual dispatch restriction superseded by [0107](0107-manual-deploys-f
 
 ### References
 
-- [Deployment Specification](../references/specifications.md#deployment-and-generation-workflows).
+- [Deployment Specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
 - [Workflow](../../.github/workflows/deploy.yml).
 - [Configuration](../../cloudflare.config.ts).

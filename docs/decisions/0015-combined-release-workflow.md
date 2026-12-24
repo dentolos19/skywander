@@ -33,5 +33,5 @@ Accepted for CI-safe local services. Combined workflow orchestration is supersed
 ### References
 
 - [Workflow](../../.github/workflows/deploy.yml), [Justfile](../../Justfile), and [checks](../../tests/test_workflow.py).
-- [Release workflow specification](../references/specifications.md#deployment-and-generation-workflows).
+- [Release workflow specification](https://github.com/dentolos19/skywander/blob/5428c80/docs/references/specifications.md#deployment-and-generation-workflows).
 - [GitHub workflow inputs and concurrency](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
