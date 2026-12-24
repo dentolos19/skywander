@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { ChartSplineIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { fieldClass } from "#/components/atlas-field";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import {
@@ -24,8 +25,6 @@ import {
 const W = 320;
 const H = 160;
 const AXIS = 52; // room left of the plot for the brightness labels
-const fieldClass =
-  "h-9 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 type Plotted = { ra: number; dec: number; result: SpectrumResult };
 
 /** The API uses an exclusive UTC end while the panel displays an inclusive date. */

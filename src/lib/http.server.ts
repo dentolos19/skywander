@@ -148,7 +148,7 @@ export function errorResponse(error: DataError) {
 // Map expected errors to their responses and unexpected defects to a retryable 503.
 export const toResponse = <R>(effect: Effect.Effect<Response, DataError, R>, message = UNAVAILABLE) =>
   effect.pipe(
-    Effect.catchTag("AtlasDataError", (error) => Effect.succeed(errorResponse(error))),
+    Effect.catchTag("DataError", (error) => Effect.succeed(errorResponse(error))),
     Effect.catchCause((cause) =>
       Cause.hasInterruptsOnly(cause)
         ? Effect.failCause(cause)

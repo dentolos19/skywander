@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { type Dispatch, type SetStateAction, useId } from "react";
 
+import { fieldClass } from "#/components/atlas-field";
 import { Button } from "#/components/ui/button";
 import { Field, FieldLabel } from "#/components/ui/field";
 import { ScrollArea } from "#/components/ui/scroll-area";
@@ -35,8 +36,6 @@ type DisplayDate = {
   end_date?: string;
 };
 
-const fieldClass =
-  "h-9 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 const modeLabels: Record<CompareMode, string> = { off: "Off", colour: "Two-Color", blink: "Blink", fade: "Fade" };
 const stretchLabels: Record<Stretch, string> = { linear: "Linear", sqrt: "Square Root", asinh: "Asinh", log: "Log" };
 const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });

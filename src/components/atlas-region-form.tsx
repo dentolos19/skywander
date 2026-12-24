@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { CrosshairIcon, ScanIcon, SearchIcon } from "lucide-react";
 import { type FormEventHandler, useState } from "react";
 
+import { formFieldClass } from "#/components/atlas-field";
 import { Button } from "#/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "#/components/ui/field";
 import { ScrollArea, ScrollBar } from "#/components/ui/scroll-area";
@@ -10,9 +11,6 @@ import { observationSelection, type RegionCoverage } from "#/lib/atlas/region-gu
 import type { CachedRegion, CachedRegionResults, RegionInput, RegionRequest } from "#/lib/atlas/regions";
 import { Wavelength, wavelengthLabel, wavelengthLimits, WAVELENGTHS } from "#/lib/atlas/wavelengths";
 import { walkthroughAction } from "#/lib/sky/walkthrough";
-
-const fieldClass =
-  "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 
 export function AtlasRegionForm({
   busy,
@@ -124,7 +122,7 @@ export function AtlasRegionForm({
                 <div className="flex gap-2">
                   <input
                     id="region-find"
-                    className={fieldClass}
+                    className={formFieldClass}
                     type="text"
                     placeholder="08h55m10.8s -07d14m42s, or R Draconis"
                     value={findText}
@@ -208,7 +206,7 @@ export function AtlasRegionForm({
                   </FieldLabel>
                   <input
                     id="region-ra"
-                    className={fieldClass}
+                    className={formFieldClass}
                     type="number"
                     min="0"
                     max="360"
@@ -226,7 +224,7 @@ export function AtlasRegionForm({
                   </FieldLabel>
                   <input
                     id="region-dec"
-                    className={fieldClass}
+                    className={formFieldClass}
                     type="number"
                     min="-90"
                     max="90"
@@ -245,7 +243,7 @@ export function AtlasRegionForm({
                 </FieldLabel>
                 <input
                   id="region-width"
-                  className={fieldClass}
+                  className={formFieldClass}
                   type="number"
                   min="0.05"
                   max="1"
@@ -355,7 +353,7 @@ export function AtlasRegionForm({
                   </FieldLabel>
                   <select
                     id="region-start"
-                    className={fieldClass}
+                    className={formFieldClass}
                     value={selectedStart}
                     disabled={!selection.dates.length}
                     required
@@ -379,7 +377,7 @@ export function AtlasRegionForm({
                   </FieldLabel>
                   <select
                     id="region-end"
-                    className={fieldClass}
+                    className={formFieldClass}
                     value={selectedEnd}
                     disabled={!selection.ends.length}
                     required
@@ -418,7 +416,7 @@ export function AtlasRegionForm({
                 id="region-wavelength"
                 data-walkthrough="region-wavelength"
                 aria-describedby="region-wavelength-help"
-                className={fieldClass}
+                className={formFieldClass}
                 value={customRange ? "custom" : fields.freq}
                 onChange={(event) => {
                   setDraftRange(null);
@@ -455,7 +453,7 @@ export function AtlasRegionForm({
                     <input
                       id="region-wavelength-min"
                       type="number"
-                      className={fieldClass}
+                      className={formFieldClass}
                       min="0.75"
                       max="4.999"
                       step="0.001"
@@ -471,7 +469,7 @@ export function AtlasRegionForm({
                     <input
                       id="region-wavelength-max"
                       type="number"
-                      className={fieldClass}
+                      className={formFieldClass}
                       min="0.751"
                       max="5"
                       step="0.001"

@@ -2,6 +2,7 @@ import { Option, Schema } from "effect";
 import { LoaderCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { formFieldClass } from "#/components/atlas-field";
 import { Button } from "#/components/ui/button";
 import { ScrollArea } from "#/components/ui/scroll-area";
 import {
@@ -17,8 +18,6 @@ import {
 } from "#/lib/atlas/products";
 import { isActive, isStopped, type RegionParameters } from "#/lib/atlas/regions";
 
-const fieldClass =
-  "h-10 min-w-0 w-full rounded-lg border border-input bg-background px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 sm:text-sm";
 const Products = Schema.Struct({ products: Schema.Array(ProductRequestSchema) });
 const labels: Record<ProductRequest["state"], string> = {
   queued: "Queued",
@@ -367,7 +366,7 @@ export function AtlasProducts({
                 </label>
                 <select
                   id="product-channel"
-                  className={fieldClass}
+                  className={formFieldClass}
                   value={selectedChannel.index}
                   onChange={(event) => selectChannel(Number(event.target.value))}
                 >
@@ -505,7 +504,7 @@ export function AtlasProducts({
           </label>
           <select
             id="product-kind"
-            className={fieldClass}
+            className={formFieldClass}
             value={kind}
             onChange={(event) => setKind(event.target.value as typeof kind)}
           >
@@ -552,7 +551,7 @@ export function AtlasProducts({
                     <label key={name} className="text-xs font-medium capitalize">
                       {name}
                       <select
-                        className={`${fieldClass} mt-1`}
+                        className={`${formFieldClass} mt-1`}
                         value={color(name)}
                         onChange={(event) => setColors((value) => ({ ...value, [name]: Number(event.target.value) }))}
                       >
@@ -602,7 +601,7 @@ export function AtlasProducts({
               <label className="text-xs font-medium">
                 Channel Number (1–102)
                 <input
-                  className={`${fieldClass} mt-1`}
+                  className={`${formFieldClass} mt-1`}
                   type="number"
                   min="1"
                   max="102"
@@ -626,7 +625,7 @@ export function AtlasProducts({
                   <label key={name} className="text-xs font-medium">
                     {name} (UTC)
                     <input
-                      className={`${fieldClass} mt-1`}
+                      className={`${formFieldClass} mt-1`}
                       type="date"
                       value={value}
                       onChange={(event) => set(event.target.value)}

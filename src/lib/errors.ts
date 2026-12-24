@@ -1,7 +1,6 @@
 import { Schema } from "effect";
 
-// Keep the existing error discriminant for callers.
-export class DataError extends Schema.TaggedError<DataError>()("AtlasDataError", {
+export class DataError extends Schema.TaggedError<DataError>()("DataError", {
   message: Schema.String,
   status: Schema.Int,
   retry_at: Schema.optionalKey(Schema.String),
