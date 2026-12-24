@@ -18,7 +18,7 @@ from astropy import units as u
 from astropy.io import fits
 from astropy_healpix import HEALPix
 from atlas import fragment, prepare_source
-from fixtures import ROOT, configuration, make_fits, observation
+from helpers.fixtures import ROOT, configuration, make_fits, observation
 from hips import export_hips, nested_pixels, tile_coordinates
 from PIL import Image
 from reproject import reproject_interp

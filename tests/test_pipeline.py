@@ -25,7 +25,7 @@ from astropy.time import Time
 from atlas import fragment, prepare_source
 from database import Bridge, DataError
 from discover import discover, indexed_window, live_window, query_window
-from fixtures import configuration, make_fits, observation
+from helpers.fixtures import configuration, make_fits, observation
 from inspect_fits import (
     cloud_location,
     crop_fits,

@@ -4,7 +4,7 @@ import { Effect } from "effect";
 
 import { imageUrl } from "../src/lib/images";
 import { cachedImage, getObjectImage, getReferenceImage } from "../src/lib/images.server";
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const originalFetch = globalThis.fetch;
 const originalCaches = globalThis.caches;

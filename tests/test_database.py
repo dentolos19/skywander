@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import database
 from database import NOW, Database, DataError, SqlError, connect, lease, merge
-from fixtures import catalog, region_request
+from helpers.fixtures import catalog, region_request
 
 
 class BridgeServer:

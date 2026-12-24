@@ -1,12 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 
-import "./container";
-import "./database";
+import "./helpers/container";
+import "./helpers/database";
 import { type SQL } from "drizzle-orm";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
 import { PROCESSING_QUOTAS, quotaStatus } from "../src/lib/atlas/quotas";
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 
 const { enforceQuota, getProcessingQuota, quotaError, quotaPolicy } = await import("../src/lib/atlas/regions.server");
 const { DataError } = await import("../src/lib/errors");

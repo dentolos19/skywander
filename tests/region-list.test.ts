@@ -3,8 +3,8 @@ import { afterEach, expect, test } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
-import "./container";
-import { execute, run } from "./database";
+import "./helpers/container";
+import { execute, run } from "./helpers/database";
 
 const { cancelRegion, createRegion, listRegions, quotaPolicy, requeueRegion } =
   await import("../src/lib/atlas/regions.server");

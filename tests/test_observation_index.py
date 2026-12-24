@@ -13,7 +13,7 @@ import truststore
 truststore.inject_into_ssl()
 from astropy.io import fits
 from database import NOW, at
-from fixtures import catalog
+from helpers.fixtures import catalog
 from observation_index import (
     bootstrap_sources,
     next_partition,

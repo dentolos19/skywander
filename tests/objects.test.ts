@@ -4,7 +4,7 @@ import type A from "aladin-lite";
 import { Cause, Effect, Exit, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const { identifyObject, resolveObject } = await import("../src/lib/sky/objects");
 const { DataError } = await import("../src/lib/errors");

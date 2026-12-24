@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 from cache import cutout_key
 from config import PIPELINE_VERSION
 from database import DataError, at
-from fixtures import catalog, observation, region_request
+from helpers.fixtures import catalog, observation, region_request
 from region_budget import (
     INPUT_LIMIT,
     OUTPUT_LIMIT,

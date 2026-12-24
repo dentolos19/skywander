@@ -2,7 +2,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 
 import type { MapCatalog } from "../src/lib/atlas/map";
 import type { MapSearch } from "../src/lib/sky/map";
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 const { resourcePath, timelineIndex } = await import("../src/lib/atlas/map");
 const { LABEL_KINDS, WHOLE_SKY, isOpeningView, openingCamera, parseMapSearch, startingCamera, worldAt } =
   await import("../src/lib/sky/map");

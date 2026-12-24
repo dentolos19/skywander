@@ -14,10 +14,10 @@ import numpy as np
 from align import make_output_wcs
 from anomaly_detection import FEATURES, explain, score_rankers
 from astropy.io import fits
-from candidate_evaluation import completeness, evaluate, fifty_percent
 from candidate_validation import candidate_key, common_motion, decide
 from detect_candidates import detect
-from fixtures import assess
+from helpers.candidate_evaluation import completeness, evaluate, fifty_percent
+from helpers.fixtures import assess
 from source_detection import Detection, FrameData, background_noise, detect_frame
 from track_association import (
     Linked,
@@ -891,7 +891,7 @@ class DetectionFrameTests(unittest.TestCase):
     def test_full_band_frame_keeps_the_quality_mask_and_flag_evidence(self):
         from atlas import fragment, prepare_source
         from detection_frames import detection_arrays, prepare_frame
-        from fixtures import configuration, make_fits, observation
+        from helpers.fixtures import configuration, make_fits, observation
 
         region = configuration()["regions"][0]
         with tempfile.TemporaryDirectory() as directory:
@@ -941,7 +941,7 @@ class CandidateStorageTests(unittest.TestCase):
         from uuid import uuid4
 
         from database import SqlError, failed_run, queue_candidate_run
-        from fixtures import catalog, region_request
+        from helpers.fixtures import catalog, region_request
 
         result = detect(scene(), REGION, "grid", ranker="robust")
         connection = catalog(self)

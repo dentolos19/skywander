@@ -4,12 +4,12 @@ import { join } from "node:path";
 
 import { Effect, Layer } from "effect";
 
-import { connection, type Executor, type Row, type Statement } from "../src/lib/database/sqlite";
+import { connection, type Executor, type Row, type Statement } from "../../src/lib/database/sqlite";
 import "./database";
 
-const { Database } = await import("../src/lib/database/database.server");
+const { Database } = await import("../../src/lib/database/database.server");
 
-const migrations = join(import.meta.dirname, "..", "migrations");
+const migrations = join(import.meta.dirname, "../..", "migrations");
 
 /** An in-memory SQLite database, optionally with every migration applied, standing in for D1. */
 export function sqlite(migrate = true) {

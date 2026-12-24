@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 from config import DETECTION_VERSION
 from database import at
-from fixtures import catalog, region_request
+from helpers.fixtures import catalog, region_request
 from product_worker import VERSION, execute_product, output_files
 from region_budget import Budget, LeaseLost
 from worker import claim, finish, queue_health

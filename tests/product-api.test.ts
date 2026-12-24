@@ -6,8 +6,8 @@ import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 import { CANDIDATE_VERSION } from "../src/lib/atlas/candidates";
 import { PROCESSING_VERSION } from "../src/lib/atlas/regions";
 
-import "./container";
-import { execute, run } from "./database";
+import "./helpers/container";
+import { execute, run } from "./helpers/database";
 
 const { createProduct, getProduct, productAsset, retryProduct } = await import("../src/lib/atlas/products.server");
 const { quotaPolicy } = await import("../src/lib/atlas/regions.server");

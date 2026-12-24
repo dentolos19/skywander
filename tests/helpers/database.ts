@@ -3,10 +3,10 @@ import { mock } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 
-import type { Database as DatabaseService } from "../src/lib/database/database.server";
-import { compile, type Row } from "../src/lib/database/sqlite";
+import type { Database as DatabaseService } from "../../src/lib/database/database.server";
+import { compile, type Row } from "../../src/lib/database/sqlite";
 
-const { Database } = await import("../src/lib/database/database.server");
+const { Database } = await import("../../src/lib/database/database.server");
 export const execute = mock(async (_statement: SQL): Promise<Row[]> => []);
 export const batch = mock(async (statements: readonly SQL[]): Promise<Row[][]> => statements.map(() => []));
 // Request changes hold the `atlas/requests` lease; grant it here so mocks only see the work itself.

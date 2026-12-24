@@ -12,7 +12,7 @@ import truststore
 truststore.inject_into_ssl()
 
 from cache import cutout_key, fetch_cached_fits
-from fixtures import configuration, make_fits, observation
+from helpers.fixtures import configuration, make_fits, observation
 
 
 class SourceCacheTests(unittest.TestCase):

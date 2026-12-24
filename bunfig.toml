@@ -6,4 +6,4 @@ sortPackageJson = true
 stylesheet = "./src/styles.css"
 
 [test]
-preload = ["./tests/workers.ts"]
+preload = ["./tests/helpers/workers.ts"]

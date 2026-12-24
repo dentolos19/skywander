@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
 
 import { lookupName, normalizeName } from "../src/lib/sky/lookup.server";
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const lookup = (name: string, reply: () => Promise<Response>) => {
   const fetch = mockFetch(async (_url: Parameters<typeof globalThis.fetch>[0]) => reply());

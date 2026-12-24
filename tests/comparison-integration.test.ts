@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import { layer, sqlite } from "./sqlite";
+import { layer, sqlite } from "./helpers/sqlite";
 
 const { getComparisons } = await import("../src/lib/atlas/comparison.server");
 

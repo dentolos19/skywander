@@ -3,8 +3,8 @@ import { expect, test } from "bun:test";
 import type { SQL } from "drizzle-orm";
 import { Effect, Layer } from "effect";
 
-import "./container";
-import type { FakeContainer } from "./container";
+import "./helpers/container";
+import type { FakeContainer } from "./helpers/container";
 
 const { env } = await import("cloudflare:workers");
 const runtime = env as unknown as { BACKEND?: unknown };

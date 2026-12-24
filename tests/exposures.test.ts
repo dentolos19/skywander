@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 const { getRegionExposures, getExposureImage } = await import("../src/lib/atlas/exposures.server");
 
 const request = "00000000-0000-4000-8000-000000000001";

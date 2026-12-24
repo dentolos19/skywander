@@ -5,9 +5,9 @@ import { Cause, Effect, Exit, Fiber, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 
-import "./container";
-import { database, execute, run } from "./database";
-import { mockFetch } from "./http";
+import "./helpers/container";
+import { database, execute, run } from "./helpers/database";
+import { mockFetch } from "./helpers/http";
 
 const { query } = await import("../src/lib/database/database.server");
 const { getJson, preload } = await import("../src/lib/client");

@@ -2,8 +2,8 @@ import { afterEach, expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import "./container";
-import { layer, sqlite } from "./sqlite";
+import "./helpers/container";
+import { layer, sqlite } from "./helpers/sqlite";
 
 const { env } = await import("cloudflare:workers");
 const { cancelRegion, createRegion, getRegionRequest, quotaPolicy, requeueRegion } =

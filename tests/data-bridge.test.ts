@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { MemoryBucket } from "./bucket";
-import { executor, sqlite } from "./sqlite";
+import { MemoryBucket } from "./helpers/bucket";
+import { executor, sqlite } from "./helpers/sqlite";
 
 const { serveData } = await import("../src/lib/atlas/data-bridge.server");
 

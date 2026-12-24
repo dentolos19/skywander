@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 
-import { layer, sqlite } from "./sqlite";
+import { layer, sqlite } from "./helpers/sqlite";
 
 const { query } = await import("../src/lib/database/database.server");
 const { observationSearch } = await import("../src/lib/atlas/photo-count.server");

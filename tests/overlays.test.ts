@@ -3,8 +3,8 @@ import { describe, expect, mock, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import "./container";
-import "./database";
+import "./helpers/container";
+import "./helpers/database";
 import {
   changedCatalogs,
   describeWiseContamination,
@@ -27,7 +27,7 @@ import {
   toGaia,
   toWise,
 } from "../src/lib/sky/overlays.server";
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const { overlay } = await import("../src/routes/api/sky/overlay");
 const { toResponse } = await import("../src/lib/http.server");

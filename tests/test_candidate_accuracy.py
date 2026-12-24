@@ -12,7 +12,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import numpy as np
 from align import make_output_wcs
-from candidate_evaluation import known_recovery, recovered
 from candidate_validation import (
     Context,
     common_motion,
@@ -20,6 +19,7 @@ from candidate_validation import (
     spectral_motion,
     stationary_counterparts,
 )
+from helpers.candidate_evaluation import known_recovery, recovered
 from scipy.special import erf
 from source_detection import Detection, FrameData, _centroid, detect_frame, fit_centroid
 from track_association import Linked, TangentPlane, Track, project

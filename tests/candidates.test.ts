@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { candidateLabel, knownLabel } from "../src/lib/atlas/candidates";
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 const { getRegionCandidates, getCandidateCutouts } = await import("../src/lib/atlas/candidates.server");
 
 const request = "00000000-0000-4000-8000-000000000001";

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const { articleTitle, getObjectInfo, objectFacts } = await import("../src/lib/sky/object-info");
 const { labelObject, SKY_LABELS } = await import("../src/lib/sky/labels");

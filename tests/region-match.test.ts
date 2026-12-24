@@ -3,9 +3,9 @@ import { afterEach, expect, test } from "bun:test";
 import { type SQL } from "drizzle-orm";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 
-import "./container";
+import "./helpers/container";
 import { PROCESSING_VERSION, regionParameters, regionRequestKey } from "../src/lib/atlas/regions";
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 const { createRegion, getExactRegion } = await import("../src/lib/atlas/regions.server");
 const { digest } = await import("../src/lib/http.server");
 

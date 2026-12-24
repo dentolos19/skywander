@@ -19,9 +19,9 @@ sys.path.append(str(Path(__file__).resolve().parents[1] / "src/backend"))
 
 import numpy as np
 from astropy.wcs import WCS
-from candidate_evaluation import recovered
 from config import DETECTION_VERSION
 from detect_candidates import detect
+from helpers.candidate_evaluation import recovered
 from source_detection import FrameData
 
 
@@ -107,8 +107,8 @@ def measure(result, frames, case):
 
 def prepare_cases(path, output, trials=2, seed=9421):
     from atlas import prepare_source
-    from candidate_evaluation import inject_fakes, make_fakes
     from detection_frames import detection_arrays
+    from helpers.candidate_evaluation import inject_fakes, make_fakes
     from scipy import ndimage
     from source_detection import detect_frame
 

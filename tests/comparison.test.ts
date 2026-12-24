@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
 import { comparisonDates } from "../src/lib/atlas/comparison";
-import { execute, run } from "./database";
+import { execute, run } from "./helpers/database";
 
 const { getComparisons } = await import("../src/lib/atlas/comparison.server");
 const request = "abcdef00-0000-5000-8000-000000000001";

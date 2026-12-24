@@ -2,9 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import { MemoryBucket } from "./bucket";
+import { MemoryBucket } from "./helpers/bucket";
 
-await import("./database");
+await import("./helpers/database");
 const { env } = await import("cloudflare:workers");
 const { readAsset, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 let bucket = new MemoryBucket();

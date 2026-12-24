@@ -4,11 +4,11 @@ import type { SQL } from "drizzle-orm";
 import { SQLiteDialect } from "drizzle-orm/sqlite-core";
 import { Effect } from "effect";
 import { FetchHttpClient } from "effect/http";
-import "./container";
-import { execute, run as runDatabase } from "./database";
+import "./helpers/container";
+import { execute, run as runDatabase } from "./helpers/database";
 const run: typeof runDatabase = (effect) =>
   runDatabase(effect.pipe(Effect.provideService(FetchHttpClient.Fetch, globalThis.fetch)));
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const { estimateRegion } = await import("../src/lib/atlas/regions.server");
 const params = () => new URLSearchParams({ ra: "331", dec: "-56", size_deg: "0.3", coverage: "1" });

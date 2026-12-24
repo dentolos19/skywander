@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 
 import { Effect } from "effect";
 
-import "./container";
-import { layer, sqlite } from "./sqlite";
+import "./helpers/container";
+import { layer, sqlite } from "./helpers/sqlite";
 
 const { regionObservations } = await import("../src/lib/atlas/regions.server");
 

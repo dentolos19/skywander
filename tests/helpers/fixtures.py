@@ -7,7 +7,7 @@ import numpy as np
 from align import make_output_wcs
 from astropy.io import fits
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def catalog(case=None):

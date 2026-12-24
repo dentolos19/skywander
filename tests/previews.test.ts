@@ -3,7 +3,7 @@ import { afterAll, afterEach, expect, mock, test } from "bun:test";
 import { Effect } from "effect";
 
 import { getLibraryPreview } from "../src/lib/sky/previews.server";
-import { mockFetch } from "./http";
+import { mockFetch } from "./helpers/http";
 
 const originalFetch = globalThis.fetch;
 const originalCaches = globalThis.caches;

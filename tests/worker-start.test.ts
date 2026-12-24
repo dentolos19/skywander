@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 
-import "./container";
-import { execute, run } from "./database";
+import "./helpers/container";
+import { execute, run } from "./helpers/database";
 
 const { env } = await import("cloudflare:workers");
 const { startWorkers } = await import("../src/lib/atlas/regions.server");

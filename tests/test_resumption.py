@@ -8,8 +8,8 @@ from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/backend"))
 
-from fixtures import ROOT, configuration, observation
 from fsspec.caching import BlockCache
+from helpers.fixtures import ROOT, configuration, observation
 from inspect_fits import fetch_fits, shared_reads
 
 

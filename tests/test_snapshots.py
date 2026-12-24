@@ -13,7 +13,7 @@ import test_atlas
 from astropy.io import fits
 from atlas import revision_id, write_arrays
 from database import SqlError
-from fixtures import ROOT, MemoryStorage, assess, catalog, observation
+from helpers.fixtures import ROOT, MemoryStorage, assess, catalog, observation
 from publish import asset_prefix, download_reference
 from snapshots import build_snapshots, update_latest
 
