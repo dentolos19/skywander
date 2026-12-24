@@ -32,8 +32,8 @@ Keep the restrained cyan accent for active modes and primary actions. Amber mark
 - Requested region outline: `#fcd34d` (gold). Cached region footprints: `#6ee7b7`. SPHEREx valid-pixel borders: `#7dd3fc`.
 - Candidate status colors live in `src/lib/atlas/candidates.ts`: eligible for review `#f472b6`, known object `#7dd3fc`, artifact suspect `#fbbf24`, and insufficient evidence `#a1a1aa`.
 - Label category colors live in `src/lib/sky/labels.ts`. Search suggestions and object details repeat them as a dot beside the type.
-- Map labels use Geist with an outline in the map background color, so they stay readable over bright nebulae. They sit beside their object, not on it.
-- The sky comes first. `labelReach` in `src/lib/sky/labels.ts` sets how far out each name shows: a wide view names only the landmarks, and names fill in as the view closes in. Aim for about five names on the opening view and 20 on the whole sky.
+- Map labels use medium-weight Geist with a soft-edged outline in the map background color, so they stay readable over bright nebulae. They sit beside their object, not on it.
+- The sky comes first. `labelReach` in `src/lib/sky/labels.ts` sets how far out each name shows: a wide view names only the landmarks, and names fill in as the view closes in. `labelGoal` keeps a sparse view from going bare. Aim for about five names on the opening view and 20 on the whole sky.
 
 ## Layout
 
@@ -48,6 +48,7 @@ Keep the restrained cyan accent for active modes and primary actions. Amber mark
 
 - Use 44px minimum touch targets on phones and touch screens. A rule in [`src/styles.css`](src/styles.css) extends the touch area of smaller buttons and tabs without changing their size. Toolbar labels are never smaller than 12px.
 - Offer something to pick before asking for typing: the guide, the empty search field, and the Library all open with the same well-known objects, shown in color where there is a picture.
+- Every screen offers a next step: the SPHEREx guide opens finished regions, and object details lead to what is nearby.
 - Constellations are drawn as white stars and lines in the constellation label color, not photographed.
 - An outside lookup names what it is looking for and can be canceled. A failure says what was not found and offers the next step.
 - The router shows [`loading.tsx`](src/components/loading.tsx), [`error.tsx`](src/components/error.tsx), and [`not-found.tsx`](src/components/not-found.tsx) for pending, failed, and unknown pages, in the viewer's dark theme.

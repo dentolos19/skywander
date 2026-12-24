@@ -25,7 +25,7 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "UTC",
 });
 
-function regionDates(parameters: RegionRequest["parameters"]) {
+export function regionDates(parameters: RegionRequest["parameters"]) {
   return `${dateFormat.formatRange(
     new Date(`${parameters.start_date}T00:00:00Z`),
     new Date(`${parameters.end_date}T00:00:00Z`),

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-23
+- Amendment: [ADR 0123](0123-next-steps-and-overlay-limit.md) lets sparse views show the next names early.
 - Supersedes: The default view in [ADR 0028](0028-all-sky-default-view.md), the first-visit invitation in [ADR 0108](0108-adaptive-guided-walkthroughs.md), and the "first answer wins" rule for unknown names in [ADR 0121](0121-color-previews-and-second-name-lookup.md).
 
 ## Context

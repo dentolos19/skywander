@@ -29,6 +29,34 @@ export const SKY_HIGHLIGHTS: SkyObject[] = highlights.flatMap(
   (name) => SKY_LIBRARY[0].objects.find((object) => object.name === name) ?? [],
 );
 
+const DEEP_SKY = new Set(["Galaxy", "Nebula", "Star Cluster", "Supernova Remnant"]);
+
+function separation(from: SkyObject, to: SkyObject) {
+  const rad = Math.PI / 180;
+  const haversine =
+    Math.sin(((to.dec - from.dec) * rad) / 2) ** 2 +
+    Math.cos(from.dec * rad) * Math.cos(to.dec * rad) * Math.sin(((to.ra - from.ra) * rad) / 2) ** 2;
+  return (2 * Math.asin(Math.min(1, Math.sqrt(haversine)))) / rad;
+}
+
+/**
+ * The closest deep-sky objects to continue with. Each is at least a degree from the others and from the start, so
+ * every step shows a new piece of sky instead of another name inside the same nebula.
+ */
+export function nearbyObjects(from: SkyObject, limit = 3) {
+  const found: { object: SkyObject; degrees: number }[] = [];
+  const candidates = SKY_LIBRARY[0].objects
+    .filter(({ type }) => type !== undefined && DEEP_SKY.has(type))
+    .map((object) => ({ object, degrees: separation(from, object) }))
+    .sort((left, right) => left.degrees - right.degrees);
+  for (const candidate of candidates) {
+    if (found.length === limit) break;
+    if (candidate.degrees < 1 || found.some(({ object }) => separation(object, candidate.object) < 1)) continue;
+    found.push(candidate);
+  }
+  return found;
+}
+
 function previewWidth(object: SkyObject) {
   const fields: Record<string, number> = {
     "PGC 17223": 12,

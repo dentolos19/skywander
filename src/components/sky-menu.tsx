@@ -133,8 +133,13 @@ export function SkyMenu({
               <InfoIcon /> About Skywander
             </DropdownMenuItem>
           </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <SkyProcessingQuota />
+          {/* Only SPHEREx work uses the quotas, so visitors who are just exploring do not have to read past them. */}
+          {mode === "spherex" && (
+            <>
+              <DropdownMenuSeparator />
+              <SkyProcessingQuota />
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog.Root open={about} onOpenChange={setAbout}>

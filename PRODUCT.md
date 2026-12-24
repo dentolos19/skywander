@@ -37,8 +37,8 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 
 - A persistent Aladin Lite map of the DSS2 Color reference sky opens on Orion, filling the screen. Whole Sky shows all of it at once in an Aitoff projection, with a Spherical projection in Menu.
 - Search resolves bundled objects, all 88 constellations, and other names through CDS Sesame and NASA MAST, whichever finds it first.
-- Identify Object finds the nearest bundled object or queries SIMBAD, and object details show catalog facts, Wikipedia summaries, and photos.
-- Nine label layers cover stars, galaxies, nebulae, star clusters, supernova remnants, asterisms, star clouds, double stars, and constellations. The best-known names show first, and more appear as visitors zoom in.
+- Identify Object finds the nearest bundled object or queries SIMBAD, and object details show catalog facts, Wikipedia summaries, photos, and what is nearby in the sky.
+- Nine label layers cover stars, galaxies, nebulae, star clusters, supernova remnants, asterisms, star clouds, double stars, and constellations. The best-known names show first, and more appear as visitors zoom in or where the view would otherwise be bare.
 - Library browses the bundled catalog by category with cached DSS2 thumbnails.
 - Right-click actions identify, center, or copy a sky position.
 
@@ -58,7 +58,7 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 
 - URLs restore the mode, region request, snapshot, candidate, camera, projection, labels, comparison choices, and overlays, so views can be shared or embedded.
 - Optional guided walkthroughs teach Free Exploration and SPHEREx Analysis by following visitors through the real controls.
-- Menu shows the public processing quotas and their reset times.
+- In SPHEREx Analysis, Menu shows the public processing quotas and their reset times.
 
 ## Scientific Boundaries
 

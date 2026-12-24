@@ -2,10 +2,12 @@ import { Effect } from "effect";
 import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, ImageOffIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ObjectPreview } from "#/components/sky-library";
 import { Button } from "#/components/ui/button";
 import { Skeleton } from "#/components/ui/skeleton";
 import { imageUrl } from "#/lib/images";
 import { LABEL_TYPES, typeColor } from "#/lib/sky/labels";
+import { nearbyObjects } from "#/lib/sky/library";
 import { catalogLabel, getObjectInfo, objectFacts, type ObjectInfo } from "#/lib/sky/object-info";
 import type { SkyObject } from "#/lib/sky/objects";
 
@@ -15,7 +17,16 @@ export const selectedGalleryIndex = (images: ObjectInfo["images"], selected?: st
     images.findIndex(({ url }) => url === selected),
   );
 
-export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClose: () => void }) {
+export function SkyObjectDetails({
+  object,
+  onClose,
+  onSelect,
+}: {
+  object: SkyObject;
+  onClose: () => void;
+  /** Omitted inside a SPHEREx region, where the view cannot leave to visit a neighbor. */
+  onSelect?: (object: SkyObject) => void;
+}) {
   const [info, setInfo] = useState<ObjectInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string>();
@@ -191,6 +202,34 @@ export function SkyObjectDetails({ object, onClose }: { object: SkyObject; onClo
           </p>
         )}
       </section>
+      {onSelect && (
+        <section className="border-t px-4 py-4" aria-labelledby="nearby-title">
+          <h3 id="nearby-title" className="mb-3 text-sm font-semibold">
+            Nearby in the Sky
+          </h3>
+          <ul className="grid grid-cols-3 gap-2">
+            {nearbyObjects(object).map(({ object: neighbor, degrees }) => {
+              const title = neighbor.name.split(" · ")[0];
+              return (
+                <li key={neighbor.name} className="min-w-0">
+                  <button
+                    type="button"
+                    aria-label={`Fly to ${title}, ${Math.round(degrees)}° away`}
+                    className="flex h-full w-full flex-col overflow-hidden rounded-lg border bg-card text-left transition-colors outline-none hover:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => onSelect(neighbor)}
+                  >
+                    <ObjectPreview object={neighbor} compact />
+                    <span className="flex flex-1 flex-col gap-0.5 px-2 py-1.5 text-xs">
+                      <span className="line-clamp-2 leading-4 font-medium break-words">{title}</span>
+                      <span className="mt-auto text-muted-foreground tabular-nums">{Math.round(degrees)}° away</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section className="border-t px-4 py-4" aria-label="Object Facts">
         <h3 className="mb-3 text-sm font-semibold">Facts</h3>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">

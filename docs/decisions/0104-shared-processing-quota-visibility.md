@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-16
+- Amendment: [ADR 0123](0123-next-steps-and-overlay-limit.md) shows quotas in Menu only in SPHEREx Analysis.
 - Supersedes: The numeric production quotas retained in [0043](0043-region-quota-scope-and-reset.md). Its trusted development bypass and rolling reset behavior remain.
 
 ## Context

@@ -60,3 +60,16 @@ describe("region requests", () => {
     }
   });
 });
+
+test("the greeting offers finished regions once each, named targets first", async () => {
+  const { readyRegions } = await import("../src/lib/atlas/regions");
+  type Region = Parameters<typeof readyRegions>[0][number];
+  const region = (ra: number, dec: number, dates: number) =>
+    ({ parameters: { ra, dec }, snapshots: Array(dates).fill({}) }) as unknown as Region;
+  const plain = region(10, 20, 9);
+  const barnard = region(269.452077, 4.693365, 2);
+  const repeated = region(269.452077, 4.693365, 1);
+  const indi = region(331.044147, -56.782844, 3);
+  expect(readyRegions([plain, repeated, region(1, 1, 0), barnard, indi])).toEqual([indi, barnard, plain]);
+  expect(readyRegions([])).toEqual([]);
+});

@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { CONSTELLATION_LINES, CONSTELLATIONS } from "../src/lib/sky/constellations";
 import { constellationFigure, FIGURE } from "../src/lib/sky/figure";
 import { LABEL_LAYERS, SKY_LABELS } from "../src/lib/sky/labels";
-import { objectPreview, previewSources, SKY_HIGHLIGHTS, SKY_LIBRARY } from "../src/lib/sky/library";
+import { nearbyObjects, objectPreview, previewSources, SKY_HIGHLIGHTS, SKY_LIBRARY } from "../src/lib/sky/library";
 
 test("library follows catalog categories and uses constellation framing", () => {
   expect(SKY_LIBRARY.map(({ id }) => id)).toEqual(["all", ...LABEL_LAYERS.map(({ id }) => id)]);
@@ -98,4 +98,19 @@ test("every constellation draws inside its card with east to the left", () => {
   expect(nearest(betelgeuse)[0]).toBeLessThan(nearest(rigel)[0]);
   expect(nearest(betelgeuse)[1]).toBeLessThan(nearest(rigel)[1]);
   expect(constellationFigure("Not A Constellation")).toBeNull();
+});
+
+test("nearby objects lead somewhere new, closest first", () => {
+  const nebula = SKY_LIBRARY[0].objects.find(({ name }) => name === "Orion Nebula · M42")!;
+  const nearby = nearbyObjects(nebula);
+  expect(nearby).toHaveLength(3);
+  // M43 is part of the same cloud, so going there would not change the view.
+  expect(nearby.map(({ object }) => object.name).join()).not.toContain("M43");
+  expect(nearby.every(({ degrees }) => degrees >= 1)).toBe(true);
+  expect(nearby.map(({ degrees }) => degrees)).toEqual(nearby.map(({ degrees }) => degrees).sort((a, b) => a - b));
+  // Distance is measured on the sky, so neighbors are found across right ascension 0 and around the poles.
+  const across = nearbyObjects({ name: "Edge", ra: 359.9, dec: 60 }, 1)[0];
+  const other = nearbyObjects({ name: "Edge", ra: 0.1, dec: 60 }, 1)[0];
+  expect(across.object).toEqual(other.object);
+  expect(Math.abs(across.degrees - other.degrees)).toBeLessThan(0.2);
 });

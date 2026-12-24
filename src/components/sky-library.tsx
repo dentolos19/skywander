@@ -46,15 +46,15 @@ function ConstellationPreview({ name }: { name: string }) {
   );
 }
 
-export function ObjectPreview({ object }: { object: SkyObject }) {
+export function ObjectPreview({ object, compact = false }: { object: SkyObject; compact?: boolean }) {
   return object.type === "Constellation" ? (
     <ConstellationPreview name={object.name} />
   ) : (
-    <PhotoPreview object={object} />
+    <PhotoPreview object={object} compact={compact} />
   );
 }
 
-function PhotoPreview({ object }: { object: SkyObject }) {
+function PhotoPreview({ object, compact }: { object: SkyObject; compact: boolean }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -63,7 +63,7 @@ function PhotoPreview({ object }: { object: SkyObject }) {
       {failed ? (
         <span className="flex flex-col items-center gap-2 p-2 text-center text-xs text-muted-foreground">
           <ImageOffIcon aria-hidden="true" className="size-5" />
-          Preview Unavailable
+          {!compact && "Preview Unavailable"}
         </span>
       ) : (
         <>

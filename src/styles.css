@@ -339,6 +339,16 @@
   gap: 8px;
   margin-top: 12px;
 }
+.sky-guide-regions {
+  margin-top: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.sky-guide-regions > li + li {
+  border-top: 1px solid var(--border);
+}
 .sky-region-focus,
 .sky-selection {
   position: absolute;
@@ -487,6 +497,11 @@
   .map-timeline {
     top: calc(50% + 92px);
     max-height: calc(100% - 360px);
+  }
+}
+@media (max-height: 480px) {
+  .sky-guide-regions {
+    display: none;
   }
 }
 /* Short screens keep the greeting but drop its pictures, so the sky stays in view. */

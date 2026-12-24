@@ -35,7 +35,7 @@ import { AtlasSpectrum } from "#/components/atlas-spectrum";
 import { AtlasTimeline } from "#/components/atlas-timeline";
 import { SkyGuide } from "#/components/sky-guide";
 import { SkyLayers } from "#/components/sky-layers";
-import { SkyLibrary } from "#/components/sky-library";
+import { ObjectPreview, SkyLibrary } from "#/components/sky-library";
 import { SkyMenu } from "#/components/sky-menu";
 import { SkyObjectDetails } from "#/components/sky-object-details";
 import { SkyWalkthrough } from "#/components/sky-walkthrough";
@@ -106,7 +106,7 @@ import { guideStorage, rememberWalkthrough, sawWalkthrough, walkthroughAction } 
 const MAP_BACKGROUND = "#030816";
 const MAP_CLEAR = [3 / 255, 8 / 255, 22 / 255] as const;
 const LABEL_FONT = '"Geist Variable", sans-serif';
-const LABEL_FONTS = { constellations: `500 15px ${LABEL_FONT}`, other: `13px ${LABEL_FONT}` };
+const LABEL_FONTS = { constellations: `500 15px ${LABEL_FONT}`, other: `500 13px ${LABEL_FONT}` };
 const PHONE = "(max-width: 640px)";
 
 export function SkyViewer({ initial }: { initial: MapSearch }) {
@@ -642,10 +642,15 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           // shortcut: Aladin 3.8.2 draws bare label text, which disappears over bright nebulae; outline it here.
           catalog.drawSourceLabel = ({ data, isShowing, x, y }, canvas) => {
             if (!isShowing || !x || !y || !data.name) return;
+            canvas.save();
             canvas.lineJoin = "round";
-            canvas.lineWidth = 5;
+            canvas.lineWidth = 4;
             canvas.strokeStyle = MAP_BACKGROUND;
+            // The soft edge darkens a bright nebula just enough behind the name, without a hard sticker outline.
+            canvas.shadowColor = MAP_BACKGROUND;
+            canvas.shadowBlur = 8;
             canvas.strokeText(data.name, x + offset.x, y + offset.y);
+            canvas.restore();
             canvas.fillText(data.name, x + offset.x, y + offset.y);
           };
           catalog.addSources(SKY_LABELS[id].map(([name, ra, dec], index) => api.source(ra, dec, { id: index, name })));
@@ -1943,7 +1948,7 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 ref={suggestionList}
                 role="listbox"
                 aria-label="Sky Search Suggestions"
-                className="max-h-[min(50svh,20rem)] overflow-y-auto overscroll-contain p-1"
+                className="max-h-[min(50svh,21rem)] overflow-y-auto overscroll-contain p-1"
               >
                 {suggestions.map((found, index) => (
                   <li
@@ -1951,15 +1956,22 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                     id={`sky-suggestion-${index}`}
                     role="option"
                     aria-selected={activeSuggestion === index}
+                    data-picture={!searching || undefined}
                     onPointerDown={(event) => event.preventDefault()}
                     onClick={() => selectSuggestion(found)}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-muted aria-selected:bg-muted"
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-muted aria-selected:bg-muted data-picture:px-2"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="size-2 shrink-0 rounded-full bg-muted-foreground"
-                      style={{ backgroundColor: typeColor(found.type) }}
-                    />
+                    {searching ? (
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full bg-muted-foreground"
+                        style={{ backgroundColor: typeColor(found.type) }}
+                      />
+                    ) : (
+                      <span aria-hidden="true" className="w-13 shrink-0 overflow-hidden rounded-md">
+                        <ObjectPreview object={found} compact />
+                      </span>
+                    )}
                     <span className="min-w-0 flex-1 break-words">{found.name}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{found.type}</span>
                   </li>
@@ -2068,7 +2080,18 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
             onClose={() => closeGuide(mode)}
             onSelect={selectSuggestion}
             onWalkthrough={() => startTour(mode)}
-            onWholeSky={showWholeSky}
+            onWholeSky={() => {
+              // The whole sky sits in the middle of a phone, where this card would cover half of it.
+              if (window.matchMedia(PHONE).matches) setGuide((current) => ({ ...current, explore: false }));
+              showWholeSky();
+            }}
+            onNewRegion={() => {
+              setRegionsTab("new");
+              setRegionsOpen(true);
+            }}
+            onOpenRegion={openRegion}
+            regions={cachedRegions}
+            regionsBusy={regionDirectory.busy}
           />
         )}
       {selectingRegion && (
@@ -2432,10 +2455,10 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
           }
         }}
       >
-        <ScrollArea className="max-h-[inherit]">
+        <ScrollArea key={object ? `${object.name}-${object.ra}` : "lookup"} className="max-h-[inherit]">
           <p id="object-instructions" className={pointer ? "px-5 py-4 text-sm" : "sr-only"}>
             {pointer
-              ? "Click an object, or press Enter to identify the center. Escape cancels."
+              ? "Click or tap anything to find out what it is. Enter checks the center, and Escape cancels."
               : "Select a map label or search suggestion to see its details."}
           </p>
           {objectMessage && (
@@ -2446,7 +2469,11 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                   className={`mt-0.5 size-5 shrink-0 ${retryLookup ? "text-amber-300" : "text-muted-foreground"}`}
                 />
                 <div role="status" aria-live="polite" className="min-w-0 flex-1 text-sm leading-6">
-                  {lookupName && <p className="font-medium break-words">Could Not Find “{lookupName}”</p>}
+                  {lookupName && (
+                    <p className="font-medium break-words">
+                      {retryLookup ? "Could Not Look Up" : "Could Not Find"} “{lookupName}”
+                    </p>
+                  )}
                   <p className={lookupName ? "text-muted-foreground" : undefined}>{objectMessage}</p>
                 </div>
                 <Button
@@ -2517,6 +2544,14 @@ export function SkyViewer({ initial }: { initial: MapSearch }) {
                 clearObject();
                 container.current?.focus({ preventScroll: true });
               }}
+              onSelect={
+                viewingRegion || product
+                  ? undefined
+                  : (neighbor) => {
+                      selectSuggestion(neighbor);
+                      container.current?.focus({ preventScroll: true });
+                    }
+              }
             />
           )}
         </ScrollArea>

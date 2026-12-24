@@ -1,6 +1,7 @@
 import { DateTime, Option, Schema } from "effect";
 
 import processing from "../../backend/processing-version.json";
+import { targetName } from "./benchmarks";
 import { SnapshotSummary } from "./map";
 import { Uuid } from "./selection";
 import { Wavelength } from "./wavelengths";
@@ -131,6 +132,23 @@ export const CachedRegions = Schema.Struct({
   next_cursor: Schema.NullOr(Schema.String),
 });
 export type CachedRegions = typeof CachedRegions.Type;
+
+/** Finished regions worth opening first: named targets before bare coordinates, then those with the most dates. */
+export function readyRegions(regions: readonly CachedRegion[], limit = 3) {
+  const seen = new Set<string>();
+  return regions
+    .filter(({ snapshots }) => snapshots.length > 0)
+    .sort(
+      (left, right) =>
+        Number(Boolean(targetName(right.parameters))) - Number(Boolean(targetName(left.parameters))) ||
+        right.snapshots.length - left.snapshots.length,
+    )
+    .filter(({ parameters }) => {
+      const place = targetName(parameters) ?? `${parameters.ra},${parameters.dec}`;
+      return !seen.has(place) && seen.add(place);
+    })
+    .slice(0, limit);
+}
 
 export const RegionEvidence = Schema.Struct({
   source_id: Schema.optionalKey(Schema.String),
