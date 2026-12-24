@@ -1,26 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 
+import { checkerboard, exposureDate, exposureFieldClass, wavelengthRange } from "#/components/atlas-exposure-player";
 import { Button } from "#/components/ui/button";
 import { compareExposurePixels, type ExposureCompareMode } from "#/lib/atlas/exposure-compare";
 import type { ExposureSequence } from "#/lib/atlas/exposures";
 
 type Sequence = Extract<ExposureSequence, { available: true }>;
 type Result = { key: string; overlap?: number; error?: string };
-
-const date = new Intl.DateTimeFormat("en-US", {
-  dateStyle: "medium",
-  timeStyle: "medium",
-  hourCycle: "h23",
-  timeZone: "UTC",
-});
-const fieldClass =
-  "h-9 w-full rounded-md border bg-background px-2 text-sm focus-visible:ring-2 focus-visible:ring-ring";
-
-function wavelength(frame: Sequence["frames"][number]) {
-  return frame.wavelength_min_um === null || frame.wavelength_max_um === null
-    ? "Unavailable"
-    : `${frame.wavelength_min_um.toFixed(3)}–${frame.wavelength_max_um.toFixed(3)} µm`;
-}
 
 export function ExposureComparison({ sequence, src }: { sequence: Sequence; src: string }) {
   const ids = useId();
@@ -78,7 +64,7 @@ export function ExposureComparison({ sequence, src }: { sequence: Sequence; src:
             </label>
             <select
               id={`${ids}-${label}`}
-              className={fieldClass}
+              className={exposureFieldClass}
               value={value}
               onChange={(event) => {
                 const next = Number(event.target.value);
@@ -87,12 +73,12 @@ export function ExposureComparison({ sequence, src }: { sequence: Sequence; src:
             >
               {sequence.frames.map((item, position) => (
                 <option key={item.observation_id} value={position} disabled={position === other}>
-                  {date.format(new Date(item.t))} · {position + 1}
+                  {exposureDate(item.t)} · {position + 1}
                 </option>
               ))}
             </select>
             <p className="text-xs leading-5 text-muted-foreground">
-              Coverage: {(frame.coverage * 100).toFixed(0)}% · Wavelength: {wavelength(frame)}
+              Coverage: {(frame.coverage * 100).toFixed(0)}% · Wavelength: {wavelengthRange(frame)}
             </p>
             <p className="text-xs break-all text-muted-foreground">Exposure ID: {frame.observation_id}</p>
           </div>
@@ -126,8 +112,7 @@ export function ExposureComparison({ sequence, src }: { sequence: Sequence; src:
           className="relative mx-auto w-[min(100%,45svh)] overflow-hidden rounded-md border"
           style={{
             aspectRatio: `${sequence.width} / ${sequence.height}`,
-            backgroundImage: "conic-gradient(#253246 25%,#101927 0 50%,#253246 0 75%,#101927 0)",
-            backgroundSize: "16px 16px",
+            ...checkerboard,
           }}
         >
           <img
@@ -163,8 +148,7 @@ export function ExposureComparison({ sequence, src }: { sequence: Sequence; src:
           />
         </div>
         <figcaption className="mt-2 text-xs text-muted-foreground">
-          A: {date.format(new Date(sequence.frames[first].t))} UTC · B:{" "}
-          {date.format(new Date(sequence.frames[second].t))} UTC.
+          A: {exposureDate(sequence.frames[first].t)} UTC · B: {exposureDate(sequence.frames[second].t)} UTC.
         </figcaption>
       </figure>
       {!imageFailed && !current && (
