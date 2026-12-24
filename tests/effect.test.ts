@@ -12,7 +12,7 @@ import { mockFetch } from "./http";
 const { query } = await import("../src/lib/database/database.server");
 const { getJson, preload } = await import("../src/lib/client");
 const { DataError } = await import("../src/lib/errors");
-const { readAtlasObject, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
+const { readAsset, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
 const { runResponse, atlasRuntime } = await import("../src/lib/atlas/runtime.server");
 const Page = Schema.Struct({ observations: Schema.Array(Schema.String), nextCursor: Schema.NullOr(Schema.String) });
@@ -126,7 +126,7 @@ test("a change keeps running after its client disconnects", async () => {
 test("storage can be substituted without opening a network connection", async () => {
   const read = mock((key: string) => Effect.succeed(new Response(key)));
   const response = await runResponse(
-    readAtlasObject("sky/test/preview.png").pipe(Effect.provideService(AtlasStorage, { read })),
+    readAsset("sky/test/preview.png").pipe(Effect.provideService(AtlasStorage, { read })),
   );
   expect(await response.text()).toBe("sky/test/preview.png");
   expect(read).toHaveBeenCalledWith("sky/test/preview.png");

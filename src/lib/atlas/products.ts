@@ -1,15 +1,8 @@
 import { DateTime, Option, Schema } from "effect";
 
 import { RegionState } from "./regions";
-import { Uuid } from "./selection";
+import { Day, Uuid } from "./schemas";
 
-const Day = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
-  Schema.makeFilter((value) => {
-    const date = DateTime.make(value);
-    return Option.isSome(date) && DateTime.formatIsoDate(date.value) === value;
-  }),
-);
 const Channel = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: 101 }),
   Schema.makeFilter((value) => value !== 50 && value !== 51),

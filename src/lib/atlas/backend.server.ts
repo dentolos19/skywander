@@ -6,9 +6,11 @@ import { Effect, Schema } from "effect";
 import { Database, query } from "#/lib/database/database.server";
 import { at } from "#/lib/database/sqlite";
 
-import { containerFailure } from "./container-errors";
+import { containerFailure } from "./container-errors.server";
 import { DATA_HOST, serveBindings } from "./data-bridge.server";
-import { WORKER_LIMIT } from "./worker-pool";
+
+/** Region and product work shares this many container slots. See decision 0101. */
+export const WORKER_LIMIT = 8;
 
 type Watch = { token: string; failures: number; recoveryUntil: number; deferredUntil?: number };
 type IndexWatch = { token: string; deadline: number; failures: number };

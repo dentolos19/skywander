@@ -5,9 +5,6 @@ import { Effect } from "effect";
 import { cacheMatch, cachePut, edgeCache, requireWithinLimit, runPublic } from "#/lib/http.server";
 import { lookupName, normalizeName } from "#/lib/sky/lookup.server";
 
-// Matches the `THROTTLE` binding in `alchemy.run.ts`.
-const THROTTLE_PERIOD = 60;
-
 const lookup = (request: Request) =>
   Effect.gen(function* () {
     const name = yield* normalizeName(new URL(request.url).searchParams.get("name"));
@@ -15,7 +12,7 @@ const lookup = (request: Request) =>
     const cache = edgeCache();
     const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
-    yield* requireWithinLimit(env.THROTTLE, request, THROTTLE_PERIOD, "object lookup");
+    yield* requireWithinLimit(env.THROTTLE, request, "object lookup");
     const position = yield* lookupName(name);
     // A name nobody knows today may be added later, so it is remembered for a shorter time.
     const response = Response.json(

@@ -1,9 +1,7 @@
 import { Schema } from "effect";
 
 import { SnapshotSummary } from "./map";
-import { Uuid } from "./selection";
-
-const Day = Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/));
+import { Day, Uuid } from "./schemas";
 
 export const ComparisonSnapshot = Schema.Struct({
   ...SnapshotSummary.fields,

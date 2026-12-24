@@ -9,7 +9,7 @@ import type { FakeContainer } from "./container";
 const { env } = await import("cloudflare:workers");
 const runtime = env as unknown as { BACKEND?: unknown };
 const { Database } = await import("../src/lib/database/database.server");
-const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend");
+const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend.server");
 const { compile } = await import("../src/lib/database/sqlite");
 
 test("the container supervisor drains outstanding work and stops after idle", async () => {

@@ -1,6 +1,6 @@
 import server from "@tanstack/react-start/server-entry";
 
-import { refreshIndex } from "./lib/atlas/backend";
+import { refreshIndex } from "./lib/atlas/backend.server";
 import { secureResponse } from "./lib/http.server";
 
 export default {
@@ -9,4 +9,4 @@ export default {
   scheduled: async () => refreshIndex(),
 };
 export { ContainerProxy } from "@cloudflare/containers";
-export { Backend, DataBridge } from "./lib/atlas/backend";
+export { Backend, DataBridge } from "./lib/atlas/backend.server";

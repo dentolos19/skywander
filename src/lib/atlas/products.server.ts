@@ -10,7 +10,7 @@ import { CANDIDATE_VERSION } from "./candidates";
 import { CandidateResult, ImageResult, ProductInput, ProductRequest } from "./products";
 import { PROCESSING_VERSION } from "./regions";
 import { appendAttempt, enforceQuota, exclusive, rows, startWorkers } from "./regions.server";
-import { decodeId, Uuid } from "./selection";
+import { decodeId, Uuid } from "./schemas";
 
 const VERSION = "2";
 const versionFor = (kind: typeof ProductInput.Type.kind) => (kind === "candidates" ? CANDIDATE_VERSION : VERSION);

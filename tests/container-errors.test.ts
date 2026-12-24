@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { containerFailure } from "../src/lib/atlas/container-errors";
+import { containerFailure } from "../src/lib/atlas/container-errors.server";
 
 test("runtime failures give specific recovery actions without leaking provider details", () => {
   for (const [detail, reason, action] of [

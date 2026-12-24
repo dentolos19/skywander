@@ -6,7 +6,7 @@ import { MemoryBucket } from "./bucket";
 
 await import("./database");
 const { env } = await import("cloudflare:workers");
-const { readAtlasObject, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
+const { readAsset, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 let bucket = new MemoryBucket();
 
 afterEach(() => {
@@ -16,7 +16,7 @@ afterEach(() => {
 
 const read = (key: string) => {
   Object.assign(env, { BUCKET: bucket.binding() });
-  return Effect.runPromise(readAtlasObject(key).pipe(Effect.provide(AtlasStorage.layer)));
+  return Effect.runPromise(readAsset(key).pipe(Effect.provide(AtlasStorage.layer)));
 };
 
 test("atlas reads come from the bucket with their stored metadata", async () => {
@@ -24,7 +24,8 @@ test("atlas reads come from the bucket with their stored metadata", async () => 
   const response = await read("version/a file.png");
   expect(await response.text()).toBe("image");
   expect(response.headers.get("Content-Type")).toBe("image/png");
-  expect(response.headers.get("ETag")).toMatch(/^"[0-9a-f]{32}"$/);
+  expect(response.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+  expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
   expect(bucket.reads).toEqual(["version/a file.png"]);
 });
 
@@ -35,9 +36,9 @@ test("missing atlas assets return 404", async () => {
 });
 
 test("a missing bucket binding is a configuration error", async () => {
-  const error = await Effect.runPromise(
-    readAtlasObject("version/properties").pipe(Effect.provide(AtlasStorage.layer)),
-  ).catch((error) => error);
+  const error = await Effect.runPromise(readAsset("version/properties").pipe(Effect.provide(AtlasStorage.layer))).catch(
+    (error) => error,
+  );
   expect(error.status).toBe(503);
   expect(error.message).toContain("not configured");
 });

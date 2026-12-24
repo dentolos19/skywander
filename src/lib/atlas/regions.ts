@@ -1,21 +1,14 @@
-import { DateTime, Option, Schema } from "effect";
+import { DateTime, Schema } from "effect";
 
 import processing from "../../backend/processing-version.json";
 import { targetName } from "./benchmarks";
 import { SnapshotSummary } from "./map";
-import { Uuid } from "./selection";
+import { Day, Uuid } from "./schemas";
 import { Wavelength } from "./wavelengths";
 
 export const PROCESSING_VERSION = processing.version;
 const COLLECTIONS = processing.collections;
 
-const Day = Schema.String.check(
-  Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
-  Schema.makeFilter((value) => {
-    const date = DateTime.make(value);
-    return Option.isSome(date) && DateTime.formatIsoDate(date.value) === value;
-  }),
-);
 const Coordinates = {
   ra: Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 360 })),
   dec: Schema.Finite.check(Schema.isBetween({ minimum: -90, maximum: 90 })),

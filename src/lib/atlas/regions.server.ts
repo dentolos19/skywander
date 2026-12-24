@@ -6,7 +6,7 @@ import { at, type Connection, contains, currentTimestamp } from "#/lib/database/
 import { clientKey, digest, readJson, requireOrigin } from "#/lib/http.server";
 
 import { DataError } from "../errors";
-import { wakeWorker } from "./backend";
+import { wakeWorker, WORKER_LIMIT } from "./backend.server";
 import { countRegionPhotos, getRegionCoverage } from "./photo-count.server";
 import { PROCESSING_QUOTAS, QuotaState, quotaStatus } from "./quotas";
 import {
@@ -20,8 +20,7 @@ import {
   regionRequestKey,
   RegionSelection,
 } from "./regions";
-import { decodeId, Uuid } from "./selection";
-import { WORKER_LIMIT } from "./worker-pool";
+import { decodeId, Uuid } from "./schemas";
 
 const Id = Schema.Struct({ id: Uuid });
 const Existing = Schema.Struct({ id: Uuid, state: Schema.String, attempts: Schema.Int });
@@ -395,13 +394,7 @@ export const createRegion = Effect.fn("createRegion")(function* (request: Reques
   };
   const [geometryHash, requestHash, client] = yield* Effect.tryPromise({
     try: () => Promise.all([hashRegionGeometry(input), digest(regionRequestKey(input)), clientKey(request, now)]),
-    catch: () =>
-      new DataError({
-        message:
-          "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
-        status: 503,
-        retry_after_seconds: 60,
-      }),
+    catch: unconfirmed,
   });
   const result = yield* exclusive(async (connection) => {
     const [existing] = await rows(
@@ -441,13 +434,7 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
   const now = yield* DateTime.now;
   const client = yield* Effect.tryPromise({
     try: () => clientKey(request, now),
-    catch: () =>
-      new DataError({
-        message:
-          "Region requests could not be confirmed. Check Regions for a saved request before retrying. Wait a minute if the service remains unavailable.",
-        status: 503,
-        retry_after_seconds: 60,
-      }),
+    catch: unconfirmed,
   });
   const wake = yield* exclusive(async (connection) => {
     const [current] = await rows(

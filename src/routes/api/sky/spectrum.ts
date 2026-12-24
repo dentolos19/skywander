@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
-import { spectrumWorker } from "#/lib/atlas/backend";
-import { containerFailure } from "#/lib/atlas/container-errors";
+import { spectrumWorker } from "#/lib/atlas/backend.server";
+import { containerFailure } from "#/lib/atlas/container-errors.server";
 import { isCacheableSpectrum } from "#/lib/atlas/spectrum";
 import { localSpectrumUrl, normalizeSpectrumQuery, readSpectrumReply } from "#/lib/atlas/spectrum.server";
 import { DataError } from "#/lib/errors";
@@ -14,9 +14,6 @@ const LOCAL_URL = localSpectrumUrl(import.meta.env.DEV, import.meta.env.VITE_SPE
 
 // Bump when measurement, reply shape or cache policy changes so stale answers are not reused.
 const CACHE_VERSION = "v11";
-
-// Matches the `THROTTLE` binding in `alchemy.run.ts`.
-const THROTTLE_PERIOD = 60;
 
 const run = (query: string) =>
   Effect.tryPromise({
@@ -39,7 +36,7 @@ const spectrum = (request: Request) =>
     const hit = yield* cacheMatch(cache, key);
     if (hit) return hit;
     // Only a cache miss wakes the container, so cached answers are never throttled.
-    yield* requireWithinLimit(env.THROTTLE, request, THROTTLE_PERIOD, "spectrum");
+    yield* requireWithinLimit(env.THROTTLE, request, "spectrum");
     const result = yield* run(query).pipe(Effect.flatMap(readSpectrumReply));
     // A partial read must remain retryable even when other exposures produced points.
     const cacheable = isCacheableSpectrum(result);

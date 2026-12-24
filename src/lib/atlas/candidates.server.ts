@@ -4,7 +4,6 @@ import { Effect, Option, Schema } from "effect";
 import { type Database, query } from "#/lib/database/database.server";
 import { contains } from "#/lib/database/sqlite";
 import { DataError } from "#/lib/errors";
-import { Timestamp } from "#/lib/manifest";
 
 import {
   CANDIDATE_NOTICE,
@@ -17,7 +16,7 @@ import {
   CandidateStatus,
   type RegionCandidates,
 } from "./candidates";
-import { decodeId, Uuid } from "./selection";
+import { decodeId, Timestamp, Uuid } from "./schemas";
 
 const LIMIT = 200;
 

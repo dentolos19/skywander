@@ -1,8 +1,6 @@
 import { Schema } from "effect";
 
-import { Timestamp } from "#/lib/manifest";
-
-import { Uuid } from "./selection";
+import { Timestamp, Uuid } from "./schemas";
 
 const Exposure = Schema.Struct({
   observation_id: Schema.String,

@@ -10,7 +10,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { Backend } from "./src/lib/atlas/backend.ts";
+import type { Backend } from "./src/lib/atlas/backend.server.ts";
 
 const workerName = "skywander";
 const productionStage = "production";

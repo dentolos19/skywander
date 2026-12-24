@@ -39,7 +39,6 @@ export class AtlasStorage extends Context.Service<
             });
           const headers = new Headers();
           object.writeHttpMetadata(headers);
-          headers.set("ETag", object.httpEtag);
           headers.set("Content-Length", String(object.size));
           if (headers.get("Content-Type")?.startsWith("image/"))
             headers.set("Cache-Control", "public, max-age=31536000, immutable");
@@ -53,7 +52,19 @@ export class AtlasStorage extends Context.Service<
   );
 }
 
-export const readAtlasObject = Effect.fn("readAtlasObject")(function* (key: string) {
+/** Answers with an image or file that never changes at its address. */
+export function assetResponse(source: Response) {
+  const headers = new Headers({
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "Content-Type": source.headers.get("Content-Type") || "application/octet-stream",
+    "X-Content-Type-Options": "nosniff",
+  });
+  const cacheStatus = source.headers.get("X-Image-Cache");
+  if (cacheStatus) headers.set("X-Image-Cache", cacheStatus);
+  return new Response(source.body, { headers });
+}
+
+export const readAsset = Effect.fn("readAsset")(function* (key: string) {
   const storage = yield* AtlasStorage;
-  return yield* storage.read(key);
+  return assetResponse(yield* storage.read(key));
 });

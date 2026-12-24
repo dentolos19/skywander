@@ -6,9 +6,6 @@ import { estimateRegion } from "#/lib/atlas/regions.server";
 import { runResponse } from "#/lib/atlas/runtime.server";
 import { requireWithinLimit } from "#/lib/http.server";
 
-// Matches the `THROTTLE` binding in `alchemy.run.ts`.
-const THROTTLE_PERIOD = 60;
-
 export const Route = createFileRoute("/api/sky/region-estimate")({
   server: {
     handlers: {
@@ -16,7 +13,7 @@ export const Route = createFileRoute("/api/sky/region-estimate")({
         runResponse(
           estimateRegion(
             new URL(request.url).searchParams,
-            requireWithinLimit(env.THROTTLE, request, THROTTLE_PERIOD, "observation availability"),
+            requireWithinLimit(env.THROTTLE, request, "observation availability"),
           ).pipe(
             Effect.map((data) =>
               Response.json(data, {

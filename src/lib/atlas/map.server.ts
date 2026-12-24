@@ -6,7 +6,7 @@ import { contains } from "#/lib/database/sqlite";
 
 import { DataError } from "../errors";
 import { type MapSnapshot, resourcePath, SnapshotMetadata, SnapshotSummary } from "./map";
-import { decodeId, Uuid } from "./selection";
+import { decodeId, Uuid } from "./schemas";
 
 const SnapshotRow = Schema.Struct({
   id: Uuid,

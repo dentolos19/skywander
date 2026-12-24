@@ -6,7 +6,10 @@ import { DataError } from "#/lib/errors";
 const UNAVAILABLE =
   "The observation catalog is temporarily unavailable. Wait a minute and retry. Previously loaded imagery can still be viewed; an unavailable catalog does not mean there are no observations.";
 
-export class BodyTooLarge extends Error {}
+// Matches the `THROTTLE` binding in `alchemy.run.ts`.
+const THROTTLE_PERIOD = 60;
+
+class BodyTooLarge extends Error {}
 
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes))
@@ -45,7 +48,6 @@ export function clientKey(request: Request, now: DateTime.Utc) {
 export const requireWithinLimit = Effect.fnUntraced(function* (
   limiter: Pick<RateLimit, "limit"> | undefined,
   request: Request,
-  period: number,
   noun: string,
 ) {
   if (!limiter) return;
@@ -57,11 +59,11 @@ export const requireWithinLimit = Effect.fnUntraced(function* (
     return yield* new DataError({
       message: `Too many ${noun} requests. Wait a minute and retry.`,
       status: 429,
-      retry_after_seconds: period,
+      retry_after_seconds: THROTTLE_PERIOD,
     });
 });
 
-export function sameOrigin(request: Request) {
+function sameOrigin(request: Request) {
   return request.headers.get("origin") === new URL(request.url).origin;
 }
 

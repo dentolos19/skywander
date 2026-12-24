@@ -6,7 +6,7 @@ import { contains } from "#/lib/database/sqlite";
 import { DataError } from "#/lib/errors";
 
 import { ExposureSequence } from "./exposures";
-import { decodeId, Uuid } from "./selection";
+import { decodeId, Uuid } from "./schemas";
 
 const Version = Schema.String.check(Schema.isPattern(/^[a-f0-9]{24}$/));
 

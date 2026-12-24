@@ -6,7 +6,7 @@ import { contains } from "#/lib/database/sqlite";
 import { DataError } from "#/lib/errors";
 
 import { type ComparisonCatalog, ComparisonSnapshot } from "./comparison";
-import { Uuid } from "./selection";
+import { Uuid } from "./schemas";
 
 const LIMIT = 100;
 

@@ -1,8 +1,6 @@
 import { DateTime, Schema } from "effect";
 
-import { Pair, Timestamp } from "#/lib/manifest";
-
-import { Uuid } from "./selection";
+import { Pair, Timestamp, Uuid } from "./schemas";
 
 export { WAVELENGTHS } from "./wavelengths";
 export const Coverage = Schema.Struct({

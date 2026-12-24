@@ -3,7 +3,7 @@ import { Effect, Option, Predicate, Schema, SchemaGetter, SchemaParser } from "e
 
 import { COMPARE_MODES } from "../atlas/display";
 import { regionHalfWidth } from "../atlas/regions";
-import { Uuid } from "../atlas/selection";
+import { Uuid } from "../atlas/schemas";
 import { OVERLAY_CATALOGS } from "./overlays";
 
 export const WHOLE_SKY = { ra: 270, dec: 66.5607, fov: 360 };

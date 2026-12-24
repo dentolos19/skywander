@@ -1,10 +1,8 @@
 import { Schema } from "effect";
 
-import { Timestamp } from "#/lib/manifest";
-
 import processing from "../../backend/processing-version.json";
 import { RegionState } from "./regions";
-import { Uuid } from "./selection";
+import { Timestamp, Uuid } from "./schemas";
 
 export const CANDIDATE_VERSION = processing.candidate_version;
 

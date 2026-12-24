@@ -26,7 +26,7 @@ The Worker and the container hold no data credentials. D1 and R2 are bindings, a
 
 ## Data Bridge
 
-The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. When the container starts, `Backend` in [`backend.ts`](../../src/lib/atlas/backend.ts) intercepts its requests to `http://192.0.2.1`, the `SKYWANDER_DATA_URL` it receives, and hands them to the `DataBridge` entrypoint, which serves them with `env.DATABASE` and `env.BUCKET`. The address is reserved for documentation, so the requests never reach a real host. Python runs only inside the container; there is no host data route.
+The Python container cannot use Worker bindings, so it reaches D1 and R2 through the Worker. When the container starts, `Backend` in [`backend.server.ts`](../../src/lib/atlas/backend.server.ts) intercepts its requests to `http://192.0.2.1`, the `SKYWANDER_DATA_URL` it receives, and hands them to the `DataBridge` entrypoint, which serves them with `env.DATABASE` and `env.BUCKET`. The address is reserved for documentation, so the requests never reach a real host. Python runs only inside the container; there is no host data route.
 
 | Request                        | Body                                                | Response                                                                                  |
 | ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |
