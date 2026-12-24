@@ -1,5 +1,7 @@
 import { createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
 
+import { siteLinks, siteMeta } from "#/lib/seo";
+
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -12,26 +14,10 @@ export const Route = createRootRoute({
         name: "viewport",
         content: "width=device-width, initial-scale=1",
       },
-      {
-        title: "Skywander",
-      },
-      {
-        name: "description",
-        content:
-          "Explore the night sky, find stars, galaxies, and constellations, and see how the sky changes over time.",
-      },
+      ...siteMeta,
     ],
     links: [
-      {
-        rel: "icon",
-        type: "image/png",
-        sizes: "64x64",
-        href: "/favicon.png",
-      },
-      {
-        rel: "apple-touch-icon",
-        href: "/icon.png",
-      },
+      ...siteLinks,
       {
         rel: "stylesheet",
         href: appCss,
