@@ -28,8 +28,6 @@ def prepare_assessment(
     product,
     directory,
     cache,
-    *,
-    progress=None,
 ):
     identity = revision_id(version, product["source_id"], product["processing_version"])
     prefix = asset_prefix(atlas, version)
@@ -42,8 +40,6 @@ def prepare_assessment(
     try:
         try:
             hit = fetch_cached_fits(product, path, atlas, cache, fetch_fits)
-            if progress:
-                progress()
             source = prepare_source(path, atlas)
             if source["observed_at"].date() != product["observed_at"].date():
                 raise Rejected("Indexed metadata and FITS observation days disagree")
@@ -80,7 +76,7 @@ def prepare_assessment(
                 key = f"{prefix}/sources/{identity}/source.fits"
                 uploads.append((path, key))
                 metadata["source_key"] = key
-            if len(uploads) > 1:
+            if uploads:
                 with ThreadPoolExecutor(max_workers=min(4, len(uploads))) as pool:
                     futures = [
                         pool.submit(
@@ -94,8 +90,6 @@ def prepare_assessment(
                     ]
                     for future in futures:
                         future.result()
-            elif uploads:
-                upload_file(storage, uploads[0][0], uploads[0][1])
         except Rejected as error:
             observed_at = product["observed_at"]
             metadata = {
@@ -121,12 +115,11 @@ def record_assessment(
     hit,
     counts,
     *,
-    fence=None,
+    fence,
 ):
     counts["cache_hits" if hit else "cache_misses"] += 1
     with connection.batch() as batch:
-        if fence:
-            fence(batch)
+        fence(batch)
         batch.execute(
             """INSERT INTO atlas_sources (id, atlas_version, source_id, processing_version, observed_at, metadata)
                               VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING""",
@@ -144,32 +137,3 @@ def record_assessment(
     else:
         counts["rejected"] += 1
     logger.info("Assessed %s: %s", product["source_id"], json.dumps(metadata["groups"]))
-
-
-def assess(
-    connection,
-    storage,
-    atlas,
-    version,
-    product,
-    directory,
-    cache,
-    counts,
-    *,
-    fence=None,
-    progress=None,
-):
-    identity, observed_at, metadata, hit = prepare_assessment(
-        storage, atlas, version, product, directory, cache, progress=progress
-    )
-    record_assessment(
-        connection,
-        version,
-        product,
-        identity,
-        observed_at,
-        metadata,
-        hit,
-        counts,
-        fence=fence,
-    )

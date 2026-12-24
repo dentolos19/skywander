@@ -68,7 +68,11 @@ class WavelengthTest(unittest.TestCase):
                 metadata={
                     "revision": "v1",
                     "groups": {
-                        parameters["freq"]: {"status": "accepted", "key": "source"}
+                        parameters["freq"]: {
+                            "status": "accepted",
+                            "key": "source",
+                            "display_range": [0, 1],
+                        }
                     },
                 },
             )

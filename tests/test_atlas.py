@@ -26,11 +26,10 @@ from reproject import reproject_interp
 
 def atlas_config():
     config = configuration()
-    config["weekly"] = True
     region = copy.deepcopy(config["regions"][0])
     region["start"] = datetime(2026, 7, 20, tzinfo=UTC)
     region["end"] = datetime(2026, 8, 17, tzinfo=UTC)
-    region["id"] = "synthetic-atlas"
+    region["id"] = region["request_id"] = "synthetic-atlas"
     region["region_id"] = "00000000-0000-5000-8000-000000000001"
     config["atlas"] = region
     return config
@@ -175,7 +174,7 @@ class AtlasTest(unittest.TestCase):
         self.assertTrue(index["6"])
         self.assertTrue((self.directory / "hips/a/properties").is_file())
         seen_transparent = seen_opaque = False
-        for path in paths["a"]:
+        for path in paths:
             if not path.name.startswith("Npix"):
                 continue
             alpha = np.asarray(Image.open(path))[:, :, 3]
@@ -221,6 +220,6 @@ class AtlasTest(unittest.TestCase):
             changed_mask=np.zeros(shape, dtype=bool),
         )
         self.assertEqual(first_tiles, second_tiles)
-        for p1, p2 in zip(first_paths["a"], second_paths["a"], strict=True):
+        for p1, p2 in zip(first_paths, second_paths, strict=True):
             if p1.suffix == ".png":
                 self.assertEqual(p1.read_bytes(), p2.read_bytes())

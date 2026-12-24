@@ -17,6 +17,7 @@ from astropy.io import fits
 from candidate_evaluation import completeness, evaluate, fifty_percent
 from candidate_validation import candidate_key, common_motion, decide
 from detect_candidates import detect
+from fixtures import assess
 from source_detection import Detection, FrameData, background_noise, detect_frame
 from track_association import (
     Linked,
@@ -865,7 +866,7 @@ class RegionDetectionTests(unittest.TestCase):
             ),
             patch.object(atlas_run, "upload_file") as upload,
         ):
-            atlas_run.assess(
+            assess(
                 connection,
                 None,
                 {

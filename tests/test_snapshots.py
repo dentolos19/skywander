@@ -11,10 +11,9 @@ from uuid import uuid4
 import numpy as np
 import test_atlas
 from astropy.io import fits
-from atlas import write_arrays
-from atlas_run import assess
+from atlas import revision_id, write_arrays
 from database import SqlError
-from fixtures import ROOT, MemoryStorage, catalog, observation
+from fixtures import ROOT, MemoryStorage, assess, catalog, observation
 from publish import asset_prefix, download_reference
 from snapshots import build_snapshots, update_latest
 
@@ -31,10 +30,13 @@ class SnapshotTest(unittest.TestCase):
 
     def test_every_date_uses_the_full_inventory_display_range(self):
         atlas = atlas_config()["atlas"]
+        products = [observation(0), observation(1)]
         rows = [
             {
-                "id": str(uuid4()),
-                "source_id": str(i),
+                "id": revision_id(
+                    "version", product["source_id"], product["processing_version"]
+                ),
+                "source_id": product["source_id"],
                 "observed_at": atlas["start"] + timedelta(days=i),
                 "metadata": {
                     "revision": [1],
@@ -47,7 +49,9 @@ class SnapshotTest(unittest.TestCase):
                     },
                 },
             }
-            for i, bounds in enumerate(([0, 10], [100, 200]))
+            for i, (product, bounds) in enumerate(
+                zip(products, ([0, 10], [100, 200]), strict=True)
+            )
         ]
         connection = MagicMock()
         connection.execute.side_effect = [
@@ -65,7 +69,7 @@ class SnapshotTest(unittest.TestCase):
             patch("snapshots.publish_snapshot") as publish,
         ):
             build_snapshots(
-                connection, None, atlas, "version", [], self.directory, counts
+                connection, None, atlas, "version", products, self.directory, counts
             )
         self.assertEqual(publish.call_count, 2)
         self.assertTrue(
@@ -77,14 +81,17 @@ class SnapshotTest(unittest.TestCase):
 
         atlas = atlas_config()["atlas"]
         wave_id = atlas["wavelengths"][0]["id"]
-        row_id = str(uuid4())
+        product = observation()
+        row_id = revision_id(
+            "version", product["source_id"], product["processing_version"]
+        )
         local = local_fragment_path(self.directory, row_id, wave_id)
         local.parent.mkdir(parents=True, exist_ok=True)
         write_arrays(local, self.part, self.source["target"])
         rows = [
             {
                 "id": row_id,
-                "source_id": "0",
+                "source_id": product["source_id"],
                 "observed_at": atlas["start"],
                 "metadata": {
                     "revision": [1],
@@ -110,7 +117,7 @@ class SnapshotTest(unittest.TestCase):
             patch("snapshots.publish_snapshot") as publish,
         ):
             build_snapshots(
-                connection, None, atlas, "version", [], self.directory, counts
+                connection, None, atlas, "version", [product], self.directory, counts
             )
         download.assert_not_called()
         publish.assert_called_once()

@@ -35,6 +35,7 @@ from inspect_fits import (
 from publish import (
     Storage,
     StorageError,
+    TileRegistry,
     download_reference,
     retry_storage,
     upload_file,
@@ -652,10 +653,12 @@ class PipelineTests(PipelineCase):
                 self.assertEqual(path.read_bytes(), b"reference")
 
             server.requests.clear()
-            tile_key = upload_tile(storage, path, "version")
+            tile_key = upload_tile(storage, path, "version", TileRegistry())
             self.assertEqual(server.requests, [("HEAD", tile_key), ("PUT", tile_key)])
             server.requests.clear()
-            self.assertEqual(upload_tile(storage, path, "version"), tile_key)
+            self.assertEqual(
+                upload_tile(storage, path, "version", TileRegistry()), tile_key
+            )
             self.assertEqual(server.requests, [("HEAD", tile_key)])
 
             server.requests.clear()

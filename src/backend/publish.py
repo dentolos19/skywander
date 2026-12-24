@@ -112,19 +112,18 @@ def asset_prefix(atlas, version):
     return f"regions/{region}/{version}"
 
 
-def upload_tile(client, path, prefix, uploaded=None):
+def upload_tile(client, path, prefix, uploaded):
     """Immutable shared tiles can be reused across daily snapshot manifests."""
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     key = f"{prefix}/tiles/{digest}.png"
-    if uploaded is not None and uploaded.has(key):
+    if uploaded.has(key):
         return key
     response = retry_storage(lambda: client.head(key))
     if response is None:
         upload_file(client, path, key)
     elif response["ContentLength"] != path.stat().st_size:
         raise ValueError("Shared tile size mismatch")
-    if uploaded is not None:
-        uploaded.add(key)
+    uploaded.add(key)
     return key
 
 

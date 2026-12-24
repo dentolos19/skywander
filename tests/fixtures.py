@@ -66,6 +66,16 @@ def observation(index=0, detector="SPHEREx-D1", version=27):
     }
 
 
+def assess(connection, storage, atlas, version, product, directory, cache, counts):
+    """Read, cut, and record one source, as the worker does for each product of a region."""
+    from atlas_run import prepare_assessment, record_assessment
+
+    assessment = prepare_assessment(storage, atlas, version, product, directory, cache)
+    record_assessment(
+        connection, version, product, *assessment, counts, fence=lambda batch: None
+    )
+
+
 def make_fits(path, region, observed_at=None, bad=False, source_flag=False, shift=0):
     source_region = {**region, "size_deg": region["size_deg"] * 1.5}
     wcs, shape = make_output_wcs(source_region)

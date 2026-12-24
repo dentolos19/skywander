@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 from align import make_output_wcs
 from astropy.wcs import WCS
-from atlas import ARRAYS, brightness_scale, read_arrays, revision_id, write_arrays
+from atlas import ARRAYS, read_arrays, revision_id, write_arrays
 from atlas_run import local_fragment_path
 from database import Database
 from hips import TILE_ENCODING_VERSION, coverage, export_hips
@@ -66,12 +66,11 @@ def build_snapshots(
         "SELECT id,source_id,processing_version,observed_at,json_remove(metadata,'$.fits_headers','$.source_metadata') AS metadata FROM atlas_sources WHERE atlas_version=?",
         (version,),
     ).fetchall()
-    if atlas.get("request_id"):
-        inventory = {
-            revision_id(version, product["source_id"], product["processing_version"])
-            for product in products
-        }
-        rows = [row for row in rows if str(row["id"]) in inventory]
+    inventory = {
+        revision_id(version, product["source_id"], product["processing_version"])
+        for product in products
+    }
+    rows = [row for row in rows if str(row["id"]) in inventory]
     known = {str(row["id"]) for row in rows}
     pending = [
         p["observed_at"]
@@ -112,17 +111,12 @@ def build_snapshots(
             preferred.values(), key=lambda row: (row["observed_at"], row["source_id"])
         )
         ranges = [
-            row["metadata"]["groups"][wave["id"]].get("display_range")
-            for row in sources
+            row["metadata"]["groups"][wave["id"]]["display_range"] for row in sources
         ]
-        scale = None
-        if ranges and all(value is not None for value in ranges):
-            scale = [
-                min(value[0] for value in ranges),
-                max(value[1] for value in ranges),
-            ]
-            if scale[1] <= scale[0]:
-                scale[1] = scale[0] + 1
+        # Every date shares one display range, so its images stay comparable.
+        low = min((value[0] for value in ranges), default=0)
+        high = max((value[1] for value in ranges), default=1)
+        scale = [low, high if high > low else low + 1]
         plans = []
         for day in dates:
             inputs = [row for row in sources if row["observed_at"].date() <= day]
@@ -219,33 +213,14 @@ def publish_snapshot(
     arrays: dict,
     wcs: WCS,
     directory: Path,
-    scale: list[float] | None = None,
+    scale: list[float],
     *,
-    uploaded_tiles: TileRegistry | None = None,
-    coord_cache: dict[int, Any] | None = None,
-    previous_tiles: dict[str, Any] | None = None,
-    changed_mask: np.ndarray | None = None,
+    uploaded_tiles: TileRegistry,
+    coord_cache: dict[int, Any],
+    previous_tiles: dict[str, Any],
+    changed_mask: np.ndarray | None,
 ) -> None:
     mask = np.isfinite(arrays["image"]) & (arrays["weight"] > 0)
-    if scale is None:
-        if atlas.get("request_id"):
-            baseline = connection.execute(
-                """SELECT metadata FROM atlas_snapshots s WHERE freq=? AND (
-                  atlas_version=? OR (metadata->>'$.geometry.parent_id'=? AND EXISTS (
-                    SELECT 1 FROM atlas_region_generations g, json_each(g.snapshot_ids) i WHERE i.value=s.id
-                  ))) ORDER BY created_at,id LIMIT 1""",
-                (wave["id"], version, atlas["id"]),
-            ).fetchone()
-        else:
-            baseline = connection.execute(
-                "SELECT metadata FROM atlas_snapshots WHERE freq=? AND (atlas_version=? OR metadata->>'$.geometry.parent_id'=?) ORDER BY created_at,id LIMIT 1",
-                (wave["id"], version, atlas.get("parent_id", atlas["id"])),
-            ).fetchone()
-        scale = (
-            baseline["metadata"]["brightness_scale"]
-            if baseline
-            else brightness_scale([arrays["image"][mask]])
-        )
     root = directory / identity
     root.mkdir(parents=True, exist_ok=True)
     aligned = root / "aligned.fits"
@@ -263,7 +238,7 @@ def publish_snapshot(
         previous_tiles=previous_tiles,
         changed_mask=changed_mask,
     )
-    files = [aligned, *paths["a"]]
+    files = [aligned, *paths]
     storage_root = asset_prefix(atlas, version)
     prefix = f"{storage_root}/snapshots/{identity}"
     asset_keys = {}
@@ -275,21 +250,13 @@ def publish_snapshot(
         upload_file(storage, path, f"{prefix}/{relative}")
         return relative, None
 
-    if len(files) > 1:
-
-        def submit_upload(pool: ThreadPoolExecutor, target: Path) -> Any:
-            ctx = contextvars.copy_context()
-            return pool.submit(ctx.run, upload_one, target)
-
-        with ThreadPoolExecutor(max_workers=min(UPLOAD_WORKERS, len(files))) as pool:
-            futures = [submit_upload(pool, path) for path in files]
-            for future in futures:
-                relative, key = future.result()
-                if key is not None:
-                    asset_keys[relative] = key
-    else:
-        for path in files:
-            relative, key = upload_one(path)
+    with ThreadPoolExecutor(max_workers=min(UPLOAD_WORKERS, len(files))) as pool:
+        futures = [
+            pool.submit(contextvars.copy_context().run, upload_one, path)
+            for path in files
+        ]
+        for future in futures:
+            relative, key = future.result()
             if key is not None:
                 asset_keys[relative] = key
     metadata = {
@@ -317,13 +284,11 @@ def publish_snapshot(
             float(np.nanmin(arrays["bandwidth"])),
             float(np.nanmax(arrays["bandwidth"])),
         ],
-        "cell_product": bool(atlas.get("parent_id")),
         "geometry": {
             **{
                 key: atlas[key]
                 for key in ("id", "ra", "dec", "size_deg", "pixel_scale_arcsec")
             },
-            "parent_id": atlas.get("parent_id", atlas["id"]),
         },
         "warnings": [
             "Pixels come from different observation times, each using the newest valid source up to the cutoff.",
@@ -332,9 +297,8 @@ def publish_snapshot(
         ],
         "assets": sorted(path.relative_to(root).as_posix() for path in files),
         "asset_keys": asset_keys,
+        "region_request_id": atlas["request_id"],
     }
-    if atlas.get("request_id"):
-        metadata["region_request_id"] = atlas["request_id"]
     with connection.batch() as batch:
         if atlas.get("fence"):
             atlas["fence"](batch)

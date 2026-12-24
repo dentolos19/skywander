@@ -61,7 +61,7 @@ def coverage(mask, wcs):
 
 
 def export_hips(
-    a,
+    image,
     mask,
     wcs,
     scale,
@@ -75,22 +75,18 @@ def export_hips(
 ):
     y, x = np.nonzero(mask)
     ra, dec = wcs.all_pix2world(x, y, 0)
-    images = {"a": a}
-    paths = {layer: [] for layer in images}
+    # Stored asset keys and the public tile routes include this folder name.
+    root = directory / "a"
+    root.mkdir(parents=True, exist_ok=True)
+    paths = []
     tile_index = {}
-    for layer in paths:
-        (directory / layer).mkdir(parents=True, exist_ok=True)
 
-    def tile_path(layer, order, pixel):
-        return (
-            directory
-            / layer
-            / f"Norder{order}/Dir{int(pixel) // 10000 * 10000}/Npix{pixel}.png"
-        )
+    def tile_path(order, pixel):
+        return root / f"Norder{order}/Dir{pixel // 10000 * 10000}/Npix{pixel}.png"
 
     height, width = mask.shape
     mask_f32 = mask.astype(np.float32)
-    masked_images = {layer: np.where(mask, image, 0) for layer, image in images.items()}
+    masked_image = np.where(mask, image, 0)
     can_reuse = (
         previous_tiles is not None
         and changed_mask is not None
@@ -107,11 +103,7 @@ def export_hips(
             else np.unique(np.asarray(tile_index[str(order + 1)]) // 4)
         )
         tile_index[str(order)] = []
-        overviews = (
-            {layer: Image.new("RGBA", (27 * 64, 29 * 64)) for layer in paths}
-            if order == 3
-            else None
-        )
+        overview = Image.new("RGBA", (27 * 64, 29 * 64)) if order == 3 else None
         for pixel in pixels:
             pixel_int = int(pixel)
             reused = False
@@ -171,58 +163,45 @@ def export_hips(
                     if not alpha.any():
                         continue
             tile_index[str(order)].append(pixel_int)
-            for layer in images:
-                path = tile_path(layer, order, pixel_int)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                if order == 6 and reused:
+            path = tile_path(order, pixel_int)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            paths.append(path)
+            if order == 6:
+                current_order6[pixel_int] = path
+                if reused:
                     shutil.copyfile(prev_paths[pixel_int], path)
-                    paths[layer].append(path)
-                    current_order6[pixel_int] = path
                     continue
-                if order == 6:
-                    values = map_coordinates(
-                        masked_images[layer],
-                        coordinates,
-                        order=1,
-                        mode="constant",
-                        cval=0,
-                    )
-                    values = np.divide(
-                        values, norm, out=np.zeros_like(values), where=alpha
-                    )
-                    gray = (
-                        np.clip((values - scale[0]) / (scale[1] - scale[0]), 0, 1) * 255
-                    ).astype(np.uint8)
-                    png = Image.fromarray(
-                        np.stack(
-                            [gray, gray, gray, alpha.astype(np.uint8) * 255], axis=-1
-                        )
-                    )
-                else:
-                    combined = Image.new("RGBA", (1024, 1024))
-                    for child, position in enumerate(
-                        ((0, 0), (0, 512), (512, 0), (512, 512))
-                    ):
-                        child_path = tile_path(layer, order + 1, pixel_int * 4 + child)
-                        if child_path.is_file():
-                            with Image.open(child_path) as child_png:
-                                combined.paste(child_png, position)
-                    png = combined.resize((512, 512), Image.Resampling.BOX)
-                png.save(path)
-                paths[layer].append(path)
-                if order == 6:
-                    current_order6[pixel_int] = path
-                if overviews:
-                    overviews[layer].paste(
-                        png.resize((64, 64), Image.Resampling.BOX),
-                        (pixel_int % 27 * 64, pixel_int // 27 * 64),
-                    )
-        if overviews:
-            for layer, overview in overviews.items():
-                path = directory / layer / "Norder3/Allsky.png"
-                path.parent.mkdir(exist_ok=True)
-                overview.save(path)
-                paths[layer].append(path)
+                values = map_coordinates(
+                    masked_image, coordinates, order=1, mode="constant", cval=0
+                )
+                values = np.divide(values, norm, out=np.zeros_like(values), where=alpha)
+                gray = (
+                    np.clip((values - scale[0]) / (scale[1] - scale[0]), 0, 1) * 255
+                ).astype(np.uint8)
+                png = Image.fromarray(
+                    np.stack([gray, gray, gray, alpha.astype(np.uint8) * 255], axis=-1)
+                )
+            else:
+                combined = Image.new("RGBA", (1024, 1024))
+                for child, position in enumerate(
+                    ((0, 0), (0, 512), (512, 0), (512, 512))
+                ):
+                    child_path = tile_path(order + 1, pixel_int * 4 + child)
+                    if child_path.is_file():
+                        with Image.open(child_path) as child_png:
+                            combined.paste(child_png, position)
+                png = combined.resize((512, 512), Image.Resampling.BOX)
+            png.save(path)
+            if overview is not None:
+                overview.paste(
+                    png.resize((64, 64), Image.Resampling.BOX),
+                    (pixel_int % 27 * 64, pixel_int // 27 * 64),
+                )
+        if overview is not None:
+            path = root / "Norder3/Allsky.png"
+            path.parent.mkdir(exist_ok=True)
+            overview.save(path)
+            paths.append(path)
     if previous_tiles is not None:
         previous_tiles["scale"] = list(scale)
         previous_tiles["paths"] = current_order6
@@ -261,17 +240,13 @@ def export_hips(
         "hips_initial_fov": 3.6,
         "moc_sky_fraction": len(occupied) / (12 * 4**6),
         "obs_ack": "NASA/JPL-Caltech, SPHEREx, IRSA; visualization by Skywander",
+        "creator_did": f"ivo://skywander/atlas/{identity}/a",
     }
     cov = coverage_data if coverage_data is not None else coverage(mask, wcs)
-    for layer, files in paths.items():
-        root = directory / layer
-        properties["creator_did"] = f"ivo://skywander/atlas/{identity}/{layer}"
-        (root / "properties").write_text(
-            "\n".join(f"{key} = {value}" for key, value in properties.items()) + "\n"
-        )
-        fits.HDUList([fits.PrimaryHDU(), moc]).writeto(
-            root / "Moc.fits", overwrite=True
-        )
-        (root / "coverage.json").write_text(json.dumps({"tiles": tile_index, **cov}))
-        files.extend([root / "properties", root / "Moc.fits", root / "coverage.json"])
+    (root / "properties").write_text(
+        "\n".join(f"{key} = {value}" for key, value in properties.items()) + "\n"
+    )
+    fits.HDUList([fits.PrimaryHDU(), moc]).writeto(root / "Moc.fits", overwrite=True)
+    (root / "coverage.json").write_text(json.dumps({"tiles": tile_index, **cov}))
+    paths.extend([root / "properties", root / "Moc.fits", root / "coverage.json"])
     return paths, tile_index
