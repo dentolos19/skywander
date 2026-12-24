@@ -117,8 +117,8 @@ export default Alchemy.Stack(
   {
     providers: Cloudflare.providers(),
     // No secret comes from outside: D1 and R2 are bindings, the container reaches them through the Worker, and Alchemy
-    // generates `ADDRESS_KEY`. The stack reads only the process environment, which holds the Cloudflare credentials and `ALCHEMY_PASSWORD`. See
-    // decision 0117.
+    // generates `ADDRESS_KEY`. The stack reads only the process environment, which holds the Cloudflare credentials
+    // and `ALCHEMY_PASSWORD`. See decision 0117.
     secrets: Secrets.ProcessEnv(),
     // `alchemy dev` keeps its state on this machine; deployed stages use the store that every project
     // shares, which the Denizen repository provisions, with secrets in state encrypted by `ALCHEMY_PASSWORD`.

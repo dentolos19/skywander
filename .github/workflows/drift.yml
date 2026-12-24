@@ -13,9 +13,7 @@ jobs:
   drift:
     name: Check Drift
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
+    timeout-minutes: 30
     env:
       ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -42,8 +40,6 @@ jobs:
       - name: Setup Just
         uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
 
-      - name: Install Dependencies
-        run: just install
-
+      # Exits 2 when drift is found and 3 when a resource could not be checked, which fails the job. It never repairs.
       - name: Check Drift
         run: just drift

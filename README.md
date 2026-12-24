@@ -33,7 +33,7 @@ The sky map runs on Aladin Lite. For a closer look, visitors request a bounded S
 
 - [Bun](https://bun.sh) 1.5 or newer
 - [uv](https://docs.astral.sh/uv) with Python 3.13
-- [Docker](https://docs.docker.com/get-docker/) for the local backend container
+- [Docker](https://www.docker.com) for the local backend container
 - [Just](https://just.systems)
 
 ### Setup

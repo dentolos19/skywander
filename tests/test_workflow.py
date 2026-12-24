@@ -25,7 +25,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(deploy["needs"], "test")
         self.assertEqual(deploy["environment"], "Production")
         # The app has no secrets, so the deployment needs no OIDC token.
-        self.assertEqual(deploy["permissions"], {"contents": "read"})
+        self.assertNotIn("permissions", deploy)
         self.assertEqual(
             set(deploy["env"]),
             {
@@ -52,7 +52,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(drift["jobs"]), {"drift"})
         job = drift["jobs"]["drift"]
         self.assertNotIn("environment", job)
-        self.assertEqual(job["permissions"], {"contents": "read"})
+        self.assertNotIn("permissions", job)
         self.assertEqual(job["env"], deployment["jobs"]["deploy"]["env"])
         # Pinned setup actions match the deployment, and checkout keeps no credentials.
         uses = [step["uses"] for step in job["steps"] if "uses" in step]
@@ -67,16 +67,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(job["steps"][0]["with"], {"persist-credentials": "false"})
         self.assertEqual(
             [step["run"] for step in job["steps"] if "run" in step],
-            ["just install", "just drift"],
+            ["just drift"],
         )
         justfile = (ROOT / "Justfile").read_text()
         self.assertRegex(
             justfile,
-            r"(?m)^drift:\n    bun x alchemy drift --stage \{\{ quote\(stage\) \}\} --no-input$",
+            r"(?m)^drift \*args: install\n    bun x alchemy drift --stage \{\{ quote\(stage\) \}\} --no-input \{\{ args \}\}$",
         )
         for flag in ("--repair", "--yes"):
             self.assertNotIn(flag, (WORKFLOWS / "drift.yml").read_text())
-            self.assertNotRegex(justfile, rf"(?m)^drift:\n.*{flag}")
+            self.assertNotRegex(justfile, rf"(?m)^drift .*\n.*{flag}")
 
     def test_production_data_is_protected_and_the_container_rolls_out_gradually(self):
         source = (ROOT / "alchemy.run.ts").read_text()
