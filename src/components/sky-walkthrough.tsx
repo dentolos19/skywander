@@ -285,7 +285,7 @@ function Finished({
       <div className="flex items-start justify-between gap-3">
         <h2 ref={title} tabIndex={-1} className="flex items-center gap-2 text-base font-semibold outline-none">
           <CheckIcon className="size-4 text-primary" aria-hidden="true" />
-          {finished === "explore" ? "Nice Work!" : "You Are All Set"}
+          Walkthrough Complete
         </h2>
         <Button aria-label="Close" size="icon-sm" variant="ghost" onClick={onClose}>
           <XIcon />
