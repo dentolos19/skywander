@@ -40,6 +40,7 @@ test("an unknown name is an answer, while a broken reply is a failure", async ()
   ).resolves.toBeNull();
   for (const reply of [
     () => new Response("down", { status: 503 }),
+    () => Response.redirect("https://example.test/", 302),
     () => new Response("<html>"),
     () => new Response("x".repeat(70_000)),
   ])

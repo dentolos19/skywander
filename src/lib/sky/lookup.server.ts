@@ -31,7 +31,8 @@ export const lookupName = Effect.fn("lookupName")(function* (name: string) {
     Effect.map((reply) => reply.resolvedCoordinate),
     Effect.timeout("14 seconds"),
     Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    // A redirect fails the status check above. Workers refuse to send a request with `redirect: "error"`.
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
     Effect.mapError(() => new DataError({ message: "The object lookup service is unavailable.", status: 503 })),
   );
   if (!found) return null;

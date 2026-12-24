@@ -126,7 +126,8 @@ const archiveText = (query: string) =>
     ),
     Effect.timeout("15 seconds"),
     Effect.provide(FetchHttpClient.layer),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+    // A redirect fails the status check above. Workers refuse to send a request with `redirect: "error"`.
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
   );
 const footprint = (input: RegionSelection) =>
   `obs_collection IN ('spherex_dr1','spherex_dr1_deep','spherex_qr3','spherex_qr3_deep') AND INTERSECTS(s_region,CIRCLE('ICRS',${input.ra},${input.dec},${input.size_deg / Math.SQRT2}))=1`;
