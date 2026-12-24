@@ -61,6 +61,7 @@ If local network inspection requires an extra trusted gateway CA, place its publ
 
 - `just check` runs lint fixes, formatting, and type checks for TypeScript (`bun lint --fix`, `bun fmt`, `bun check --no-script`) and Python (`ruff check --fix`, `ruff format`, `ty check`). It can rewrite files.
 - `just test` runs the TypeScript suites in `tests/*.test.ts` and the Python and synthetic FITS tests in `tests/test_*.py`.
+- Shared test doubles, fixtures, and the candidate evaluation code live in `tests/helpers/`. `bunfig.toml` preloads `workers.ts` from there, which stands in for the Worker runtime.
 - `just secure` runs the [security checks](security-checks.md).
 - The [Quality Gate](../../.github/workflows/test.yml) runs `just check` and `just test` on pull requests and before every deployment.
 

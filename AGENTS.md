@@ -1,23 +1,17 @@
 # Agent Instructions
 
-Skywander is a public Sky Viewer for exploring the night sky, with on-demand NASA SPHEREx imagery for a closer look at a chosen region. It began as Space Tekong, built by Team Tekong for the NASA Space Apps Challenge 2026. It runs on Cloudflare Workers at [skywander.dennise.me](https://skywander.dennise.me), with a Python processing worker in Cloudflare Containers.
+Skywander is a public Sky Viewer for exploring the night sky, with on-demand NASA SPHEREx imagery for a closer look at a chosen region. It began as Space Tekong, built by Team Tekong for the NASA Space Apps Challenge 2026. It runs on Cloudflare Workers at [skywander.dennise.me](https://skywander.dennise.me), with a Python backend in Cloudflare Containers.
 
 ## Commands
 
-- `just setup`: Install dependencies.
-- `just install`: Install Bun and uv dependencies from the lockfiles and generate the route tree.
-- `just start`: Run the app, D1, R2, and the backend container locally with `alchemy dev` on port 3000. The app wakes the container to process queued requests.
-- `just check`: Lint, format, and type-check TypeScript and Python.
+- `just check`: Lint, format, and type-check TypeScript and Python. It rewrites files.
 - `just test`: Run the TypeScript and Python test suites.
+- `bun test tests/<topic>.test.ts`: Run one TypeScript test file.
+- `uv run python -m unittest discover -s tests -p test_<topic>.py`: Run one Python test file.
 - `just secure`: Scan for leaked secrets, vulnerable dependencies, unsafe workflows, and risky code. See [Security Checks](docs/guides/security-checks.md).
 - `just plan`: Preview what `just deploy` would create, replace, or change.
 - `just drift`: Check whether production differs from the stack, without repairing it. Exits 2 when it does.
-- `just deploy`: Create or update every resource, apply migrations, and deploy with Alchemy. Set `environment=<name>` to deploy another stage.
-- `just destroy`: Delete every resource of a stage. Refuses to run without an explicit `environment`.
-
-## Stack
-
-TanStack Start, React, TypeScript, Effect, Tailwind CSS, and shadcn/ui on Base UI, running on Cloudflare Workers and deployed with Alchemy; a Python backend in Cloudflare Containers (`src/backend/`) that reaches the data through the Worker; D1 with Drizzle; a private R2 bucket; and Bun, uv, and Just for tooling.
+- `just deploy`: Apply migrations and deploy to production. Pushing to `main` does the same. Set `environment=<name>` for another stage.
 
 ## Rules
 
@@ -44,3 +38,4 @@ This repository uses the Effect TypeScript library.
 - [Local Development](docs/guides/development.md)
 - [Deployment](docs/guides/deployment.md)
 - [Security Checks](docs/guides/security-checks.md)
+- [Backend Operations](src/backend/README.md)

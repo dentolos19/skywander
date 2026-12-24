@@ -56,7 +56,7 @@ Skywander's interpretation of the essential workflow is: SPHEREx images from dif
 
 ### Sharing And Guidance
 
-- URLs restore the mode, region request, snapshot, candidate, camera, projection, labels, comparison choices, and overlays, so views can be shared or embedded.
+- URLs restore the mode, region request, snapshot, candidate, camera, projection, labels, comparison choices, and overlays, so views can be shared.
 - Optional guided walkthroughs teach Free Exploration and SPHEREx Analysis by following visitors through the real controls.
 - In SPHEREx Analysis, Menu shows the public processing quotas and their reset times.
 
@@ -85,11 +85,11 @@ Out of scope:
 - Accounts, private workspaces, and per-user history.
 - Precomputed fixed-field or weekly sky products and GitHub Actions image generation, retired under [ADR 0037](docs/decisions/0037-remove-actions-image-pipeline.md) and [ADR 0044](docs/decisions/0044-retire-preprocessing-paths.md).
 - Confirmed discovery claims, calibrated photometry certification, and survey completeness estimates.
-- Deployment previews and nonproduction hosted environments, retired under [ADR 0094](docs/decisions/0094-production-only-deployments.md).
+- Deployment previews, retired under [ADR 0094](docs/decisions/0094-production-only-deployments.md).
 
 ## Details
 
 - [Feature specifications](docs/references/specifications.md) define behavior, interfaces, data flow, and acceptance checks.
 - [Engineering standards](docs/references/standards.md) define contracts and coding rules.
-- [Worker operations](src/backend/README.md) cover processing, storage, indexing, and recovery.
+- [Backend operations](src/backend/README.md) cover processing, storage, indexing, and recovery.
 - [Decisions](docs/decisions/) record why each approach was chosen.

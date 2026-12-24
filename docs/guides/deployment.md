@@ -16,7 +16,7 @@
 
 `production` also holds `tekong.dennise.me`, the domain from when the app was called Space Tekong, and redirects it to the same page on `skywander.dennise.me`. The redirect is temporary: remove `formerDomain` from `alchemy.run.ts` and deploy to drop it. See [ADR 0120](../decisions/0120-skywander-rebrand.md).
 
-Deployed stages keep their state in Cloudflare, in the `skywander-state` Worker, so CI and every machine with the Cloudflare credentials share it. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `skywander.dennise.me` zone's Workers routes.
+Deployed stages keep their state in the `denizen-state` Worker at `state.dennise.me`, which every project shares and the Denizen repository provisions, so CI and every machine with the Cloudflare credentials use the same state. Secrets stored in state are encrypted with `ALCHEMY_PASSWORD`; keep it in a password manager, since losing it loses access to them. The deployment token needs access to Workers Scripts, Durable Objects, D1, R2, Containers, and the `skywander.dennise.me` zone's Workers routes.
 
 ## Secrets
 
@@ -56,7 +56,7 @@ The queue does not route between mixed scientific versions, so the application a
 
 Committed generations from older versions stay readable. Older or untagged requests require a new request rather than Retry or Refresh.
 
-Renaming Container instances follows the same pattern: drain queued and active jobs, let old supervisors retire their pending watches, and stop the old named instances before starting the new names. Stopped identities can stay listed in Cloudflare without consuming capacity. Do not delete database jobs or cached imagery. See [ADR 0101](../decisions/0101-eight-region-slots-in-ten-container-pool.md).
+Renaming Container instances follows the same pattern: drain queued and active jobs, let the old supervisors finish, and stop the old named instances before starting the new names. Stopped identities can stay listed in Cloudflare without consuming capacity. Do not delete database jobs or cached imagery. See [ADR 0101](../decisions/0101-eight-region-slots-in-ten-container-pool.md).
 
 ## Storage and Data
 
