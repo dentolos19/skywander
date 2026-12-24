@@ -334,3 +334,48 @@ describe("overlay notices", () => {
     expect(overlayNotice({ gaia: off, wise: { state: "loading" } })).toBeNull();
   });
 });
+
+test("catalogue searches are limited per visitor and per catalogue, and cached answers are never counted", async () => {
+  const { env } = await import("cloudflare:workers");
+  const originalCaches = globalThis.caches;
+  const fetch = mockFetch(
+    async () => new Response("source_id,ra,dec,phot_g_mean_mag,parallax,pmra,pmdec,ruwe,duplicated_source\n"),
+  );
+  const ask = (catalog: string, radius = "0.1") =>
+    Effect.runPromise(
+      toResponse(
+        overlay(
+          new Request(`https://skywander.example/api/sky/overlay?catalog=${catalog}&ra=248&dec=66&radius=${radius}`, {
+            headers: { "CF-Connecting-IP": "203.0.113.7" },
+          }),
+        ),
+      ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch)),
+    );
+  const limit = mock(async (_options: { key: string }) => ({ success: false }));
+  let saved: Response | undefined;
+  Object.assign(env, { THROTTLE: { limit } });
+  Object.assign(globalThis, { caches: { default: { match: async () => saved, put: async () => {} } } });
+  try {
+    const refused = await ask("gaia");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toBe("60");
+    expect(await refused.json()).toEqual({ error: "Too many Gaia star requests. Wait a minute and retry." });
+    expect((await ask("wise")).status).toBe(429);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(limit.mock.calls[0][0].key).not.toBe(limit.mock.calls[1][0].key);
+
+    // Neither a refused query nor a cached answer uses up the allowance.
+    expect((await ask("gaia", "9")).status).toBe(400);
+    saved = Response.json({ catalog: "gaia", truncated: false, sources: [] });
+    expect((await ask("gaia")).status).toBe(200);
+    expect(limit).toHaveBeenCalledTimes(2);
+
+    saved = undefined;
+    limit.mockResolvedValue({ success: true });
+    expect((await ask("gaia")).status).toBe(200);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    Reflect.deleteProperty(env, "THROTTLE");
+    Object.assign(globalThis, { caches: originalCaches });
+  }
+});
