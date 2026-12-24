@@ -474,7 +474,7 @@ export const requeueRegion = Effect.fn("requeueRegion")(function* (request: Requ
     await connection.all(sql`UPDATE atlas_region_requests SET state='queued', error=NULL, lease_token=NULL, lease_expires_at=NULL,
       inventory=CASE WHEN ${refresh} THEN NULL ELSE inventory END,
       attempts=CASE WHEN ${refresh} THEN 0 ELSE attempts END,
-      counts=CASE WHEN ${refresh} THEN '{}' ELSE json_remove(counts,'$.detecting') END,
+      counts=CASE WHEN ${refresh} THEN '{}' ELSE counts END,
       ${appendAttempt(client)}, updated_at=${currentTimestamp}
       WHERE id=${current.id}`);
     return true;

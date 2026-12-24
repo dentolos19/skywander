@@ -850,8 +850,7 @@ def claim(connection):
         # between the subquery and the update. This replaces `FOR UPDATE SKIP LOCKED`.
         row = connection.execute(
             f"""UPDATE {table} SET state='discovering',lease_token=?,
-              lease_expires_at={at("+90 seconds")},attempts=attempts+1,error=NULL,
-              counts=json_remove(counts,'$.detecting'),updated_at={NOW}
+              lease_expires_at={at("+90 seconds")},attempts=attempts+1,error=NULL,updated_at={NOW}
               WHERE id=(SELECT id FROM {table} WHERE {RUNNABLE} ORDER BY created_at,id LIMIT 1)
               AND {RUNNABLE} RETURNING id""",
             (token, active, active),

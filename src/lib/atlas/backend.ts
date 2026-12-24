@@ -10,12 +10,12 @@ import { containerFailure } from "./container-errors";
 import { DATA_HOST, serveBindings } from "./data-bridge.server";
 import { WORKER_LIMIT } from "./worker-pool";
 
-type Watch = { token: string; failures: number; recoveryUntil?: number; deferredUntil?: number };
-type IndexWatch = { token: string; deadline: number; failures?: number };
+type Watch = { token: string; failures: number; recoveryUntil: number; deferredUntil?: number };
+type IndexWatch = { token: string; deadline: number; failures: number };
 const Health = Schema.Struct({
   busy: Schema.Boolean,
   outstanding: Schema.Boolean,
-  next_expiry: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  next_expiry: Schema.NullOr(Schema.String),
 });
 
 // A narrow environment keeps the Backend class out of the `Cloudflare.Env` type it is part of.
@@ -91,9 +91,9 @@ export class Backend extends Container<BackendEnv> {
 
   async index(): Promise<void> {
     await this.exclusive(async () => {
-      const previous = await this.ctx.storage.get<IndexWatch | string>("index-watch");
-      if (previous && typeof previous !== "string" && previous.deadline > Date.now()) return;
-      const watch = { token: crypto.randomUUID(), deadline: Date.now() + 900_000 };
+      const previous = await this.ctx.storage.get<IndexWatch>("index-watch");
+      if (previous && previous.deadline > Date.now()) return;
+      const watch: IndexWatch = { token: crypto.randomUUID(), deadline: Date.now() + 900_000, failures: 0 };
       await this.ctx.storage.put("index-watch", watch);
       let started = false;
       try {
@@ -126,8 +126,8 @@ export class Backend extends Container<BackendEnv> {
 
   async watchIndex(watch: IndexWatch): Promise<void> {
     await this.exclusive(async () => {
-      const current = await this.ctx.storage.get<IndexWatch | string>("index-watch");
-      if ((typeof current === "string" ? current : current?.token) !== watch.token) return;
+      const current = await this.ctx.storage.get<IndexWatch>("index-watch");
+      if (current?.token !== watch.token) return;
       try {
         const response = await this.containerFetch("http://localhost/health", { signal: AbortSignal.timeout(10_000) });
         const body = Schema.decodeUnknownSync(Health)(await response.json());
@@ -137,8 +137,8 @@ export class Backend extends Container<BackendEnv> {
           return;
         }
       } catch (error) {
-        if ((watch.failures ?? 0) < 2 && Date.now() < watch.deadline) {
-          await this.schedule(30, "watchIndex", { ...watch, failures: (watch.failures ?? 0) + 1 });
+        if (watch.failures < 2 && Date.now() < watch.deadline) {
+          await this.schedule(30, "watchIndex", { ...watch, failures: watch.failures + 1 });
           return;
         }
         console.warn(
@@ -196,18 +196,14 @@ export class Backend extends Container<BackendEnv> {
       if (!response.ok && !health.busy) throw new Error(`Backend health returned HTTP ${response.status}.`);
       if ((await this.ctx.storage.get("region-watch")) !== watch.token) return;
       if (!health.busy && !health.outstanding) {
-        const expiry =
-          "next_expiry" in health && typeof health.next_expiry === "string"
-            ? Date.parse(health.next_expiry)
-            : undefined;
-        if (expiry !== undefined && !Number.isFinite(expiry)) throw new Error("Invalid lease expiry.");
+        const expiry = health.next_expiry === null ? null : Date.parse(health.next_expiry);
+        if (expiry !== null && !Number.isFinite(expiry)) throw new Error("Invalid lease expiry.");
         await this.exclusive(async () => {
           if ((await this.ctx.storage.get("region-watch")) !== watch.token) return;
           const now = Date.now();
-          const recoveryUntil = watch.recoveryUntil ?? now + 150_000;
-          const recoveryAt = expiry ?? (!("next_expiry" in health) ? recoveryUntil : undefined);
-          if (recoveryAt !== undefined && now < recoveryUntil && recoveryAt <= recoveryUntil) {
-            await this.schedule(Math.max(5, Math.ceil((recoveryAt + 1000 - now) / 1000)), "watch", {
+          const { recoveryUntil } = watch;
+          if (expiry !== null && now < recoveryUntil && expiry <= recoveryUntil) {
+            await this.schedule(Math.max(5, Math.ceil((expiry + 1000 - now) / 1000)), "watch", {
               token: watch.token,
               failures: 0,
               recoveryUntil,

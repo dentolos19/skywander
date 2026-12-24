@@ -104,30 +104,6 @@ test("the supervisor bounds retries and ignores stale schedules", async () => {
   expect(fake.schedules).toHaveLength(3);
 });
 
-test("a legacy watch continues supervising busy work after its old deadline", async () => {
-  const values = new Map<string, unknown>();
-  const ctx = {
-    storage: {
-      async put(key: string, value: unknown) {
-        values.set(key, value);
-      },
-      async get(key: string) {
-        return values.get(key);
-      },
-    },
-  };
-  const worker = new Backend(ctx as never, {} as never);
-  const fake = worker as unknown as FakeContainer;
-  await worker.wake();
-  fake.health = { busy: true, outstanding: true, next_expiry: null };
-  const legacy = { ...fake.schedules[0], deadline: Date.now() - 1 };
-  await worker.watch(legacy);
-  expect(fake.requests).toEqual(["http://localhost/health"]);
-  expect(fake.schedules).toHaveLength(2);
-  expect(fake.schedules[1]).not.toHaveProperty("deadline");
-  expect(fake.stops).toBe(0);
-});
-
 test("a crash schedules a bounded lease-expiry check and stops the idle container", async () => {
   const values = new Map<string, unknown>();
   const ctx = {
@@ -147,7 +123,6 @@ test("a crash schedules a bounded lease-expiry check and stops the idle containe
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   expect(fake.schedules[0].recoveryUntil).toBeGreaterThan(Date.now() + 140_000);
-  delete fake.schedules[0].recoveryUntil;
   fake.health = { busy: false, outstanding: false, next_expiry: new Date(Date.now() + 90_000).toISOString() };
   await worker.watch(fake.schedules[0]);
   expect(fake.schedules).toHaveLength(2);
@@ -284,7 +259,7 @@ test("index supervision coalesces cron calls and releases its container slot", a
   await worker.index();
   await worker.index();
   expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(1);
-  const watch = fake.schedules[0] as unknown as { token: string; deadline: number };
+  const watch = fake.schedules[0] as unknown as { token: string; deadline: number; failures: number };
   expect(values.get("index-watch")).toEqual(watch);
   await worker.watchIndex(watch);
   expect(fake.stops).toBe(0);
@@ -353,7 +328,7 @@ test("index startup is coalesced, pre-arms recovery, and never blocks Durable Ob
   await Promise.all([worker.index(), worker.index(), worker.index()]);
   expect(fake.requests).toEqual(["http://localhost/index"]);
   fake.healthStatus = 503;
-  const watch = fake.schedules[0] as unknown as { token: string; deadline: number };
+  const watch = fake.schedules[0] as unknown as { token: string; deadline: number; failures: number };
   await worker.watchIndex(watch);
   expect(fake.stops).toBe(0);
   fake.healthStatus = 200;
@@ -368,9 +343,9 @@ test("index startup is coalesced, pre-arms recovery, and never blocks Durable Ob
   fake.startError = undefined;
   await worker.index();
   expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(2);
-  values.set("index-watch", "interrupted-legacy-claim");
+  values.set("index-watch", { ...watch, deadline: Date.now() - 1 });
   await worker.index();
-  expect(values.get("index-watch")).toMatchObject({ deadline: expect.any(Number) });
+  expect(values.get("index-watch")).not.toMatchObject({ token: watch.token });
   expect(fake.requests.filter((url) => url.endsWith("/index"))).toHaveLength(3);
 });
 

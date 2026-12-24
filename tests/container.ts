@@ -1,6 +1,6 @@
 import { mock } from "bun:test";
 
-type Watch = { token: string; failures: number; recoveryUntil?: number; deferredUntil?: number };
+type Watch = { token: string; failures: number; recoveryUntil: number; deferredUntil?: number };
 type FakeContext = {
   storage: {
     values: Map<string, unknown>;

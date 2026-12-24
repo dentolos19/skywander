@@ -133,7 +133,7 @@ test("retrying a limited request retains work and enforces attempt quotas", asyn
     if (query.sql.includes("SET state='queued'")) {
       expect(query.sql).toContain("THEN NULL ELSE inventory END");
       expect(query.sql).toContain("THEN 0 ELSE attempts END");
-      expect(query.sql).toContain("THEN '{}' ELSE json_remove(counts,'$.detecting') END");
+      expect(query.sql).toContain("THEN '{}' ELSE counts END");
       expect(query.params.filter((parameter) => parameter === false)).toHaveLength(3);
       state = "queued";
       updates += 1;

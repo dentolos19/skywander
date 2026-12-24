@@ -142,7 +142,7 @@ Separate Regions (New Region / All Regions) and Analysis (Compare Images / Brigh
 
 Label whole-image spectral matches as candidate observation dates and supported wavelength presets, never as confirmed usable pixel coverage. SPHEREx wavelength varies across its detector, so a spatial footprint match and image-wide wavelength overlap can both be true while the requested region has no pixels in the selected narrow interval. Keep the worker’s calibrated wavelength and pixel-quality checks. Empty-result recovery should suggest changing observations rather than imply refreshing unchanged inputs will create missing coverage.
 
-Clear the transient `counts.detecting` flag when requeueing or claiming/reclaiming a request. Preserve all durable source, transfer, output, attempt, and inventory accounting on retries; refresh retains its explicit fresh-discovery/reset contract. Display candidate-search progress only in the publishing stage, so interrupted optional work cannot label a queued or reading retry as a search.
+Preserve all durable source, transfer, output, attempt, and inventory accounting on retries; refresh retains its explicit fresh-discovery/reset contract.
 
 ## Exposure Display Arithmetic
 

@@ -369,12 +369,11 @@ def generation(connection, request_id, snapshots):
 
 
 class WorkerIntegration(unittest.TestCase):
-    def test_reclaim_clears_detection_phase_and_preserves_budget(self):
+    def test_reclaim_preserves_budget(self):
         connection = catalog(self)
         token = str(uuid4())
         inventory = {"products": ["source"], "fingerprint": "saved"}
         counts = {
-            "detecting": 1,
             "input_bytes": 123,
             "output_bytes": 456,
             "processed": 7,
@@ -397,9 +396,7 @@ class WorkerIntegration(unittest.TestCase):
         ).fetchone()
         self.assertEqual(row["state"], "discovering")
         self.assertEqual(row["attempts"], 2)
-        self.assertEqual(
-            row["counts"], {"input_bytes": 123, "output_bytes": 456, "processed": 7}
-        )
+        self.assertEqual(row["counts"], counts)
         self.assertEqual(row["inventory"], inventory)
 
     def test_five_workers_claim_distinct_jobs_and_recover_expired_leases(self):
