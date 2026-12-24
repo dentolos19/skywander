@@ -163,7 +163,7 @@ class ProductQueueTest(unittest.TestCase):
         first, second = claim(connection), claim(connection)
         self.assertEqual(first[0], region)
         self.assertEqual(second[0], product)
-        self.assertEqual(second[2], "product")
+        self.assertEqual([first[2], second[2]], [False, True])
         self.assertFalse(queue_health(connection)[0])
         quota = Budget(connection, product, second[1], product=True)
         quota.stage("reading", {"channels_processed": 1}, {"source": "frozen"})
@@ -205,8 +205,7 @@ class ProductQueueTest(unittest.TestCase):
             claimed = list(pool.map(lambda _: take_job(), range(5)))
         self.assertTrue(all(claimed))
         self.assertEqual(len({job[0] for job in claimed}), 5)
-        self.assertTrue(any(len(job) == 3 for job in claimed))
-        self.assertTrue(any(len(job) == 2 for job in claimed))
+        self.assertEqual({job[2] for job in claimed}, {False, True})
         self.assertTrue(queue_health(control)[0])
 
 

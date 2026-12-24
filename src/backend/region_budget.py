@@ -121,16 +121,16 @@ class Budget:
                 return
             self._charge_locked(key, amount)
 
-    def stage(self, state, counts=None, inventory=None, error=None):
+    def stage(self, state, counts=None, inventory=None):
         with self._lock:
             self._flush_locked()
             self._check_deadline()
             merged, values = merge("counts", counts or {})
             row = self.connection.execute(
                 f"""UPDATE {self.table} SET state=?,counts={merged},
-                    inventory=coalesce(?,inventory),error=?,updated_at={NOW}
+                    inventory=coalesce(?,inventory),error=NULL,updated_at={NOW}
                 WHERE {self.held} RETURNING id""",
-                (state, *values, inventory, error, self.request_id, self.token),
+                (state, *values, inventory, self.request_id, self.token),
             ).fetchone()
             if not row:
                 raise LeaseLost("Request lease expired")
@@ -153,6 +153,16 @@ class Budget:
             (self.request_id, self.token),
         )
         batch.explain.append(self._check_lease)
+
+
+def finish(connection, request_id, token, state, error, *, product=False):
+    """End a request without a result, unless another worker owns it by now."""
+    table = "atlas_product_requests" if product else "atlas_region_requests"
+    connection.execute(
+        f"""UPDATE {table} SET state=?,error=?,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
+        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW}""",
+        (state, error, request_id, token),
+    )
 
 
 @contextmanager

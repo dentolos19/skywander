@@ -9,7 +9,6 @@ dates, so a variable source mixes epochs.
 """
 
 import logging
-import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -19,7 +18,7 @@ import numpy as np
 from astropy.io import fits
 from astropy.wcs import WCS
 from discover import discover
-from inspect_fits import cloud_location
+from inspect_fits import cloud_location, public_filesystem
 from scipy.ndimage import shift as subpixel_shift
 from wavelength import wavelength_at_position
 
@@ -266,8 +265,6 @@ def latest_exposures(products):
 
 def spectrum(ra, dec, start, end, workers=6):
     """Measurements sorted by wavelength for DR1 and QR3 exposures at one position."""
-    import s3fs
-
     region = {
         "id": "spectrum",
         "ra": ra,
@@ -299,20 +296,7 @@ def spectrum(ra, dec, start, end, workers=6):
                 "release": urlparse(uri).path.lstrip("/").split("/", 1)[0],
             }
         )
-    # Name NASA's public AWS endpoint explicitly, as region processing does, so ambient AWS settings never apply.
-    client_kwargs = {"region_name": "us-east-1"}
-    if os.environ.get("AWS_CA_BUNDLE"):
-        client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
-    filesystem = s3fs.S3FileSystem(
-        anon=True,
-        endpoint_url="https://s3.us-east-1.amazonaws.com",
-        client_kwargs=client_kwargs,
-        config_kwargs={
-            "connect_timeout": 15,
-            "read_timeout": 120,
-            "retries": {"total_max_attempts": 1},
-        },
-    )
+    filesystem = public_filesystem()
 
     errors = []
 

@@ -18,6 +18,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as day_time
+from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, urlparse
@@ -43,6 +44,7 @@ from region_budget import (
     Budget,
     LeaseLost,
     WorkLimit,
+    finish,
     limit_work,
 )
 from requests.adapters import HTTPAdapter
@@ -145,7 +147,6 @@ def region_config(parameters, request_id):
         "start": datetime.combine(start, day_time.min, UTC),
         "end": datetime.combine(end + timedelta(days=1), day_time.min, UTC),
         "wavelengths": [{"id": freq, "min_um": low, "max_um": high}],
-        "_request_limit": SOURCE_LIMIT,
     }
 
 
@@ -172,8 +173,6 @@ def fetch_etags(products, quota):
     if not products:
         return []
     quota.check()
-    if len(products) == 1:
-        return [source_head(products[0])]
     with ThreadPoolExecutor(max_workers=min(HEAD_WORKERS, len(products))) as pool:
         futures = [pool.submit(source_head, product) for product in products]
         etags = []
@@ -304,7 +303,7 @@ def source_evidence(connection, version, products, wave):
                 "processing_version": product["processing_version"],
                 "observed_at": row["observed_at"].isoformat(),
                 "detector": product["detector"],
-                "collections": product.get("collections", ["spherex_qr3"]),
+                "collections": product["collections"],
                 "source_url": product["source_url"],
                 "footprint": product["source_metadata"].get("s_region"),
                 "status": group["status"],
@@ -398,8 +397,6 @@ def publish_generation(
 
 
 def execute(request_id, token):
-    from contextlib import nullcontext
-
     from atlas import revision_id
     from atlas_run import prepare_assessment, record_assessment
     from database import lease
@@ -419,10 +416,7 @@ def execute(request_id, token):
                 raise LeaseLost("Request lease expired")
             atlas = region_config(job["parameters"], request_id)
             atlas["region_id"] = str(job["region_id"])
-            buffer_ctx = (
-                quota.buffered() if hasattr(quota, "buffered") else nullcontext()
-            )
-            with limit_work(quota), buffer_ctx:
+            with limit_work(quota), quota.buffered():
                 products, fingerprint, version = prepare_inventory(
                     connection, job, atlas, quota
                 )
@@ -497,115 +491,67 @@ def execute(request_id, token):
                                         raise ValueError(
                                             "Source FITS changed after discovery"
                                         )
-                            workers = min(SOURCE_WORKERS, len(pending))
                             last_stage = time.monotonic()
-                            if workers == 1:
-                                for product in pending:
-                                    quota.check()
-                                    identity, observed_at, metadata, hit = (
-                                        prepare_assessment(
-                                            storage,
-                                            atlas,
-                                            version,
-                                            product,
-                                            directory,
-                                            cache,
-                                        )
-                                    )
-                                    record_assessment(
-                                        connection,
+                            remaining = iter(pending)
+                            in_flight: dict[Any, dict[str, Any]] = {}
+                            with ThreadPoolExecutor(
+                                max_workers=min(SOURCE_WORKERS, len(pending))
+                            ) as pool:
+
+                                def submit(product):
+                                    future = pool.submit(
+                                        contextvars.copy_context().run,
+                                        prepare_assessment,
+                                        storage,
+                                        atlas,
                                         version,
                                         product,
-                                        identity,
-                                        observed_at,
-                                        metadata,
-                                        hit,
-                                        counts,
-                                        fence=quota.fence,
+                                        directory,
+                                        cache,
                                     )
-                                    processed += 1
-                                    now = time.monotonic()
-                                    if (
-                                        processed == len(products)
-                                        or now - last_stage >= STAGE_THROTTLE_SECONDS
-                                    ):
-                                        quota.stage(
-                                            "processing",
-                                            {
-                                                "processed": processed,
-                                                "discovered": len(products),
-                                            },
+                                    in_flight[future] = product
+
+                                for product in islice(remaining, SOURCE_WORKERS):
+                                    submit(product)
+                                try:
+                                    while in_flight:
+                                        done = next(as_completed(in_flight))
+                                        product = in_flight.pop(done)
+                                        identity, observed_at, metadata, hit = (
+                                            done.result()
                                         )
-                                        last_stage = now
-                            else:
-                                iterator = iter(pending)
-                                in_flight: dict[Any, dict[str, Any]] = {}
-                                with ThreadPoolExecutor(max_workers=workers) as pool:
-                                    for _ in range(workers):
-                                        nxt = next(iterator, None)
-                                        if nxt is None:
-                                            break
-                                        fut = pool.submit(
-                                            contextvars.copy_context().run,
-                                            prepare_assessment,
-                                            storage,
-                                            atlas,
+                                        record_assessment(
+                                            connection,
                                             version,
-                                            nxt,
-                                            directory,
-                                            cache,
+                                            product,
+                                            identity,
+                                            observed_at,
+                                            metadata,
+                                            hit,
+                                            counts,
+                                            fence=quota.fence,
                                         )
-                                        in_flight[fut] = nxt
-                                    try:
-                                        while in_flight:
-                                            done = next(as_completed(in_flight))
-                                            product = in_flight.pop(done)
-                                            identity, observed_at, metadata, hit = (
-                                                done.result()
+                                        processed += 1
+                                        now = time.monotonic()
+                                        if (
+                                            processed == len(products)
+                                            or now - last_stage
+                                            >= STAGE_THROTTLE_SECONDS
+                                        ):
+                                            quota.stage(
+                                                "processing",
+                                                {
+                                                    "processed": processed,
+                                                    "discovered": len(products),
+                                                },
                                             )
-                                            record_assessment(
-                                                connection,
-                                                version,
-                                                product,
-                                                identity,
-                                                observed_at,
-                                                metadata,
-                                                hit,
-                                                counts,
-                                                fence=quota.fence,
-                                            )
-                                            processed += 1
-                                            now = time.monotonic()
-                                            if (
-                                                processed == len(products)
-                                                or now - last_stage
-                                                >= STAGE_THROTTLE_SECONDS
-                                            ):
-                                                quota.stage(
-                                                    "processing",
-                                                    {
-                                                        "processed": processed,
-                                                        "discovered": len(products),
-                                                    },
-                                                )
-                                                last_stage = now
-                                            nxt = next(iterator, None)
-                                            if nxt is not None:
-                                                fut = pool.submit(
-                                                    contextvars.copy_context().run,
-                                                    prepare_assessment,
-                                                    storage,
-                                                    atlas,
-                                                    version,
-                                                    nxt,
-                                                    directory,
-                                                    cache,
-                                                )
-                                                in_flight[fut] = nxt
-                                    except BaseException:
-                                        for fut in in_flight:
-                                            fut.cancel()
-                                        raise
+                                            last_stage = now
+                                        for product in islice(remaining, 1):
+                                            submit(product)
+                                except BaseException:
+                                    for future in in_flight:
+                                        future.cancel()
+                                    raise
                         quota.stage(
                             "publishing",
                             {"processed": len(products), "discovered": len(products)},
@@ -619,8 +565,7 @@ def execute(request_id, token):
                             directory,
                             counts,
                         )
-                        if hasattr(quota, "flush"):
-                            quota.flush()
+                        quota.flush()
                         rows = connection.execute(
                             "SELECT id FROM atlas_snapshots WHERE atlas_version=? ORDER BY cutoff_at,id",
                             (version,),
@@ -809,15 +754,6 @@ def prepare_previews(
     return 0
 
 
-def finish(connection, request_id, token, state, error, *, product=False):
-    table = "atlas_product_requests" if product else "atlas_region_requests"
-    connection.execute(
-        f"""UPDATE {table} SET state=?,error=?,lease_token=NULL,lease_expires_at=NULL,updated_at={NOW}
-        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW}""",
-        (state, error, request_id, token),
-    )
-
-
 # The request is runnable: queued, or active with an expired lease. Binds the `ACTIVE` states as a JSON array.
 RUNNABLE = f"""attempts<3 AND (state='queued' OR (state IN (SELECT value FROM json_each(?))
     AND lease_expires_at<={NOW}))"""
@@ -856,17 +792,12 @@ def claim(connection):
             (token, active, active),
         ).fetchone()
         if row:
-            return (
-                (str(row["id"]), token, "product")
-                if product
-                else (str(row["id"]), token)
-            )
+            return str(row["id"]), token, product
     return None
 
 
 def run_one(connection, job):
-    request_id, token = job[:2]
-    product = len(job) == 3 and job[2] == "product"
+    request_id, token, product = job
     table = "atlas_product_requests" if product else "atlas_region_requests"
     command = [
         sys.executable,
@@ -876,7 +807,7 @@ def run_one(connection, job):
         token,
     ]
     started = time.monotonic()
-    with subprocess.Popen(command, start_new_session=os.name == "posix") as child:
+    with subprocess.Popen(command, start_new_session=True) as child:
         try:
             while True:
                 try:
@@ -905,26 +836,11 @@ def run_one(connection, job):
                     if not row:
                         return
         finally:
-            if os.name == "posix":
-                try:
-                    os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                child.wait()
-            elif os.name == "nt":
-                subprocess.run(
-                    ["taskkill", "/PID", str(child.pid), "/T", "/F"],
-                    capture_output=True,
-                    check=False,
-                )
-                child.wait()
-            elif child.poll() is None:
-                child.terminate()
-                try:
-                    child.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    child.kill()
-                    child.wait()
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            child.wait()
     finish(
         connection,
         request_id,
@@ -935,12 +851,10 @@ def run_one(connection, job):
     )
 
 
-def drain(once=False):
+def drain():
     with connect() as connection:
         while job := claim(connection):
             run_one(connection, job)
-            if once:
-                return
 
 
 def queue_health(connection):
@@ -1091,26 +1005,24 @@ def main():
     parser = argparse.ArgumentParser(
         description="Process bounded on-demand SPHEREx regions"
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--serve",
         action="store_true",
         help="Serve private container health and wake endpoints",
     )
-    parser.add_argument(
-        "--once", action="store_true", help="Process at most one queued request"
-    )
-    parser.add_argument(
+    mode.add_argument(
         "--detect",
         nargs=5,
         help=argparse.SUPPRESS,
     )
-    parser.add_argument(
+    mode.add_argument(
         "--execute",
         nargs=2,
         metavar=("REQUEST_ID", "LEASE_TOKEN"),
         help=argparse.SUPPRESS,
     )
-    parser.add_argument(
+    mode.add_argument(
         "--execute-product",
         nargs=2,
         metavar=("REQUEST_ID", "LEASE_TOKEN"),
@@ -1126,12 +1038,9 @@ def main():
         from product_worker import execute_product
 
         return execute_product(*args.execute_product)
-    if args.serve:
-        exit_on_sigterm()
-        with Server() as server:
-            server.serve_forever()
-    else:
-        drain(once=args.once)
+    exit_on_sigterm()
+    with Server() as server:
+        server.serve_forever()
     return 0
 
 

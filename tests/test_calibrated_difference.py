@@ -162,7 +162,7 @@ class DifferenceTest(unittest.TestCase):
             patch(
                 "calibrated_difference.load_calibration", return_value={"etag": "cal"}
             ),
-            patch("calibrated_difference.s3fs.S3FileSystem"),
+            patch("calibrated_difference.public_filesystem"),
             patch(
                 "calibrated_difference.cloud_location",
                 return_value="s3://nasa-irsa-spherex/dr1/example",
@@ -199,7 +199,7 @@ class DifferenceTest(unittest.TestCase):
         with (
             patch("calibrated_difference.public_s3"),
             patch("calibrated_difference.load_channel", return_value=base),
-            patch("calibrated_difference.s3fs.S3FileSystem"),
+            patch("calibrated_difference.public_filesystem"),
             patch("calibrated_difference.discover", return_value=[]) as lookup,
         ):
             result = run_difference(params, quota, Path(".tmp"))
@@ -219,7 +219,7 @@ class DifferenceTest(unittest.TestCase):
                 "calibrated_difference.load_channel",
                 return_value={**base, "etag": "v2"},
             ),
-            patch("calibrated_difference.s3fs.S3FileSystem"),
+            patch("calibrated_difference.public_filesystem"),
             self.assertRaisesRegex(ValueError, "calibration revision"),
         ):
             run_difference({**params, "_inventory": inventory}, quota, Path(".tmp"))

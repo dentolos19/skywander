@@ -10,20 +10,11 @@ from config import DETECTION_VERSION
 from database import NOW, connect, finite_json
 from inspect_fits import MAX_FITS_BYTES
 from publish import download_reference, storage_client, upload_file
-from region_budget import Budget, LeaseLost, WorkLimit, limit_work
+from region_budget import Budget, LeaseLost, WorkLimit, finish, limit_work
 
 LOG = logging.getLogger("product_worker")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,100}\.(?:png|fits|json)\Z")
 VERSION = "2"
-
-
-def finish(connection, request_id, token, state, error):
-    connection.execute(
-        f"""UPDATE atlas_product_requests SET state=?,error=?,lease_token=NULL,
-        lease_expires_at=NULL,updated_at={NOW}
-        WHERE id=? AND lease_token=? AND lease_expires_at>{NOW}""",
-        (state, error, request_id, token),
-    )
 
 
 def parent_cube(connection, storage, cube_id, directory):
@@ -173,7 +164,7 @@ def execute_product(request_id, token):
         except LeaseLost:
             LOG.warning("Product %s lost its processing lease", request_id)
         except WorkLimit as error:
-            finish(ledger, request_id, token, "limited", str(error))
+            finish(ledger, request_id, token, "limited", str(error), product=True)
         except Exception:
             LOG.exception("Product %s failed", request_id)
             finish(
@@ -182,5 +173,6 @@ def execute_product(request_id, token):
                 token,
                 "failed",
                 "Product processing failed. Try again.",
+                product=True,
             )
     return 1

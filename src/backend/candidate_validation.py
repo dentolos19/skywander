@@ -629,7 +629,7 @@ def build_candidates(
     if context.ranker not in RANKERS:
         raise ValueError(f"Unknown ranker {context.ranker}")
     moving = [i for i, t in enumerate(linked.tracks) if not t.stationary]
-    shared = _common_indices(linked, moving)
+    shared = common_motion(linked, moving)
     counterparts = stationary_counterparts(linked, moving)
     candidates = [
         build_candidate(
@@ -650,7 +650,3 @@ def build_candidates(
         candidates,
         key=lambda c: (order[c["priority"]], -c["anomaly_score"], c["candidate_key"]),
     )
-
-
-def _common_indices(linked: Linked, moving: list[int]) -> set[int]:
-    return common_motion(linked, moving)

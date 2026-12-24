@@ -9,6 +9,7 @@ from config import DETECTION_MAX_FRAMES
 from database import NOW, finite_json, queue_candidate_run
 from detect_candidates import detect_region, detection_sources
 from inspect_fits import shared_reads
+from region_budget import finish
 from worker import HEAD_WORKERS, region_config, source_head, validate_inventory
 
 
@@ -43,20 +44,14 @@ def run_candidates(connection, storage, job, quota, directory):
     quota.stage("reading", {"discovered": len(used), "processed": 0})
     if used:
         quota.check()
-        if len(used) == 1:
-            etags = [source_head(used[0])]
-        else:
-            with ThreadPoolExecutor(max_workers=min(HEAD_WORKERS, len(used))) as pool:
-                etags = list(pool.map(source_head, used))
+        with ThreadPoolExecutor(max_workers=min(HEAD_WORKERS, len(used))) as pool:
+            etags = list(pool.map(source_head, used))
         for source, etag in zip(used, etags, strict=True):
             if etag != source["etag"]:
                 raise ValueError(
                     "Source FITS changed after the generation was published"
                 )
-    from contextlib import nullcontext
-
-    buffer_ctx = quota.buffered() if hasattr(quota, "buffered") else nullcontext()
-    with buffer_ctx, shared_reads():
+    with quota.buffered(), shared_reads():
         result = detect_region(
             atlas, version, products, directory, quota, storage=storage, previews=False
         )
@@ -68,14 +63,13 @@ def run_candidates(connection, storage, job, quota, directory):
     if run["status"] == "failed" or (
         run["status"] == "skipped" and run["summary"]["reason"] != "too_few_frames"
     ):
-        from product_worker import finish
-
         finish(
             connection,
             quota.request_id,
             quota.token,
             "failed" if run["status"] == "failed" else "limited",
             run["summary"]["message"],
+            product=True,
         )
         return
     with connection.batch() as batch:

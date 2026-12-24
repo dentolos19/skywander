@@ -1,7 +1,7 @@
 """Resumable S3 header catalog; no image preparation or IRSA requests.
 
-uv run --env-file .env python src/backend/observation_index.py --pages 10
-Use --loop for an ongoing refresh process. Each page is checkpointed in Postgres.
+Runs inside the backend container, which alone reaches the data bridge; `POST /index` on the worker starts it with
+`--pages 10`. Each page is checkpointed in the database. Use --loop for an ongoing refresh.
 """
 
 import argparse

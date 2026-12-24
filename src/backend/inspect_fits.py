@@ -19,26 +19,26 @@ from botocore.exceptions import BotoCoreError
 from region_budget import budget, charge
 from wavelength import spectral_wcs
 
-source_blocks: ContextVar[OrderedDict | None] = ContextVar(
-    "source_blocks", default=None
-)
-source_filesystem: ContextVar[dict | None] = ContextVar(
-    "source_filesystem", default=None
-)
-source_lock: ContextVar[threading.Lock | None] = ContextVar("source_lock", default=None)
+
+class SharedReads:
+    """One filesystem and recent source blocks, reused by every read inside `shared_reads`."""
+
+    def __init__(self):
+        self.blocks = OrderedDict()
+        self.filesystem = None
+        self.lock = threading.Lock()
+
+
+source_reads: ContextVar[SharedReads | None] = ContextVar("source_reads", default=None)
 
 
 @contextmanager
 def shared_reads():
-    block_token = source_blocks.set(OrderedDict())
-    fs_token = source_filesystem.set({"fs": None})
-    lock_token = source_lock.set(threading.Lock())
+    token = source_reads.set(SharedReads())
     try:
         yield
     finally:
-        source_blocks.reset(block_token)
-        source_filesystem.reset(fs_token)
-        source_lock.reset(lock_token)
+        source_reads.reset(token)
 
 
 QUALITY_BAD_MASK = sum(
@@ -154,20 +154,28 @@ def crop_fits(hdul, region, destination):
     fits.HDUList(output).writeto(destination, overwrite=True, checksum=True)
 
 
-def _make_filesystem():
+def public_filesystem(*, config=None, **options):
+    """NASA's public bucket, named explicitly so ambient AWS settings never apply."""
     client_kwargs = {"region_name": "us-east-1"}
     if os.environ.get("AWS_CA_BUNDLE"):
         client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
-    filesystem = s3fs.S3FileSystem(
+    return s3fs.S3FileSystem(
         anon=True,
         endpoint_url="https://s3.us-east-1.amazonaws.com",
         client_kwargs=client_kwargs,
         config_kwargs={
             "connect_timeout": 15,
             "read_timeout": 120,
-            "max_pool_connections": 16,
             "retries": {"total_max_attempts": 1},
+            **(config or {}),
         },
+        **options,
+    )
+
+
+def _cutout_filesystem():
+    filesystem = public_filesystem(
+        config={"max_pool_connections": 16},
         default_block_size=1 << 20,
         default_cache_type="blockcache",
     )
@@ -176,18 +184,13 @@ def _make_filesystem():
 
 
 def _get_filesystem():
-    holder = source_filesystem.get()
-    if holder is None:
-        return _make_filesystem()
-    lock = source_lock.get()
-    if lock is not None:
-        with lock:
-            if holder["fs"] is None:
-                holder["fs"] = _make_filesystem()
-            return holder["fs"]
-    if holder["fs"] is None:
-        holder["fs"] = _make_filesystem()
-    return holder["fs"]
+    shared = source_reads.get()
+    if shared is None:
+        return _cutout_filesystem()
+    with shared.lock:
+        if shared.filesystem is None:
+            shared.filesystem = _cutout_filesystem()
+        return shared.filesystem
 
 
 def fetch_fits(product, destination, region):
@@ -215,34 +218,21 @@ def fetch_fits(product, destination, region):
 
                 if budget.get() is not None:
                     remote.cache.fetcher = fetch_range
-                blocks = source_blocks.get()
-                if blocks is not None:
-                    lock = source_lock.get()
+                shared = source_reads.get()
+                if shared is not None:
                     identity = (uri, remote.size, remote.details.get("ETag"))
-                    if lock is not None:
-                        with lock:
-                            if identity in blocks:
-                                remote.cache = blocks.pop(identity)
-                                remote.cache.fetcher = (
-                                    fetch_range
-                                    if budget.get() is not None
-                                    else remote._fetch_range
-                                )
-                            blocks[identity] = remote.cache
-                            # Four sources with four 1 MiB blocks bound shared memory to 16 MiB.
-                            while len(blocks) > 4:
-                                blocks.popitem(last=False)
-                    else:
-                        if identity in blocks:
-                            remote.cache = blocks.pop(identity)
+                    with shared.lock:
+                        if identity in shared.blocks:
+                            remote.cache = shared.blocks.pop(identity)
                             remote.cache.fetcher = (
                                 fetch_range
                                 if budget.get() is not None
                                 else remote._fetch_range
                             )
-                        blocks[identity] = remote.cache
-                        while len(blocks) > 4:
-                            blocks.popitem(last=False)
+                        shared.blocks[identity] = remote.cache
+                        # Four sources with four 1 MiB blocks bound shared memory to 16 MiB.
+                        while len(shared.blocks) > 4:
+                            shared.blocks.popitem(last=False)
                 with fits.open(remote, memmap=False) as hdul:
                     try:
                         crop_fits(hdul, region, partial)

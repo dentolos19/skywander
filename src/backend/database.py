@@ -165,12 +165,6 @@ class Result:
     def __iter__(self) -> Iterator[dict[str, Any]]:
         return iter(self.rows)
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
 
 class Bridge:
     """The Worker's data bridge over HTTP."""
@@ -294,7 +288,6 @@ class Batch:
 class Database:
     def __init__(self, backend: Bridge | Local):
         self.backend = backend
-        self.closed = False
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> Result:
         rows, changes = self.backend.all(Statement(sql, tuple(params)))
@@ -314,20 +307,9 @@ class Database:
             raise
         batch.results = [Result(rows, changes) for rows, changes in results]
 
-    def insert_json(
-        self, sql: str, rows: Sequence[dict[str, Any]], params: Sequence[Any] = ()
-    ):
-        """Insert many rows with one bound JSON array per statement.
-
-        `sql` reads the array as `json_each(?)` through its first parameter, followed by `params`.
-        """
-        for chunk in json_chunks(rows):
-            self.execute(sql, (chunk, *params))
-
     def close(self):
         if isinstance(self.backend, Local):
             self.backend.close()
-        self.closed = True
 
     def __enter__(self):
         return self
@@ -472,17 +454,8 @@ def queue_candidate_run(
         }
         for item in unique.values()
     ]
-    chunk: list[dict[str, Any]] = []
-    size = 0
-    for row in rows:
-        length = len(json.dumps(finite_json(row), allow_nan=False))
-        if chunk and size + length > JSON_CHUNK_BYTES:
-            batch.execute(CANDIDATE_INSERT, (run["id"], finite_json(chunk)))
-            chunk, size = [], 0
-        chunk.append(row)
-        size += length
-    if chunk:
-        batch.execute(CANDIDATE_INSERT, (run["id"], finite_json(chunk)))
+    for chunk in json_chunks(rows):
+        batch.execute(CANDIDATE_INSERT, (run["id"], chunk))
     return len(rows)
 
 

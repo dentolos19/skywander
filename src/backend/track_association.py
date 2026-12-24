@@ -91,7 +91,6 @@ class Linked:
     seeds: int = 0
     used_fallback: bool = False
     pool: list[int] = field(default_factory=list)
-    frame_order: np.ndarray = field(default_factory=lambda: np.empty(0, dtype=int))
 
 
 class TangentPlane:

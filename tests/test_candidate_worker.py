@@ -111,7 +111,7 @@ class CandidateJobTests(unittest.TestCase):
                 "message": "Search reached its time limit.",
             },
         )
-        with patch("product_worker.finish") as finish:
+        with patch("candidate_worker.finish") as finish:
             _, _, save = self.execute()
         self.assertEqual(finish.call_args.args[3], "limited")
         save.assert_not_called()

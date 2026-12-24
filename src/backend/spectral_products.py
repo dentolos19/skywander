@@ -579,8 +579,7 @@ def run_rgb(params, parent_manifest, quota, directory):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     try:
-        choices = params
-        indexes = [choices[name] for name in ("red", "green", "blue")]
+        indexes = [params[name] for name in ("red", "green", "blue")]
         if any(
             isinstance(index, bool)
             or not isinstance(index, int)

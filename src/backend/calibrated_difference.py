@@ -6,7 +6,6 @@ import io
 import json
 import logging
 import math
-import os
 import re
 from collections import Counter
 from datetime import UTC, date, datetime, time, timedelta
@@ -14,7 +13,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import numpy as np
-import s3fs
 from align import make_output_wcs
 from astropy import units as u
 from astropy.io import fits
@@ -22,7 +20,12 @@ from astropy.time import Time
 from astropy.wcs import WCS
 from botocore.exceptions import BotoCoreError, ClientError
 from discover import discover, json_value
-from inspect_fits import MAX_FITS_BYTES, QUALITY_BAD_MASK, cloud_location
+from inspect_fits import (
+    MAX_FITS_BYTES,
+    QUALITY_BAD_MASK,
+    cloud_location,
+    public_filesystem,
+)
 from observation_index import BUCKET, public_s3
 from PIL import Image
 from region_budget import LeaseLost, WorkLimit
@@ -862,27 +865,14 @@ def run_difference(params, quota, directory: Path):
         "calibration_revisions": revisions,
     }
     quota.stage("reading", {"discovered": sum(totals)}, inventory)
-    client_kwargs = {"region_name": "us-east-1"}
-    if os.environ.get("AWS_CA_BUNDLE"):
-        client_kwargs["verify"] = os.environ["AWS_CA_BUNDLE"]
-    filesystem = s3fs.S3FileSystem(
-        anon=True,
-        endpoint_url="https://s3.us-east-1.amazonaws.com",
-        client_kwargs=client_kwargs,
-        config_kwargs={
-            "connect_timeout": 15,
-            "read_timeout": 120,
-            "retries": {"total_max_attempts": 1},
-        },
-        default_block_size=1 << 20,
-        default_cache_type="blockcache",
+    filesystem = public_filesystem(
+        default_block_size=1 << 20, default_cache_type="blockcache"
     )
     prepared = []
     failures = []
     exclusions = []
-    for inventory, interval in zip(inventories, intervals, strict=True):
+    for sample, interval in zip(inventories, intervals, strict=True):
         frames = []
-        sample = inventory
         reasons = Counter()
         for product in sample:
             quota.check()

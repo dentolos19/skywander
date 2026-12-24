@@ -63,12 +63,11 @@ class WorkerTest(unittest.TestCase):
         child.poll.return_value = None
         with (
             patch("worker.subprocess.Popen", return_value=child),
-            patch("worker.os.killpg", create=True) as kill_group,
+            patch("worker.os.killpg") as kill_group,
         ):
-            run_one(connection, (str(uuid4()), str(uuid4())))
-        if os.name == "posix":
-            kill_group.assert_called_once_with(child.pid, signal.SIGKILL)
-            self.assertEqual(child.wait.call_args_list, [call(timeout=15), call()])
+            run_one(connection, (str(uuid4()), str(uuid4()), False))
+        kill_group.assert_called_once_with(child.pid, signal.SIGKILL)
+        self.assertEqual(child.wait.call_args_list, [call(timeout=15), call()])
         self.assertEqual(connection.execute.call_count, 1)
 
     def test_worker_keeps_child_after_missed_lease_renewal(self):
@@ -88,9 +87,9 @@ class WorkerTest(unittest.TestCase):
         ]
         with (
             patch("worker.subprocess.Popen", return_value=child),
-            patch("worker.os.killpg", create=True),
+            patch("worker.os.killpg"),
         ):
-            run_one(connection, (str(uuid4()), str(uuid4())))
+            run_one(connection, (str(uuid4()), str(uuid4()), False))
         self.assertEqual(child.wait.call_args_list[:3], [call(timeout=15)] * 3)
         self.assertEqual(connection.execute.call_count, 3)
 
@@ -269,7 +268,7 @@ class WorkerTest(unittest.TestCase):
             quota.stage.call_args.args[2]["processing_version"], PIPELINE_VERSION
         )
 
-    def test_queued_legacy_request_fails_before_discovery(self):
+    def test_request_without_a_processing_version_fails_before_discovery(self):
         request_id, token = str(uuid4()), str(uuid4())
         connection, ledger = MagicMock(), MagicMock()
         connection.__enter__.return_value = connection

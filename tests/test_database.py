@@ -179,10 +179,10 @@ class BatchTests(unittest.TestCase):
             SELECT value->>'key',value->>'token',value->>'expires_at' FROM json_each(?)"""
         with (
             patch("database.JSON_CHUNK_BYTES", 200),
-            patch.object(connection, "execute", wraps=connection.execute) as execute,
+            connection.batch() as batch,
         ):
-            connection.insert_json(sql, rows)
-        self.assertGreater(execute.call_count, 1)
+            batch.insert_json(sql, rows)
+        self.assertGreater(len(batch.statements), 1)
         stored = connection.execute(
             "SELECT count(*) AS n, min(expires_at) AS first FROM atlas_locks"
         ).fetchone()

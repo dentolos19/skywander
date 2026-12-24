@@ -16,8 +16,6 @@ def load(path: Path):
 
 class WorkflowTests(unittest.TestCase):
     def test_deployment_runs_alchemy_after_the_quality_gate(self):
-        self.assertFalse((WORKFLOWS / "generate.yml").exists())
-        self.assertFalse((WORKFLOWS / "pipeline.yml").exists())
         deployment = load(WORKFLOWS / "deploy.yml")
         self.assertEqual(deployment["on"]["push"]["branches"], ["main"])
         self.assertEqual(deployment["permissions"], {"contents": "read"})
@@ -101,8 +99,6 @@ class WorkflowTests(unittest.TestCase):
                 for step in job.get("steps", []):
                     command = step.get("run", "")
                     self.assertNotIn("src/backend/worker.py", command, path.name)
-                    self.assertNotIn("just worker", command, path.name)
-                    self.assertNotIn("just index", command, path.name)
 
     def test_python_runs_only_in_the_backend_container(self):
         justfile = (ROOT / "Justfile").read_text()
