@@ -27,6 +27,7 @@ The workflow keeps the GitHub `Production` environment and its push trigger on `
 - Manual runs deploy only `main`. Trust another branch in the Infisical identity to restore ADR 0107.
 - Losing `ALCHEMY_PASSWORD` loses access to the secrets stored in state.
 - The `AWS_*` and `DATABASE_URL` secrets in the GitHub `Production` environment became unused at the cutover and were removed.
+- On December 25, 2026, the production Worker was renamed in place from `skywander-app` to `skywander`, because the app's main resources share its plain name. Cloudflare kept the Worker's ID, domains, and data. Mentions of `skywander-app` in earlier text use the old name.
 
 ### References
 

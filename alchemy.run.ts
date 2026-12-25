@@ -20,10 +20,9 @@ const formerDomain = "tekong.dennise.me";
 const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
- * Derives every resource name from `workerName`: the app Worker is `skywander-app`, the container `skywander-backend`, and
- * the database and bucket `skywander`. Every stage other than production appends its own name, so `skywander-backend` becomes
- * `skywander-backend-staging`. Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes
- * `dev-dennise`.
+ * Derives every resource name from `workerName`: the app Worker, database, and bucket are `skywander`, and the
+ * container `skywander-backend`. Every other stage appends its own name, so `skywander` becomes `skywander-staging`.
+ * Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes `dev-dennise`.
  */
 const names = Effect.gen(function* () {
   const { stage } = yield* Stack;
@@ -63,7 +62,7 @@ export const App = Cloudflare.Website.Vite(
     const production = stage === productionStage;
     const development = process.env.ALCHEMY_DEV === "true";
     return {
-      name: name("app"),
+      name: name(),
       main: "./src/server.ts",
       compatibility: { date: "2026-10-01", flags: ["nodejs_compat"] },
       // Production is served only on its custom domain; other stages use their workers.dev URL.
