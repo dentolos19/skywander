@@ -129,7 +129,7 @@ export default Alchemy.Stack(
           ),
   },
   Effect.gen(function* () {
-    const app = yield* App;
+    const app = yield* App.pipe(protectProduction);
     return { url: app.url };
   }),
 );
