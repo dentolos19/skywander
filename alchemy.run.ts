@@ -10,7 +10,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { Backend } from "./src/lib/atlas/backend.server.ts";
+import type { Backend, Observatory } from "./src/lib/atlas/backend.server.ts";
 
 const workerName = "skywander";
 const productionStage = "production";
@@ -21,7 +21,7 @@ const gatewayCertificate = "./.tmp/gateway-local-ca.crt";
 
 /**
  * Derives every resource name from `workerName`: the app Worker, database, and bucket are `skywander`, and the
- * container `skywander-backend`. Every other stage appends its own name, so `skywander` becomes `skywander-staging`.
+ * container `skywander-observatory`. Every other stage appends its own name, so `skywander` becomes `skywander-staging`.
  * Names only allow lowercase letters, digits, and hyphens, so `dev_dennise` becomes `dev-dennise`.
  */
 const names = Effect.gen(function* () {
@@ -86,9 +86,9 @@ export const App = Cloudflare.Website.Vite(
         BUCKET: yield* Bucket,
         // Region processing, products, indexing, and spectra share one image. Eight region slots leave capacity for
         // indexing and spectra. See decision 0101.
-        BACKEND: Cloudflare.Container<Backend>("Backend", {
-          name: name("backend"),
-          className: "Backend",
+        OBSERVATORY: Cloudflare.Container<Observatory>("Observatory", {
+          name: name("observatory"),
+          className: "Observatory",
           context: import.meta.dirname,
           dockerfile: "./src/backend/Dockerfile",
           instanceType: "basic",
@@ -97,6 +97,17 @@ export const App = Cloudflare.Website.Vite(
           // A change here alone does not start a rollout. See decision 0118.
           rollout: { strategy: "rolling", stepPercentage: 25 },
           // Ships the Python backend's stdout and stderr to Workers Logs.
+          observability: { logs: { enabled: true } },
+        }),
+        // The former container, removed by the next deployment. See decision 0126.
+        BACKEND: Cloudflare.Container<Backend>("Backend", {
+          name: name("backend"),
+          className: "Backend",
+          context: import.meta.dirname,
+          dockerfile: "./src/backend/Dockerfile",
+          instanceType: "basic",
+          maxInstances: 10,
+          rollout: { strategy: "rolling", stepPercentage: 25 },
           observability: { logs: { enabled: true } },
         }),
         // Throttles each visitor's outside work: spectra, which wake a container, name lookups, region estimates,
@@ -129,7 +140,7 @@ export default Alchemy.Stack(
           ),
   },
   Effect.gen(function* () {
-    const app = yield* App.pipe(protectProduction);
+    const app = yield* App;
     return { url: app.url };
   }),
 );

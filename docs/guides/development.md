@@ -12,7 +12,7 @@ Development skips the public request quotas. The source, byte, time, and attempt
 
 ## Data Bridge
 
-The container cannot use Worker bindings. When it starts, `Backend` in [`backend.server.ts`](../../src/lib/atlas/backend.server.ts) intercepts its requests to `http://192.0.2.1`, an address reserved for documentation, and hands them to the `DataBridge` entrypoint. The requests never reach a real host, and there is no public data route. [`database.py`](../../src/backend/database.py) and the `Storage` client in [`publish.py`](../../src/backend/publish.py) speak this protocol:
+The container cannot use Worker bindings. When it starts, `Observatory` in [`backend.server.ts`](../../src/lib/atlas/backend.server.ts) intercepts its requests to `http://192.0.2.1`, an address reserved for documentation, and hands them to the `DataBridge` entrypoint. The requests never reach a real host, and there is no public data route. [`database.py`](../../src/backend/database.py) and the `Storage` client in [`publish.py`](../../src/backend/publish.py) speak this protocol:
 
 | Request                        | Body                                                | Response                                                                                  |
 | ------------------------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------------- |

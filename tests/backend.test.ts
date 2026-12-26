@@ -7,9 +7,9 @@ import "./helpers/container";
 import type { FakeContainer } from "./helpers/container";
 
 const { env } = await import("cloudflare:workers");
-const runtime = env as unknown as { BACKEND?: unknown };
+const runtime = env as unknown as { OBSERVATORY?: unknown };
 const { Database } = await import("../src/lib/database/database.server");
-const { Backend, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend.server");
+const { Observatory, refreshIndex, wakeWorker } = await import("../src/lib/atlas/backend.server");
 const { compile } = await import("../src/lib/database/sqlite");
 
 test("the container supervisor drains outstanding work and stops after idle", async () => {
@@ -28,7 +28,7 @@ test("the container supervisor drains outstanding work and stops after idle", as
       },
     },
   };
-  const worker = new Backend(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
+  const worker = new Observatory(ctx as never, { ATLAS_DEV_CA_PEM: "local-ca" } as never);
   const fake = worker as unknown as FakeContainer;
   // Bun's test runner builds with `import.meta.env.DEV`, so the development certificate is forwarded.
   expect(worker.envVars).toEqual({ SKYWANDER_DATA_URL: "http://192.0.2.1", ATLAS_DEV_CA_PEM: "local-ca" });
@@ -66,9 +66,9 @@ test("the container's data requests are intercepted by the data bridge on start"
       calls.push(["intercept", host, fetcher]);
     },
   };
-  const worker = new Backend({ exports: { DataBridge }, container } as never, {} as never);
+  const worker = new Observatory({ exports: { DataBridge }, container } as never, {} as never);
   // The fake container's `onStart` field shadows the method, so call it from the prototype.
-  await Backend.prototype.onStart.call(worker);
+  await Observatory.prototype.onStart.call(worker);
   expect(calls).toEqual([
     ["DataBridge", { props: {} }],
     ["intercept", "192.0.2.1", bridge],
@@ -91,7 +91,7 @@ test("the supervisor bounds retries and ignores stale schedules", async () => {
       },
     },
   };
-  const worker = new Backend(ctx as never, {} as never);
+  const worker = new Observatory(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.unavailable = true;
   await worker.wake();
@@ -119,7 +119,7 @@ test("a crash schedules a bounded lease-expiry check and stops the idle containe
       },
     },
   };
-  const worker = new Backend(ctx as never, {} as never);
+  const worker = new Observatory(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   expect(fake.schedules[0].recoveryUntil).toBeGreaterThan(Date.now() + 140_000);
@@ -149,7 +149,7 @@ test("a stale health response cannot stop a newly awakened slot", async () => {
       },
     },
   };
-  const worker = new Backend(ctx as never, {} as never);
+  const worker = new Observatory(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   await worker.wake();
   fake.health = { busy: false, outstanding: false, next_expiry: null };
@@ -174,7 +174,7 @@ test("a failed worker health response is consumed before retry", async () => {
       },
     },
   };
-  const worker = new Backend(ctx as never, {} as never);
+  const worker = new Observatory(ctx as never, {} as never);
   const fake = worker as unknown as FakeContainer;
   fake.healthStatus = 503;
   await worker.wake();
@@ -186,7 +186,7 @@ test("a failed worker health response is consumed before retry", async () => {
 test("the pool wakes at most eight stable slots and tolerates partial failures", async () => {
   const woken: string[] = [];
   const failed = new Set<string>();
-  runtime.BACKEND = {
+  runtime.OBSERVATORY = {
     idFromName: (name: string) => name,
     get: (name: string) => ({
       async wake() {
@@ -240,7 +240,7 @@ test("the pool wakes at most eight stable slots and tolerates partial failures",
 
 test("index supervision coalesces cron calls and releases its container slot", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       blockConcurrencyWhile: async <T>(fn: () => Promise<T>) => fn(),
       storage: {
@@ -274,7 +274,7 @@ test("index supervision coalesces cron calls and releases its container slot", a
 
 test("capacity deferral backs off beyond three attempts and recovers without new slots", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -303,7 +303,7 @@ test("capacity deferral backs off beyond three attempts and recovers without new
 
 test("index startup is coalesced, pre-arms recovery, and never blocks Durable Object events", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       blockConcurrencyWhile: () => {
         throw new Error("Slow lifecycle IO must not use a concurrency block");
@@ -351,7 +351,7 @@ test("index startup is coalesced, pre-arms recovery, and never blocks Durable Ob
 
 test("a busy processor remains supervised during a queue health outage", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -373,7 +373,7 @@ test("a busy processor remains supervised during a queue health outage", async (
 
 test("failed wake scheduling retains the previous recovery watch", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -400,7 +400,7 @@ test("failed wake scheduling retains the previous recovery watch", async () => {
 
 test("index startup failure after container start stops the container and clears the claim", async () => {
   const values = new Map<string, unknown>();
-  const worker = new Backend(
+  const worker = new Observatory(
     {
       storage: {
         get: async (key: string) => values.get(key),
@@ -438,8 +438,8 @@ test("refreshIndex checks a six-day window before starting the index container",
     }),
   });
   const calls: string[] = [];
-  const previous = runtime.BACKEND;
-  runtime.BACKEND = {
+  const previous = runtime.OBSERVATORY;
+  runtime.OBSERVATORY = {
     idFromName: (name: string) => name,
     get: (name: string) => ({
       async index() {
@@ -458,6 +458,6 @@ test("refreshIndex checks a six-day window before starting the index container",
     await refreshIndex(database);
     expect(calls).toEqual(["index"]);
   } finally {
-    runtime.BACKEND = previous;
+    runtime.OBSERVATORY = previous;
   }
 });

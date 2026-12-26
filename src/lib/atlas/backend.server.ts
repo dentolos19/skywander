@@ -20,10 +20,10 @@ const Health = Schema.Struct({
   next_expiry: Schema.NullOr(Schema.String),
 });
 
-// A narrow environment keeps the Backend class out of the `Cloudflare.Env` type it is part of.
-type BackendEnv = { DATABASE: D1Database; BUCKET: R2Bucket; ATLAS_DEV_CA_PEM?: string };
+// A narrow environment keeps the Observatory class out of the `Cloudflare.Env` type it is part of.
+type ObservatoryEnv = { DATABASE: D1Database; BUCKET: R2Bucket; ATLAS_DEV_CA_PEM?: string };
 
-export class Backend extends Container<BackendEnv> {
+export class Observatory extends Container<ObservatoryEnv> {
   // Serialize lifecycle changes without Cloudflare's 30-second concurrency-block timeout.
   private lifecycle: Promise<unknown> = Promise.resolve();
 
@@ -256,10 +256,13 @@ export class Backend extends Container<BackendEnv> {
   }
 }
 
+/** The former class, removed by the next deployment. See decision 0126. */
+export class Backend extends Observatory {}
+
 export async function wakeWorker(count: number): Promise<void> {
   const size = Number.isNaN(count) ? 0 : Math.min(WORKER_LIMIT, Math.max(0, Math.trunc(count)));
   if (!size) return;
-  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
+  const workers = env.OBSERVATORY as DurableObjectNamespace<Observatory>;
   let next = 0;
   let started = 0;
   while (started < size && next < WORKER_LIMIT) {
@@ -281,7 +284,7 @@ export async function wakeWorker(count: number): Promise<void> {
 
 /** Spectra have their own container instance, separate from the region pool. */
 export function spectrumWorker() {
-  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
+  const workers = env.OBSERVATORY as DurableObjectNamespace<Observatory>;
   return workers.get(workers.idFromName("spectrum"));
 }
 
@@ -296,12 +299,12 @@ export async function refreshIndex(database = Database.layer): Promise<void> {
     ).pipe(Effect.provide(database)),
   );
   if (!state?.needed) return;
-  const workers = env.BACKEND as DurableObjectNamespace<Backend>;
+  const workers = env.OBSERVATORY as DurableObjectNamespace<Observatory>;
   await workers.get(workers.idFromName("index")).index();
 }
 
 /** Serves the container's data requests with this Worker's D1 and R2 bindings (decision 0112). */
-export class DataBridge extends WorkerEntrypoint<BackendEnv> {
+export class DataBridge extends WorkerEntrypoint<ObservatoryEnv> {
   override fetch(request: Request) {
     return serveBindings(request, new URL(request.url).pathname.slice(1), this.env);
   }
