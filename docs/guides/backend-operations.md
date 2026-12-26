@@ -11,7 +11,7 @@ Capacity and restart failures are retried for up to 15 minutes with growing dela
 | Maximum running instances exceeded            | Wait for the retries; queued work is kept. If it persists, compare the running instances with the limit of ten. Do not add instance names or raise the public quotas.                         |
 | Concurrency block waited too long             | The app keeps start and stop calls outside these blocks, but the Container SDK has its own. Look for the failing callback in the logs.                                                        |
 | Container unavailable or restarting           | Wait, then retry the saved job from Regions instead of submitting it again.                                                                                                                   |
-| Index health cannot be confirmed              | The next weekly run continues from the checkpoint, and an interrupted claim expires after 15 minutes. If it repeats, check the container's health, the database, and the partition's `error`. |
+| Index health cannot be confirmed              | The next hourly run continues from the checkpoint, and an interrupted claim expires after 15 minutes. If it repeats, check the container's health, the database, and the partition's `error`. |
 | HTTP 503 from region estimates                | IRSA failed and the index is unreachable or incomplete. Check the index status below. Never mark a partition complete to clear the error.                                                     |
 | HTTP 502 from Gaia or AllWISE overlays        | The catalog is down, and Gaia's mirror was already tried. SPHEREx imagery is not affected.                                                                                                    |
 | Spectrum capacity, timeout, or archive errors | 503 is the container, 502 is the archive, and 429 is a busy container. After a timeout, try fewer dates.                                                                                      |
@@ -19,7 +19,7 @@ Capacity and restart failures are retried for up to 15 minutes with growing dela
 
 ## Observation Index
 
-A weekly job, Mondays at 00:00 UTC, runs one batch of at most ten pages and 600 seconds, so a full scan of the archive takes many batches. To run a batch locally, see [Local Development](development.md#backend).
+An hourly job runs one batch of about eight minutes, but only while something is unread or older than six days. A new planning period of about 11,000 files takes two or three batches, and checking an unchanged one takes seconds. See [ADR 0127](../decisions/0127-hourly-index-runs-while-behind.md). To run a batch locally, see [Local Development](development.md#backend).
 
 Check its progress in the D1 console:
 
@@ -31,7 +31,7 @@ SELECT prefix, cursor IS NOT NULL AS resumable, error
 FROM spherex_partitions WHERE error IS NOT NULL;
 ```
 
-One object that always fails blocks its partition until someone acts. `observation_index.py` has options for this, which work only inside the container because they need the data bridge:
+One object that always fails blocks its partition until someone acts, and the other partitions go first. `observation_index.py` has options for this, which work only inside the container because they need the data bridge:
 
 - `--prefix` retries one partition at once instead of after its five-minute wait.
 - `--sources` reads a JSON array of up to 1,000 S3 keys and adds their verified metadata to unfinished scans. The index stays incomplete, and normal scanning later confirms or removes them. See [ADR 0084](../decisions/0084-explicit-observation-source-bootstrap.md).

@@ -923,8 +923,8 @@ class Server(socketserver.ThreadingTCPServer):
                     [
                         sys.executable,
                         str(Path(__file__).with_name("observation_index.py")),
-                        "--pages",
-                        "10",
+                        "--seconds",
+                        "480",
                     ],
                     check=True,
                     timeout=600,

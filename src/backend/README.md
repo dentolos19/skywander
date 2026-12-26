@@ -28,9 +28,10 @@ The queue does not route between versions, and the worker refuses a job that nam
 The index is the fallback when live IRSA fails. It holds metadata only, never images, in the `spherex_` tables. See [ADR 0082](../../docs/decisions/0082-s3-observation-index.md).
 
 - Each page of 250 objects commits together with its cursor. A new or changed file costs one 64 KiB read tied to its ETag, and an unchanged one reuses its metadata.
-- The first scan of a partition is visible while incomplete. A later scan replaces the published one only when it finishes.
+- The first scan of a partition is visible while incomplete. A later scan replaces the published one only when it finishes. A finished partition is first compared with the S3 listing, and scanned again only if a file changed.
 - A failed page keeps its cursor, records the reason in `error`, and waits five minutes so that other partitions can continue.
 - The index is complete only when both release listings and every finished partition are at most seven days old. Before that, matches are usable, but an empty answer means unknown coverage. Never mark a scan complete by hand.
+- A query without a usable key reads all 1.6 million observations, and D1 then drops every request for a moment. Check new ones with `EXPLAIN QUERY PLAN`.
 - Every batch first checks the sources in `benchmark-sources.json`, so the suggested targets have dates soon after a reset. See [ADR 0096](../../docs/decisions/0096-prioritize-example-observation-metadata.md).
 
 ## Atlas Products

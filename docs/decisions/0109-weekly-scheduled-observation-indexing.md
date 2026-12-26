@@ -1,6 +1,6 @@
 # 0109. Throttle Scheduled Observation Indexing To Weekly Batches
 
-- Status: Accepted
+- Status: Superseded in part by [0127](0127-hourly-index-runs-while-behind.md)
 - Date: 2026-11-20
 - Supersedes: Scheduled cadence in [0082](0082-s3-observation-index.md). Index tables, publication safety, live-first discovery in [0083](0083-live-irsa-with-index-fallback.md), example-target prioritization in [0096](0096-prioritize-example-observation-metadata.md), and bounded container recovery in [0102](0102-bounded-container-recovery.md) remain.
 

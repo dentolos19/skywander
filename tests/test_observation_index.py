@@ -15,6 +15,7 @@ from astropy.io import fits
 from database import NOW, at
 from helpers.fixtures import catalog
 from observation_index import (
+    PUBLISHED_KEYS,
     bootstrap_sources,
     next_partition,
     read_metadata,
@@ -235,7 +236,7 @@ class ContainerTests(unittest.TestCase):
             thread.call_args.kwargs["target"]()
             self.assertFalse(server.busy)
             self.assertEqual(run.call_args.kwargs["timeout"], 600)
-            self.assertEqual(run.call_args.args[0][-2:], ["--pages", "10"])
+            self.assertEqual(run.call_args.args[0][-2:], ["--seconds", "480"])
 
 
 class SpatialTests(unittest.TestCase):
@@ -361,6 +362,84 @@ class SpatialTests(unittest.TestCase):
             self.assertTrue(
                 all("index_seeded" not in row["metadata"] for row in final.values())
             )
+
+    def test_published_sources_are_looked_up_without_reading_the_whole_index(self):
+        c = catalog(self)
+        plan = [
+            row["detail"]
+            for row in c.execute(f"EXPLAIN QUERY PLAN {PUBLISHED_KEYS}", ([KEY],))
+        ]
+        self.assertFalse([step for step in plan if step.startswith("SCAN o")], plan)
+        self.assertTrue(
+            [step for step in plan if step.startswith("SEARCH o") and "key=?" in step],
+            plan,
+        )
+        c.execute("INSERT INTO spherex_releases(release) VALUES('qr3')")
+        for name, published in (("published", "scan"), ("draft", None)):
+            prefix = f"qr3/level2/{name}/"
+            c.execute(
+                "INSERT INTO spherex_partitions(prefix,release,published_scan) VALUES(?,'qr3',?)",
+                (prefix, published),
+            )
+            self.observe(c, prefix, "scan" if published else "other", name)
+        found = c.execute(PUBLISHED_KEYS, (["published", "draft", "absent"],))
+        self.assertEqual([row["key"] for row in found], ["published"])
+
+    def observe(self, connection, prefix, scan, key, etag="revision"):
+        connection.execute(
+            """INSERT INTO spherex_observations(scan,key,partition,etag,bytes,detector,observed_at,em_min,em_max,x,y,z,radius,chord,metadata)
+            VALUES(?,?,?,?,1,1,'2026-05-14T12:00:00.000Z',0.7,1.12,1,0,0,0.4,0.007,'{}')""",
+            (scan, key, prefix, etag),
+        )
+
+    def test_stale_partition_is_confirmed_in_place_or_scanned_again(self):
+        key = KEY
+        prefix = "/".join(key.split("/")[:3]) + "/"
+        for etag, is_unchanged in (("revision", True), ("revision-two", False)):
+            with self.subTest(etag=etag):
+                c = catalog(self)
+                c.execute("INSERT INTO spherex_releases(release) VALUES('qr3')")
+                c.execute(
+                    f"""INSERT INTO spherex_partitions(prefix,release,published_scan,updated_at)
+                    VALUES(?,'qr3','old',{at("-8 days")})""",
+                    (prefix,),
+                )
+                self.observe(c, prefix, "old", key)
+                client = MagicMock()
+                contents = [{"Key": key, "ETag": etag, "Size": 1}]
+                client.get_paginator.return_value.paginate.return_value = [
+                    {"Contents": contents}
+                ]
+                client.list_objects_v2.return_value = {
+                    "IsTruncated": True,
+                    "NextContinuationToken": "next",
+                    "Contents": contents,
+                }
+                with patch(
+                    "observation_index.read_metadata", side_effect=ValueError("stop")
+                ) as read:
+                    if is_unchanged:
+                        sync_page(client, c, next_partition(c))
+                    else:
+                        with self.assertRaisesRegex(ValueError, "stop"):
+                            sync_page(client, c, next_partition(c))
+                self.assertEqual(read.called, not is_unchanged)
+                row = c.execute("SELECT * FROM spherex_partitions").fetchone()
+                self.assertEqual(row["published_scan"], "old")
+                # A partition that could not be confirmed stays unfinished, so the index never claims to be complete.
+                self.assertEqual(row["scanning"] is None, is_unchanged)
+                self.assertEqual(next_partition(c) is None, is_unchanged)
+
+    def test_failing_partition_waits_until_other_work_is_done(self):
+        c = catalog(self)
+        c.execute("INSERT INTO spherex_releases(release) VALUES('qr3')")
+        c.execute(
+            f"""INSERT INTO spherex_partitions(prefix,release,scanning,error,updated_at) VALUES
+            ('failing','qr3','scan','bad header',{at("-1 hours")}),('new','qr3',NULL,NULL,NULL)"""
+        )
+        self.assertEqual(next_partition(c)["prefix"], "new")
+        c.execute("DELETE FROM spherex_partitions WHERE prefix='new'")
+        self.assertEqual(next_partition(c)["prefix"], "failing")
 
     def test_failed_partition_cooldown_does_not_block_other_work(self):
         c = catalog(self)

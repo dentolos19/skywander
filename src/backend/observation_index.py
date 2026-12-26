@@ -1,7 +1,7 @@
 """Resumable S3 header catalog; no image preparation or IRSA requests.
 
 Runs inside the backend container, which alone reaches the data bridge; `POST /index` on the worker starts it with
-`--pages 10`. Each page is checkpointed in the database. Use --loop for an ongoing refresh.
+`--seconds 480`. Each page is checkpointed in the database. Use --loop for an ongoing refresh.
 """
 
 import argparse
@@ -222,6 +222,23 @@ def save_records(batch, prefix, scan, records):
     )
 
 
+def unchanged(client, connection, prefix, scan):
+    """Whether S3 still lists exactly the files of a finished scan, at the same revisions."""
+    listed = {
+        item["Key"]: item["ETag"]
+        for page in client.get_paginator("list_objects_v2").paginate(
+            Bucket=BUCKET, Prefix=prefix
+        )
+        for item in page.get("Contents", [])
+        if item["Key"].endswith(".fits")
+    }
+    indexed = connection.execute(
+        "SELECT key,etag FROM spherex_observations WHERE partition=? AND scan=?",
+        (prefix, scan),
+    )
+    return listed == {row["key"]: row["etag"] for row in indexed}
+
+
 def sync_page(client, connection, partition, workers=8):
     prefix = partition["prefix"]
     scan = partition["scanning"] or str(uuid.uuid4())
@@ -230,6 +247,19 @@ def sync_page(client, connection, partition, workers=8):
             "UPDATE spherex_partitions SET scanning=?,cursor=NULL,error=NULL WHERE prefix=?",
             (scan, prefix),
         )
+    published = partition["published_scan"]
+    if (
+        published
+        and published != scan
+        and not partition["cursor"]
+        and unchanged(client, connection, prefix, published)
+    ):
+        connection.execute(
+            f"UPDATE spherex_partitions SET scanning=NULL,updated_at={NOW},error=NULL WHERE prefix=?",
+            (prefix,),
+        )
+        LOG.info("Confirmed %s: no files changed", prefix)
+        return
     options = {"Bucket": BUCKET, "Prefix": prefix, "MaxKeys": 250}
     if partition["cursor"]:
         options["ContinuationToken"] = partition["cursor"]
@@ -359,9 +389,16 @@ def next_partition(connection, preferred=None):
         f"""SELECT * FROM spherex_partitions
         WHERE (published_scan IS NULL OR scanning IS NOT NULL OR updated_at<{at("-6 days")})
         AND (error IS NULL OR updated_at IS NULL OR updated_at<{at("-5 minutes")} OR prefix=?)
-        ORDER BY (prefix=?) DESC, (scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
+        ORDER BY (prefix=?) DESC,(error IS NULL) DESC,(scanning IS NOT NULL) DESC,updated_at NULLS FIRST,prefix LIMIT 1""",
         (preferred or "", preferred or ""),
     ).fetchone()
+
+
+# The join order is fixed so that D1 looks up each key. Left to choose, it reads all 1.6 million observations, and
+# D1 then drops every request for a moment. See decision 0127.
+PUBLISHED_KEYS = """SELECT o.key FROM json_each(?) k CROSS JOIN spherex_partitions p
+    CROSS JOIN spherex_observations o
+    WHERE o.scan=p.published_scan AND o.key=k.value AND o.partition=p.prefix"""
 
 
 def bootstrap_sources(client, connection, workers=8):
@@ -374,15 +411,7 @@ def bootstrap_sources(client, connection, workers=8):
             parts[4] = str(detector)
             parts[5] = re.sub(r"D[1-6]_spx_", f"D{detector}_spx_", parts[5])
             keys.append("/".join(parts))
-    known = {
-        row["key"]
-        for row in connection.execute(
-            """SELECT o.key FROM spherex_observations o JOIN spherex_partitions p
-            ON p.prefix=o.partition AND p.published_scan=o.scan
-            WHERE o.key IN (SELECT value FROM json_each(?))""",
-            (keys,),
-        )
-    }
+    known = {row["key"] for row in connection.execute(PUBLISHED_KEYS, (keys,))}
     unfinished = {
         row["prefix"]
         for row in connection.execute(
@@ -400,7 +429,12 @@ def bootstrap_sources(client, connection, workers=8):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--pages", type=int, default=10)
+    parser.add_argument(
+        "--seconds",
+        type=int,
+        default=480,
+        help="Start no new page after this long; a started page still finishes",
+    )
     parser.add_argument("--workers", type=int, default=8, choices=range(1, 17))
     parser.add_argument("--prefix", help="Prioritize a listed planning-period prefix")
     parser.add_argument("--loop", action="store_true")
@@ -410,8 +444,8 @@ def main():
         help="JSON array of public S3 source keys to bootstrap; never marks a partition complete",
     )
     args = parser.parse_args()
-    if args.pages < 1:
-        parser.error("--pages must be positive")
+    if args.seconds < 1:
+        parser.error("--seconds must be positive")
     if args.sources and (args.loop or args.prefix):
         parser.error(
             "--sources is a one-shot bootstrap; do not combine it with --loop or --prefix"
@@ -419,6 +453,7 @@ def main():
     logging.basicConfig(level=logging.INFO)
     client = public_s3()
     while True:
+        deadline = time.monotonic() + args.seconds
         with (
             connect() as connection,
             lease(connection, "spherex/index", wait=False) as acquired,
@@ -441,7 +476,7 @@ def main():
                 LOG.exception(
                     "Example metadata bootstrap deferred; continuing the archive scan"
                 )
-            for _ in range(args.pages):
+            while time.monotonic() < deadline:
                 partition = next_partition(connection, args.prefix)
                 if not partition:
                     break

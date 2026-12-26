@@ -114,7 +114,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(
             source, r"\.\.\.\(development && [^?]+\?\s*\{ ATLAS_DEV_CA_PEM"
         )
-        self.assertIn('crons: development ? [] : ["0 0 * * mon"]', source)
+        self.assertIn('crons: development ? [] : ["0 * * * *"]', source)
         self.assertIn("maxInstances: 10", source)
 
 

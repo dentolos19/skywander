@@ -68,8 +68,9 @@ export const App = Cloudflare.Website.Vite(
       // Production is served only on its custom domain; other stages use their workers.dev URL.
       domain: production ? { name: domain, redirects: [formerDomain] } : undefined,
       workersDev: !production,
+      // Hourly, but a run starts only while the observation index is behind. See decision 0127.
       // Local development has no schedule; trigger the index by hand. See the development guide.
-      crons: development ? [] : ["0 0 * * mon"],
+      crons: development ? [] : ["0 * * * *"],
       dev: { port: 3000 },
       observability: {
         enabled: true,
