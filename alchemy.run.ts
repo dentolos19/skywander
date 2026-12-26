@@ -10,7 +10,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import type { Backend, Observatory } from "./src/lib/atlas/backend.server.ts";
+import type { Observatory } from "./src/lib/atlas/backend.server.ts";
 
 const workerName = "skywander";
 const productionStage = "production";
@@ -97,17 +97,6 @@ export const App = Cloudflare.Website.Vite(
           // A change here alone does not start a rollout. See decision 0118.
           rollout: { strategy: "rolling", stepPercentage: 25 },
           // Ships the Python backend's stdout and stderr to Workers Logs.
-          observability: { logs: { enabled: true } },
-        }),
-        // The former container, removed by the next deployment. See decision 0126.
-        BACKEND: Cloudflare.Container<Backend>("Backend", {
-          name: name("backend"),
-          className: "Backend",
-          context: import.meta.dirname,
-          dockerfile: "./src/backend/Dockerfile",
-          instanceType: "basic",
-          maxInstances: 10,
-          rollout: { strategy: "rolling", stepPercentage: 25 },
           observability: { logs: { enabled: true } },
         }),
         // Throttles each visitor's outside work: spectra, which wake a container, name lookups, region estimates,

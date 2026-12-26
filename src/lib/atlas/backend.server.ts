@@ -256,9 +256,6 @@ export class Observatory extends Container<ObservatoryEnv> {
   }
 }
 
-/** The former class, removed by the next deployment. See decision 0126. */
-export class Backend extends Observatory {}
-
 export async function wakeWorker(count: number): Promise<void> {
   const size = Number.isNaN(count) ? 0 : Math.min(WORKER_LIMIT, Math.max(0, Math.trunc(count)));
   if (!size) return;

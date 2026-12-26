@@ -9,4 +9,4 @@ export default {
   scheduled: async () => refreshIndex(),
 };
 export { ContainerProxy } from "@cloudflare/containers";
-export { Backend, DataBridge, Observatory } from "./lib/atlas/backend.server";
+export { DataBridge, Observatory } from "./lib/atlas/backend.server";
