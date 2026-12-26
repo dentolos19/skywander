@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 
 import { sql } from "drizzle-orm";
 import { Cause, Effect, Exit, Fiber, Schema } from "effect";
@@ -14,10 +14,9 @@ const { getJson, preload } = await import("../src/lib/client");
 const { DataError } = await import("../src/lib/errors");
 const { readAsset, AtlasStorage } = await import("../src/lib/atlas/manifest.server");
 const { getMapCatalog } = await import("../src/lib/atlas/map.server");
-const { runResponse, atlasRuntime } = await import("../src/lib/atlas/runtime.server");
+const { runResponse } = await import("../src/lib/atlas/runtime.server");
 const Page = Schema.Struct({ observations: Schema.Array(Schema.String), nextCursor: Schema.NullOr(Schema.String) });
 const originalBitmap = globalThis.createImageBitmap;
-afterAll(() => atlasRuntime.dispose());
 
 beforeEach(() => {
   execute.mockReset();
