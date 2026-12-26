@@ -81,7 +81,8 @@ class WorkflowTests(unittest.TestCase):
     def test_production_data_is_protected_and_the_container_rolls_out_gradually(self):
         source = (ROOT / "alchemy.run.ts").read_text()
         self.assertIn("Alchemy.RemovalPolicy.protect(", source)
-        self.assertEqual(source.count(".pipe(protectProduction)"), 3)
+        # The database and the bucket. The app is protected again once its former container is gone (decision 0126).
+        self.assertEqual(source.count(".pipe(protectProduction)"), 2)
         self.assertIn('rollout: { strategy: "rolling", stepPercentage: 25 }', source)
         self.assertIn("observability: { logs: { enabled: true } }", source)
         self.assertRegex(source, r"observability: \{\s+enabled: true,")
