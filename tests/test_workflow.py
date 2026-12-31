@@ -72,7 +72,7 @@ class WorkflowTests(unittest.TestCase):
         justfile = (ROOT / "Justfile").read_text()
         self.assertRegex(
             justfile,
-            r"(?m)^drift \*args: install\n    bun x alchemy drift --stage \{\{ quote\(stage\) \}\} --no-input \{\{ args \}\}$",
+            r"(?m)^drift \*args: setup\n    bun x alchemy drift --stage \{\{ quote\(stage\) \}\} --no-input \{\{ args \}\}$",
         )
         for flag in ("--repair", "--yes"):
             self.assertNotIn(flag, (WORKFLOWS / "drift.yml").read_text())
@@ -107,7 +107,7 @@ class WorkflowTests(unittest.TestCase):
         for recipe in ("worker", "index"):
             self.assertNotRegex(justfile, rf"(?m)^{recipe}\b")
         self.assertFalse((ROOT / "src/routes/api/internal").exists())
-        self.assertRegex(justfile, r"(?m)^deploy \*args: install$")
+        self.assertRegex(justfile, r"(?m)^deploy \*args: setup$")
 
     def test_development_certificate_never_reaches_deployed_stages(self):
         source = (ROOT / "alchemy.run.ts").read_text()
