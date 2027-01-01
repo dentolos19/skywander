@@ -22,3 +22,7 @@ dev = ["reproject>=0.13", "ruff", "ty"]
 
 [tool.ty.environment]
 extra-paths = ["./src/backend"]
+
+[tool.uv.audit]
+# Only affects `ImageMath`, which this project never uses.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
